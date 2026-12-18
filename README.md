@@ -1,0 +1,3 @@
+# rattle
+
+Experiments with Rattle.
