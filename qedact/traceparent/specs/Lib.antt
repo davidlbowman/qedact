@@ -25,6 +25,10 @@ unhex [] = Some []
 unhex (_ ∷ []) = None
 unhex (h ∷ l ∷ rest) = elim (byte h l) [ None ↦ None | Some b ↦ cons_some b (unhex rest) ]
 
+-- `bytes` followed by what `rest` spells, if it spells anything.
+abbrev pub prepend : List ℕ → Option (List ℕ) → Option (List ℕ)
+prepend bytes rest = elim rest [ None ↦ None | Some xs ↦ Some (bytes ++ xs) ]
+
 -- The digit for a number below 16.
 abbrev pub nibble : ℕ → ℕ
 nibble n = cond (ltb n 10) (48 + n) (87 + n)
@@ -66,10 +70,10 @@ parse h = cond (shaped h)
   (elim (byte (at h 0) (at h 1)) [
     | None ↦ None
     | Some version ↦ cond (bad_version h version) None
-        (elim (unhex (take 32 (drop 3 h))) [
+        (elim (unhex (drop 3 (take 35 h))) [
           | None ↦ None
           | Some trace ↦ cond (all_zero trace) None
-              (elim (unhex (take 16 (drop 36 h))) [
+              (elim (unhex (drop 36 (take 52 h))) [
                 | None ↦ None
                 | Some parent ↦ cond (all_zero parent) None
                     (elim (byte (at h 53) (at h 54)) [

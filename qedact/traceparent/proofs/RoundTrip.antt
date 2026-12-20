@@ -3,13 +3,181 @@
 
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], false, length, true, ℕ, ◌<◌, ◌∷◌, ◌≡◌
-from Rattle.traceparent.specs use all_zero, format, parse
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, min, not, refl, take,
+    true, ℕ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌
+from Rattle.traceparent.specs use
+    all_zero, at, bad_version, byte, cons_some, dash, digit, format, hex, nibble, parse, shaped, unhex
+from native.List use
+    drop-append_of_le, drop-eq-get_or-cons, drop-length, drop_left, elements, get_or, length-take_of_le,
+    drop_of_length-le, lengths, take-append, take-append-drop, take-suc, take-take, take_left,
+    take_of_length-le
+from std.List use append-nil, append_assoc
+from std.Path use ap, sym, ◌∙◌
 
 -- Every element is a byte.
 abbrev pub bytes : List ℕ → Type 0
 bytes [] = ⊤
 bytes (x ∷ rest) = (x < 256) × bytes rest
+
+-- ---- Hex digits
+
+pub length-hex : (xs : List ℕ) → length (hex xs) ≡ 2 * length xs
+length-hex [] = refl
+length-hex (x ∷ rest) = grind (lengths, length-hex rest)
+
+pub digit-nibble : (n : ℕ) → n < 16 → digit (nibble n) ≡ Some n
+digit-nibble n small = grind
+
+pub byte-nibbles : (n : ℕ) → n < 256 → byte (nibble (n / 16)) (nibble (n % 16)) ≡ Some n
+byte-nibbles n small =
+  let high : digit (nibble (n / 16)) ≡ Some (n / 16) = digit-nibble (n / 16) omega in
+  let low : digit (nibble (n % 16)) ≡ Some (n % 16) = digit-nibble (n % 16) omega in
+  grind (high, low)
+
+pub unhex-hex : (xs : List ℕ) → bytes xs → unhex (hex xs) ≡ Some xs
+unhex-hex [] _ = refl
+unhex-hex (x ∷ rest) b = grind (byte-nibbles x b.0, unhex-hex rest b.1)
+
+-- ---- Layout
+
+-- The middle of three lists.
+pub slice-mid : (s m r : List ℕ) → drop (length s) (take (length s + length m) (s ++ (m ++ r))) ≡ m
+slice-mid s m r =
+  let split : take (length s + length m) (s ++ (m ++ r))
+      ≡ take (length s + length m) s ++ take (length s + length m - length s) (m ++ r)
+    = take-append (length s + length m) s (m ++ r) in
+  let whole : take (length s + length m) s ≡ s = take_of_length-le s omega in
+  let rest : length s + length m - length s ≡ length m = omega in
+  let front : take (length s + length m) (s ++ (m ++ r)) ≡ s ++ m =
+    split ∙ rw (whole, rest, take_left m r) refl in
+  ap (λ l. drop (length s) l) front ∙ drop_left s m
+
+pub slice-at : (s m r : List ℕ) (i j : ℕ) → i ≡ length s → j ≡ length s + length m
+    → drop i (take j (s ++ (m ++ r))) ≡ m
+slice-at s m r i j at_i at_j = rw (at_i, at_j) (slice-mid s m r)
+
+-- A header's bytes: three, the trace id's digits, one, the parent id's digits, one, and the rest.
+-- Shut, so that the tactics see it as one term.
+pub lay : (a b c d e : ℕ) (t p f : List ℕ) → List ℕ
+lay a b c d e t p f = [ a, b, c ] ++ t ++ [ d ] ++ p ++ [ e ] ++ f
+
+pub format-lay : (t p : List ℕ) (flags : ℕ)
+    → format t p flags ≡ lay 48 48 dash dash dash (hex t) (hex p) (hex [ flags ])
+unfolding lay
+format-lay t p flags = refl
+
+pub lay-length : (a b c d e : ℕ) (t p f : List ℕ)
+    → length (lay a b c d e t p f) ≡ length t + length p + length f + 5
+unfolding lay
+lay-length a b c d e t p f = grind (lengths)
+
+pub lay-front : (a b c d e : ℕ) (t p f : List ℕ)
+    → (at (lay a b c d e t p f) 0 ≡ a) × (at (lay a b c d e t p f) 1 ≡ b) × (at (lay a b c d e t p f) 2 ≡ c)
+unfolding lay
+lay-front a b c d e t p f = (grind (elements, lengths), grind (elements, lengths), grind (elements, lengths))
+
+pub lay-dashes : (a b c d e : ℕ) (t p f : List ℕ) → length t ≡ 32 → length p ≡ 16
+    → (at (lay a b c d e t p f) 35 ≡ d) × (at (lay a b c d e t p f) 52 ≡ e)
+    × (at (lay a b c d e t p f) 53 ≡ get_or f 0 0) × (at (lay a b c d e t p f) 54 ≡ get_or f 1 0)
+unfolding lay
+lay-dashes a b c d e t p f lt lp =
+  (grind (elements, lengths), grind (elements, lengths), grind (elements, lengths), grind (elements, lengths))
+
+pub lay-trace : (a b c d e : ℕ) (t p f : List ℕ) → length t ≡ 32
+    → drop 3 (take 35 (lay a b c d e t p f)) ≡ t
+unfolding lay
+lay-trace a b c d e t p f lt =
+  let after : List ℕ = (([ d ] ++ p) ++ [ e ]) ++ f in
+  let shape : lay a b c d e t p f ≡ [ a, b, c ] ++ (t ++ after) = simp (append_assoc) in
+  ap (λ l. drop 3 (take 35 l)) shape ∙ slice-at [ a, b, c ] t after 3 35 refl (omega lt)
+
+pub lay-parent : (a b c d e : ℕ) (t p f : List ℕ) → length t ≡ 32 → length p ≡ 16
+    → drop 36 (take 52 (lay a b c d e t p f)) ≡ p
+unfolding lay
+lay-parent a b c d e t p f lt lp =
+  let before : List ℕ = ([ a, b, c ] ++ t) ++ [ d ] in
+  let after : List ℕ = [ e ] ++ f in
+  let shape : lay a b c d e t p f ≡ before ++ (p ++ after) = simp (append_assoc) in
+  ap (λ l. drop 36 (take 52 l)) shape
+    ∙ slice-at before p after 36 52 (grind (lengths, lt)) (grind (lengths, lt, lp))
+
+-- ---- Reading back
+
+pub digit-inv : (d v : ℕ) → digit d ≡ Some v → (v < 16) × (nibble v ≡ d)
+digit-inv d v found = grind
+
+pub byte-inv : (a b v : ℕ) → byte a b ≡ Some v → (nibble (v / 16) ≡ a) × (nibble (v % 16) ≡ b)
+byte-inv a b v found = grind (digit-inv)
+
+pub hex-unhex : (ds xs : List ℕ) → unhex ds ≡ Some xs → hex xs ≡ ds
+hex-unhex [] xs found = grind_qf
+hex-unhex (h ∷ []) xs found = grind_qf
+hex-unhex (h ∷ l ∷ rest) xs found =
+  (elim (byte h l) as (λ o. byte h l ≡ o
+      → elim o [ None ↦ None | Some b ↦ cons_some b (unhex rest) ] ≡ Some xs
+      → hex xs ≡ h ∷ l ∷ rest) [
+    | None ↦ λ _ none. grind_qf
+    | Some b ↦ λ spelled more.
+        (elim (unhex rest) as (λ r. unhex rest ≡ r → cons_some b r ≡ Some xs → hex xs ≡ h ∷ l ∷ rest) [
+          | None ↦ λ _ none. grind_qf
+          | Some ys ↦ λ read cons.
+              let is : b ∷ ys ≡ xs = cc cons in
+              let digits : (nibble (b / 16) ≡ h) × (nibble (b % 16) ≡ l) = byte-inv h l b spelled in
+              rw (← is, digits.0, digits.1, hex-unhex rest ys read) refl
+        ]) refl more
+  ]) refl found
+
+-- What a parse that succeeds read.
+pub parsed : (h t p : List ℕ) (v f : ℕ) → parse h ≡ Some (v, t, p, f)
+    → (shaped h ≡ true) × (byte (at h 0) (at h 1) ≡ Some v) × (bad_version h v ≡ false)
+    × (unhex (drop 3 (take 35 h)) ≡ Some t) × (unhex (drop 36 (take 52 h)) ≡ Some p)
+    × (byte (at h 53) (at h 54) ≡ Some f)
+parsed h t p v f found = grind_qf
+
+-- When a parse succeeds.
+pub parse-when : (h t p : List ℕ) (f : ℕ)
+    → shaped h ≡ true → byte (at h 0) (at h 1) ≡ Some 0 → bad_version h 0 ≡ false
+    → unhex (drop 3 (take 35 h)) ≡ Some t → all_zero t ≡ false
+    → unhex (drop 36 (take 52 h)) ≡ Some p → all_zero p ≡ false
+    → byte (at h 53) (at h 54) ≡ Some f
+    → parse h ≡ Some (0, t, p, f)
+parse-when h t p f sh ver bad ut zt up zp fl = grind_qf
+
+-- ---- Cutting a header into its layout
+
+pub piece : (i j : ℕ) (l : List ℕ) → i ≤ j → take j l ≡ take i l ++ drop i (take j l)
+piece i j l le =
+  let least : min i j ≡ i = grind in
+  sym (take-append-drop i (take j l))
+    ∙ ap (λ x. x ++ drop i (take j l)) (take-take i j l ∙ ap (λ n. take n l) least)
+
+pub take-three : (h : List ℕ) → 3 ≤ length h → take 3 h ≡ [ at h 0, at h 1, at h 2 ]
+take-three [] long = absurd omega
+take-three (x ∷ []) long = absurd omega
+take-three (x ∷ y ∷ []) long = absurd omega
+take-three (x ∷ y ∷ z ∷ rest) long = refl
+
+pub drop-last-two : (h : List ℕ) → length h ≡ 55 → drop 53 h ≡ [ at h 53, at h 54 ]
+drop-last-two h long =
+  let end : drop 55 h ≡ [] = drop_of_length-le h {i = 55} omega in
+  drop-eq-get_or-cons h 53 0 omega ∙ ap (λ x. at h 53 ∷ x) (drop-eq-get_or-cons h 54 0 omega ∙ ap (λ x. at h 54 ∷ x) end)
+
+pub lay-split : (h : List ℕ) → length h ≡ 55
+    → lay (at h 0) (at h 1) (at h 2) (at h 35) (at h 52) (drop 3 (take 35 h)) (drop 36 (take 52 h))
+        [ at h 53, at h 54 ] ≡ h
+unfolding lay
+lay-split h long =
+  let a1 : take 35 h ≡ [ at h 0, at h 1, at h 2 ] ++ drop 3 (take 35 h) =
+    piece 3 35 h omega ∙ ap (λ x. x ++ drop 3 (take 35 h)) (take-three h omega) in
+  let a2 : take 36 h ≡ take 35 h ++ [ at h 35 ] = take-suc h 35 0 omega in
+  let a3 : take 52 h ≡ take 36 h ++ drop 36 (take 52 h) = piece 36 52 h omega in
+  let a4 : take 53 h ≡ take 52 h ++ [ at h 52 ] = take-suc h 52 0 omega in
+  let a5 : h ≡ take 53 h ++ [ at h 53, at h 54 ] =
+    sym (take-append-drop 53 h) ∙ ap (λ x. take 53 h ++ x) (drop-last-two h long) in
+  sym (a5 ∙ ap (λ x. x ++ [ at h 53, at h 54 ]) (a4 ∙ ap (λ x. x ++ [ at h 52 ])
+    (a3 ∙ ap (λ x. x ++ drop 36 (take 52 h)) (a2 ∙ ap (λ x. x ++ [ at h 35 ]) a1))))
+
+-- ---- The theorems
 
 -- A formatted header parses back to its fields.
 pub round_trip :
@@ -17,7 +185,24 @@ pub round_trip :
     → length trace ≡ 16 → length parent ≡ 8 → bytes trace → bytes parent → flags < 256
     → all_zero trace ≡ false → all_zero parent ≡ false
     → parse (format trace parent flags) ≡ Some (0, trace, parent, flags)
-round_trip trace parent flags = ?round_trip
+round_trip trace parent flags lt lp bt bp bf zt zp =
+  let ht : length (hex trace) ≡ 32 = grind (length-hex trace, lt) in
+  let hp : length (hex parent) ≡ 16 = grind (length-hex parent, lp) in
+  let L : List ℕ = lay 48 48 dash dash dash (hex trace) (hex parent) (hex [ flags ]) in
+  let len : length L ≡ 55 =
+    grind (lay-length 48 48 dash dash dash (hex trace) (hex parent) (hex [ flags ]), ht, hp) in
+  let front = lay-front 48 48 dash dash dash (hex trace) (hex parent) (hex [ flags ]) in
+  let dashes = lay-dashes 48 48 dash dash dash (hex trace) (hex parent) (hex [ flags ]) ht hp in
+  let sh : shaped L ≡ true = grind_qf only (len, front.2, dashes.0, dashes.1) in
+  let ver : byte (at L 0) (at L 1) ≡ Some 0 = rw (front.0, front.1) refl in
+  let bad : bad_version L 0 ≡ false = rw (len) refl in
+  let ut : unhex (drop 3 (take 35 L)) ≡ Some trace =
+    rw (lay-trace 48 48 dash dash dash (hex trace) (hex parent) (hex [ flags ]) ht) (unhex-hex trace bt) in
+  let up : unhex (drop 36 (take 52 L)) ≡ Some parent =
+    rw (lay-parent 48 48 dash dash dash (hex trace) (hex parent) (hex [ flags ]) ht hp) (unhex-hex parent bp) in
+  let fl : byte (at L 53) (at L 54) ≡ Some flags = rw (dashes.2, dashes.3) (byte-nibbles flags bf) in
+  ap (λ l. parse l) (format-lay trace parent flags)
+    ∙ parse-when L trace parent flags sh ver bad ut zt up zp fl
 
 -- A version-00 header that parses is the one its fields format to, so there is one way to
 -- write each header.
@@ -25,4 +210,19 @@ pub canonical :
     (header trace parent : List ℕ) (flags : ℕ)
     → parse header ≡ Some (0, trace, parent, flags)
     → format trace parent flags ≡ header
-canonical header trace parent flags = ?canonical
+canonical header trace parent flags found =
+  let k = parsed header trace parent 0 flags found in
+  let len : length header ≡ 55 = grind (k.0, k.2) in
+  let d2 : dash ≡ at header 2 = grind (k.0) in
+  let d35 : dash ≡ at header 35 = grind (k.0) in
+  let d52 : dash ≡ at header 52 = grind (k.0) in
+  let version = byte-inv (at header 0) (at header 1) 0 k.1 in
+  let fl = byte-inv (at header 53) (at header 54) flags k.5 in
+  let tr : hex trace ≡ drop 3 (take 35 header) = hex-unhex _ trace k.3 in
+  let pa : hex parent ≡ drop 36 (take 52 header) = hex-unhex _ parent k.4 in
+  let fh : hex [ flags ] ≡ [ at header 53, at header 54 ] = rw (fl.0, fl.1) refl in
+  let fields : lay 48 48 dash dash dash (hex trace) (hex parent) (hex [ flags ])
+      ≡ lay (at header 0) (at header 1) (at header 2) (at header 35) (at header 52)
+          (drop 3 (take 35 header)) (drop 36 (take 52 header)) [ at header 53, at header 54 ]
+    = cc (version.0, version.1, d2, d35, d52, tr, pa, fh) in
+  format-lay trace parent flags ∙ fields ∙ lay-split header len
