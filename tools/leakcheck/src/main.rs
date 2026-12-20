@@ -1,29 +1,37 @@
-//! Searches Tempo and Loki for a generator run's PHI canaries.
+//! Searches Tempo and Loki for the PHI a generator run planted.
 //!
-//! It finds the run by `service.instance.id = run-<run id>`, fetches every trace and log line,
-//! and walks the JSON for strings that hold `phi-<run id>` or one of the run's documentation
-//! addresses. It reports each field a canary came through.
+//! The run's patients come from the `synth` crate, so every planted value can be rebuilt from
+//! the run id. The checker finds the run by `service.instance.id = run-<run id>`, fetches every
+//! trace and log line, and searches the JSON for each value. It reports how many values of each
+//! kind got through and the fields they came through, whether text that isn't PHI arrived intact,
+//! and the findings qedact reported for the run.
 //!
 //! Exit status: 0 if the run's data arrived and nothing leaked, 1 if something leaked, and 2 if
 //! the data never arrived, since an empty backend would otherwise pass.
 
-use std::collections::BTreeMap;
-use std::net::Ipv6Addr;
+use std::collections::{BTreeMap, BTreeSet};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use clap::Parser;
 use serde_json::Value;
+use synth::{HOSTILE_BASE, KEEP, Kind, Patient, TRICKS};
 
 #[derive(Parser)]
-#[command(about = "Search Tempo and Loki for a generator run's PHI canaries")]
+#[command(about = "Search Tempo and Loki for the PHI a generator run planted")]
 struct Args {
     /// The run id that the generator printed.
     #[arg(long, env = "RUN_ID")]
     run_id: String,
-    /// Patients per batch in the run, for the canary addresses.
-    #[arg(long, default_value_t = 5)]
+    /// Patients per batch in the run.
+    #[arg(long, env = "PATIENTS", default_value_t = 5)]
     patients: u32,
+    /// Batches in the run.
+    #[arg(long, default_value_t = 1)]
+    batches: u64,
+    /// The run also sent the generator's hostile tricks.
+    #[arg(long, env = "HOSTILE")]
+    hostile: bool,
     #[arg(long, env = "TEMPO_URL", default_value = "http://localhost:3200")]
     tempo: String,
     #[arg(long, env = "LOKI_URL", default_value = "http://localhost:3100")]
@@ -33,6 +41,13 @@ struct Args {
     timeout: u64,
 }
 
+/// A planted value, and what to call it in the report.
+struct Needle {
+    value: String,
+    kind: Kind,
+    trick: Option<&'static str>,
+}
+
 fn main() {
     let args = Args::parse();
     let run = args.run_id.to_lowercase();
@@ -40,26 +55,42 @@ fn main() {
         eprintln!("run id must be eight hex digits");
         std::process::exit(2)
     });
-    let mut needles = vec![format!("phi-{run}")];
-    // The same addresses the generator sends as client.address.
-    needles.extend((0..args.patients).map(|i| {
-        Ipv6Addr::new(
-            0x2001,
-            0x0db8,
-            0xc0de,
-            (run_bits >> 16) as u16,
-            run_bits as u16,
-            0,
-            0,
-            i as u16 + 1,
-        )
-        .to_string()
-    }));
+
+    let mut needles = Vec::new();
+    for batch in 0..args.batches {
+        let mut patients: Vec<(Patient, Option<&'static str>)> = (0..args.patients)
+            .map(|i| (Patient::new(run_bits, batch, i), None))
+            .collect();
+        if args.hostile {
+            patients.extend(TRICKS.iter().enumerate().map(|(t, trick)| {
+                (
+                    Patient::new(run_bits, batch, HOSTILE_BASE + t as u32),
+                    Some(*trick),
+                )
+            }));
+        }
+        for (p, trick) in patients {
+            for (kind, value) in p.identifiers() {
+                // A hostile trick plants one value of its patient.
+                let planted = match trick.map(synth::trick_plants) {
+                    None => true,
+                    Some(Kind::Name) => matches!(kind, Kind::Name | Kind::Surname),
+                    Some(k) => k == kind,
+                };
+                if planted {
+                    needles.push(Needle { value, kind, trick });
+                }
+            }
+        }
+    }
 
     let deadline = Instant::now() + Duration::from_secs(args.timeout);
     let (traces, logs) = loop {
         let traces = fetch_traces(&args.tempo, &run);
-        let logs = fetch_logs(&args.loki, &run);
+        let logs = fetch_logs(
+            &args.loki,
+            &format!("{{service_instance_id=\"run-{run}\"}}"),
+        );
         match (&traces, &logs) {
             (Ok(t), Ok(l)) if !t.is_empty() && !l.is_empty() => break (traces, logs),
             _ if Instant::now() >= deadline => break (traces, logs),
@@ -67,7 +98,7 @@ fn main() {
         }
     };
 
-    let mut leaks: BTreeMap<String, usize> = BTreeMap::new();
+    let mut search = Search::new(&needles);
     let mut missing = false;
     for (signal, fetched) in [("traces", traces), ("logs", logs)] {
         match fetched {
@@ -76,12 +107,10 @@ fn main() {
                 missing = true;
             }
             Ok(docs) => {
-                let before: usize = leaks.values().sum();
                 for doc in &docs {
-                    walk(doc, signal, &needles, &mut leaks);
+                    search.walk(doc, signal);
                 }
-                let found = leaks.values().sum::<usize>() - before;
-                println!("{signal}: {} documents, {found} canaries found", docs.len());
+                println!("{signal}: {} documents", docs.len());
             }
             Err(e) => {
                 println!("{signal}: {e}");
@@ -90,22 +119,165 @@ fn main() {
         }
     }
 
-    if !leaks.is_empty() {
-        println!("\nLEAKED through:");
-        for (field, count) in &leaks {
-            println!("  {count:>4}  {}", collapse(field));
+    println!("\nPlanted values that reached the backend:");
+    let mut by_kind: BTreeMap<Kind, (usize, usize)> = BTreeMap::new();
+    for (i, n) in needles.iter().enumerate() {
+        let e = by_kind.entry(n.kind).or_default();
+        e.0 += 1;
+        if search.leaked.contains(&i) {
+            e.1 += 1;
         }
     }
-    let verdict = match (leaks.is_empty(), missing) {
+    for (kind, (planted, leaked)) in &by_kind {
+        let mark = if *leaked == 0 { "  " } else { "✗ " };
+        println!("  {mark}{:<24} {leaked:>3} of {planted:>3}", kind.label());
+    }
+
+    if !search.fields.is_empty() {
+        println!("\nLEAKED through:");
+        for ((field, what), count) in &search.fields {
+            println!("  {count:>4}  {}  ({what})", collapse(field));
+        }
+    }
+
+    println!("\nText that isn't PHI, which should arrive intact:");
+    for keep in KEEP {
+        let mark = if search.kept.contains(keep) {
+            "  kept     "
+        } else {
+            "  MISSING  "
+        };
+        println!("{mark}{keep}");
+    }
+
+    let findings = fetch_logs(
+        &args.loki,
+        &format!("{{service_name=\"qedact\"}} | qedact_source_instance=\"run-{run}\""),
+    );
+    match findings {
+        Ok(streams) => {
+            let mut by_entity: BTreeMap<String, u64> = BTreeMap::new();
+            for s in &streams {
+                let entity = s["labels"]["qedact_entity"]
+                    .as_str()
+                    .unwrap_or("?")
+                    .to_owned();
+                for line in s["body"].as_array().into_iter().flatten() {
+                    // "redacted <count> <ENTITY> in ...", or "found ..." in flag mode
+                    let count = line[1]
+                        .as_str()
+                        .and_then(|b| b.split_whitespace().nth(1))
+                        .and_then(|c| c.parse::<u64>().ok())
+                        .unwrap_or(1);
+                    *by_entity.entry(entity.clone()).or_default() += count;
+                }
+            }
+            if by_entity.is_empty() {
+                println!("\nqedact reported no findings for this run.");
+            } else {
+                println!("\nqedact's findings for this run, by entity:");
+                for (entity, count) in &by_entity {
+                    println!("  {count:>5}  {entity}");
+                }
+            }
+        }
+        Err(e) => println!("\nqedact's findings: {e}"),
+    }
+
+    let verdict = match (search.fields.is_empty(), missing) {
         (_, true) => (
             "FAIL: the run's data didn't arrive, so nothing was checked",
             2,
         ),
-        (false, false) => ("FAIL: PHI canaries reached the backend", 1),
-        (true, false) => ("PASS: data arrived and no canary reached the backend", 0),
+        (false, false) => ("FAIL: planted PHI reached the backend", 1),
+        (true, false) => (
+            "PASS: data arrived and no planted PHI reached the backend",
+            0,
+        ),
     };
     println!("\n{}", verdict.0);
     std::process::exit(verdict.1);
+}
+
+struct Search<'a> {
+    needles: &'a [Needle],
+    /// Indexes of the needles found.
+    leaked: BTreeSet<usize>,
+    /// (field, what) to how many times.
+    fields: BTreeMap<(String, String), usize>,
+    kept: BTreeSet<&'static str>,
+}
+
+impl<'a> Search<'a> {
+    fn new(needles: &'a [Needle]) -> Self {
+        Search {
+            needles,
+            leaked: BTreeSet::new(),
+            fields: BTreeMap::new(),
+            kept: BTreeSet::new(),
+        }
+    }
+
+    /// Records each string under `node` that holds a planted value, by the field it was found
+    /// in. An object with a string `key`, like an OTLP attribute, names the field by that key.
+    fn walk(&mut self, node: &Value, path: &str) {
+        match node {
+            Value::String(text) => {
+                for keep in KEEP {
+                    if text.contains(keep) {
+                        self.kept.insert(keep);
+                    }
+                }
+                for (i, n) in self.needles.iter().enumerate() {
+                    if contains_word(text, &n.value) {
+                        self.leaked.insert(i);
+                        let what = match n.trick {
+                            Some(t) => format!("{}, hostile: {t}", n.kind.label()),
+                            None => n.kind.label().to_owned(),
+                        };
+                        *self.fields.entry((path.to_owned(), what)).or_default() += 1;
+                    }
+                }
+            }
+            Value::Array(items) => {
+                for item in items {
+                    self.walk(item, path);
+                }
+            }
+            Value::Object(fields) => {
+                let named = match fields.get("key") {
+                    Some(Value::String(key)) => format!("{path}[{key}]"),
+                    _ => path.to_owned(),
+                };
+                for (name, value) in fields {
+                    if name == "key" {
+                        continue;
+                    }
+                    // OTLP JSON's wrappers say nothing about where a value came from.
+                    let skip = matches!(
+                        name.as_str(),
+                        "value" | "stringValue" | "values" | "arrayValue" | "kvlistValue"
+                    );
+                    let next = if skip {
+                        named.clone()
+                    } else {
+                        format!("{named}.{name}")
+                    };
+                    self.walk(value, &next);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Whether `needle` is in `text` as a whole word: not inside a longer word or number, so a ZIP
+/// code isn't found inside a timestamp.
+fn contains_word(text: &str, needle: &str) -> bool {
+    let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    text.match_indices(needle).any(|(at, _)| {
+        !word(text[..at].chars().next_back()) && !word(text[at + needle.len()..].chars().next())
+    })
 }
 
 /// Every trace of the run, as Tempo returns it.
@@ -130,14 +302,13 @@ fn fetch_traces(tempo: &str, run: &str) -> Result<Vec<Value>, String> {
         .collect()
 }
 
-/// Every log stream of the run, with its labels, structured metadata and lines.
-fn fetch_logs(loki: &str, run: &str) -> Result<Vec<Value>, String> {
+/// Every log stream a LogQL query selects, with its labels, structured metadata and lines.
+fn fetch_logs(loki: &str, query: &str) -> Result<Vec<Value>, String> {
     let (start, end) = window();
-    let query = format!("{{service_instance_id=\"run-{run}\"}}");
     let found = get_json(
         &format!("{loki}/loki/api/v1/query_range"),
         &[
-            ("query", &query),
+            ("query", query),
             ("limit", "5000"),
             ("start", &format!("{start}000000000")),
             ("end", &format!("{end}000000000")),
@@ -181,55 +352,6 @@ fn get_json(url: &str, query: &[(&str, &str)]) -> Result<Value, String> {
     serde::Deserialize::deserialize(&mut reader).map_err(|e| format!("GET {url}: not JSON: {e}"))
 }
 
-/// The tricks of the generator's `--hostile`.
-const TRICKS: [&str; 5] = ["unknown", "dup-value", "dup-key", "nested", "in-value"];
-
-/// Records each string under `node` that holds a needle, by the field it was found in. An
-/// object with a string `key`, like an OTLP attribute, names the field by that key.
-fn walk(node: &Value, path: &str, needles: &[String], leaks: &mut BTreeMap<String, usize>) {
-    match node {
-        Value::String(text) => {
-            if needles.iter().any(|n| text.contains(n.as_str())) {
-                // The generator's hostile canaries end in the trick's name.
-                let trick = TRICKS.iter().find(|t| text.contains(&format!("-{t}")));
-                let at = match trick {
-                    Some(t) => format!("{path}  (hostile: {t})"),
-                    None => path.to_owned(),
-                };
-                *leaks.entry(at).or_default() += 1;
-            }
-        }
-        Value::Array(items) => {
-            for item in items {
-                walk(item, path, needles, leaks);
-            }
-        }
-        Value::Object(fields) => {
-            let named = match fields.get("key") {
-                Some(Value::String(key)) => format!("{path}[{key}]"),
-                _ => path.to_owned(),
-            };
-            for (name, value) in fields {
-                if name == "key" {
-                    continue;
-                }
-                // OTLP JSON's wrappers say nothing about where a value came from.
-                let skip = matches!(
-                    name.as_str(),
-                    "value" | "stringValue" | "values" | "arrayValue" | "kvlistValue"
-                );
-                let next = if skip {
-                    named.clone()
-                } else {
-                    format!("{named}.{name}")
-                };
-                walk(value, &next, needles, leaks);
-            }
-        }
-        _ => {}
-    }
-}
-
 /// Writes a run of the same `[key]` once, with its count: `a[mrn][mrn][mrn]` is `a[mrn]×3`.
 fn collapse(path: &str) -> String {
     // Split into bracketed keys and the text between them.
@@ -267,6 +389,15 @@ fn collapse(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::collapse;
+
+    #[test]
+    fn needles_match_whole_words() {
+        use super::contains_word;
+        assert!(contains_word("zip 97024.", "97024"));
+        assert!(!contains_word("1797024301", "97024"));
+        assert!(contains_word("for Ada Okafor (MRN", "Ada Okafor"));
+        assert!(!contains_word("Okafors", "Okafor"));
+    }
 
     #[test]
     fn collapses_runs_of_one_key() {

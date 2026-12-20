@@ -1,12 +1,13 @@
 //! Hand-made protobuf that hides PHI from a proxy that reads OTLP naively.
 //!
-//! Each trick is a well-formed message that an OTLP decoder accepts. Their canaries end in the
-//! trick's name, so a leak report says which one got through.
+//! Each trick is a well-formed message that an OTLP decoder accepts. Each plants PHI of its own
+//! synthetic patient, `synth::HOSTILE_BASE` plus the trick's place in `synth::TRICKS`, so a leak report
+//! says which one got through.
 //!
 //! - `unknown`: a field number that OTLP doesn't define, holding PHI. A decoder keeps or skips
 //!   it, and a proxy that forwards bytes forwards it.
 //! - `dup-value`: an attribute whose `value` appears twice. Protobuf takes the last, so an
-//!   allowed key's `GET` becomes PHI.
+//!   allowed key's `GET` becomes an SSN.
 //! - `dup-key`: an attribute whose `key` appears twice. The first is allowed, and the last,
 //!   which a decoder takes, is `patient.mrn`.
 //! - `nested`: PHI 32 maps deep under an allowed key.
@@ -19,6 +20,7 @@ use opentelemetry_proto::tonic::common::v1::{AnyValue, KeyValue, KeyValueList, a
 use opentelemetry_proto::tonic::resource::v1::Resource;
 use opentelemetry_proto::tonic::trace::v1::Span;
 use prost::Message;
+use synth::{HOSTILE_BASE, Patient, TRICKS};
 
 // Field numbers, from opentelemetry/proto.
 const REQUEST_RESOURCE_SPANS: u32 = 1;
@@ -31,16 +33,20 @@ const KEY_VALUE_VALUE: u32 = 2;
 const UNKNOWN: u32 = 4242;
 
 /// Bytes to append to an `ExportTraceServiceRequest`: one `ResourceSpans` with a span per trick.
-pub fn resource_spans(run: &str, batch: u64, resource: &Resource) -> Vec<u8> {
-    let canary = |trick: &str| format!("phi-{run}-{batch}-{trick}");
+pub fn resource_spans(run: u32, batch: u64, resource: &Resource) -> Vec<u8> {
+    let patient = |trick: &str| {
+        let at = TRICKS
+            .iter()
+            .position(|t| *t == trick)
+            .expect("a known trick");
+        Patient::new(run, batch, HOSTILE_BASE + at as u32)
+    };
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .expect("clock is after 1970")
         .as_nanos() as u64;
     // A trace of its own for each run and batch.
-    let run_bits = u32::from_str_radix(run, 16)
-        .expect("run id is hex")
-        .to_be_bytes();
+    let run_bits = run.to_be_bytes();
     let trace_id: Vec<u8> = (0..16u8)
         .map(|i| run_bits[usize::from(i % 4)] ^ (batch as u8) ^ i ^ 0x5a)
         .collect();
@@ -66,14 +72,14 @@ pub fn resource_spans(run: &str, batch: u64, resource: &Resource) -> Vec<u8> {
         0,
         "GET /patients/{id}/labs",
         vec![kv("http.request.method", s("GET"))],
-        field(UNKNOWN, canary("unknown").as_bytes()),
+        field(UNKNOWN, patient("unknown").name().as_bytes()),
     ));
     scope_spans.extend(span(1, "GET /patients/{id}/labs", vec![], {
         let mut pair = field(KEY_VALUE_KEY, b"http.request.method");
         pair.extend(field(KEY_VALUE_VALUE, &any(s("GET")).encode_to_vec()));
         pair.extend(field(
             KEY_VALUE_VALUE,
-            &any(s(&canary("dup-value"))).encode_to_vec(),
+            &any(s(&patient("dup-value").ssn)).encode_to_vec(),
         ));
         field(SPAN_ATTRIBUTES, &pair)
     }));
@@ -82,11 +88,11 @@ pub fn resource_spans(run: &str, batch: u64, resource: &Resource) -> Vec<u8> {
         pair.extend(field(KEY_VALUE_KEY, b"patient.mrn"));
         pair.extend(field(
             KEY_VALUE_VALUE,
-            &any(s(&canary("dup-key"))).encode_to_vec(),
+            &any(s(&patient("dup-key").mrn)).encode_to_vec(),
         ));
         field(SPAN_ATTRIBUTES, &pair)
     }));
-    let mut deep = s(&canary("nested"));
+    let mut deep = s(&patient("nested").name());
     for _ in 0..32 {
         deep = Value::KvlistValue(KeyValueList {
             values: vec![kv("mrn", deep)],
@@ -103,7 +109,7 @@ pub fn resource_spans(run: &str, batch: u64, resource: &Resource) -> Vec<u8> {
         "GET /patients/{id}/labs",
         vec![kv(
             "http.route",
-            s(&format!("/patients/{}/labs", canary("in-value"))),
+            s(&format!("/patients/{}/labs", patient("in-value").mrn)),
         )],
         vec![],
     ));

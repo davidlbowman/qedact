@@ -1,42 +1,75 @@
-# The QEDact demo: generator -> qedact -> Collector -> LGTM.
-#   docker compose up -d        Grafana is at http://localhost:3000 (GRAFANA_PORT to change)
-#   ./scripts/leakcheck.sh      one run, then a search of the backend for its PHI canaries
-# COLLECTOR_CONFIG=collector-passthrough.yaml turns the Collector's own redaction off.
+# The qedact demo: generator -> Collector -> qedact (with Presidio) -> LGTM.
+#   docker compose up -d --build   Grafana is at http://localhost:3000 (GRAFANA_PORT to change)
+#   ./scripts/leakcheck.sh         one run, then a search of the backend for its planted PHI
+# QEDACT_MODE=flag reports findings without redacting anything, to see what leaks.
+#
+# Three networks keep the paths narrow: apps and the Collector reach only qedact (ingest),
+# Presidio reaches nothing (detect), and only qedact reaches the backend (egress).
 
 services:
   lgtm:
     image: grafana/otel-lgtm:0.44.0
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - ./deploy/grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/qedact.yaml:ro
+      - ./deploy/grafana/alerting.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/qedact.yaml:ro
+      - ./deploy/grafana/qedact-dashboard.json:/etc/qedact/grafana/qedact-dashboard.json:ro
+    networks: [egress]
+
+  presidio:
+    build: ./deploy/presidio
+    image: qedact-presidio
+    environment:
+      WORKERS: "2"
+    networks: [detect]
+
+  qedact:
+    build: .
+    image: qedact
+    environment:
+      QEDACT_UPSTREAM: http://lgtm:4318
+      QEDACT_PRESIDIO: http://presidio:3000
+      QEDACT_MODE: ${QEDACT_MODE:-redact}
+    volumes:
+      - ./deploy/qedact.toml:/etc/qedact/qedact.toml:ro
+    networks: [ingest, detect, egress]
+    depends_on:
+      presidio:
+        condition: service_healthy
+      lgtm:
+        condition: service_started
 
   collector:
     image: otel/opentelemetry-collector-contrib:0.167.0
-    command: ["--config=/etc/qedact/${COLLECTOR_CONFIG:-collector.yaml}"]
+    command: ["--config=/etc/qedact/collector.yaml"]
     volumes:
-      - ./deploy:/etc/qedact:ro
-    depends_on: [lgtm]
-
-  # Until the Rattle build exists, a plain nginx proxy stands in for qedact.
-  qedact:
-    image: nginx:1.31.11-alpine
-    volumes:
-      - ./deploy/placeholder-nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./deploy/collector.yaml:/etc/qedact/collector.yaml:ro
     ports:
       - "127.0.0.1:${QEDACT_PORT:-4318}:4318"
-    depends_on: [collector]
-
-  generator:
-    build: ./tools
-    image: qedact-tools
-    environment:
-      OTLP_ENDPOINT: http://qedact:4318
-      LOOP_SECONDS: "10"
+    networks: [ingest]
     depends_on: [qedact]
 
+  generator:
+    image: qedact
+    entrypoint: ["generator"]
+    environment:
+      OTLP_ENDPOINT: http://collector:4318
+      LOOP_SECONDS: "10"
+    networks: [ingest]
+    depends_on: [collector]
+
   leakcheck:
-    image: qedact-tools
+    image: qedact
     entrypoint: ["leakcheck"]
     environment:
       TEMPO_URL: http://lgtm:3200
       LOKI_URL: http://lgtm:3100
+    networks: [egress]
     profiles: [check]
+
+networks:
+  ingest: {}
+  detect:
+    internal: true
+  egress: {}

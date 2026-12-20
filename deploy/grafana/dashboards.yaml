@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: qedact
+    type: file
+    options:
+      path: /etc/qedact/grafana/qedact-dashboard.json
+      foldersFromFilesStructure: false

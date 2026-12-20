@@ -9,3 +9,4 @@ clap = { version = "4.6.10", features = ["derive", "env"] }
 opentelemetry-proto = { version = "0.33.1", default-features = false, features = ["gen-tonic-messages", "trace", "logs"] }
 prost = "0.14.6"
 ureq = "3.6.0"
+synth = { path = "../synth" }

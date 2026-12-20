@@ -1,169 +1,162 @@
 # QEDact
 
-**Telemetry redaction you can prove.**
+**Find and redact PHI and PII that gets logged by accident.**
 
-QEDact is a sidecar proxy for OpenTelemetry that removes protected health information (PHI) from traces, logs and metrics before they leave the host. It is written in [Rattle](https://github.com/anthropics/rattle), a Rust-like language whose programs are proven correct down to the x86-64 executable. The goal is a redaction layer whose guarantee is a theorem, not a test suite.
+QEDact is a service in an OpenTelemetry pipeline. It scans every trace, log and metric for protected health information (PHI) and other personal information (PII), redacts what it finds, and flags where it came from, so the code that logged it can be fixed. It doesn't need to know the data beforehand. Detection is done by [Presidio](https://github.com/data-privacy-stack/presidio), the standard open-source detector, running two NER models alongside pattern and checksum recognizers. qedact itself is a small Rust service that connects Presidio to the pipeline.
 
-> **Status: early work.** The demo stack, synthetic data generator and leak checker work today. The first verified pieces are done: a `traceparent` parser and the protobuf wire format. The proxy itself isn't written yet: an nginx pass-through stands in for it. Rattle is an unaudited research preview, so QEDact should only ever be one layer of defence, never the only thing between real PHI and a backend.
+> **Status: working demo.** Detection is statistical, so it can't promise to catch everything. QEDact is one layer of defense, not the only thing between real PHI and a backend; see [what it doesn't do](#what-it-doesnt-do). Its demo uses synthetic data only. Never point it at real patient data without your own testing and review.
 
-## Why
-
-Telemetry is a common way for patient data to leak: an MRN in a URL, a name in a span, a SQL statement in an attribute. The usual fix is the OpenTelemetry Collector's redaction processor. It's configuration with no guarantee, and it only looks at attributes. Our demo shows what still gets through it:
+## How it works
 
 ```
-$ ./scripts/leakcheck.sh          # the Collector's redaction processor on, nothing else
-LEAKED through:
-    10  logs.body
-     5  traces.batches.scopeSpans.spans.name
-     5  traces.batches.scopeSpans.spans.status.message
-FAIL: PHI canaries reached the backend
+app (OTel SDK) ──▶ OTel Collector ──▶ qedact ──▶ backend
+                                       │
+                                       └──▶ Presidio (detection; no network access)
 ```
 
-Hand-made protobuf does worse. With `HOSTILE=1`, the generator adds tricks that are valid OTLP but hide PHI from a proxy that reads it naively, and three of five get past the redaction processor:
+For each request, qedact:
 
-```
-$ HOSTILE=1 ./scripts/leakcheck.sh
-     1  ...attributes[http.request.method]  (hostile: dup-value)   the value field twice: last one wins
-     1  ...attributes[http.route]  (hostile: in-value)             PHI inside an allowed value
-     1  ...attributes[lab.panel][mrn]×32  (hostile: nested)        PHI nested under an allowed key
-```
+1. **Decodes the OTLP protobuf** and visits every string an app could have put PHI in. That covers resource, scope, span, event, link, log and metric attributes, at any nesting depth, plus span names, status messages, log bodies, event names, and metric names and descriptions.
+2. **Takes JSON apart.** A string with JSON in it, such as `loaded patient {"name": ...}`, is parsed, and each value is scanned on its own. A JSON dump scanned as one text confuses the models.
+3. **Redacts values under sensitive keys whole**, without asking Presidio. These are keys like `patient.*`, `*.mrn`, `*.ssn`, `dob`, `*email*`, `enduser.*`, `client.address`, and headers like `authorization` and `x-*`. Their names say what they carry, and a bare `48291337` can't be recognized as an MRN without them.
+4. **Sends every other string to Presidio** in batches, and caches the answers.
+5. **Replaces each detection with its type**, as in `lab results ready for <PERSON> (<MEDICAL_RECORD_NUMBER>)`, and forwards the request.
+6. **Reports a finding for each kind of identifier in each field.** A finding is a log record of the service `qedact`, linked to the trace it came from. It never contains the value.
 
-The other two, an unknown field number and a duplicated key, are stopped because the Collector decodes the message properly. A proxy that inspects bytes without decoding them exactly as the Collector does would pass them too.
+It **fails closed**. If Presidio can't be reached, qedact answers 503 and forwards nothing. The Collector keeps the data and retries, and it goes through once detection is back.
 
-QEDact's policy is default-deny across the whole OTLP message, and its correctness is proven, not tested.
+### Detection
 
-## Architecture
+Presidio runs three kinds of recognizer:
 
-```
-app (OTel SDK) ──localhost:4318──▶ qedact ──▶ OTel Collector ──TLS──▶ backend
-```
+- **Two NER models** for names, places and dates in free text. Each one catches names the other misses.
+  - [Stanford's clinical de-identification model](https://huggingface.co/StanfordAIMI/stanford-deidentifier-base) was trained on radiology reports. It's the one Presidio's own config recommends.
+  - [`dslim/bert-base-NER`](https://huggingface.co/dslim/bert-base-NER) is a general model, trained on news.
+- **Pattern and checksum recognizers** for emails, phone numbers, SSNs and ITINs, credit cards, IBANs, IP addresses, URLs, dates, and US passport, driver's license and bank numbers.
+- **US healthcare recognizers**, which Presidio ships turned off: Medicare beneficiary IDs, health plan member IDs, claim, prescription, prior authorization and referral numbers, and medical licenses. qedact also adds two of its own:
+  - **MRNs.** These have no standard shape, so this recognizer is site-specific; edit it to match yours.
+  - **ZIP codes**, after a state or near words like "zip".
 
-- **qedact** runs next to each app: in the same pod, task or host. It accepts OTLP/HTTP protobuf on localhost, redacts, and forwards to the Collector. It does nothing else.
-- **The Collector** does everything qedact deliberately doesn't: TLS, authentication, batching, retries, and its own redaction processor as a second layer.
-- **The backend** can be anything that speaks OTLP. The demo uses `grafana/otel-lgtm`.
+The setup is in `deploy/presidio/`. `deploy/qedact.toml` sets three things:
+- which keys are redacted whole, and which are left alone (only identity the deployment sets, like `service.name`);
+- the score thresholds;
+- which detections are ignored. By default these are organizations, which aren't among HIPAA's identifiers and are the models' most common false positive.
 
-Rules for running it:
+### Flagging
 
-- **Fail closed.** Apps send only to qedact, with no fallback route to the Collector. If qedact is down, telemetry is lost rather than leaked.
-- **Two layers.** Keep the Collector's redaction processor on, with the same allowlist.
-- **Narrow egress.** Only the Collector can reach the network. qedact can reach only the Collector.
-- **Timeouts and restarts.** Rattle proves that qedact never crashes or hangs on any input, but not how fast it answers. It runs with socket timeouts, a health check and automatic restarts.
+Findings go to the same backend as the data, as logs of the service `qedact`. Each finding has these attributes:
+- `qedact.entity`, `qedact.field` and `qedact.detector`;
+- `qedact.source.service`, and `qedact.count`.
 
-## The policy
+Each is also linked to the trace and span it came from.
 
-The policy is an allowlist. Each allowed key gets one rule, and anything not listed is dropped:
+- **The Grafana dashboard** *qedact: PHI and PII in telemetry* shows:
+  - redactions by kind over time;
+  - a table of the service and field each one came from;
+  - the findings themselves, each linked to its trace.
 
-- **keep, if the value has the right shape:** `http.request.method` from a fixed list, `http.response.status_code` as an integer, `service.name` and `db.system.name` from the values the policy names
-- **template:** `url.path` `/patients/88231/labs` becomes `/patients/{id}/labs`
-- **constant:** `enduser.id` becomes `"redacted"`
-- **drop (the default):** everything else, such as `url.query`, `db.query.text`, `exception.message`, `client.address` and log bodies
+  Fix the table's rows at the source. Redaction is the safety net.
+- **The alert** *PHI or PII found in telemetry* fires when anything is redacted. Add a contact point to send it somewhere.
+- **qedact's own stdout** gets each finding too, as a JSON line.
 
-A rule checks the value as well as the key, since an allowed key can carry anything. A value that doesn't fit its rule is dropped, and so is any array or map under a kept key unless the policy describes it.
+**Flag mode** (`QEDACT_MODE=flag`) reports findings and forwards the data unchanged. Use it to try a policy on a service before turning redaction on.
 
-Two choices follow from HIPAA's Safe Harbor rules. Identifiers are dropped or replaced, never hashed, because a hash of an identifier is still derived from it. IP addresses are dropped, because they're one of the 18 identifiers.
+## Try it
 
-Span names and status messages are free text, so the policy covers them too: a span name is kept only if it matches an allowed template, and is otherwise replaced.
-
-## What will be proven
-
-1. **Parsing is total.** Any input bytes give a forwarded request or a clean rejection. qedact never panics or hangs, and nesting depth has an explicit limit.
-2. **Only approved data leaves.** Every attribute sent upstream has an allowed key, and its value obeys that key's rule.
-3. **Dropped data has no effect.** Change any dropped value and the bytes sent upstream are identical. This also rules out leaks through lengths, ordering or encoding quirks.
-4. **The output is exactly the redacted input.** The bytes written to the Collector equal `encode(redact(policy, decode(request)))`, stated over the program's system calls.
-
-The proofs assume Rattle's trusted base: its proof checker, compiler front end, and models of x86 and Linux. See Rattle's [threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md).
-
-Out of scope: TLS, authentication, gRPC, buffering and retries, and any claim about speed. Whether a policy is the right one is also out of scope: the proof says the policy is enforced exactly, and a person still reviews the allowlist.
-
-## Try the demo
-
-You need Docker. The Rattle toolchain isn't needed to run the demo.
+You need Docker. The first build downloads the models and takes a few minutes.
 
 ```sh
-docker compose up -d              # Grafana at http://localhost:3000
-./scripts/leakcheck.sh            # one run through qedact, then a search for its canaries
-COLLECTOR_CONFIG=collector-passthrough.yaml ./scripts/leakcheck.sh   # no Collector redaction
+docker compose up -d --build      # Grafana at http://localhost:3000
+./scripts/leakcheck.sh            # one run through qedact, then a search for its PHI
 HOSTILE=1 ./scripts/leakcheck.sh  # also send hand-made protobuf that hides PHI
+QEDACT_MODE=flag ./scripts/leakcheck.sh   # flag mode: everything is reported, nothing redacted
 ```
 
-If ports 3000 or 4318 are taken, set `GRAFANA_PORT` and `QEDACT_PORT`.
+If ports 3000 or 4318 are taken, set `GRAFANA_PORT` and `QEDACT_PORT`. Then open the qedact dashboard in Grafana.
 
-The generator sends a clinic's traces and logs full of **synthetic** PHI: names, MRNs, emails, dates of birth and addresses, placed in attributes, nested maps and arrays, span names, events, status messages and log bodies. Every value carries a canary, `phi-<run id>`. The leak checker fetches the run back from Tempo and Loki, names every field a canary came through, and passes only if the run's data arrived and no canary did.
+**The generator** sends a clinic's traces and logs with synthetic PHI. It's logged the ways PHI really gets logged by accident:
+- interpolated into log messages and errors, and dumped as JSON;
+- in SQL text and URLs;
+- in span names and status messages;
+- in attributes, including nested maps and arrays.
 
-Never point any of this at real patient data.
+Each run's patients are a pure function of its run id. Names come from fixed lists, phone numbers from the fictional 555-01xx range, emails from `example.org`, and IP addresses from documentation ranges.
 
-## Editor
+**The leak checker** rebuilds every value the run planted and searches Tempo and Loki for it. It passes only if the run's data arrived and none of its PHI did. It also reports two things:
+- whether text that isn't PHI arrived intact, as a check for over-redaction;
+- the findings qedact reported for the run.
 
-For Neovim with LazyVim, `./scripts/install-nvim.sh` sets up Rattle and AnTT:
+```
+Planted values that reached the backend:
+    full name                  0 of   5
+    medical record number      0 of   5
+    social security number     0 of   5
+    date of birth              0 of  15
+    ...
+    health plan member id      0 of   5
 
-- **`.rt` files** get `editors/tree-sitter-rattle`, which is tree-sitter-rust plus Rattle's contracts, `ghost` items and level parameters. The AnTT inside a contract's braces is highlighted as AnTT.
-- **`.antt` files** get AnTT's own grammar, and its language server (`antt lsp`) for diagnostics, hover, go-to-definition and formatting, wherever an `antt-project.json` says how to find the imports. A crate's `specs/` has one. Its `proofs/` import what the compiler generates, so they get colors in the editor and goals from the build.
+qedact's findings for this run, by entity:
+     20  DATE_TIME
+     30  MEDICAL_RECORD_NUMBER
+     35  PERSON
+     60  SENSITIVE_KEY
+     ...
 
-It needs the `tree-sitter` command, Node and a C compiler, and `antt` from the Rattle build for the language server.
+PASS: data arrived and no planted PHI reached the backend
+```
+
+**The hostile tricks** are valid OTLP built to hide PHI from a proxy that reads it naively. All five are caught. qedact decodes protobuf as the Collector does, so:
+- unknown fields are dropped;
+- a duplicated field resolves to its last copy;
+- a value 32 maps deep is still scanned.
+
+Nesting is bounded by a check that doesn't recurse, so a nesting bomb is refused rather than overflowing the stack.
+
+## Running it for real
+
+- **Put qedact between two Collectors.** Apps send to the first Collector, which batches and retries into qedact. qedact forwards to a second Collector, which handles TLS, authentication and export to the vendor.
+  - `QEDACT_UPSTREAM` is where qedact forwards to.
+  - `QEDACT_UPSTREAM_HEADERS` adds headers such as an API key.
+- **Narrow the network paths.** Apps and the first Collector reach only qedact. Presidio reaches nothing. Only qedact reaches the egress. `compose.yaml` does this with three networks.
+- **No fallback route.** Apps send only to the first Collector, with no route around qedact. If qedact or Presidio is down, telemetry queues and then drops rather than leaking.
+- **Size Presidio for your volume.**
+  - On CPU, with both models, each new text takes about 100 ms. The cache absorbs repeated text, such as span names and templated messages.
+  - Give Presidio more `WORKERS`, run several replicas, or use a GPU (`deploy/presidio/Dockerfile`).
+- **Start in flag mode,** check the findings for false positives, adjust `qedact.toml` and the MRN recognizer, then switch to `redact`.
+- **Keep the backend under a BAA** and treat it as a PHI system anyway. Redaction reduces exposure, but it isn't a guarantee.
+
+## What it doesn't do
+
+- **It can miss PHI.** NER models miss some names, especially unusual ones, names in short fragments, and names in languages other than English. Patterns miss identifiers with unexpected shapes. Measure it on your own data: point the leak checker's approach at samples of your telemetry.
+- **It can redact things that aren't PHI.** Examples are a product named after a person, or a number that looks like an MRN. Flag mode exists to find these before enforcing.
+- **It doesn't scan everything.**
+  - Numbers aren't scanned. An MRN logged as an integer is caught only by key rules.
+  - Bytes that aren't UTF-8 text aren't scanned.
+  - In attribute keys, only unambiguous kinds such as emails, SSNs and MRNs are redacted.
+- **No OTLP/JSON or gRPC into qedact.** The Collector in front converts both to protobuf over HTTP.
+- **No images or files.** CSAM detection, if it's needed later, is a different problem:
+  - Detection works by hash-matching against known material, for example PhotoDNA or Thorn's Safer, under agreements with organizations such as NCMEC.
+  - It comes with legal reporting duties.
+  - It applies to uploads and attachments, not telemetry.
+
+  qedact's detector is the place a plug-in would go, but that would need its own design and legal review.
 
 ## Layout
 
-- `qedact/`: the Rattle code, specs and proofs, as a Bazel module
-  - `traceparent/`: the W3C `traceparent` header, verified
-  - `wire/`: the protobuf wire format (varints, keys, fields), verified
-- `tools/`: Rust tools, built with cargo
-  - `generator`: synthetic clinic telemetry with PHI canaries
-  - `leakcheck`: searches the backend for a run's canaries
-- `deploy/`: Collector configs and the placeholder proxy
+- `qedact/`: the service, in Rust
+- `tools/`: `generator`, `leakcheck`, and `synth`, the synthetic patients they share
+- `deploy/`:
+  - `presidio/`: Presidio's image, models and recognizers
+  - `qedact.toml`: the policy
+  - `collector.yaml`: the Collector in front
+  - `grafana/`: the dashboard and alert
 - `compose.yaml`: the demo stack
-- `editors/`: the Rattle tree-sitter grammar and the Neovim plugin
-- `scripts/`: `leakcheck.sh`, `build-rattle.sh` for the compiler, and `install-nvim.sh`
-- `third_party/rattle/`: Rattle, pinned as a submodule, since the project isn't maintained
+- `rattle/`: an earlier approach, paused. It was a redaction proxy proven correct in [Rattle](https://github.com/anthropics/rattle), with a verified `traceparent` parser and protobuf wire format. Its guarantee was "only allowlisted data leaves", which can't find PHI it wasn't told about, so detection replaced it. `scripts/build-rattle.sh` and `editors/` support it.
 
-## Plan
-
-- [x] Demo stack, generator and leak checker
-- [x] Hostile inputs in the generator: unknown fields, duplicated fields, deep nesting, PHI in allowed values
-- [x] 0. Rattle toolchain built, and its sample `cat` program verifies
-- [x] 1. W3C `traceparent` parser, proven total and round-trip correct
-- [x] 2. Protobuf wire format (varints, tags, length limits), proven total and round-trip correct
-- [ ] 3. OTLP trace messages, decode and encode, with a round-trip proof
-- [ ] 4. Policy and redaction, with theorems 2 and 3
-- [ ] 5. Command-line scrubber, stdin to stdout
-- [ ] 6. HTTP/1.1 listener and forwarder with theorem 4; replaces the placeholder
-- [ ] 7. Logs and metrics, under the same theorems
-
-
-## Building qedact
-
-Rattle has no prebuilt compiler, so it's built from source once. That takes 4–6 hours and needs x86-64 Linux with AVX2, 32 GiB of memory, about 10 GB of disk, gcc, rustup and [Bazelisk](https://github.com/bazelbuild/bazelisk) installed as `bazel`.
+## Development
 
 ```sh
-git submodule update --init
-./scripts/build-rattle.sh
+cargo test                        # unit tests: policy, detection merging, JSON, nesting
+cargo clippy --all-targets
+docker compose up -d --build qedact   # rebuild and restart the service
 ```
-
-The script also handles Ubuntu 25.10 and later, whose default coreutils aren't GNU's, which Rattle's build needs.
-
-Then, from `qedact/`, verify everything:
-
-```sh
-bazel build //...
-```
-
-A build that exits 0 is the verdict: every function meets its contract, and every theorem in `proofs/` is proved. While working on proofs, `bazel run //traceparent:traceparent.dev` prints the open goals in a second or so.
-
-### What `traceparent` proves
-
-- `parse` returns exactly what the spec in `specs/Lib.antt` says, for any bytes, and never panics or loops. The spec follows the W3C header: lowercase hex only, version `ff` refused, version `00` exactly 55 bytes, later versions extended after a dash, and all-zero ids refused.
-- `format` writes the version-00 header for its fields.
-- `round_trip`: a formatted header parses back to the same fields.
-- `canonical`: a version-00 header that parses is exactly what its fields format to, so each header has one spelling.
-
-Breaking the code on purpose, with an off-by-one length, accepted capitals, a skipped all-zero check or a wrong digit in `format`, makes the build fail.
-
-### What `wire` proves
-
-- `read_varint` and `read_field` return exactly what the spec gives, for any bytes, and never panic or loop. A varint takes at most 10 bytes and fits in 64 bits. A field's number is between 1 and 2^29 − 1, its wire type is a varint, fixed64, length-delimited or fixed32 (groups and unknown types are refused), and a length-delimited payload must fit in what is left.
-- The arithmetic can't overflow, and each offset that `read_field` returns lies within its input.
-- `varint-round_trip`, `varint_field-round_trip` and `bytes_field-round_trip`: what `write_varint`, `write_varint_field` and `write_bytes_field` write reads back to the same values, whatever bytes follow.
-
-Readers accept varints with extra zero groups, as protobuf does, so the reverse doesn't hold: reading and writing again can shorten them.
-
-Here too the build fails if the code is broken on purpose: a fixed64 field that needs 7 bytes, a wrong payload offset, field number 0 allowed, or a wrong length written.
-

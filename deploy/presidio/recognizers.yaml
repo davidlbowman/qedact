@@ -1,0 +1,78 @@
+# Presidio's recognizers for qedact: its general ones, plus the US healthcare ones it ships
+# turned off. Two NER models find names, places and dates: Stanford's clinical model, set in
+# nlp.yaml, and a general one below. Each catches names the other misses: the clinical model was
+# trained on radiology reports, the general one on news, and log lines are neither.
+supported_languages:
+  - en
+global_regex_flags: 26
+
+recognizers:
+  # A second NER model. Presidio passes labels it can't map through as they are, so all four of
+  # the model's labels are mapped; qedact.toml ignores ORGANIZATION and MISC.
+  - name: HuggingFaceNerRecognizer
+    type: predefined
+    supported_languages: [en]
+    model_name: dslim/bert-base-NER
+    aggregation_strategy: simple
+    label_mapping: {PER: PERSON, LOC: LOCATION, ORG: ORGANIZATION, MISC: MISC}
+
+  # The NLP engine's own recognizer, which runs the clinical model of nlp.yaml.
+  - {name: TransformersRecognizer, type: predefined, supported_languages: [en]}
+
+  # General identifiers.
+  - {name: EmailRecognizer, type: predefined}
+  - {name: PhoneRecognizer, type: predefined}
+  - {name: IpRecognizer, type: predefined}
+  - {name: UrlRecognizer, type: predefined}
+  - {name: DateRecognizer, type: predefined}
+  - {name: MacAddressRecognizer, type: predefined}
+  - {name: UuidRecognizer, type: predefined}
+  - {name: IbanRecognizer, type: predefined}
+  - {name: CryptoRecognizer, type: predefined}
+  - name: CreditCardRecognizer
+    type: predefined
+    supported_languages:
+      - language: en
+        context: [credit, card, visa, mastercard, cc, amex, discover]
+
+  # US government identifiers.
+  - {name: UsSsnRecognizer, type: predefined, supported_languages: [en], country_code: us}
+  - {name: UsItinRecognizer, type: predefined, supported_languages: [en], country_code: us}
+  - {name: UsLicenseRecognizer, type: predefined, supported_languages: [en], country_code: us}
+  - {name: UsPassportRecognizer, type: predefined, supported_languages: [en], country_code: us}
+  - {name: UsBankRecognizer, type: predefined, supported_languages: [en], country_code: us}
+
+  # US healthcare identifiers, off in Presidio's defaults.
+  - {name: UsMbiRecognizer, type: predefined, supported_languages: [en], country_code: us}
+  - {name: UsHealthInsuranceMemberIdRecognizer, type: predefined, supported_languages: [en], country_code: us}
+  - {name: UsClaimNumberRecognizer, type: predefined, supported_languages: [en], country_code: us}
+  - {name: UsPrescriptionNumberRecognizer, type: predefined, supported_languages: [en], country_code: us}
+  - {name: UsPriorAuthorizationNumberRecognizer, type: predefined, supported_languages: [en], country_code: us}
+  - {name: UsReferralNumberRecognizer, type: predefined, supported_languages: [en], country_code: us}
+  - {name: MedicalLicenseRecognizer, type: predefined, country_code: us}
+
+  # Medical record numbers have no standard shape, so this one is site-specific: a number of
+  # six to ten digits, prefixed MRN or near words like "patient". Edit it to match your MRNs.
+  - name: MrnRecognizer
+    type: custom
+    supported_language: en
+    supported_entity: MEDICAL_RECORD_NUMBER
+    patterns:
+      - {name: prefixed, regex: "\\bMRN[-: #]*[A-Z0-9]{5,12}\\b", score: 0.9}
+      - {name: digits, regex: "\\b\\d{6,10}\\b", score: 0.1}
+    context: [mrn, medical, record, patient, chart, pt]
+
+  # US ZIP codes. A full ZIP is an identifier under HIPAA's Safe Harbor rule. After a state's
+  # abbreviation it's an address; alone, five digits are only a ZIP near words like "zip".
+  - name: UsZipRecognizer
+    type: custom
+    supported_language: en
+    supported_entity: US_ZIP_CODE
+    patterns:
+      - name: after a state
+        # (?-i:...) makes the state case-sensitive, unlike Presidio's other regexes: "in 12345 ms"
+        # isn't Indiana.
+        regex: "\\b(?-i:A[KLRZ]|C[AOT]|D[CE]|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY]),?\\s+\\d{5}(?:-\\d{4})?\\b"
+        score: 0.7
+      - {name: alone, regex: "\\b\\d{5}(?:-\\d{4})?\\b", score: 0.05}
+    context: [zip, zipcode, postal, postcode, address]

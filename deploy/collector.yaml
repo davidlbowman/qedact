@@ -1,49 +1,49 @@
-# The Collector as qedact's second layer: its redaction processor with the same default-deny
-# allowlist. It can't template url.path, so it drops it.
+# The Collector in front of qedact. Apps send here. It batches, limits memory and, when qedact
+# answers 503 because it can't scan, keeps the data and retries: nothing goes past unscanned.
+# It reaches only qedact, on the compose network `ingest`.
 receivers:
   otlp:
     protocols:
       http:
         endpoint: 0.0.0.0:4318
+      grpc:
+        endpoint: 0.0.0.0:4317
 
 processors:
-  redaction:
-    allow_all_keys: false
-    allowed_keys:
-      - service.name
-      - service.instance.id
-      - service.version
-      - deployment.environment.name
-      - http.request.method
-      - http.route
-      - http.response.status_code
-      - url.scheme
-      - db.system.name
-      - db.namespace
-      - db.operation.name
-      - db.collection.name
-      - exception.type
-      - lab.panel
-    blocked_values:
-      - "MRN-[A-Za-z0-9-]+"
-      - "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"
-    summary: info
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 20
 
 exporters:
-  otlphttp:
-    endpoint: http://lgtm:4318
+  otlphttp/qedact:
+    endpoint: http://qedact:4318
+    compression: gzip
+    timeout: 60s
+    retry_on_failure:
+      enabled: true
+      initial_interval: 2s
+      max_interval: 30s
+      max_elapsed_time: 10m
+    sending_queue:
+      enabled: true
+      queue_size: 1000
+      # Batches go to qedact whole, so Presidio sees many texts at once.
+      batch:
+        flush_timeout: 2s
+        min_size: 512
 
 service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [redaction]
-      exporters: [otlphttp]
+      processors: [memory_limiter]
+      exporters: [otlphttp/qedact]
     logs:
       receivers: [otlp]
-      processors: [redaction]
-      exporters: [otlphttp]
+      processors: [memory_limiter]
+      exporters: [otlphttp/qedact]
     metrics:
       receivers: [otlp]
-      processors: [redaction]
-      exporters: [otlphttp]
+      processors: [memory_limiter]
+      exporters: [otlphttp/qedact]

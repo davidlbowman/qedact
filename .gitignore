@@ -1,9 +1,9 @@
 # Rust
-/tools/target/
+/target/
 
 # Bazel
-/qedact/bazel-*
-/qedact/MODULE.bazel.lock
+/rattle/bazel-*
+/rattle/MODULE.bazel.lock
 
 # Local build helpers and logs
 /third_party/.gnu-coreutils/

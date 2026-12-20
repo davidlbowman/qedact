@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["generator", "leakcheck"]
+members = ["qedact", "tools/generator", "tools/leakcheck", "tools/synth"]
 
 [workspace.package]
 edition = "2024"

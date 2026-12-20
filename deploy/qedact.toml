@@ -1,0 +1,50 @@
+# qedact's policy. Every string in every trace, log and metric is scanned for PHI and PII,
+# except where this file says otherwise.
+
+[keys]
+# Attributes whose whole value is redacted, whatever it holds: their names say they carry
+# identifiers, so qedact doesn't rely on detection for them. Each pattern must match the whole
+# key. Nested keys are matched alone: in `patient = {mrn = ...}`, both `patient` and `mrn` match.
+redact = [
+    # A key with one of these words as a dotted, dashed or underscored part of it. Plain
+    # `address` isn't one: `server.address` is a host name.
+    '(?i)(.*[._-])?(patient|mrn|ssn|sin|dob|birth_?date|date_of_birth|email|e-?mail|phone|mobile|fax|(home|mailing|street|postal|billing|shipping)_?address|street|postal_?code|zip|first_?name|last_?name|full_?name|surname|member_?id|insurance|password|passwd|secret|token|api_?key|credentials?)([._-].*)?',
+    # A key that is just `address`, as in a JSON dump or a nested map.
+    '(?i)address',
+    # OpenTelemetry's attributes for the user and their client.
+    'enduser\..*',
+    'user\.(id|name|full_name|email|hash)',
+    'client\.(address|port)',
+    'source\.address',
+    'network\.peer\.address',
+    # Request and response headers that carry credentials or identities.
+    '(?i)http\.(request|response)\.header\.(authorization|cookie|set-cookie|proxy-authorization|x-.*)',
+]
+# Attributes left as they are. Only identity the deployment sets, never something the app writes:
+# an app can put PHI under any key it uses.
+skip = [
+    'service\.(name|namespace|version|instance\.id)',
+    'deployment\.environment(\.name)?',
+    'telemetry\.(sdk|distro)\..*',
+]
+
+[detect]
+# Presidio's language, and the lowest score that counts as a detection.
+language = "en"
+score_threshold = 0.4
+# Text shorter than this is not sent to Presidio.
+min_length = 3
+# Found but not redacted. Organizations aren't among HIPAA's identifiers, and they're the name
+# models' most frequent false positive: a clinic's own name, a vendor, a lab panel like `CMP`.
+# MISC is the general model's catch-all.
+ignore_entities = ["ORGANIZATION", "MISC"]
+
+[detect.entity_thresholds]
+# Presidio scores a dotted name like `clinic.lab_results` 0.5 as a URL; a URL with a scheme
+# scores 0.6.
+URL = 0.6
+
+[detect.keys]
+# Attribute keys are scanned too, but only for these: kinds with an unambiguous shape. A name
+# model's guess would rename the attribute, and keys rarely hold PHI.
+entities = ["EMAIL_ADDRESS", "US_SSN", "PHONE_NUMBER", "CREDIT_CARD", "IP_ADDRESS", "MEDICAL_RECORD_NUMBER", "US_HEALTH_INSURANCE_MEMBER_ID"]

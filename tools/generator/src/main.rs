@@ -1,16 +1,16 @@
-//! Sends OTLP/HTTP traces and logs that look like a clinic's, full of synthetic PHI.
+//! Sends OTLP/HTTP traces and logs that look like a clinic's, with synthetic PHI logged the ways
+//! it gets logged by accident: in log messages, error text, JSON dumps, SQL, URLs, span names and
+//! attributes.
 //!
-//! Every PHI value carries a canary, `phi-<run id>`, so `leakcheck` can search the backend for
-//! anything that should have been redacted. The resource attribute `service.instance.id` is
-//! `run-<run id>`, which is allowed through, so `leakcheck` can also find the run's data.
+//! The patients come from the `synth` crate, a pure function of the run id, so `leakcheck` can
+//! rebuild every planted value and search the backend for it. The resource attribute
+//! `service.instance.id` is `run-<run id>`, so `leakcheck` can find the run's data.
 //!
 //! The data is built from the protobuf types directly, not through an OTel SDK, so that PHI can
-//! be put where real instrumentation sometimes puts it: span names, nested values, events,
-//! status messages and log bodies.
+//! be put wherever real instrumentation sometimes puts it.
 
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
-use std::net::Ipv6Addr;
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -26,20 +26,21 @@ use opentelemetry_proto::tonic::trace::v1::{
     ResourceSpans, ScopeSpans, Span, Status, span::Event, span::SpanKind, status::StatusCode,
 };
 use prost::Message;
+use synth::Patient;
 
 mod hostile;
 
 #[derive(Parser)]
-#[command(about = "Send synthetic clinic telemetry with planted PHI canaries over OTLP/HTTP")]
+#[command(about = "Send synthetic clinic telemetry with planted PHI over OTLP/HTTP")]
 struct Args {
-    /// Base URL of the OTLP/HTTP receiver: qedact, or the Collector to compare against.
+    /// Base URL of the OTLP/HTTP receiver.
     #[arg(long, env = "OTLP_ENDPOINT", default_value = "http://localhost:4318")]
     endpoint: String,
     /// Run id, eight hex digits. Random if not given.
     #[arg(long, env = "RUN_ID")]
     run_id: Option<String>,
-    /// Patients per batch. Each gives one trace of three spans and two log records.
-    #[arg(long, default_value_t = 5)]
+    /// Patients per batch. Each gives one trace of three spans and four log records.
+    #[arg(long, env = "PATIENTS", default_value_t = 5)]
     patients: u32,
     /// Seconds between batches. With 0, send one batch and exit.
     #[arg(long = "loop", env = "LOOP_SECONDS", default_value_t = 0)]
@@ -49,24 +50,24 @@ struct Args {
     hostile: bool,
 }
 
-const FIRST: [&str; 6] = ["Avery", "Jordan", "Riley", "Morgan", "Casey", "Quinn"];
-const LAST: [&str; 6] = ["Okafor", "Lindqvist", "Tanaka", "Moreau", "Haddad", "Novak"];
-
 fn main() {
     let args = Args::parse();
     let run = args
         .run_id
         .clone()
         .unwrap_or_else(|| format!("{:08x}", random() as u32));
-    assert!(
-        run.len() == 8 && run.chars().all(|c| c.is_ascii_hexdigit()),
-        "run id must be eight hex digits"
-    );
-    println!("run id {run}: canary phi-{run}, service.instance.id run-{run}");
+    let run_bits = u32::from_str_radix(&run, 16)
+        .ok()
+        .filter(|_| run.len() == 8)
+        .unwrap_or_else(|| {
+            eprintln!("run id must be eight hex digits");
+            std::process::exit(2)
+        });
+    println!("run id {run}: service.instance.id run-{run}");
 
     let mut batch = 0u64;
     loop {
-        let (traces, logs) = build_batch(&run, batch, args.patients);
+        let (traces, logs) = build_batch(&run, run_bits, batch, args.patients);
         let spans = traces.resource_spans[0].scope_spans[0].spans.len();
         let records = logs.resource_logs[0].scope_logs[0].log_records.len();
         let resource = traces.resource_spans[0]
@@ -75,10 +76,10 @@ fn main() {
             .unwrap_or_default();
         let (mut traces, logs) = (traces.encode_to_vec(), logs.encode_to_vec());
         if args.hostile {
-            traces.extend(hostile::resource_spans(&run, batch, &resource));
+            traces.extend(hostile::resource_spans(run_bits, batch, &resource));
         }
-        // A one-shot run may start before the receiver is up, so it retries for a few seconds.
-        let attempts = if args.loop_seconds == 0 { 15 } else { 1 };
+        // A one-shot run may start before the receiver is up, so it retries for a while.
+        let attempts = if args.loop_seconds == 0 { 30 } else { 1 };
         let mut sent = Err(String::new());
         for attempt in 1..=attempts {
             sent = post(&args.endpoint, "/v1/traces", traces.clone())
@@ -86,7 +87,7 @@ fn main() {
             if sent.is_ok() || attempt == attempts {
                 break;
             }
-            thread::sleep(Duration::from_secs(1));
+            thread::sleep(Duration::from_secs(2));
         }
         match sent {
             Ok(()) => println!("batch {batch}: sent {spans} spans and {records} log records"),
@@ -113,57 +114,9 @@ fn post(endpoint: &str, path: &str, body: Vec<u8>) -> Result<(), String> {
         .map_err(|e| format!("POST {url}: {e}"))
 }
 
-/// One synthetic patient. Every field is PHI and carries the run's canary.
-struct Patient {
-    name: String,
-    mrn: String,
-    email: String,
-    dob: String,
-    address: Ipv6Addr,
-}
-
-impl Patient {
-    fn new(run: &str, batch: u64, index: u32) -> Self {
-        let tag = format!("phi-{run}-{batch}-{index}");
-        let first = FIRST[index as usize % FIRST.len()];
-        let last = LAST[(index as usize / FIRST.len() + batch as usize) % LAST.len()];
-        let run_bits = u32::from_str_radix(run, 16).expect("run id is hex");
-        Patient {
-            name: format!("{first} {last} {tag}"),
-            mrn: format!("MRN-{tag}"),
-            email: format!(
-                "{}.{}.{tag}@example.org",
-                first.to_lowercase(),
-                last.to_lowercase()
-            ),
-            dob: format!(
-                "19{:02}-0{}-1{} {tag}",
-                40 + index % 50,
-                1 + index % 9,
-                index % 10
-            ),
-            // 2001:db8::/32 is reserved for documentation. leakcheck looks for these too.
-            address: canary_address(run_bits, index),
-        }
-    }
-}
-
-/// The documentation address that carries a run's canary, as leakcheck recomputes it.
-fn canary_address(run_bits: u32, index: u32) -> Ipv6Addr {
-    Ipv6Addr::new(
-        0x2001,
-        0x0db8,
-        0xc0de,
-        (run_bits >> 16) as u16,
-        run_bits as u16,
-        0,
-        0,
-        index as u16 + 1,
-    )
-}
-
 fn build_batch(
     run: &str,
+    run_bits: u32,
     batch: u64,
     patients: u32,
 ) -> (ExportTraceServiceRequest, ExportLogsServiceRequest) {
@@ -175,7 +128,8 @@ fn build_batch(
     let mut records = Vec::new();
 
     for index in 0..patients {
-        let p = Patient::new(run, batch, index);
+        let p = Patient::new(run_bits, batch, index);
+        let name = p.name();
         let trace_id = random_bytes::<16>();
         let (server_id, db_id, render_id) = (
             random_bytes::<8>(),
@@ -198,17 +152,21 @@ fn build_batch(
                 kv("http.response.status_code", Value::IntValue(200)),
                 kv("url.scheme", s("https")),
                 kv("url.path", s(&format!("/patients/{}/labs", p.mrn))),
-                kv("url.query", s(&format!("dob={}&include=all", p.dob))),
-                kv("client.address", s(&p.address.to_string())),
+                kv("url.query", s(&format!("dob={}&include=all", p.dob_iso()))),
+                kv("client.address", s(&p.ip.to_string())),
                 kv("user_agent.original", s("ClinicPortal/4.2 (iPad)")),
                 kv("enduser.id", s(&p.email)),
                 kv("patient.mrn", s(&p.mrn)),
-                kv("patient.name", s(&p.name)),
+                kv("patient.name", s(&name)),
                 // PHI nested in a map, and in an array.
                 kv(
                     "patient",
                     Value::KvlistValue(KeyValueList {
-                        values: vec![kv("mrn", s(&p.mrn)), kv("dob", s(&p.dob))],
+                        values: vec![
+                            kv("mrn", s(&p.mrn)),
+                            kv("dob", s(&p.dob_iso())),
+                            kv("address", s(&format!("{}, {}", p.street, p.city))),
+                        ],
                     }),
                 ),
                 kv(
@@ -242,8 +200,8 @@ fn build_batch(
                 kv(
                     "db.query.text",
                     s(&format!(
-                        "SELECT * FROM lab_results WHERE mrn = '{}'",
-                        p.mrn
+                        "SELECT * FROM lab_results WHERE mrn = '{}' AND ssn = '{}'",
+                        p.mrn, p.ssn
                     )),
                 ),
             ],
@@ -251,12 +209,16 @@ fn build_batch(
         });
 
         // Sloppy instrumentation: PHI in the span's name, an event and its status.
-        let error = format!("no consent on file for {} ({})", p.name, p.mrn);
+        let error = format!(
+            "no consent on file for {name}, born {}, MRN {}",
+            p.dob_long(),
+            p.mrn
+        );
         spans.push(Span {
             trace_id: trace_id.to_vec(),
             span_id: render_id.to_vec(),
             parent_span_id: server_id.to_vec(),
-            name: format!("render lab report for {}", p.name),
+            name: format!("render lab report for {name}"),
             kind: SpanKind::Internal as i32,
             start_time_unix_nano: start + 100_000_000,
             end_time_unix_nano: start + 170_000_000,
@@ -276,36 +238,70 @@ fn build_batch(
             ..Default::default()
         });
 
-        records.push(LogRecord {
-            time_unix_nano: start + 175_000_000,
-            observed_time_unix_nano: start + 175_000_000,
-            severity_number: SeverityNumber::Info as i32,
-            severity_text: "INFO".into(),
-            event_name: "lab.results.ready".into(),
-            body: Some(any(s(&format!(
-                "lab results ready for {} ({})",
-                p.name, p.mrn
-            )))),
-            attributes: vec![
-                kv("patient.mrn", s(&p.mrn)),
-                kv("patient.email", s(&p.email)),
-                kv("lab.panel", s("CMP")),
-            ],
-            trace_id: trace_id.to_vec(),
-            span_id: server_id.to_vec(),
-            ..Default::default()
-        });
-        records.push(LogRecord {
-            time_unix_nano: start + 165_000_000,
-            observed_time_unix_nano: start + 165_000_000,
-            severity_number: SeverityNumber::Error as i32,
-            severity_text: "ERROR".into(),
-            body: Some(any(s(&error))),
-            attributes: vec![kv("exception.type", s("ConsentError"))],
-            trace_id: trace_id.to_vec(),
-            span_id: render_id.to_vec(),
-            ..Default::default()
-        });
+        let log = |at: u64, severity: SeverityNumber, text: &str, span: &[u8; 8], body: String| {
+            LogRecord {
+                time_unix_nano: start + at,
+                observed_time_unix_nano: start + at,
+                severity_number: severity as i32,
+                severity_text: text.into(),
+                body: Some(any(s(&body))),
+                trace_id: trace_id.to_vec(),
+                span_id: span.to_vec(),
+                ..Default::default()
+            }
+        };
+        // A message with PHI interpolated, as a developer debugging something would write it.
+        let mut ready = log(
+            175_000_000,
+            SeverityNumber::Info,
+            "INFO",
+            &server_id,
+            format!(
+                "lab results ready for {name} (MRN {}), phone {}",
+                p.mrn, p.phone
+            ),
+        );
+        ready.event_name = "lab.results.ready".into();
+        ready.attributes = vec![
+            kv("patient.mrn", s(&p.mrn)),
+            kv("patient.email", s(&p.email)),
+            kv("lab.panel", s("CMP")),
+        ];
+        records.push(ready);
+        let mut failed = log(
+            165_000_000,
+            SeverityNumber::Error,
+            "ERROR",
+            &render_id,
+            error.clone(),
+        );
+        failed.attributes = vec![kv("exception.type", s("ConsentError"))];
+        records.push(failed);
+        // A whole object dumped as JSON, a common accident.
+        records.push(log(
+            120_000_000,
+            SeverityNumber::Debug,
+            "DEBUG",
+            &server_id,
+            format!(
+                r#"loaded patient {{"name":"{name}","dob":"{}","ssn":"{}","address":"{}, {}","insurance":{{"member_id":"{}"}}}}"#,
+                p.dob_us(),
+                p.ssn,
+                p.street,
+                p.city,
+                p.member_id
+            ),
+        ));
+        records.push(log(
+            178_000_000,
+            SeverityNumber::Warn,
+            "WARN",
+            &server_id,
+            format!(
+                "eligibility check failed for member {} ({name}); reminder sent to {} at {}",
+                p.member_id, p.email, p.phone
+            ),
+        ));
     }
 
     let resource = Resource {
