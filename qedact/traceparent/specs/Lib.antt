@@ -1,11 +1,9 @@
 -- What the code of `traceparent` has to compute. Bytes and numbers are natural numbers here, and
 -- a header is the list of its bytes.
 
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
-    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
-    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+    Bool, List, None, Option, Some, [], cond, eqb, leb, length, ltb, not, take, drop, true, ℕ,
+    ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌||◌, ◌∷◌
 from native.List use get_or
 
 -- ---- Hex digits

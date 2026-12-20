@@ -10,3 +10,6 @@
 /third_party/logs/
 
 .env
+
+# Generated tree-sitter parser
+/editors/tree-sitter-rattle/src/

@@ -92,6 +92,15 @@ The generator sends a clinic's traces and logs full of **synthetic** PHI: names,
 
 Never point any of this at real patient data.
 
+## Editor
+
+For Neovim with LazyVim, `./scripts/install-nvim.sh` sets up Rattle and AnTT:
+
+- **`.rt` files** get `editors/tree-sitter-rattle`, which is tree-sitter-rust plus Rattle's contracts, `ghost` items and level parameters. The AnTT inside a contract's braces is highlighted as AnTT.
+- **`.antt` files** get AnTT's own grammar, and its language server (`antt lsp`) for diagnostics, hover, go-to-definition and formatting, wherever an `antt-project.json` says how to find the imports. A crate's `specs/` has one. Its `proofs/` import what the compiler generates, so they get colors in the editor and goals from the build.
+
+It needs the `tree-sitter` command, Node and a C compiler, and `antt` from the Rattle build for the language server.
+
 ## Layout
 
 - `qedact/`: the Rattle code, specs and proofs, as a Bazel module
@@ -101,7 +110,8 @@ Never point any of this at real patient data.
   - `leakcheck`: searches the backend for a run's canaries
 - `deploy/`: Collector configs and the placeholder proxy
 - `compose.yaml`: the demo stack
-- `scripts/`: `leakcheck.sh`, and `build-rattle.sh` for the compiler
+- `editors/`: the Rattle tree-sitter grammar and the Neovim plugin
+- `scripts/`: `leakcheck.sh`, `build-rattle.sh` for the compiler, and `install-nvim.sh`
 - `third_party/rattle/`: Rattle, pinned as a submodule, since the project isn't maintained
 
 ## Plan
