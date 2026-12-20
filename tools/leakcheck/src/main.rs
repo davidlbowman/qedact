@@ -93,7 +93,7 @@ fn main() {
     if !leaks.is_empty() {
         println!("\nLEAKED through:");
         for (field, count) in &leaks {
-            println!("  {count:>4}  {field}");
+            println!("  {count:>4}  {}", collapse(field));
         }
     }
     let verdict = match (leaks.is_empty(), missing) {
@@ -175,8 +175,14 @@ fn get_json(url: &str, query: &[(&str, &str)]) -> Result<Value, String> {
         .body_mut()
         .read_to_string()
         .map_err(|e| format!("GET {url}: {e}"))?;
-    serde_json::from_str(&body).map_err(|e| format!("GET {url}: not JSON: {e}"))
+    // Hostile input nests deeply, past serde_json's default limit of 128.
+    let mut reader = serde_json::Deserializer::from_str(&body);
+    reader.disable_recursion_limit();
+    serde::Deserialize::deserialize(&mut reader).map_err(|e| format!("GET {url}: not JSON: {e}"))
 }
+
+/// The tricks of the generator's `--hostile`.
+const TRICKS: [&str; 5] = ["unknown", "dup-value", "dup-key", "nested", "in-value"];
 
 /// Records each string under `node` that holds a needle, by the field it was found in. An
 /// object with a string `key`, like an OTLP attribute, names the field by that key.
@@ -184,7 +190,13 @@ fn walk(node: &Value, path: &str, needles: &[String], leaks: &mut BTreeMap<Strin
     match node {
         Value::String(text) => {
             if needles.iter().any(|n| text.contains(n.as_str())) {
-                *leaks.entry(path.to_owned()).or_default() += 1;
+                // The generator's hostile canaries end in the trick's name.
+                let trick = TRICKS.iter().find(|t| text.contains(&format!("-{t}")));
+                let at = match trick {
+                    Some(t) => format!("{path}  (hostile: {t})"),
+                    None => path.to_owned(),
+                };
+                *leaks.entry(at).or_default() += 1;
             }
         }
         Value::Array(items) => {
@@ -215,5 +227,51 @@ fn walk(node: &Value, path: &str, needles: &[String], leaks: &mut BTreeMap<Strin
             }
         }
         _ => {}
+    }
+}
+
+/// Writes a run of the same `[key]` once, with its count: `a[mrn][mrn][mrn]` is `a[mrn]×3`.
+fn collapse(path: &str) -> String {
+    // Split into bracketed keys and the text between them.
+    let mut parts: Vec<&str> = Vec::new();
+    let mut rest = path;
+    while let Some(start) = rest.find('[') {
+        let Some(end) = rest[start..].find(']').map(|e| start + e + 1) else {
+            break;
+        };
+        parts.extend(
+            [&rest[..start], &rest[start..end]]
+                .into_iter()
+                .filter(|p| !p.is_empty()),
+        );
+        rest = &rest[end..];
+    }
+    parts.push(rest);
+
+    let mut out = String::new();
+    let mut i = 0;
+    while i < parts.len() {
+        let mut run = 1;
+        while parts[i].starts_with('[') && parts.get(i + run) == Some(&parts[i]) {
+            run += 1;
+        }
+        out.push_str(parts[i]);
+        if run > 1 {
+            out.push_str(&format!("×{run}"));
+        }
+        i += run;
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::collapse;
+
+    #[test]
+    fn collapses_runs_of_one_key() {
+        assert_eq!(collapse("a[x][mrn][mrn][mrn].b  (t)"), "a[x][mrn]×3.b  (t)");
+        assert_eq!(collapse("spans.name"), "spans.name");
+        assert_eq!(collapse("a[k][j][k]"), "a[k][j][k]");
     }
 }

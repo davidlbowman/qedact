@@ -19,6 +19,17 @@ LEAKED through:
 FAIL: PHI canaries reached the backend
 ```
 
+Hand-made protobuf does worse. With `HOSTILE=1`, the generator adds tricks that are valid OTLP but hide PHI from a proxy that reads it naively, and three of five get past the redaction processor:
+
+```
+$ HOSTILE=1 ./scripts/leakcheck.sh
+     1  ...attributes[http.request.method]  (hostile: dup-value)   the value field twice: last one wins
+     1  ...attributes[http.route]  (hostile: in-value)             PHI inside an allowed value
+     1  ...attributes[lab.panel][mrn]×32  (hostile: nested)        PHI nested under an allowed key
+```
+
+The other two, an unknown field number and a duplicated key, are stopped because the Collector decodes the message properly. A proxy that inspects bytes without decoding them exactly as the Collector does would pass them too.
+
 QEDact's policy is default-deny across the whole OTLP message, and its correctness is proven, not tested.
 
 ## Architecture
@@ -42,10 +53,12 @@ Rules for running it:
 
 The policy is an allowlist. Each allowed key gets one rule, and anything not listed is dropped:
 
-- **keep:** `service.name`, `http.request.method`, `http.response.status_code`, `db.system.name`
+- **keep, if the value has the right shape:** `http.request.method` from a fixed list, `http.response.status_code` as an integer, `service.name` and `db.system.name` from the values the policy names
 - **template:** `url.path` `/patients/88231/labs` becomes `/patients/{id}/labs`
 - **constant:** `enduser.id` becomes `"redacted"`
 - **drop (the default):** everything else, such as `url.query`, `db.query.text`, `exception.message`, `client.address` and log bodies
+
+A rule checks the value as well as the key, since an allowed key can carry anything. A value that doesn't fit its rule is dropped, and so is any array or map under a kept key unless the policy describes it.
 
 Two choices follow from HIPAA's Safe Harbor rules. Identifiers are dropped or replaced, never hashed, because a hash of an identifier is still derived from it. IP addresses are dropped, because they're one of the 18 identifiers.
 
@@ -70,6 +83,7 @@ You need Docker. The Rattle toolchain isn't needed to run the demo.
 docker compose up -d              # Grafana at http://localhost:3000
 ./scripts/leakcheck.sh            # one run through qedact, then a search for its canaries
 COLLECTOR_CONFIG=collector-passthrough.yaml ./scripts/leakcheck.sh   # no Collector redaction
+HOSTILE=1 ./scripts/leakcheck.sh  # also send hand-made protobuf that hides PHI
 ```
 
 If ports 3000 or 4318 are taken, set `GRAFANA_PORT` and `QEDACT_PORT`.
@@ -80,7 +94,8 @@ Never point any of this at real patient data.
 
 ## Layout
 
-- `qedact/`: the Rattle source, proofs and Bazel build (coming)
+- `qedact/`: the Rattle code, specs and proofs, as a Bazel module
+  - `traceparent/`: the `traceparent` header (drafted, not yet verified)
 - `tools/`: Rust tools, built with cargo
   - `generator`: synthetic clinic telemetry with PHI canaries
   - `leakcheck`: searches the backend for a run's canaries
@@ -92,6 +107,7 @@ Never point any of this at real patient data.
 ## Plan
 
 - [x] Demo stack, generator and leak checker
+- [x] Hostile inputs in the generator: unknown fields, duplicated fields, deep nesting, PHI in allowed values
 - [ ] 0. Rattle toolchain built, and its sample `cat` program verifies
 - [ ] 1. W3C `traceparent` parser, proven total and round-trip correct
 - [ ] 2. Protobuf wire format (varints, tags, length limits), proven total and round-trip correct
@@ -100,7 +116,7 @@ Never point any of this at real patient data.
 - [ ] 5. Command-line scrubber, stdin to stdout
 - [ ] 6. HTTP/1.1 listener and forwarder with theorem 4; replaces the placeholder
 - [ ] 7. Logs and metrics, under the same theorems
-- [ ] Hostile inputs in the generator: unknown fields, duplicate fields, deep nesting
+
 
 ## Building qedact
 

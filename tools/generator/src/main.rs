@@ -27,6 +27,8 @@ use opentelemetry_proto::tonic::trace::v1::{
 };
 use prost::Message;
 
+mod hostile;
+
 #[derive(Parser)]
 #[command(about = "Send synthetic clinic telemetry with planted PHI canaries over OTLP/HTTP")]
 struct Args {
@@ -42,6 +44,9 @@ struct Args {
     /// Seconds between batches. With 0, send one batch and exit.
     #[arg(long = "loop", env = "LOOP_SECONDS", default_value_t = 0)]
     loop_seconds: u64,
+    /// Also send hand-made protobuf that hides PHI from a proxy that reads it naively.
+    #[arg(long, env = "HOSTILE")]
+    hostile: bool,
 }
 
 const FIRST: [&str; 6] = ["Avery", "Jordan", "Riley", "Morgan", "Casey", "Quinn"];
@@ -64,7 +69,14 @@ fn main() {
         let (traces, logs) = build_batch(&run, batch, args.patients);
         let spans = traces.resource_spans[0].scope_spans[0].spans.len();
         let records = logs.resource_logs[0].scope_logs[0].log_records.len();
-        let (traces, logs) = (traces.encode_to_vec(), logs.encode_to_vec());
+        let resource = traces.resource_spans[0]
+            .resource
+            .clone()
+            .unwrap_or_default();
+        let (mut traces, logs) = (traces.encode_to_vec(), logs.encode_to_vec());
+        if args.hostile {
+            traces.extend(hostile::resource_spans(&run, batch, &resource));
+        }
         // A one-shot run may start before the receiver is up, so it retries for a few seconds.
         let attempts = if args.loop_seconds == 0 { 15 } else { 1 };
         let mut sent = Err(String::new());
