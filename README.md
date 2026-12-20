@@ -155,6 +155,8 @@ A build that exits 0 is the verdict: every function meets its contract, and ever
 - `round_trip`: a formatted header parses back to the same fields.
 - `canonical`: a version-00 header that parses is exactly what its fields format to, so each header has one spelling.
 
+Breaking the code on purpose, with an off-by-one length, accepted capitals, a skipped all-zero check or a wrong digit in `format`, makes the build fail.
+
 ### What `wire` proves
 
 - `read_varint` and `read_field` return exactly what the spec gives, for any bytes, and never panic or loop. A varint takes at most 10 bytes and fits in 64 bits. A field's number is between 1 and 2^29 − 1, its wire type is a varint, fixed64, length-delimited or fixed32 (groups and unknown types are refused), and a length-delimited payload must fit in what is left.
@@ -163,4 +165,5 @@ A build that exits 0 is the verdict: every function meets its contract, and ever
 
 Readers accept varints with extra zero groups, as protobuf does, so the reverse doesn't hold: reading and writing again can shorten them.
 
-Breaking the code on purpose, with an off-by-one length, accepted capitals, a skipped all-zero check or a wrong digit in `format`, makes the build fail.
+Here too the build fails if the code is broken on purpose: a fixed64 field that needs 7 bytes, a wrong payload offset, field number 0 allowed, or a wrong length written.
+

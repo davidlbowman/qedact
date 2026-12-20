@@ -53,6 +53,10 @@ pub const MAX_FIELD: u64 = 536870911;
 /// ends first, if the number is 0 or too large, or if the wire type is a group or unknown.
 pub fn read_field(input: &[u8]) -> Option<(u64, u8, u64, usize, usize)>
     ensures { result ≡ specs.field input.now }
+    ensures within {
+        (number wire value start end : ℕ) → result ≡ Some (number, wire, value, start, end)
+        → (start ≤ end) × (end ≤ length input.now)
+    }
 {
     let Some((key, k)) = read_varint(input) else {
         return None;
