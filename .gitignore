@@ -1,0 +1,12 @@
+# Rust
+/tools/target/
+
+# Bazel
+/qedact/bazel-*
+/qedact/MODULE.bazel.lock
+
+# Local build helpers and logs
+/third_party/.gnu-coreutils/
+/third_party/logs/
+
+.env

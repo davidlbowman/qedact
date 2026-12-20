@@ -1,0 +1,7 @@
+[workspace]
+resolver = "3"
+members = ["generator", "leakcheck"]
+
+[workspace.package]
+edition = "2024"
+publish = false
