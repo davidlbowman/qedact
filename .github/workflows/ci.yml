@@ -12,7 +12,7 @@ jobs:
       run:
         working-directory: tools
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked
@@ -20,14 +20,14 @@ jobs:
   demo:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: docker compose up -d --build --wait
       # The nginx placeholder forwards everything, so the leak check must find leaks. Once
       # qedact replaces it, this expects a pass instead.
       - name: Leak check finds leaks through the placeholder
         run: |
           set +e
-          HOSTILE=1 ./scripts/leakcheck.sh
+          HOSTILE=1 LEAKCHECK_TIMEOUT=300 ./scripts/leakcheck.sh
           status=$?
           set -e
           test "$status" -eq 1

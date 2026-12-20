@@ -29,7 +29,7 @@ struct Args {
     #[arg(long, env = "LOKI_URL", default_value = "http://localhost:3100")]
     loki: String,
     /// Seconds to wait for the run's traces and logs to show up.
-    #[arg(long, default_value_t = 60)]
+    #[arg(long, env = "LEAKCHECK_TIMEOUT", default_value_t = 120)]
     timeout: u64,
 }
 

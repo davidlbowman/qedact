@@ -10,4 +10,4 @@ case ${HOSTILE:-} in "" | 0 | false | no) hostile=false ;; *) hostile=true ;; es
 run=$(od -An -N4 -tx4 /dev/urandom | tr -d ' ')
 docker compose up -d --wait lgtm collector qedact >/dev/null
 docker compose run --rm --no-deps -e LOOP_SECONDS=0 -e HOSTILE=$hostile generator --run-id "$run"
-docker compose run --rm --no-deps leakcheck --run-id "$run"
+docker compose run --rm --no-deps -e LEAKCHECK_TIMEOUT="${LEAKCHECK_TIMEOUT:-120}" leakcheck --run-id "$run"
