@@ -1,0 +1,44 @@
+//! The protobuf wire format, as in <https://protobuf.dev/programming-guides/encoding/>.
+//!
+//! Every reader returns exactly what its spec in `specs/Lib.antt` gives, for any bytes, and never
+//! panics or loops. `proofs/RoundTrip.antt` proves that what the writers write reads back.
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// The varint at the start of `input`: its value, and how many bytes it takes. `None` if the
+/// input ends first, if it runs past 10 bytes, or if its value doesn't fit in 64 bits.
+pub fn read_varint(input: &[u8]) -> Option<(u64, usize)>
+    ensures { result ≡ specs.varint input.now }
+{
+    let mut value: u64 = 0;
+    let mut scale: u64 = 1;
+    let mut i: usize = 0;
+    let mut rest = input;
+    while let [b, tail @ ..] = rest {
+        let b = *b;
+        if i == 9 && b > 1 {
+            return None;
+        }
+        value += (b % 128) as u64 * scale;
+        if b < 128 {
+            return Some((value, i + 1));
+        }
+        scale *= 128;
+        i += 1;
+        rest = tail;
+    }
+    None
+}
+
+/// Appends the varint for `value`, in as few bytes as it takes.
+pub fn write_varint(out: &mut Vec<u8>, value: u64)
+    ensures { out.new ≡ out.old ++ specs.encode_varint value }
+{
+    let mut v = value;
+    while v >= 128 {
+        out.push((v % 128) as u8 + 128);
+        v /= 128;
+    }
+    out.push(v as u8);
+}

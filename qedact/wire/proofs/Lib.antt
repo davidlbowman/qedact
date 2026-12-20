@@ -1,0 +1,35 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, false, length, ltb, refl, true, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌,
+    ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use with_powers
+from Rattle.wire.crate.needs use write_varint-loop-v-init-goal, write_varint-loop-v-preserved-goal
+from Rattle.wire.specs use cap, encode_varint, varint_bytes
+from native.List use elements, lengths
+from std.List use append-nil, append_assoc
+from std.Path use ap, sym, ◌∙◌
+
+pub mod RoundTrip
+
+pub ruleset default_tactic = (with_powers, append-nil, append_assoc, elements, lengths)
+
+-- One byte of a varint that has more to come.
+pub bytes-step : (fuel v : ℕ) (out whole : List ℕ) → 128 ≤ v → v < cap fuel
+    → out ++ varint_bytes fuel v ≡ whole
+    → (rest : ℕ) × (v / 128 < cap rest) × ((out ++ [ v % 128 + 128 ]) ++ varint_bytes rest (v / 128) ≡ whole)
+bytes-step zero v out whole big small written = absurd omega
+bytes-step (suc fuel) v out whole big small written =
+  let more : varint_bytes (suc fuel) v ≡ (v % 128 + 128) ∷ varint_bytes fuel (v / 128) = grind_qf in
+  (fuel, omega, append_assoc out [ v % 128 + 128 ] (varint_bytes fuel (v / 128)) ∙ ap (λ x. out ++ x) (sym more) ∙ written)
+
+pub write_varint-loop-v-init {𝓁} : write_varint-loop-v-init-goal {𝓁}
+write_varint-loop-v-init known = (9, omega known.ranges.value, refl)
+
+pub write_varint-loop-v-preserved {𝓁} : write_varint-loop-v-preserved-goal {𝓁}
+write_varint-loop-v-preserved known =
+  let now = known.loop-v.invariant in
+  rw (known.v.is, known.push.ensures.value)
+    (bytes-step now.0 known.loop-v.v known.loop-v.out (known.args.out.old ++ encode_varint known.args.value) known.loop-v-test.is now.1 now.2)

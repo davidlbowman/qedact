@@ -1,0 +1,43 @@
+-- What the writers write reads back. These are about the spec, which the code's contracts tie to
+-- the executable.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, length, ltb, refl, true, ℕ, ◌%◌, ◌&&◌,
+    ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌, inl, inr
+from Rattle.wire.specs use encode_varint, varint, varint_bytes, varint_from
+from std.List use ◌++◌
+from std.Path use ap, sym, ◌∙◌
+
+-- Below `top f`, a value takes at most `f` bytes beyond the first, and its last is 0 or 1 if it
+-- is the tenth.
+abbrev pub top : ℕ → ℕ
+top zero = 2
+top (suc fuel) = 128 * top fuel
+
+-- Reading the bytes for `m` from byte `i` on adds `m` at the weight `s`.
+pub read-written : (fuel i v s m : ℕ) (rest : List ℕ) → i + fuel ≡ 9 → m < top fuel
+    → varint_from i v s (varint_bytes fuel m ++ rest) ≡ Some (v + m * s, i + length (varint_bytes fuel m))
+unfolding ◌++◌
+read-written zero i v s m rest sum small = grind
+read-written (suc fuel) i v s m rest sum small =
+  let cases : (m < 128) ⊎ (128 ≤ m) = omega in
+  elim cases [
+    | inl one ↦
+        let bytes : varint_bytes (suc fuel) m ≡ [ m ] = grind_qf in
+        rw (bytes) (grind)
+    | inr more ↦
+        let tail : List ℕ = varint_bytes fuel (m / 128) in
+        let bytes : varint_bytes (suc fuel) m ≡ (m % 128 + 128) ∷ tail = grind_qf in
+        let step : varint_from i v s (((m % 128 + 128) ∷ tail) ++ rest)
+            ≡ varint_from (i + 1) (v + m % 128 * s) (s * 128) (tail ++ rest) = grind in
+        let next = read-written fuel (i + 1) (v + m % 128 * s) (s * 128) (m / 128) rest omega omega in
+        let split : m ≡ m % 128 + 128 * (m / 128) = omega in
+        let weight : v + m % 128 * s + m / 128 * (s * 128) ≡ v + m * s = omega (ap (λ x. x * s) split) in
+        rw (bytes) (step ∙ next ∙ grind (weight))
+  ]
+
+-- A written varint reads back, whatever follows it.
+pub varint-round_trip : (n : ℕ) (rest : List ℕ) → n < 2 ^ 64
+    → varint (encode_varint n ++ rest) ≡ Some (n, length (encode_varint n))
+varint-round_trip n rest small = read-written 9 0 0 1 n rest refl (omega small) ∙ grind

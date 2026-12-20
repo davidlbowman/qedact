@@ -1,0 +1,24 @@
+-- Loop invariants and measures.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use length, ℕ, ◌*◌, ◌++◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
+from Rattle.wire.crate.given use read_varint-given, write_varint-given
+use Rattle.wire.specs as specs
+
+-- What is left to read gives what the whole does, from the value and weight so far.
+abbrev pub read_varint {𝓁} : read_varint-given {𝓁, _}
+read_varint = record {
+  loop-rest = λ now.
+    (specs.varint now.input.now ≡ specs.varint_from now.i now.value now.scale now.rest.now)
+    × (now.scale ≡ 2 ^ (7 * now.i)) × (now.value < now.scale) × (now.i ≤ 9);
+  loop-rest-measure = λ now. length now.rest;
+}
+
+-- What is written so far, and the bytes for what is left, are the bytes for the value.
+abbrev pub write_varint {𝓁} : write_varint-given {𝓁, _}
+write_varint = record {
+  loop-v = λ now. (fuel : ℕ) × (now.v < specs.cap fuel)
+    × (now.out.old ++ specs.varint_bytes fuel now.v ≡ now.args.out.old ++ specs.encode_varint now.value);
+  loop-v-measure = λ now. now.v;
+}
