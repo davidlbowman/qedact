@@ -1,0 +1,28 @@
+-- The two theorems that make `parse` and `format` a matched pair. They are about the spec, which
+-- the code's contracts tie to the executable.
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], false, length, true, ℕ, ◌<◌, ◌∷◌, ◌≡◌
+from Rattle.traceparent.specs use all_zero, format, parse
+
+-- Every element is a byte.
+abbrev pub bytes : List ℕ → Type 0
+bytes [] = ⊤
+bytes (x ∷ rest) = (x < 256) × bytes rest
+
+-- A formatted header parses back to its fields.
+pub round_trip :
+    (trace parent : List ℕ) (flags : ℕ)
+    → length trace ≡ 16 → length parent ≡ 8 → bytes trace → bytes parent → flags < 256
+    → all_zero trace ≡ false → all_zero parent ≡ false
+    → parse (format trace parent flags) ≡ Some (0, trace, parent, flags)
+round_trip trace parent flags = ?round_trip
+
+-- A version-00 header that parses is the one its fields format to, so there is one way to
+-- write each header.
+pub canonical :
+    (header trace parent : List ℕ) (flags : ℕ)
+    → parse header ≡ Some (0, trace, parent, flags)
+    → format trace parent flags ≡ header
+canonical header trace parent flags = ?canonical

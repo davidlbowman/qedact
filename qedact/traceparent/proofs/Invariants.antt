@@ -1,0 +1,3 @@
+-- Loop invariants and measures. Filled in from the compiler's goals.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
