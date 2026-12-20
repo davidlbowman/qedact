@@ -4,7 +4,7 @@
 
 QEDact is a sidecar proxy for OpenTelemetry that removes protected health information (PHI) from traces, logs and metrics before they leave the host. It is written in [Rattle](https://github.com/anthropics/rattle), a Rust-like language whose programs are proven correct down to the x86-64 executable. The goal is a redaction layer whose guarantee is a theorem, not a test suite.
 
-> **Status: early work.** The demo stack, synthetic data generator and leak checker work today. The first verified piece, a `traceparent` parser, is done. The proxy itself isn't written yet: an nginx pass-through stands in for it. Rattle is an unaudited research preview, so QEDact should only ever be one layer of defence, never the only thing between real PHI and a backend.
+> **Status: early work.** The demo stack, synthetic data generator and leak checker work today. The first verified pieces are done: a `traceparent` parser and the protobuf wire format. The proxy itself isn't written yet: an nginx pass-through stands in for it. Rattle is an unaudited research preview, so QEDact should only ever be one layer of defence, never the only thing between real PHI and a backend.
 
 ## Why
 
@@ -105,6 +105,7 @@ It needs the `tree-sitter` command, Node and a C compiler, and `antt` from the R
 
 - `qedact/`: the Rattle code, specs and proofs, as a Bazel module
   - `traceparent/`: the W3C `traceparent` header, verified
+  - `wire/`: the protobuf wire format (varints, keys, fields), verified
 - `tools/`: Rust tools, built with cargo
   - `generator`: synthetic clinic telemetry with PHI canaries
   - `leakcheck`: searches the backend for a run's canaries
@@ -120,7 +121,7 @@ It needs the `tree-sitter` command, Node and a C compiler, and `antt` from the R
 - [x] Hostile inputs in the generator: unknown fields, duplicated fields, deep nesting, PHI in allowed values
 - [x] 0. Rattle toolchain built, and its sample `cat` program verifies
 - [x] 1. W3C `traceparent` parser, proven total and round-trip correct
-- [ ] 2. Protobuf wire format (varints, tags, length limits), proven total and round-trip correct
+- [x] 2. Protobuf wire format (varints, tags, length limits), proven total and round-trip correct
 - [ ] 3. OTLP trace messages, decode and encode, with a round-trip proof
 - [ ] 4. Policy and redaction, with theorems 2 and 3
 - [ ] 5. Command-line scrubber, stdin to stdout
@@ -153,5 +154,13 @@ A build that exits 0 is the verdict: every function meets its contract, and ever
 - `format` writes the version-00 header for its fields.
 - `round_trip`: a formatted header parses back to the same fields.
 - `canonical`: a version-00 header that parses is exactly what its fields format to, so each header has one spelling.
+
+### What `wire` proves
+
+- `read_varint` and `read_field` return exactly what the spec gives, for any bytes, and never panic or loop. A varint takes at most 10 bytes and fits in 64 bits. A field's number is between 1 and 2^29 − 1, its wire type is a varint, fixed64, length-delimited or fixed32 (groups and unknown types are refused), and a length-delimited payload must fit in what is left.
+- The arithmetic can't overflow, and each offset that `read_field` returns lies within its input.
+- `varint-round_trip`, `varint_field-round_trip` and `bytes_field-round_trip`: what `write_varint`, `write_varint_field` and `write_bytes_field` write reads back to the same values, whatever bytes follow.
+
+Readers accept varints with extra zero groups, as protobuf does, so the reverse doesn't hold: reading and writing again can shorten them.
 
 Breaking the code on purpose, with an off-by-one length, accepted capitals, a skipped all-zero check or a wrong digit in `format`, makes the build fail.

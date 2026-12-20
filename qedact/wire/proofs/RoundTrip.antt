@@ -4,9 +4,11 @@
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, eqb, false, length, ltb, refl, true, ℕ, ◌%◌, ◌&&◌,
-    ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌, inl, inr
-from Rattle.wire.specs use encode_varint, varint, varint_bytes, varint_from
-from std.List use ◌++◌
+    ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌, inl, inr
+from Rattle.wire.specs use
+    Field, bytes_field, encode_varint, field, max_field, payload, varint, varint_bytes, varint_field, varint_from
+from native.List use drop, drop_left, lengths
+from std.List use append_assoc, ◌++◌
 from std.Path use ap, sym, ◌∙◌
 
 -- Below `top f`, a value takes at most `f` bytes beyond the first, and its last is 0 or 1 if it
@@ -41,3 +43,56 @@ read-written (suc fuel) i v s m rest sum small =
 pub varint-round_trip : (n : ℕ) (rest : List ℕ) → n < 2 ^ 64
     → varint (encode_varint n ++ rest) ≡ Some (n, length (encode_varint n))
 varint-round_trip n rest small = read-written 9 0 0 1 n rest refl (omega small) ∙ grind
+
+-- ---- Fields
+
+-- When a key reads.
+pub field-when : (bytes : List ℕ) (key k : ℕ) (r : Option Field) → varint bytes ≡ Some (key, k)
+    → 1 ≤ key / 8 → key / 8 ≤ max_field → payload (key / 8) (key % 8) k (drop k bytes) ≡ r
+    → field bytes ≡ r
+field-when bytes key k r read low high rest = grind_qf
+
+pub key-reads : (number wire c : ℕ) (rest : List ℕ) → c ≡ number * 8 + wire
+    → 1 ≤ number → number ≤ max_field → wire < 8
+    → (varint (encode_varint c ++ rest) ≡ Some (c, length (encode_varint c))) × (c / 8 ≡ number) × (c % 8 ≡ wire)
+key-reads number wire c rest is low high small = (varint-round_trip c rest omega, omega, omega)
+
+-- A written varint field reads back, whatever follows it.
+pub varint_field-round_trip : (number value : ℕ) (rest : List ℕ)
+    → 1 ≤ number → number ≤ max_field → value < 2 ^ 64
+    → field (varint_field number value ++ rest)
+      ≡ Some (number, 0, value, length (encode_varint (number * 8)),
+          length (encode_varint (number * 8)) + length (encode_varint value))
+varint_field-round_trip number value rest low high small =
+  let key : List ℕ = encode_varint (number * 8) in
+  let after : List ℕ = encode_varint value ++ rest in
+  let shape : varint_field number value ++ rest ≡ key ++ after = append_assoc key (encode_varint value) rest in
+  let k = key-reads number 0 (number * 8) after omega low high omega in
+  let read : payload number 0 (length key) after
+      ≡ Some (number, 0, value, length key, length key + length (encode_varint value)) =
+    let v = varint-round_trip value rest small in grind_qf in
+  ap (λ l. field l) shape
+    ∙ field-when (key ++ after) (number * 8) (length key) _ k.0 (omega k.1) (omega k.1)
+        (rw (k.1, k.2, drop_left key after) read)
+
+-- A written length-delimited field reads back, whatever follows it.
+pub bytes_field-round_trip : (number : ℕ) (bytes rest : List ℕ)
+    → 1 ≤ number → number ≤ max_field → length bytes < 2 ^ 64
+    → field (bytes_field number bytes ++ rest)
+      ≡ Some (number, 2, length bytes, length (encode_varint (number * 8 + 2)) + length (encode_varint (length bytes)),
+          length (encode_varint (number * 8 + 2)) + length (encode_varint (length bytes)) + length bytes)
+bytes_field-round_trip number bytes rest low high small =
+  let key : List ℕ = encode_varint (number * 8 + 2) in
+  let size : List ℕ = encode_varint (length bytes) in
+  let after : List ℕ = size ++ (bytes ++ rest) in
+  let shape : bytes_field number bytes ++ rest ≡ key ++ after =
+    append_assoc (key ++ size) bytes rest ∙ append_assoc key size (bytes ++ rest) in
+  let k = key-reads number 2 (number * 8 + 2) after refl low high omega in
+  let read : payload number 2 (length key) after
+      ≡ Some (number, 2, length bytes, length key + length size, length key + length size + length bytes) =
+    let v = varint-round_trip (length bytes) (bytes ++ rest) small in
+    let long : length after - length size ≡ length bytes + length rest = grind (lengths) in
+    grind_qf in
+  ap (λ l. field l) shape
+    ∙ field-when (key ++ after) (number * 8 + 2) (length key) _ k.0 (omega k.1) (omega k.1)
+        (rw (k.1, k.2, drop_left key after) read)

@@ -1,8 +1,8 @@
 -- What the code of `wire` has to compute. Bytes and numbers are natural numbers here.
 
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, leb, length, ltb, true, false, ℕ,
-    ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌/◌, ◌∷◌
+    Bool, List, None, Option, Some, [], cond, drop, eqb, leb, length, ltb, true, false, ℕ,
+    ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌||◌, ◌∷◌
 from Prim.Native.Nat use suc, zero
 
 -- ---- Varints
@@ -36,3 +36,46 @@ encode_varint n = varint_bytes 9 n
 abbrev pub cap : ℕ → ℕ
 cap zero = 128
 cap (suc fuel) = 128 * cap fuel
+
+-- ---- Fields
+--
+-- A field is a key, the varint `number * 8 + wire`, and then a payload of its wire type: 0 a
+-- varint, 1 eight bytes, 2 a varint length and that many bytes, 5 four bytes. Types 3 and 4
+-- are groups, which are deprecated, and 6 and 7 are unused: all are refused. Numbers run from
+-- 1 to 2^29 - 1.
+
+abbrev pub max_field : ℕ
+max_field = 536870911
+
+-- Number, wire type, value, where the payload starts and where the field ends.
+abbrev pub Field : Type 0
+Field = ℕ × ℕ × ℕ × ℕ × ℕ
+
+-- The payload of a field whose key took `k` bytes, with `rest` after the key.
+abbrev pub payload : (number wire k : ℕ) → List ℕ → Option Field
+payload number wire k rest =
+  cond (eqb wire 0)
+    (elim (varint rest) [ None ↦ None | Some x ↦ Some (number, 0, x.0, k, k + x.1) ])
+  (cond (eqb wire 1)
+    (cond (ltb (length rest) 8) None (Some (number, 1, 0, k, k + 8)))
+  (cond (eqb wire 2)
+    (elim (varint rest) [
+      | None ↦ None
+      | Some x ↦ cond (ltb (length rest - x.1) x.0) None (Some (number, 2, x.0, k + x.1, k + x.1 + x.0))
+    ])
+  (cond (eqb wire 5)
+    (cond (ltb (length rest) 4) None (Some (number, 5, 0, k, k + 4)))
+    None)))
+
+abbrev pub field : List ℕ → Option Field
+field bytes = elim (varint bytes) [
+  | None ↦ None
+  | Some key ↦ cond (eqb (key.0 / 8) 0 || ltb max_field (key.0 / 8)) None
+      (payload (key.0 / 8) (key.0 % 8) key.1 (drop key.1 bytes))
+]
+
+abbrev pub varint_field : ℕ → ℕ → List ℕ
+varint_field number value = encode_varint (number * 8) ++ encode_varint value
+
+abbrev pub bytes_field : ℕ → List ℕ → List ℕ
+bytes_field number bytes = encode_varint (number * 8 + 2) ++ encode_varint (length bytes) ++ bytes

@@ -2,8 +2,8 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from RattleGenerated.Prelude use length, ℕ, ◌*◌, ◌++◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
-from Rattle.wire.crate.given use read_varint-given, write_varint-given
+from RattleGenerated.Prelude use length, ℕ, ◌*◌, ◌+◌, ◌++◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
+from Rattle.wire.crate.given use append-given, read_varint-given, write_varint-given
 use Rattle.wire.specs as specs
 
 -- What is left to read gives what the whole does, from the value and weight so far.
@@ -11,7 +11,8 @@ abbrev pub read_varint {𝓁} : read_varint-given {𝓁, _}
 read_varint = record {
   loop-rest = λ now.
     (specs.varint now.input.now ≡ specs.varint_from now.i now.value now.scale now.rest.now)
-    × (now.scale ≡ 2 ^ (7 * now.i)) × (now.value < now.scale) × (now.i ≤ 9);
+    × (now.scale ≡ 2 ^ (7 * now.i)) × (now.value < now.scale) × (now.i ≤ 9)
+    × (now.i + length now.rest.now ≡ length now.input.now);
   loop-rest-measure = λ now. length now.rest;
 }
 
@@ -21,4 +22,9 @@ write_varint = record {
   loop-v = λ now. (fuel : ℕ) × (now.v < specs.cap fuel)
     × (now.out.old ++ specs.varint_bytes fuel now.v ≡ now.args.out.old ++ specs.encode_varint now.value);
   loop-v-measure = λ now. now.v;
+}
+
+abbrev pub append {𝓁} : append-given {𝓁, _}
+append = record {
+  loop-b = λ now. now.out.old ++ now.b-iterator ≡ now.args.out.old ++ now.bytes.now;
 }
