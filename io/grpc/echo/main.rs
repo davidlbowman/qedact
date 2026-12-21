@@ -1,24 +1,11 @@
-//! echo_otlp: serves OTLP/gRPC's three Export methods, reads each request with otlp's walker, and
-//! prints a line of what it held. For trying real clients, such as telemetrygen or a Collector,
-//! against the gRPC server.
-//!
-//! Settings, from the environment:
-//!   ECHO_LISTEN        the address to listen on (127.0.0.1:19101)
-//!   ECHO_CONNECTIONS   connections served at once (64)
-//!   ECHO_STATUS        a gRPC status code to fail every call with, to see what clients do
-//!   ECHO_DELAY_MS      how long each call takes (0)
-//!   ECHO_IDLE_S        seconds before an idle connection is closed (120)
-//!   ECHO_MAX_MIB       the largest request message (64)
-
 use std::sync::Mutex;
 use std::time::Duration;
 
 use grpc::{code, Call, Limits, Status};
 use otlp::{Context, KeyRule, Signal, Visitor};
 
-/// Counts what a request holds: its texts by field, its keys, and its distinct services.
 #[derive(Default)]
-struct Count {
+struct RequestCounts {
     texts: u64,
     keys: u64,
     spans: u64,
@@ -27,11 +14,11 @@ struct Count {
     services: Vec<String>,
 }
 
-impl Visitor for Count {
+impl Visitor for RequestCounts {
     fn key_rule(&self, _: &str) -> KeyRule {
         KeyRule::Scan
     }
-    fn visit_text(&mut self, ctx: &Context, field: &str, _: &str) -> Option<String> {
+    fn visit_text(&mut self, context: &Context, field: &str, _: &str) -> Option<String> {
         self.texts += 1;
         match field {
             "span.name" => self.spans += 1,
@@ -39,8 +26,8 @@ impl Visitor for Count {
             "metric.name" => self.metrics += 1,
             _ => {}
         }
-        if !self.services.contains(&ctx.service) {
-            self.services.push(ctx.service.clone());
+        if !self.services.contains(&context.service) {
+            self.services.push(context.service.clone());
         }
         None
     }
@@ -62,65 +49,71 @@ struct Totals {
 }
 
 fn setting(name: &str, default: &str) -> String {
-    std::env::var(name).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| default.to_string())
+    std::env::var(name).ok().filter(|value| !value.is_empty()).unwrap_or_else(|| default.to_string())
+}
+
+fn signal_of(path: &str) -> Option<Signal> {
+    match path {
+        grpc::OTLP_TRACES => Some(Signal::Traces),
+        grpc::OTLP_LOGS => Some(Signal::Logs),
+        grpc::OTLP_METRICS => Some(Signal::Metrics),
+        _ => None,
+    }
 }
 
 fn main() {
     let listen = setting("ECHO_LISTEN", "127.0.0.1:19101");
     let connections: usize = setting("ECHO_CONNECTIONS", "64").parse().unwrap_or(64);
-    let fail: Option<u32> = setting("ECHO_STATUS", "").parse().ok();
+    let status_to_fail_with: Option<u32> = setting("ECHO_STATUS", "").parse().ok();
     let delay = Duration::from_millis(setting("ECHO_DELAY_MS", "0").parse().unwrap_or(0));
     let idle = Duration::from_secs(setting("ECHO_IDLE_S", "120").parse().unwrap_or(120));
-    let max: usize = setting("ECHO_MAX_MIB", "64").parse().unwrap_or(64);
+    let max_message_mib: usize = setting("ECHO_MAX_MIB", "64").parse().unwrap_or(64);
     let totals = Mutex::new(Totals::default());
     eprintln!("echo_otlp: listening on {listen}");
     let handler = |call: &Call| -> Result<Vec<u8>, Status> {
-        let signal = match call.path.as_str() {
-            grpc::OTLP_TRACES => Signal::Traces,
-            grpc::OTLP_LOGS => Signal::Logs,
-            grpc::OTLP_METRICS => Signal::Metrics,
-            _ => return Err(Status::new(code::UNIMPLEMENTED, "not an OTLP export")),
+        let Some(signal) = signal_of(&call.path) else {
+            return Err(Status::new(code::UNIMPLEMENTED, "not an OTLP export"));
         };
-        let mut count = Count::default();
-        let rewritten = match otlp::rewrite(signal, &call.message, &mut count) {
-            Ok(r) => r,
+        let mut counts = RequestCounts::default();
+        let canonical = match otlp::rewrite(signal, &call.message, &mut counts) {
+            Ok(canonical) => canonical,
             Err(otlp::Error::Malformed(why)) => return Err(Status::new(code::INVALID_ARGUMENT, &format!("not OTLP: {why}"))),
             Err(otlp::Error::TooDeep) => return Err(Status::new(code::INVALID_ARGUMENT, "not OTLP: values nested too deeply")),
         };
         if !delay.is_zero() {
             std::thread::sleep(delay);
         }
-        let mut t = totals.lock().unwrap();
-        t.calls += 1;
-        t.spans += count.spans;
-        t.logs += count.logs;
-        t.metrics += count.metrics;
+        let mut totals = totals.lock().unwrap();
+        totals.calls += 1;
+        totals.spans += counts.spans;
+        totals.logs += counts.logs;
+        totals.metrics += counts.metrics;
         println!(
-            "{{\"signal\":\"{}\",\"bytes\":{},\"canonical_bytes\":{},\"texts\":{},\"keys\":{},\"spans\":{},\"logs\":{},\"metrics\":{},\"services\":\"{}\",\"encoding\":\"{}\",\"timeout_ms\":{},\"total_calls\":{},\"total_spans\":{},\"total_logs\":{},\"total_metrics\":{}}}",
-            signal.name(),
-            call.message.len(),
-            rewritten.len(),
-            count.texts,
-            count.keys,
-            count.spans,
-            count.logs,
-            count.metrics,
-            count.services.join(","),
-            call.metadata("grpc-encoding").unwrap_or("identity"),
-            call.time_left().map_or(-1, |d| d.as_millis() as i64),
-            t.calls,
-            t.spans,
-            t.logs,
-            t.metrics,
+            "{{\"signal\":\"{signal}\",\"bytes\":{bytes},\"canonical_bytes\":{canonical_bytes},\"texts\":{texts},\"keys\":{keys},\"spans\":{spans},\"logs\":{logs},\"metrics\":{metrics},\"services\":\"{services}\",\"encoding\":\"{encoding}\",\"timeout_ms\":{timeout_ms},\"total_calls\":{total_calls},\"total_spans\":{total_spans},\"total_logs\":{total_logs},\"total_metrics\":{total_metrics}}}",
+            signal = signal.name(),
+            bytes = call.message.len(),
+            canonical_bytes = canonical.len(),
+            texts = counts.texts,
+            keys = counts.keys,
+            spans = counts.spans,
+            logs = counts.logs,
+            metrics = counts.metrics,
+            services = counts.services.join(","),
+            encoding = call.metadata("grpc-encoding").unwrap_or("identity"),
+            timeout_ms = call.time_left().map_or(-1, |left| left.as_millis() as i64),
+            total_calls = totals.calls,
+            total_spans = totals.spans,
+            total_logs = totals.logs,
+            total_metrics = totals.metrics,
         );
-        drop(t);
-        if let Some(c) = fail {
-            return Err(Status::new(c, "echo_otlp was told to fail"));
+        drop(totals);
+        if let Some(status) = status_to_fail_with {
+            return Err(Status::new(status, "echo_otlp was told to fail"));
         }
         Ok(otlp::encode_response(None))
     };
-    if let Err(e) = grpc::serve(&listen, connections, Limits::new(max << 20), idle, &grpc::OTLP_METHODS, handler) {
-        eprintln!("echo_otlp: listen on {listen}: {e}");
+    if let Err(error) = grpc::serve(&listen, connections, Limits::new(max_message_mib << 20), idle, &grpc::OTLP_METHODS, handler) {
+        eprintln!("echo_otlp: listen on {listen}: {error}");
         std::process::exit(2);
     }
 }

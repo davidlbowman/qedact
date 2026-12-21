@@ -1,136 +1,128 @@
-//! HPACK (RFC 7541): header blocks decoded with the static and dynamic tables and Huffman's code,
-//! and encoded plainly, with the static table only.
+use crate::tables::{FIRST_HUFFMAN_CODE_OF_LENGTH, FIRST_SYMBOL_INDEX_OF_LENGTH, HUFFMAN_CODES, HUFFMAN_CODES_OF_LENGTH, STATIC_TABLE, SYMBOLS_IN_HUFFMAN_CODE_ORDER};
 
-use crate::tables::{CODES, COUNT, FIRST, OFFSET, STATIC, SYMBOLS};
+const FIELD_OVERHEAD: usize = 32;
+const LONGEST_HUFFMAN_CODE: usize = 30;
+const END_OF_STRING_SYMBOL: u16 = 256;
+const LARGEST_INTEGER: usize = 1 << 32;
+const LARGEST_INTEGER_SHIFT: u32 = 28;
 
-/// What a header block costs against a limit on header lists: each field's name and value, and 32
-/// more, as RFC 9113 counts it.
+const INDEXED_FIELD: u8 = 0x80;
+const LITERAL_WITH_INDEXING_MASK: u8 = 0xc0;
+const LITERAL_WITH_INDEXING: u8 = 0x40;
+const TABLE_SIZE_UPDATE_MASK: u8 = 0xe0;
+const TABLE_SIZE_UPDATE: u8 = 0x20;
+const LITERAL_WITHOUT_INDEXING: u8 = 0x00;
+const HUFFMAN_ENCODED: u8 = 0x80;
+
 pub fn field_size(name: &str, value: &str) -> usize {
-    name.len() + value.len() + 32
+    name.len() + value.len() + FIELD_OVERHEAD
 }
 
-/// A header block, decoded.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Block {
+pub struct HeaderBlock {
     pub fields: Vec<(String, String)>,
-    /// The list was longer than the limit, so the fields after it were read but not kept.
-    pub too_large: bool,
+    pub over_list_limit: bool,
 }
 
-/// Why a block can't be decoded. Every one is a connection error, COMPRESSION_ERROR, since the
-/// dynamic table can no longer be trusted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Error(pub &'static str);
 
-/// Decodes the header blocks of one direction of a connection, in order.
 #[derive(Clone, Debug)]
 pub struct Decoder {
-    /// Newest first.
-    table: Vec<(String, String)>,
-    size: usize,
-    /// The table's size, as the encoder last set it.
-    max: usize,
-    /// The most the encoder may set it to: our SETTINGS_HEADER_TABLE_SIZE.
-    limit: usize,
+    newest_first: Vec<(String, String)>,
+    table_size: usize,
+    max_table_size: usize,
+    table_size_limit: usize,
 }
 
 impl Decoder {
-    pub fn new(limit: usize) -> Decoder {
-        Decoder { table: Vec::new(), size: 0, max: limit, limit }
+    pub fn new(table_size_limit: usize) -> Decoder {
+        Decoder { newest_first: Vec::new(), table_size: 0, max_table_size: table_size_limit, table_size_limit }
     }
 
-    /// The dynamic table's size, in RFC 7541's terms.
     pub fn table_size(&self) -> usize {
-        self.size
+        self.table_size
     }
 
-    /// Decodes `block`, keeping fields while their list is no longer than `max_list`.
-    pub fn decode(&mut self, block: &[u8], max_list: usize) -> Result<Block, Error> {
-        let mut out = Block { fields: Vec::new(), too_large: false };
-        let mut list = 0usize;
+    pub fn decode(&mut self, block: &[u8], max_list: usize) -> Result<HeaderBlock, Error> {
+        let mut decoded = HeaderBlock { fields: Vec::new(), over_list_limit: false };
+        let mut list_size = 0usize;
         let mut at = 0usize;
-        let mut started = false;
+        let mut has_field = false;
         while at < block.len() {
-            let b = block[at];
-            let (name, value) = if b & 0x80 != 0 {
-                let index = integer(block, &mut at, 7)?;
+            let first = block[at];
+            let (name, value) = if first & INDEXED_FIELD != 0 {
+                let index = read_integer(block, &mut at, 7)?;
                 self.entry(index)?
-            } else if b & 0xc0 == 0x40 {
-                let (name, value) = self.literal(block, &mut at, 6)?;
+            } else if first & LITERAL_WITH_INDEXING_MASK == LITERAL_WITH_INDEXING {
+                let (name, value) = self.read_literal(block, &mut at, 6)?;
                 self.insert(&name, &value);
                 (name, value)
-            } else if b & 0xe0 == 0x20 {
-                if started {
+            } else if first & TABLE_SIZE_UPDATE_MASK == TABLE_SIZE_UPDATE {
+                if has_field {
                     return Err(Error("table size update after a field"));
                 }
-                let size = integer(block, &mut at, 5)?;
-                if size > self.limit {
+                let size = read_integer(block, &mut at, 5)?;
+                if size > self.table_size_limit {
                     return Err(Error("table size update over the limit"));
                 }
-                self.max = size;
-                self.evict(0);
+                self.max_table_size = size;
+                self.evict_until_room_for(0);
                 continue;
             } else {
-                // Literals without indexing (0000) and never indexed (0001).
-                self.literal(block, &mut at, 4)?
+                self.read_literal(block, &mut at, 4)?
             };
-            started = true;
-            list = list.saturating_add(field_size(&name, &value));
-            if list > max_list {
-                out.too_large = true;
+            has_field = true;
+            list_size = list_size.saturating_add(field_size(&name, &value));
+            if list_size > max_list {
+                decoded.over_list_limit = true;
             }
-            if !out.too_large {
-                out.fields.push((name, value));
+            if !decoded.over_list_limit {
+                decoded.fields.push((name, value));
             }
         }
-        Ok(out)
+        Ok(decoded)
     }
 
     fn entry(&self, index: usize) -> Result<(String, String), Error> {
         if index == 0 {
             return Err(Error("index 0"));
         }
-        if index <= STATIC.len() {
-            let (n, v) = STATIC[index - 1];
-            return Ok((n.to_string(), v.to_string()));
+        if index <= STATIC_TABLE.len() {
+            let (name, value) = STATIC_TABLE[index - 1];
+            return Ok((name.to_string(), value.to_string()));
         }
-        match self.table.get(index - STATIC.len() - 1) {
-            Some((n, v)) => Ok((n.clone(), v.clone())),
+        match self.newest_first.get(index - STATIC_TABLE.len() - 1) {
+            Some(field) => Ok(field.clone()),
             None => Err(Error("index past the table")),
         }
     }
 
-    fn literal(&self, block: &[u8], at: &mut usize, prefix: u8) -> Result<(String, String), Error> {
-        let index = integer(block, at, prefix)?;
-        let name = if index == 0 {
-            string(block, at)?
-        } else {
-            let (name, _) = self.entry(index)?;
-            name
-        };
-        let value = string(block, at)?;
+    fn read_literal(&self, block: &[u8], at: &mut usize, prefix_bits: u8) -> Result<(String, String), Error> {
+        let name_index = read_integer(block, at, prefix_bits)?;
+        let name = if name_index == 0 { read_string(block, at)? } else { self.entry(name_index)?.0 };
+        let value = read_string(block, at)?;
         Ok((name, value))
     }
 
     fn insert(&mut self, name: &str, value: &str) {
         let size = field_size(name, value);
-        if size > self.max {
-            self.table.clear();
-            self.size = 0;
+        if size > self.max_table_size {
+            self.newest_first.clear();
+            self.table_size = 0;
             return;
         }
-        self.evict(size);
-        self.table.insert(0, (name.to_string(), value.to_string()));
-        self.size += size;
+        self.evict_until_room_for(size);
+        self.newest_first.insert(0, (name.to_string(), value.to_string()));
+        self.table_size += size;
     }
 
-    /// Drops the oldest entries until `room` more fits.
-    fn evict(&mut self, room: usize) {
-        while self.size + room > self.max {
-            match self.table.pop() {
-                Some((n, v)) => self.size -= field_size(&n, &v),
+    fn evict_until_room_for(&mut self, size: usize) {
+        while self.table_size + size > self.max_table_size {
+            match self.newest_first.pop() {
+                Some((name, value)) => self.table_size -= field_size(&name, &value),
                 None => {
-                    self.size = 0;
+                    self.table_size = 0;
                     return;
                 }
             }
@@ -138,158 +130,150 @@ impl Decoder {
     }
 }
 
-/// An integer with an `prefix`-bit prefix (RFC 7541 5.1), at most 2^32.
-fn integer(block: &[u8], at: &mut usize, prefix: u8) -> Result<usize, Error> {
+fn read_integer(block: &[u8], at: &mut usize, prefix_bits: u8) -> Result<usize, Error> {
     let Some(&first) = block.get(*at) else {
         return Err(Error("truncated integer"));
     };
     *at += 1;
-    let mask = ((1u16 << prefix) - 1) as u8;
-    let mut value = (first & mask) as usize;
-    if value < mask as usize {
+    let prefix_mask = ((1u16 << prefix_bits) - 1) as u8;
+    let mut value = (first & prefix_mask) as usize;
+    if value < prefix_mask as usize {
         return Ok(value);
     }
     let mut shift = 0u32;
     loop {
-        let Some(&b) = block.get(*at) else {
+        let Some(&byte) = block.get(*at) else {
             return Err(Error("truncated integer"));
         };
         *at += 1;
-        if shift > 28 {
+        if shift > LARGEST_INTEGER_SHIFT {
             return Err(Error("integer too large"));
         }
-        value += ((b & 0x7f) as usize) << shift;
-        if value > 1 << 32 {
+        value += ((byte & 0x7f) as usize) << shift;
+        if value > LARGEST_INTEGER {
             return Err(Error("integer too large"));
         }
-        if b & 0x80 == 0 {
+        if byte & 0x80 == 0 {
             return Ok(value);
         }
         shift += 7;
     }
 }
 
-/// A string literal (RFC 7541 5.2), Huffman-coded or not. Bytes that aren't UTF-8 are replaced.
-fn string(block: &[u8], at: &mut usize) -> Result<String, Error> {
+fn read_string(block: &[u8], at: &mut usize) -> Result<String, Error> {
     let Some(&first) = block.get(*at) else {
         return Err(Error("truncated string"));
     };
-    let huffman = first & 0x80 != 0;
-    let len = integer(block, at, 7)?;
-    if len > block.len() - *at {
+    let is_huffman = first & HUFFMAN_ENCODED != 0;
+    let length = read_integer(block, at, 7)?;
+    if length > block.len() - *at {
         return Err(Error("truncated string"));
     }
-    let raw = &block[*at..*at + len];
-    *at += len;
-    if huffman {
-        let mut out = Vec::with_capacity(len * 8 / 5 + 1);
-        huffman_decode(raw, &mut out)?;
-        Ok(String::from_utf8_lossy(&out).to_string())
+    let encoded = &block[*at..*at + length];
+    *at += length;
+    if is_huffman {
+        let mut decoded = Vec::with_capacity(length * 8 / 5 + 1);
+        huffman_decode(encoded, &mut decoded)?;
+        Ok(String::from_utf8_lossy(&decoded).to_string())
     } else {
-        Ok(String::from_utf8_lossy(raw).to_string())
+        Ok(String::from_utf8_lossy(encoded).to_string())
     }
 }
 
-/// Decodes Huffman-coded `input` onto `out`. The padding must be fewer than 8 bits, all ones, and
-/// EOS may not appear.
-pub fn huffman_decode(input: &[u8], out: &mut Vec<u8>) -> Result<(), Error> {
+pub fn huffman_decode(input: &[u8], output: &mut Vec<u8>) -> Result<(), Error> {
     let mut code: u32 = 0;
-    let mut len: usize = 0;
+    let mut code_length: usize = 0;
     for &byte in input {
-        let mut bit = 8;
-        while bit > 0 {
-            bit -= 1;
+        for bit in (0..8).rev() {
             code = (code << 1) | ((byte >> bit) & 1) as u32;
-            len += 1;
-            if len > 30 {
+            code_length += 1;
+            if code_length > LONGEST_HUFFMAN_CODE {
                 return Err(Error("bad Huffman code"));
             }
-            let n = COUNT[len] as u32;
-            if n > 0 && code >= FIRST[len] && code - FIRST[len] < n {
-                let symbol = SYMBOLS[OFFSET[len] as usize + (code - FIRST[len]) as usize];
-                if symbol == 256 {
+            let codes_of_length = HUFFMAN_CODES_OF_LENGTH[code_length] as u32;
+            let first_code = FIRST_HUFFMAN_CODE_OF_LENGTH[code_length];
+            if codes_of_length > 0 && code >= first_code && code - first_code < codes_of_length {
+                let symbol = SYMBOLS_IN_HUFFMAN_CODE_ORDER[FIRST_SYMBOL_INDEX_OF_LENGTH[code_length] as usize + (code - first_code) as usize];
+                if symbol == END_OF_STRING_SYMBOL {
                     return Err(Error("EOS in a Huffman string"));
                 }
-                out.push(symbol as u8);
+                output.push(symbol as u8);
                 code = 0;
-                len = 0;
+                code_length = 0;
             }
         }
     }
-    if len > 7 || code != (1u32 << len) - 1 {
+    let padding_is_short_and_all_ones = code_length <= 7 && code == (1u32 << code_length) - 1;
+    if !padding_is_short_and_all_ones {
         return Err(Error("bad Huffman padding"));
     }
     Ok(())
 }
 
-/// Huffman-codes `input` onto `out`.
-pub fn huffman_encode(input: &[u8], out: &mut Vec<u8>) {
-    let mut bits: u64 = 0;
-    let mut count: u32 = 0;
-    for &b in input {
-        let (code, len) = CODES[b as usize];
-        bits = (bits << len) | code as u64;
-        count += len as u32;
-        while count >= 8 {
-            count -= 8;
-            out.push((bits >> count) as u8);
+pub fn huffman_encode(input: &[u8], output: &mut Vec<u8>) {
+    let mut pending: u64 = 0;
+    let mut pending_bits: u32 = 0;
+    for &byte in input {
+        let (code, code_length) = HUFFMAN_CODES[byte as usize];
+        pending = (pending << code_length) | code as u64;
+        pending_bits += code_length as u32;
+        while pending_bits >= 8 {
+            pending_bits -= 8;
+            output.push((pending >> pending_bits) as u8);
         }
-        bits &= (1u64 << count) - 1;
+        pending &= (1u64 << pending_bits) - 1;
     }
-    if count > 0 {
-        let pad = 8 - count;
-        out.push(((bits << pad) | ((1u64 << pad) - 1)) as u8);
+    if pending_bits > 0 {
+        let padding_bits = 8 - pending_bits;
+        output.push(((pending << padding_bits) | ((1u64 << padding_bits) - 1)) as u8);
     }
 }
 
-fn put_integer(out: &mut Vec<u8>, value: usize, prefix: u8, flags: u8) {
-    let max = (1usize << prefix) - 1;
-    if value < max {
-        out.push(flags | value as u8);
+fn write_integer(output: &mut Vec<u8>, value: usize, prefix_bits: u8, pattern: u8) {
+    let prefix_max = (1usize << prefix_bits) - 1;
+    if value < prefix_max {
+        output.push(pattern | value as u8);
         return;
     }
-    out.push(flags | max as u8);
-    let mut v = value - max;
-    while v >= 128 {
-        out.push((v % 128 + 128) as u8);
-        v /= 128;
+    output.push(pattern | prefix_max as u8);
+    let mut rest = value - prefix_max;
+    while rest >= 128 {
+        output.push((rest % 128 + 128) as u8);
+        rest /= 128;
     }
-    out.push(v as u8);
+    output.push(rest as u8);
 }
 
-fn put_string(out: &mut Vec<u8>, s: &str) {
-    put_integer(out, s.len(), 7, 0);
-    out.extend_from_slice(s.as_bytes());
+fn write_string(output: &mut Vec<u8>, text: &str) {
+    write_integer(output, text.len(), 7, 0);
+    output.extend_from_slice(text.as_bytes());
 }
 
-/// Encodes `fields` without touching the dynamic table, so the peer's table size doesn't matter:
-/// a field the static table has whole is indexed, and the rest are literals without indexing, by
-/// the static table's name if it has one. Names are lower-cased.
-pub fn encode(fields: &[(String, String)], out: &mut Vec<u8>) {
+pub fn encode(fields: &[(String, String)], output: &mut Vec<u8>) {
     for (name, value) in fields {
         let name = name.to_ascii_lowercase();
-        let mut whole = 0;
-        let mut named = 0;
-        for (i, (n, v)) in STATIC.iter().enumerate() {
-            if *n == name.as_str() {
-                if named == 0 {
-                    named = i + 1;
+        let mut whole_field_index = 0;
+        let mut name_index = 0;
+        for (i, (static_name, static_value)) in STATIC_TABLE.iter().enumerate() {
+            if *static_name == name.as_str() {
+                if name_index == 0 {
+                    name_index = i + 1;
                 }
-                if *v == value.as_str() {
-                    whole = i + 1;
+                if *static_value == value.as_str() {
+                    whole_field_index = i + 1;
                     break;
                 }
             }
         }
-        if whole > 0 {
-            put_integer(out, whole, 7, 0x80);
-        } else if named > 0 {
-            put_integer(out, named, 4, 0);
-            put_string(out, value);
+        if whole_field_index > 0 {
+            write_integer(output, whole_field_index, 7, INDEXED_FIELD);
+        } else if name_index > 0 {
+            write_integer(output, name_index, 4, LITERAL_WITHOUT_INDEXING);
+            write_string(output, value);
         } else {
-            out.push(0);
-            put_string(out, &name);
-            put_string(out, value);
+            output.push(LITERAL_WITHOUT_INDEXING);
+            write_string(output, &name);
+            write_string(output, value);
         }
     }
 }

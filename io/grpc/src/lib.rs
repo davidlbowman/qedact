@@ -1,10 +1,3 @@
-//! gRPC's unary calls over HTTP/2, as gRPC's PROTOCOL-HTTP2 has them.
-//!
-//! A request is one length-prefixed message, compressed or not (`grpc-encoding: gzip`), with an
-//! optional `grpc-timeout`. The handler gets the whole [`Call`] and gives the response message,
-//! or a [`Status`] that is sent as trailers. Limits are refused with RESOURCE_EXHAUSTED, input
-//! that isn't gRPC with INVALID_ARGUMENT, and a call past its deadline with DEADLINE_EXCEEDED.
-
 use std::io;
 use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
@@ -12,7 +5,6 @@ use std::time::{Duration, Instant};
 use http2::{Handler, Refusal, Request, Response};
 pub use http2::Transport;
 
-/// gRPC's status codes.
 pub mod code {
     pub const OK: u32 = 0;
     pub const CANCELLED: u32 = 1;
@@ -29,13 +21,16 @@ pub mod code {
     pub const UNAUTHENTICATED: u32 = 16;
 }
 
-/// The paths of OTLP's three export methods.
 pub const OTLP_TRACES: &str = "/opentelemetry.proto.collector.trace.v1.TraceService/Export";
 pub const OTLP_METRICS: &str = "/opentelemetry.proto.collector.metrics.v1.MetricsService/Export";
 pub const OTLP_LOGS: &str = "/opentelemetry.proto.collector.logs.v1.LogsService/Export";
 pub const OTLP_METHODS: [&str; 3] = [OTLP_TRACES, OTLP_METRICS, OTLP_LOGS];
 
-/// A call's outcome when it isn't OK.
+const MESSAGE_PREFIX_LENGTH: usize = 5;
+const UNCOMPRESSED: u8 = 0;
+const COMPRESSED: u8 = 1;
+const MESSAGE_TOO_LARGE: &str = "message larger than the limit";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Status {
     pub code: u32,
@@ -48,68 +43,45 @@ impl Status {
     }
 }
 
-/// A unary call, read whole.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Call {
-    /// `/package.Service/Method`.
     pub path: String,
-    /// The request's header fields, lower-cased, pseudo-headers left out.
     pub metadata: Vec<(String, String)>,
-    /// The request message, decompressed.
     pub message: Vec<u8>,
-    /// When the client stops waiting, from `grpc-timeout`.
     pub deadline: Option<Instant>,
 }
 
 impl Call {
-    /// The first metadata value named `name`, which must be lower-case.
-    pub fn metadata(&self, name: &str) -> Option<&str> {
-        for (n, v) in &self.metadata {
-            if n == name {
-                return Some(v.as_str());
-            }
-        }
-        None
+    pub fn metadata(&self, lowercase_name: &str) -> Option<&str> {
+        self.metadata.iter().find(|(name, _)| name == lowercase_name).map(|(_, value)| value.as_str())
     }
 
-    /// How long until the deadline, if there is one; zero once it has passed.
     pub fn time_left(&self) -> Option<Duration> {
-        self.deadline.map(|d| d.saturating_duration_since(Instant::now()))
+        self.deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()))
     }
 }
 
-/// What a connection may send.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
-    /// The largest request message, compressed on the wire or decompressed.
     pub max_message: usize,
-    /// HTTP/2's own: header lists, frames, concurrent streams, windows.
     pub http2: http2::Limits,
 }
 
 impl Limits {
     pub fn new(max_message: usize) -> Limits {
-        Limits { max_message, http2: http2::Limits::new(max_message.saturating_add(5)) }
+        Limits { max_message, http2: http2::Limits::new(max_message.saturating_add(MESSAGE_PREFIX_LENGTH)) }
     }
 }
 
-/// Serves gRPC on `address`, `connections` connections at a time, until the process ends. A
-/// connection idle for `idle` is closed with GOAWAY; clients reconnect.
-///
-/// `methods` are the paths `handler` answers, such as [`OTLP_METHODS`]. A call to any other is
-/// answered UNIMPLEMENTED from its headers, which also ends a streaming call that would
-/// otherwise wait for a request that never ends.
 pub fn serve<H>(address: &str, connections: usize, limits: Limits, idle: Duration, methods: &[&str], handler: H) -> io::Result<()>
 where
     H: Fn(&Call) -> Result<Vec<u8>, Status> + Sync,
 {
     let listener = TcpListener::bind(address)?;
-    serve_on(&listener, connections, limits, idle, &|stream: TcpStream| Ok(stream), methods, handler);
+    serve_on(&listener, connections, limits, idle, &|tcp: TcpStream| Ok(tcp), methods, handler);
     Ok(())
 }
 
-/// Like [`serve`], on a bound listener, with each connection passed through `wrap` first, such
-/// as a TLS handshake that gives a [`Transport`].
 pub fn serve_on<T, W, H>(listener: &TcpListener, connections: usize, limits: Limits, idle: Duration, wrap: &W, methods: &[&str], handler: H)
 where
     T: Transport,
@@ -120,21 +92,16 @@ where
     http2::serve_on(listener, connections, limits.http2, idle, wrap, &service);
 }
 
-/// Serves one connection that is already accepted, until it closes.
-pub fn serve_connection<T, H>(conn: T, limits: Limits, idle: Duration, methods: &[&str], handler: &H) -> io::Result<()>
-where
-    T: Transport,
-    H: Fn(&Call) -> Result<Vec<u8>, Status> + Sync,
-{
-    let service = Service { handler, max_message: limits.max_message, methods };
-    http2::serve_connection(conn, limits.http2, idle, &service)
-}
-
 struct Service<'h, H> {
     handler: &'h H,
     max_message: usize,
-    /// The paths served; empty for all.
     methods: &'h [&'h str],
+}
+
+impl<'h, H> Service<'h, H> {
+    fn serves(&self, path: &str) -> bool {
+        self.methods.is_empty() || self.methods.contains(&path)
+    }
 }
 
 impl<'h, H> Handler for Service<'h, H>
@@ -142,67 +109,68 @@ where
     H: Fn(&Call) -> Result<Vec<u8>, Status> + Sync,
 {
     fn handle(&self, request: Request) -> Response {
-        if request.method != "POST" {
-            return Response::new(405);
+        if let Some(refusal) = http_refusal(&request) {
+            return refusal;
         }
-        if !is_grpc(&request) {
-            return Response::new(415);
-        }
-        let deadline = request.header("grpc-timeout").and_then(parse_timeout).map(|t| Instant::now() + t);
+        let deadline = request.header("grpc-timeout").and_then(parse_timeout).map(|timeout| Instant::now() + timeout);
         let encoding = request.header("grpc-encoding").unwrap_or("identity").trim().to_string();
         let message = match unframe(&request.body, &encoding, self.max_message) {
-            Ok(m) => m,
-            Err(status) => return failed(&status),
+            Ok(message) => message,
+            Err(status) => return trailers_only(&status),
         };
         let Request { path, headers, .. } = request;
         let call = Call { path, metadata: headers, message, deadline };
         let result = (self.handler)(&call);
-        if call.deadline.is_some_and(|d| Instant::now() > d) {
-            return failed(&Status::new(code::DEADLINE_EXCEEDED, "the deadline passed"));
+        if call.deadline.is_some_and(|deadline| Instant::now() > deadline) {
+            return trailers_only(&Status::new(code::DEADLINE_EXCEEDED, "the deadline passed"));
         }
         match result {
             Ok(reply) => {
-                let mut r = Response::new(200);
-                r.headers = grpc_headers();
-                r.body = frame(&reply);
-                r.trailers.push(("grpc-status".to_string(), "0".to_string()));
-                r
+                let mut response = Response::new(200);
+                response.headers = grpc_headers();
+                response.body = frame(&reply);
+                response.trailers.push(("grpc-status".to_string(), code::OK.to_string()));
+                response
             }
-            Err(status) => failed(&status),
+            Err(status) => trailers_only(&status),
         }
     }
 
-    fn head(&self, request: &Request) -> Option<Response> {
-        if request.method != "POST" {
-            return Some(Response::new(405));
+    fn answer_from_headers(&self, request: &Request) -> Option<Response> {
+        if let Some(refusal) = http_refusal(request) {
+            return Some(refusal);
         }
-        if !is_grpc(request) {
-            return Some(Response::new(415));
-        }
-        if !self.methods.is_empty() && !self.methods.contains(&request.path.as_str()) {
-            return Some(failed(&Status::new(code::UNIMPLEMENTED, &format!("no method {}", request.path))));
+        if !self.serves(&request.path) {
+            return Some(trailers_only(&Status::new(code::UNIMPLEMENTED, &format!("no method {}", request.path))));
         }
         None
     }
 
-    fn refuse(&self, request: &Request, why: Refusal) -> Response {
+    fn refuse(&self, request: &Request, refusal: Refusal) -> Response {
         if !is_grpc(request) {
-            return Response::new(match why {
-                Refusal::BodyTooLarge => 413,
-                Refusal::HeadersTooLarge => 431,
-            });
+            return Response::new(refusal.status());
         }
-        let message = match why {
-            Refusal::BodyTooLarge => "message larger than the limit",
+        let message = match refusal {
+            Refusal::BodyTooLarge => MESSAGE_TOO_LARGE,
             Refusal::HeadersTooLarge => "metadata larger than the limit",
         };
-        failed(&Status::new(code::RESOURCE_EXHAUSTED, message))
+        trailers_only(&Status::new(code::RESOURCE_EXHAUSTED, message))
     }
 }
 
+fn http_refusal(request: &Request) -> Option<Response> {
+    if request.method != "POST" {
+        return Some(Response::new(405));
+    }
+    if !is_grpc(request) {
+        return Some(Response::new(415));
+    }
+    None
+}
+
 fn is_grpc(request: &Request) -> bool {
-    let t = request.header("content-type").unwrap_or("");
-    t == "application/grpc" || t.starts_with("application/grpc+") || t.starts_with("application/grpc;")
+    let content_type = request.header("content-type").unwrap_or("");
+    content_type == "application/grpc" || content_type.starts_with("application/grpc+") || content_type.starts_with("application/grpc;")
 }
 
 fn grpc_headers() -> Vec<(String, String)> {
@@ -212,94 +180,85 @@ fn grpc_headers() -> Vec<(String, String)> {
     ]
 }
 
-/// A trailers-only response: the status in the one HEADERS frame.
-fn failed(status: &Status) -> Response {
-    let mut r = Response::new(200);
-    r.headers = grpc_headers();
-    r.headers.push(("grpc-status".to_string(), status.code.to_string()));
+fn trailers_only(status: &Status) -> Response {
+    let mut response = Response::new(200);
+    response.headers = grpc_headers();
+    response.headers.push(("grpc-status".to_string(), status.code.to_string()));
     if !status.message.is_empty() {
-        r.headers.push(("grpc-message".to_string(), percent_encode(&status.message)));
+        response.headers.push(("grpc-message".to_string(), percent_encode(&status.message)));
     }
-    r
+    response
 }
 
-/// A message with its 5-byte prefix, uncompressed.
-pub fn frame(message: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(message.len() + 5);
-    out.push(0);
-    out.extend_from_slice(&(message.len() as u32).to_be_bytes());
-    out.extend_from_slice(message);
-    out
+fn frame(message: &[u8]) -> Vec<u8> {
+    let mut framed = Vec::with_capacity(message.len() + MESSAGE_PREFIX_LENGTH);
+    framed.push(UNCOMPRESSED);
+    framed.extend_from_slice(&(message.len() as u32).to_be_bytes());
+    framed.extend_from_slice(message);
+    framed
 }
 
-/// The one message of a unary request's body, decompressed.
-pub fn unframe(body: &[u8], encoding: &str, max_message: usize) -> Result<Vec<u8>, Status> {
-    if body.len() < 5 {
+fn unframe(body: &[u8], encoding: &str, max_message: usize) -> Result<Vec<u8>, Status> {
+    if body.len() < MESSAGE_PREFIX_LENGTH {
         return Err(Status::new(code::INVALID_ARGUMENT, "the request has no whole message"));
     }
-    let flag = body[0];
-    let len = u32::from_be_bytes([body[1], body[2], body[3], body[4]]) as usize;
-    if len > max_message {
-        return Err(Status::new(code::RESOURCE_EXHAUSTED, "message larger than the limit"));
+    let compression = body[0];
+    let length = u32::from_be_bytes([body[1], body[2], body[3], body[4]]) as usize;
+    if length > max_message {
+        return Err(Status::new(code::RESOURCE_EXHAUSTED, MESSAGE_TOO_LARGE));
     }
-    if body.len() - 5 < len {
+    let payload = &body[MESSAGE_PREFIX_LENGTH..];
+    if payload.len() < length {
         return Err(Status::new(code::INVALID_ARGUMENT, "the message is cut short"));
     }
-    if body.len() - 5 > len {
+    if payload.len() > length {
         return Err(Status::new(code::INVALID_ARGUMENT, "a unary call takes one message"));
     }
-    let payload = &body[5..];
-    match flag {
-        0 => Ok(payload.to_vec()),
-        1 => match encoding {
-            "gzip" => match gzip::decompress(payload, max_message) {
-                Ok(m) => Ok(m),
-                Err(gzip::Error::TooLarge) => Err(Status::new(code::RESOURCE_EXHAUSTED, "message larger than the limit")),
-                Err(gzip::Error::Invalid) => Err(Status::new(code::INVALID_ARGUMENT, "bad gzip")),
-            },
-            "" | "identity" => Err(Status::new(code::INTERNAL, "a compressed message without grpc-encoding")),
-            _ => Err(Status::new(code::UNIMPLEMENTED, "grpc-encoding not supported; use gzip")),
-        },
+    match (compression, encoding) {
+        (UNCOMPRESSED, _) => Ok(payload.to_vec()),
+        (COMPRESSED, "gzip") => gzip::decompress(payload, max_message).map_err(|error| match error {
+            gzip::Error::TooLarge => Status::new(code::RESOURCE_EXHAUSTED, MESSAGE_TOO_LARGE),
+            gzip::Error::Invalid => Status::new(code::INVALID_ARGUMENT, "bad gzip"),
+        }),
+        (COMPRESSED, "" | "identity") => Err(Status::new(code::INTERNAL, "a compressed message without grpc-encoding")),
+        (COMPRESSED, _) => Err(Status::new(code::UNIMPLEMENTED, "grpc-encoding not supported; use gzip")),
         _ => Err(Status::new(code::INVALID_ARGUMENT, "bad message flag")),
     }
 }
 
-/// `grpc-timeout`: up to 8 digits and a unit, H, M, S, m, u or n.
-pub fn parse_timeout(text: &str) -> Option<Duration> {
+fn parse_timeout(text: &str) -> Option<Duration> {
+    const MAX_DIGITS: usize = 8;
     let text = text.trim();
-    if text.len() < 2 || text.len() > 9 {
+    if text.len() < 2 || text.len() > MAX_DIGITS + 1 {
         return None;
     }
     let (digits, unit) = text.split_at(text.len() - 1);
-    if !digits.bytes().all(|b| b.is_ascii_digit()) {
+    if !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
-    let n: u64 = digits.parse().ok()?;
+    let amount: u64 = digits.parse().ok()?;
     Some(match unit {
-        "H" => Duration::from_secs(n * 3600),
-        "M" => Duration::from_secs(n * 60),
-        "S" => Duration::from_secs(n),
-        "m" => Duration::from_millis(n),
-        "u" => Duration::from_micros(n),
-        "n" => Duration::from_nanos(n),
+        "H" => Duration::from_secs(amount * 3600),
+        "M" => Duration::from_secs(amount * 60),
+        "S" => Duration::from_secs(amount),
+        "m" => Duration::from_millis(amount),
+        "u" => Duration::from_micros(amount),
+        "n" => Duration::from_nanos(amount),
         _ => return None,
     })
 }
 
-/// `grpc-message`'s encoding: bytes outside printable ASCII, and `%`, as `%XX`.
-pub fn percent_encode(text: &str) -> String {
-    let digits = b"0123456789ABCDEF";
-    let mut out = String::new();
-    for &b in text.as_bytes() {
-        if (0x20..0x7f).contains(&b) && b != b'%' {
-            out.push(b as char);
+fn percent_encode(text: &str) -> String {
+    let mut encoded = String::new();
+    for &byte in text.as_bytes() {
+        if (0x20..0x7f).contains(&byte) && byte != b'%' {
+            encoded.push(byte as char);
         } else {
-            out.push('%');
-            out.push(digits[(b >> 4) as usize] as char);
-            out.push(digits[(b & 15) as usize] as char);
+            encoded.push('%');
+            encoded.push_str(&hex::encode(&[byte]).to_ascii_uppercase());
         }
     }
-    out
+    encoded
 }
 
 #[cfg(test)]
