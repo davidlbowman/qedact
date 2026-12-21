@@ -13,5 +13,5 @@ rattle_binary(
     root = "echo/main.rs",
     srcs = ["echo/main.rs"],
     o3 = True,
-    deps = [":grpc", "//io/otlp", "@rattle//library/std"],
+    deps = [":grpc", "//io/otlp", "//io/settings", "@rattle//library/std"],
 )

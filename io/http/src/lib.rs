@@ -1,10 +1,12 @@
 mod client;
 mod message;
+mod query;
 mod server;
 mod stream;
 
 pub use client::{Client, TlsSettings, Url, DEFAULT_CA_FILE};
 pub use message::{Headers, Limits, Request, Response};
+pub use query::query_string;
 pub use server::{serve, serve_with};
 pub use tls::{CertifiedKey, ClientConfig, RootStore, ServerConfig};
 

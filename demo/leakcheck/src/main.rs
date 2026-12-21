@@ -305,29 +305,8 @@ fn search_window() -> (u64, u64) {
     (now - SEARCH_WINDOW_SECONDS, now + CLOCK_SKEW_SECONDS)
 }
 
-fn percent_encode(text: &str) -> String {
-    const UPPERCASE_HEX_DIGITS: &[u8; 16] = b"0123456789ABCDEF";
-    let mut encoded = String::new();
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
-            encoded.push(byte as char);
-        } else {
-            encoded.push('%');
-            encoded.push(UPPERCASE_HEX_DIGITS[(byte / 16) as usize] as char);
-            encoded.push(UPPERCASE_HEX_DIGITS[(byte % 16) as usize] as char);
-        }
-    }
-    encoded
-}
-
 fn get_json(base: &Url, path: &str, query: &[(&str, &str)]) -> Result<Value, String> {
-    let mut target = format!("{}{path}", base.path.trim_end_matches('/'));
-    for (index, (key, value)) in query.iter().enumerate() {
-        target.push(if index == 0 { '?' } else { '&' });
-        target.push_str(&percent_encode(key));
-        target.push('=');
-        target.push_str(&percent_encode(value));
-    }
+    let target = format!("{}{path}{}", base.path.trim_end_matches('/'), http::query_string(query));
     let client = Client::new(base, Duration::from_secs(30));
     let response = client.send("GET", &target, &Headers::new(), b"").map_err(|error| format!("GET {target}: {error}"))?;
     if response.status != 200 {
@@ -389,11 +368,6 @@ mod tests {
         assert_eq!(collapse_repeated_keys("a[x][mrn][mrn][mrn].b  (t)"), "a[x][mrn]×3.b  (t)");
         assert_eq!(collapse_repeated_keys("spans.name"), "spans.name");
         assert_eq!(collapse_repeated_keys("a[k][j][k]"), "a[k][j][k]");
-    }
-
-    #[test]
-    fn percent_encodes_queries() {
-        assert_eq!(percent_encode("{a=\"b c\"}"), "%7Ba%3D%22b%20c%22%7D");
     }
 
     #[test]

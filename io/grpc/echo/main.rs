@@ -48,8 +48,11 @@ struct Totals {
     metrics: u64,
 }
 
-fn setting(name: &str, default: &str) -> String {
-    std::env::var(name).ok().filter(|value| !value.is_empty()).unwrap_or_else(|| default.to_string())
+fn number_setting<T: std::str::FromStr>(name: &str, default: T) -> T {
+    settings::number(name, default).unwrap_or_else(|error| {
+        eprintln!("echo_otlp: {error}");
+        std::process::exit(2)
+    })
 }
 
 fn signal_of(path: &str) -> Option<Signal> {
@@ -62,12 +65,12 @@ fn signal_of(path: &str) -> Option<Signal> {
 }
 
 fn main() {
-    let listen = setting("ECHO_LISTEN", "127.0.0.1:19101");
-    let connections: usize = setting("ECHO_CONNECTIONS", "64").parse().unwrap_or(64);
-    let status_to_fail_with: Option<u32> = setting("ECHO_STATUS", "").parse().ok();
-    let delay = Duration::from_millis(setting("ECHO_DELAY_MS", "0").parse().unwrap_or(0));
-    let idle = Duration::from_secs(setting("ECHO_IDLE_S", "120").parse().unwrap_or(120));
-    let max_message_mib: usize = setting("ECHO_MAX_MIB", "64").parse().unwrap_or(64);
+    let listen = settings::text_or("ECHO_LISTEN", "127.0.0.1:19101");
+    let connections: usize = number_setting("ECHO_CONNECTIONS", 64);
+    let status_to_fail_with: Option<u32> = settings::text("ECHO_STATUS").map(|_| number_setting("ECHO_STATUS", 0));
+    let delay = Duration::from_millis(number_setting("ECHO_DELAY_MS", 0));
+    let idle = Duration::from_secs(number_setting("ECHO_IDLE_S", 120));
+    let max_message_mib: usize = number_setting("ECHO_MAX_MIB", 64);
     let totals = Mutex::new(Totals::default());
     eprintln!("echo_otlp: listening on {listen}");
     let handler = |call: &Call| -> Result<Vec<u8>, Status> {

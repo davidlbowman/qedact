@@ -21,15 +21,15 @@ pub fn workspace_path(path: &str) -> String {
 }
 
 pub fn environment(name: &str) -> Option<String> {
-    std::env::var(name).ok().filter(|value| !value.is_empty())
+    settings::text(name)
 }
 
 pub fn environment_switch(name: &str) -> bool {
-    environment(name).map_or(false, |value| value != "0" && value != "false")
+    settings::switch(name)
 }
 
 pub fn environment_number<T: FromStr>(name: &str, default: T) -> T {
-    environment(name).and_then(|value| value.parse().ok()).unwrap_or(default)
+    settings::number(name, default).unwrap_or_else(|error| fail(&error))
 }
 
 pub fn read_file(path: &str) -> String {
