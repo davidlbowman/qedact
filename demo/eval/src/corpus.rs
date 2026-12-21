@@ -20,6 +20,8 @@ pub struct Item {
     pub category: String,
     pub text: String,
     pub spans: Vec<Span>,
+    pub field: String,
+    pub reviewed: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -1015,6 +1017,8 @@ pub fn generate(split: Split, seed: u64, total: usize) -> Vec<Item> {
                 category: category.name.to_string(),
                 text: text.text,
                 spans: text.spans,
+                field: String::new(),
+                reviewed: true,
             });
         }
     }
@@ -1045,7 +1049,15 @@ pub fn to_json(item: &Item) -> String {
         }
         out.push('}');
     }
-    out.push_str("]}");
+    out.push(']');
+    if !item.field.is_empty() {
+        out.push_str(",\"field\":");
+        json::write_string(&mut out, &item.field);
+    }
+    if !item.reviewed {
+        out.push_str(",\"reviewed\":false");
+    }
+    out.push('}');
     out
 }
 
@@ -1065,7 +1077,9 @@ pub fn from_json(line: &str) -> Result<Item, String> {
         let optional = span.get("optional").and_then(|value| value.as_bool()).unwrap_or(false);
         spans.push(Span { start, end, entity, name_origin, optional });
     }
-    Ok(Item { id: string("id")?, category: string("category")?, text, spans })
+    let field = item.get("field").and_then(|value| value.as_str()).unwrap_or("").to_string();
+    let reviewed = item.get("reviewed").and_then(|value| value.as_bool()).unwrap_or(true);
+    Ok(Item { id: string("id")?, category: string("category")?, text, spans, field, reviewed })
 }
 
 #[cfg(test)]
@@ -1092,6 +1106,19 @@ mod tests {
         assert_eq!(text.text, "1984-03-07 00:00:00");
         assert_eq!((text.spans[0].start, text.spans[0].end, text.spans[0].optional), (0, 10, false));
         assert_eq!((text.spans[1].start, text.spans[1].end, text.spans[1].optional), (11, 19, true));
+    }
+
+    #[test]
+    fn writes_field_and_review_state_only_when_they_say_something() {
+        let span = Span { start: 0, end: 3, entity: "PERSON".to_string(), name_origin: String::new(), optional: false };
+        let mut item = Item { id: "a".to_string(), category: "labs".to_string(), text: "Ada x".to_string(), spans: vec![span], field: String::new(), reviewed: true };
+        assert_eq!(to_json(&item), r#"{"id":"a","category":"labs","text":"Ada x","spans":[{"start":0,"end":3,"entity":"PERSON"}]}"#);
+        item.field = "log.body".to_string();
+        item.reviewed = false;
+        let line = to_json(&item);
+        assert!(line.ends_with(r#""field":"log.body","reviewed":false}"#), "{line}");
+        let read_back = from_json(&line).unwrap();
+        assert_eq!((read_back.field.as_str(), read_back.reviewed, read_back.spans.len()), ("log.body", false, 1));
     }
 
     #[test]

@@ -81,9 +81,13 @@ fn main() {
     let options = parse_options();
     let started = Instant::now();
     let policy = load_policy(&options);
-    let items: Vec<Item> = read_corpus(&options.corpus).into_iter().filter(|item| category_matches(&item.category, &options.category)).collect();
+    let (items, unreviewed): (Vec<Item>, Vec<Item>) =
+        read_corpus(&options.corpus).into_iter().filter(|item| category_matches(&item.category, &options.category)).partition(|item| item.reviewed);
+    if !unreviewed.is_empty() {
+        eprintln!("eval: left out {} texts not yet reviewed; their labels are the detector's own guesses (review them with `label review`)", unreviewed.len());
+    }
     if items.is_empty() {
-        fail("no texts to score");
+        fail("no reviewed texts to score");
     }
     let uncached = 0;
     let detector = Detector::new(&policy, &workspace_path(&options.models), uncached).unwrap_or_else(|error| fail(&error));

@@ -29,32 +29,52 @@ fn key_rule(policy: &Policy, key: &str) -> KeyRule {
     }
 }
 
+const CODE_LOCATION_FIELD: &str = "code.location";
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextOrigin {
+    pub service: String,
+    pub field: String,
+}
+
 struct TextCollector<'a> {
     policy: &'a Policy,
     seen: HashSet<String>,
     texts: Vec<String>,
+    origins: Option<Vec<TextOrigin>>,
 }
 
 impl<'a> TextCollector<'a> {
-    fn add(&mut self, text: &str) {
+    fn new(policy: &'a Policy, records_origins: bool) -> TextCollector<'a> {
+        TextCollector { policy, seen: HashSet::new(), texts: Vec::new(), origins: records_origins.then(Vec::new) }
+    }
+
+    fn add(&mut self, context: &Context, field: &str, text: &str) {
         if !text.is_empty() && !self.seen.contains(text) {
             self.seen.insert(text.to_string());
             self.texts.push(text.to_string());
+            if let Some(origins) = self.origins.as_mut() {
+                origins.push(TextOrigin { service: context.service.clone(), field: field.to_string() });
+            }
         }
     }
 
-    fn add_json_strings(&mut self, value: &Value) {
+    fn add_code_location(&mut self, context: &Context) {
+        self.add(context, CODE_LOCATION_FIELD, &context.code_location);
+    }
+
+    fn add_json_strings(&mut self, context: &Context, field: &str, value: &Value) {
         match value {
-            Value::String(text) => self.add(text),
+            Value::String(text) => self.add(context, field, text),
             Value::Array(items) => {
                 for item in items {
-                    self.add_json_strings(item);
+                    self.add_json_strings(context, field, item);
                 }
             }
             Value::Object(members) => {
                 for (key, member) in members {
                     if !self.policy.redacts_key(key) {
-                        self.add_json_strings(member);
+                        self.add_json_strings(context, field, member);
                     }
                 }
             }
@@ -68,34 +88,40 @@ impl<'a> Visitor for TextCollector<'a> {
         key_rule(self.policy, key)
     }
 
-    fn visit_text(&mut self, context: &Context, _: &str, text: &str) -> Option<String> {
-        self.add(&context.code_location);
+    fn visit_text(&mut self, context: &Context, field: &str, text: &str) -> Option<String> {
+        self.add_code_location(context);
         match split_embedded_json(text) {
             Some((prefix, value)) => {
-                self.add(prefix);
-                self.add_json_strings(&value);
+                self.add(context, field, prefix);
+                self.add_json_strings(context, field, &value);
             }
-            None => self.add(text),
+            None => self.add(context, field, text),
         }
         None
     }
 
-    fn visit_key(&mut self, context: &Context, _: &str, key: &str) -> Option<String> {
-        self.add(&context.code_location);
-        self.add(key);
+    fn visit_key(&mut self, context: &Context, field: &str, key: &str) -> Option<String> {
+        self.add_code_location(context);
+        self.add(context, field, key);
         None
     }
 
     fn redaction(&mut self, context: &Context, _: &str) -> Option<String> {
-        self.add(&context.code_location);
+        self.add_code_location(context);
         None
     }
 }
 
 pub fn collect_texts(policy: &Policy, signal: Signal, body: &[u8]) -> Result<Vec<String>, otlp::Error> {
-    let mut collector = TextCollector { policy, seen: HashSet::new(), texts: Vec::new() };
+    let mut collector = TextCollector::new(policy, false);
     otlp::rewrite(signal, body, &mut collector)?;
     Ok(collector.texts)
+}
+
+pub fn collect_texts_with_origins(policy: &Policy, signal: Signal, body: &[u8]) -> Result<Vec<(String, TextOrigin)>, otlp::Error> {
+    let mut collector = TextCollector::new(policy, true);
+    otlp::rewrite(signal, body, &mut collector)?;
+    Ok(collector.texts.into_iter().zip(collector.origins.unwrap_or_default()).collect())
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -293,7 +319,8 @@ pub fn redact_request(policy: &Policy, detector: &Detector, signal: Signal, body
 
 #[cfg(test)]
 mod tests {
-    use super::split_embedded_json;
+    use super::{collect_texts, collect_texts_with_origins, split_embedded_json, Policy, Signal, TextOrigin};
+    use otlp::build::{logs_request, Attributes, LogRecord, Resource, Scope};
 
     #[test]
     fn splits_json_from_the_text_before_it() {
@@ -302,5 +329,27 @@ mod tests {
         let (prefix, value) = split_embedded_json("x [1, \"a\"]").unwrap();
         assert_eq!(prefix, "x ");
         assert_eq!(value.as_array().map(|items| items.len()), Some(2));
+    }
+
+    #[test]
+    fn says_which_service_and_field_each_text_came_from() {
+        let policy = Policy::parse("[keys]\nredact = [\"patient.ssn\"]\n").unwrap();
+        let mut resource = Resource::new();
+        resource.string_attribute("service.name", "labs");
+        let mut record = LogRecord::new(1);
+        record
+            .body(r#"loaded {"name":"Ada Okafor","ssn":"x"}"#)
+            .string_attribute("patient.note", "call Ada")
+            .string_attribute("patient.ssn", "536-22-8814")
+            .string_attribute("code.file.path", "labs/notify.py");
+        let request = logs_request(&resource, &Scope::unnamed(), &[record]);
+        let origin = |field: &str| TextOrigin { service: "labs".to_string(), field: field.to_string() };
+        let collected = collect_texts_with_origins(&policy, Signal::Logs, &request).unwrap();
+        assert!(collected.contains(&("Ada Okafor".to_string(), origin("log.body"))), "{collected:?}");
+        assert!(collected.contains(&("call Ada".to_string(), origin("log.attributes[patient.note]"))), "{collected:?}");
+        assert!(collected.contains(&("labs/notify.py".to_string(), origin("code.location"))), "{collected:?}");
+        assert!(!collected.iter().any(|(text, _)| text == "536-22-8814"));
+        let texts: Vec<String> = collected.into_iter().map(|(text, _)| text).collect();
+        assert_eq!(texts, collect_texts(&policy, Signal::Logs, &request).unwrap());
     }
 }

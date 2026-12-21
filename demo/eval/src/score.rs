@@ -244,7 +244,7 @@ mod tests {
     }
 
     fn item(text: &str, spans: Vec<Span>) -> Item {
-        Item { id: "t".to_string(), category: "c".to_string(), text: text.to_string(), spans }
+        Item { id: "t".to_string(), category: "c".to_string(), text: text.to_string(), spans, field: String::new(), reviewed: true }
     }
 
     #[test]
