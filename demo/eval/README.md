@@ -153,87 +153,79 @@ These numbers are for the shipped policy and both models, with `--read-all`, as 
 
 | | test | dev |
 |---|---:|---:|
-| **leak rate** | **11.9%** (278 of 2341) | 12.7% (148 of 1165) |
-| missed outright | 7.0% | 7.3% |
-| partly covered | 4.9% | 5.4% |
-| character recall | 91.2% | 91.4% |
-| type accuracy | 85.7% | 84.9% |
-| false alarms per 1000 texts | 550.5 | 544.0 |
-| of them `DATE_TIME` | 204.0 | 191.0 |
-| negative texts with a hit | 65.2% | 68.4% |
-| the same, not counting `DATE_TIME` | 43.6% | 51.3% |
-| throughput, `NER_THREADS=8` | 72 texts/s | 73 texts/s |
+| **leak rate** | **5.1%** (119 of 2341) | 3.1% (36 of 1165) |
+| missed outright | 3.3% | 2.0% |
+| partly covered | 1.8% | 1.1% |
+| character recall | 95.5% | 97.2% |
+| type accuracy | 87.2% | 86.6% |
+| false alarms per 1000 texts | 295.5 | 264.0 |
+| of them `DATE_TIME` | 36.5 | 23.0 |
+| negative texts with a hit | 41.8% | 41.8% |
+| the same, not counting `DATE_TIME` | 34.6% | 37.0% |
+| throughput, `NER_THREADS=8` | 79 texts/s | 80 texts/s |
+
+Before keyed values, whole addresses, usernames and event timestamps, test leaked 11.9% with 550.5 false alarms per 1000 texts, and dev 12.7% with 544.0.
 
 Leak rate on test, by entity:
 
 | Entity | Values | Leak | Partial |
 |---|---:|---:|---:|
-| PERSON | 1092 | 9.8% | 3.9% |
-| DATE_TIME | 291 | 4.5% | 2.4% |
-| LOCATION | 221 | 24.0% | 24.0% |
-| MEDICAL_RECORD_NUMBER | 126 | 45.2% | 1.6% |
+| PERSON | 1092 | 6.9% | 3.0% |
+| DATE_TIME | 291 | 0.7% | 0.7% |
+| LOCATION | 221 | 2.7% | 1.4% |
+| MEDICAL_RECORD_NUMBER | 126 | 22.2% | 1.6% |
 | PHONE_NUMBER | 123 | 0.8% | 0 |
-| EMAIL_ADDRESS | 108 | 0.9% | 0 |
-| US_ZIP_CODE | 93 | 0 | 0 |
+| EMAIL_ADDRESS | 108 | 0 | 0 |
+| US_ZIP_CODE | 93 | 1.1% | 0 |
 | IP_ADDRESS | 61 | 0 | 0 |
-| US_HEALTH_INSURANCE_MEMBER_ID | 60 | 25.0% | 5.0% |
+| US_HEALTH_INSURANCE_MEMBER_ID | 60 | 10.0% | 1.7% |
 | US_SSN | 49 | 0 | 0 |
 | CREDIT_CARD | 36 | 0 | 0 |
-| US_PRESCRIPTION_NUMBER | 23 | 60.9% | 4.3% |
-| US_CLAIM_NUMBER | 19 | 36.8% | 15.8% |
-| US_REFERRAL_NUMBER | 9 | 55.6% | 33.3% |
-| US_DRIVER_LICENSE | 5 | 100% | 0 |
+| US_PRESCRIPTION_NUMBER | 23 | 0 | 0 |
+| US_CLAIM_NUMBER | 19 | 0 | 0 |
+| US_REFERRAL_NUMBER | 9 | 0 | 0 |
+| US_DRIVER_LICENSE | 5 | 0 | 0 |
 | IBAN, MBI, ITIN, prior auth, passport | 25 | 0 | 0 |
 
 Leak rate on test, by category:
 
 | Category | Leak | | Category | False alarms per 1000 texts |
 |---|---:|---|---|---:|
-| script | 67.2% | | neg_timestamp | 1392 |
-| json | 20.0% | | neg_bait | 1183 |
-| address | 17.7% | | neg_infra | 906 |
-| logfmt | 14.0% | | printf | 615 |
-| sql | 11.6% | | neg_service | 594 |
-| exception | 10.8% | | clinical | 483 |
-| fragment | 10.7% | | username | 463 |
-| printf | 9.7% | | ids | 456 |
-| username | 9.0% | | sql | 400 |
-| url | 6.5% | | logfmt | 400 |
-| ids | 6.4% | | url | 363 |
-| clinical | 3.2% | | json | 350 |
-| dates | 3.1% | | exception | 267 |
-| name_forms | 1.5% | | name_forms | 246 |
-| header | 1.4% | | address | 214 |
+| script | 65.7% | | neg_bait | 906 |
+| printf | 6.6% | | neg_infra | 606 |
+| json | 6.0% | | neg_timestamp | 539 |
+| url | 5.2% | | clinical | 292 |
+| fragment | 4.9% | | ids | 267 |
+| exception | 3.6% | | logfmt | 264 |
+| address | 3.2% | | username | 250 |
+| username | 2.2% | | url | 238 |
+| clinical | 1.8% | | sql | 200 |
+| ids | 1.8% | | neg_service | 194 |
+| name_forms | 1.5% | | json | 190 |
+| dates | 1.0% | | header | 160 |
+| logfmt | 0.8% | | name_forms | 118 |
+| sql | 0.7% | | exception | 111 |
+| header | 0 | | address | 100 |
 
 For names, the leak rate by origin on test is:
 - names in a non-Latin script: 100%, except Chinese at 88%;
-- vietnamese 19%, chinese 12%, arabic 11%;
-- african 8.5% and south_asian 8.3%;
-- anglo and hispanic 3.9%, slavic 2.6%, japanese 0%.
+- vietnamese 9.7%, south_asian 5.0%, arabic 4.6%, african 4.3%;
+- chinese 3.0%, slavic 2.6%, korean 2.6%, hispanic 1.7%, anglo 1.3%, japanese 0%.
 
 ### Where it is weakest
 
 - **Names in their own script** are missed almost completely. Both models are English WordPiece models: they tag the first Cyrillic, Greek or Arabic letter and leave the rest.
   - `patient ⟦Γιώργος Γεωργίου⟧ registered` gets a hit on `Γ` alone.
   - `⟦张敏⟧ (MRN 786270619) checked in` gets no hit on the name.
-- **MRNs that aren't eight digits or `MRN`-prefixed.** 45% of them leak, even after `mrn=` or `MRN:`.
-  - `MRN: ⟦6152-4115⟧`, `mrn=⟦G47-41535⟧`, `Patient/⟦MR637972⟧` and `patient ⟦H87457751⟧ has 3 open orders` all leak.
-  - The recognizer is site-specific by design, but its context words don't reach letter-prefixed or dashed shapes.
-- **Prescription, claim and referral numbers next to a key** rather than a word:
-  - `rx=⟦RX5510593⟧` and `rx_number = '⟦RX8101915⟧'` leak;
-  - `ref=⟦REF-34291933⟧` is caught only as `34291933`, so the `REF-` is left.
-- **Driver licenses after a key name**, as in `dl_number=⟦C613-5726-0917⟧`. That template is held out of dev, so dev shows 0% where test shows 100%.
-- **Member ids in JSON**, as in `"memberId":"⟦MBR33264477⟧"`. `memberId` isn't the context word `member`.
-- **Street numbers and units.** The models tag `Bramble Rd` but not `13164`, or `Quarry Way` but not `Suite 629`. That leaves 24% of addresses partial.
-- **Usernames in paths and LDAP DNs:** `/home/⟦vnaidu⟧/`, `uid=⟦xlopez⟧,ou=patients`, `C:\Users\⟦thanhv⟧\`.
-- **Lone surnames and lowercase fragments:** `⟦Nkosi⟧`, `⟦Traoré⟧`, `first=bilal last=⟦el-amin⟧`.
+- **Identifiers with no key beside them.** With a key, prescription, claim, referral and license numbers no longer leak, but an MRN or member id named only by the sentence still does: 22% of MRNs and 10% of member ids leak on test.
+  - `Loading chart for YAN YANG (⟦MR121160⟧)`, `viewed record ⟦H90303283⟧`, `emergency contact for ⟦MR412041⟧`, `"reference":"Patient/⟦H61361911⟧"`, and `has two active coverages (⟦UZD558991198⟧)` all leak.
+  - The MRN recognizer is site-specific by design: give it your MRN's shape.
+- **Bare fragments,** such as a lone `⟦E1058347⟧` or `by ⟦Niamh⟧`.
+- **Names the models half find,** like `pt ⟦Ama Nkosi⟧`, and usernames outside home folders, like `/var/uploads/⟦mfuentes⟧/`.
 - **JSON as one text.** The Stanford model often tags a run like `LAN","birthDate":"1980-03-08"},"eligible":false` as one `DATE_TIME`. That leaves `HE, ` of the name `HE, LAN` exposed. The service splits JSON, which avoids most of this.
-- **False alarms the models make on log syntax:**
-  - log levels and HTTP methods: `DEBUG`, `WARN` and `GET` as `PERSON` or `LOCATION`;
-  - Java package prefixes: `java.lang`, `i.n.c.`, `o.h.e.j.s.`;
-  - tool names: `kerberos`, `sudo`, `otel`, `jackson`;
-  - weekdays in HTTP dates: `Sat`, `Fri`;
-  - numbers as `PHONE_NUMBER`: `2295ms`, `amount=1485.22`, `collector:4318`, `processor[12568`;
-  - region and cluster names as `LOCATION`: `us-west-oregon`, `cluster paris-9`;
-  - bait as `PERSON`: `Lincoln` Navigator, `Grace` hopper, `Bell`'s palsy.
-- **Event timestamps** make up 37% of false alarms, from both the Stanford model and the date recognizer.
+- **False alarms the models make on code and bait:**
+  - Java package prefixes and tool names: `java.lang`, `urllib3`, `kube-proxy`, `kerberos`, `jackson` as `PERSON`;
+  - region and cluster names as `LOCATION`: `ap-southeast-2`, `us-west-oregon`;
+  - bait as `PERSON`: `Lincoln` Navigator, `Grace` hopper, `Bell`'s palsy, `Marshall` the payload;
+  - UUIDs, which the UUID recognizer flags: 29 per 1000 texts.
+- **Dates that aren't event times but aren't PHI either,** such as `certificate expires 2025-09-11` or `release notes for March 2026`, are still flagged. A full machine timestamp is left alone unless a personal date word comes before it on its line.

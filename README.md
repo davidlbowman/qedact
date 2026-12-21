@@ -70,9 +70,20 @@ It **fails closed**. A request it can't read gets a 400, or INVALID_ARGUMENT ove
   - Medicare beneficiary IDs and health plan member IDs;
   - claim, prescription, prior authorization and referral numbers;
   - medical licenses (DEA checksum);
-- two of qedact's own:
+- qedact's own:
   - **MRNs.** These have no standard shape, so this recognizer is site-specific; edit it to match yours.
-  - **ZIP codes**, after a state or near words like "zip".
+  - **ZIP codes**, after a state's code or name, or near words like "zip".
+  - **Street addresses** whole: the house number, the street, and an apartment, suite or unit.
+  - **Usernames** in home folders (`/home/…`, `/Users/…`, `C:\Users\…`), LDAP `uid=` and `cn=`, and @mentions. Shared accounts like `root`, `postgres` and `ubuntu` are left alone.
+  - **ISO date-times** whole, such as `2024-02-18T12:00:00`, which Presidio's date pattern cuts short.
+
+**Values under sensitive keys in text.** A log line often says what it holds: `mrn=G47-41535`, `"memberId":"MBR113"`, `rx: RX-0420`, `MRN 9124-7449`, `WHERE last_name = 'Tran'`, or an `INSERT`'s columns and values. `[detect.keyed_values]` in the policy names the entity for each key, and the value after it is redacted whatever its shape.
+- A key matches in any spelling (`patientId`, `patient_id` and `patient.id` are one key) and with any prefix (`patient_mrn` is an `mrn`). In a dotted key, the last part counts alone too, so `patient.first` is a `first`.
+- Placeholders (`null`, `none`, `***`, `<REDACTED>`) and shared accounts are left alone. A key of three letters or fewer, like `rx` or `ref`, needs a digit in its value. A label followed only by a space, as in `MRN 9124-7449`, needs a value of five characters or more with a digit in it.
+
+**Event timestamps aren't PHI.** A full machine timestamp, whether ISO 8601, an HTTP date, a web-server log stamp, a syslog stamp or epoch seconds or milliseconds since 2017, is the time something happened. qedact drops any hit inside one, and inside the timestamp, level and syslog source that open a log line. It doesn't drop them when a word like admit, birth, DOB, death, discharge, visit, appointment, surgery, scheduled or service comes earlier on the same line: then the timestamp dates the person's care, and it stays redacted. A date without a time is never treated as an event time.
+
+**A phone number needs seven digits.** The models' "phone numbers" with fewer, such as ports, process ids and amounts, are dropped.
 
 Context words raise scores, as Presidio's enhancer does. The port was compared with Presidio on 26,000 synthetic lines:
 - All 85,313 hits match Presidio's spans and entities.
@@ -93,6 +104,7 @@ Context words raise scores, as Presidio's enhancer does. The port was compared w
   - `ignore_entities`: found but not redacted. By default `ORGANIZATION`, which isn't among HIPAA's identifiers and is the models' most common false positive (a clinic's own name, a vendor, a lab panel like `CMP`), and `MISC`, the general model's catch-all.
   - `template_cache` (default 100000): most telemetry repeats a few hundred log lines with different ids, so the models read each shape once. A text with its digit runs, hex ids and UUIDs masked is a template, and a text whose template was read reuses that reading, its hits moved to where its own runs fall. `0` makes the models read every text.
   - `gate = { known_after = 0, words = 200000 }`, off by default: when `known_after` is set, a text whose words all appeared in at least that many texts the models read, none of them inside an entity, skips the models. It remembers `words` words.
+- `[detect.keyed_values]`: for each entity, patterns for the keys whose values in text are that entity (see [detection](#detection)). Patterns are written in lower snake case, match the whole key, and any prefix is allowed. The shipped table covers names (`first_name`, `given`, `patient`, `username`, `login`), MRNs and patient ids, prescription, member, claim and referral numbers, driver's licenses, SSNs, dates of birth, death, admission, discharge and service, street lines, cities and ZIP codes.
 - `[detect.entity_thresholds]`: per-entity thresholds. `URL = 0.6`, because a dotted name like `clinic.lab_results` scores 0.5 as a URL, and a URL with a scheme 0.6.
 - `[detect.keys] entities`: attribute keys are scanned only for kinds with an unambiguous shape, like emails and SSNs. A name model's guess would rename the attribute, and keys rarely hold PHI.
 - `[[detect.models]]`: the name models, which find what has no fixed shape: names, places, and loosely written dates and ids. Each catches names the other misses.
@@ -106,18 +118,19 @@ Context words raise scores, as Presidio's enhancer does. The port was compared w
 
 | | |
 |---|---|
-| Labeled values that leak (not wholly redacted) | **11.9%**: 7.0% missed, 4.9% partly covered |
-| Of names | 9.8% |
-| Of phone numbers, emails, SSNs, IPs, ZIP codes, cards | under 1% |
-| Of locations | 24%, all partial: a street number or suite left behind |
-| Of MRNs and member ids in unusual shapes | 25–45% |
-| False alarms | 555 per 1,000 texts, 206 of them event timestamps |
+| Labeled values that leak (not wholly redacted) | **5.1%**: 3.3% missed, 1.8% partly covered (11.9% before keyed values, addresses and usernames) |
+| Of names | 6.9% |
+| Of phone numbers, emails, SSNs, IPs, ZIP codes, cards, dates | under 1.2% |
+| Of locations | 2.7% |
+| Of prescription, claim and referral numbers | 0% |
+| Of MRNs and member ids | 22% and 10%, most of them with no key beside them |
+| False alarms | 296 per 1,000 texts (555 before), 37 of them dates |
 
 The weak spots are:
-- names in non-Latin scripts;
-- identifiers whose shape the recognizers don't know, even after a key like `mrn=`;
-- usernames in paths;
-- street numbers.
+- names in non-Latin scripts: nearly all of them leak;
+- identifiers with no key beside them and a shape the recognizers don't know, such as a bare `E1058347`;
+- names the models half find, and usernames in folders other than home folders;
+- false alarms from the models on code: `java.lang`, `urllib3`, `kube-proxy` as names.
 
 Run `bazel run //demo/eval:eval -- --policy … --compare demo/eval/baseline-test.json` to see what a change does.
 
@@ -309,7 +322,7 @@ Seconds may be fractional, as `0.5`.
 
 ## What it doesn't do
 
-- **It misses PHI.** On the evaluation's held-out set, 11.9% of labeled values aren't wholly redacted; see [how much it catches](#how-much-it-catches). NER models miss some names, especially in non-Latin scripts, lone surnames and lowercase fragments. Patterns miss identifiers with unexpected shapes. Measure it on your own data: label samples of your telemetry the way `demo/eval` does.
+- **It misses PHI.** On the evaluation's held-out set, 5.1% of labeled values aren't wholly redacted; see [how much it catches](#how-much-it-catches). NER models miss some names, especially in non-Latin scripts, lone surnames and lowercase fragments. Patterns miss identifiers with unexpected shapes when no key names them. Measure it on your own data: label samples of your telemetry the way `demo/eval` does.
 - **It can redact things that aren't PHI.** Examples are a product named after a person, or a number that looks like an MRN. Flag mode exists to find these before enforcing.
 - **Its queue is in memory.** What it holds when qedact crashes or is killed is lost; see [when the upstream is down](#when-the-upstream-is-down).
 - **It doesn't scan everything.**
