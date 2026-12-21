@@ -79,7 +79,7 @@ const PRESIDIO_RESULTS: &[(&str, &[(&str, &str, f64)])] = &[
 
 #[test]
 fn finds_what_presidio_finds() {
-    let recognizers = Recognizers::new();
+    let recognizers = Recognizers::presidio_only();
     for (text, want) in PRESIDIO_RESULTS {
         let mut hits = recognizers.scan(text);
         hits.sort_by(|left, right| {
@@ -96,7 +96,7 @@ fn finds_what_presidio_finds() {
 
 #[test]
 fn lists_each_entity_once() {
-    let entities = Recognizers::new().entities();
+    let entities = Recognizers::presidio_only().entities();
     assert_eq!(entities.len(), 24);
     for entity in ["EMAIL_ADDRESS", "PHONE_NUMBER", "IBAN_CODE", "US_SSN", "MEDICAL_RECORD_NUMBER", "US_ZIP_CODE"] {
         assert!(entities.contains(&entity), "{entity}");
@@ -114,4 +114,60 @@ fn can_be_shared_between_threads() {
         (ssn.join().unwrap_or(0), phone.join().unwrap_or(0))
     });
     assert_eq!(found, (recognizers.scan("ssn 536-90-4399").len(), recognizers.scan("call (202) 555-0147 now").len()));
+}
+
+fn found_beyond_presidio(text: &str) -> Vec<(&str, &'static str)> {
+    let names = ["StreetAddressRecognizer", "UsernameRecognizer", "DirectoryCommonNameRecognizer", "IsoDateTimeRecognizer"];
+    Recognizers::new()
+        .scan(text)
+        .into_iter()
+        .filter(|hit| names.contains(&hit.recognizer) && hit.score >= 0.4)
+        .map(|hit| (&text[hit.start..hit.end], hit.entity))
+        .collect()
+}
+
+#[test]
+fn finds_whole_street_addresses_with_their_units() {
+    for address in [
+        "10686 Elmhurst Ter Suite 502",
+        "11535 North Sycamore Hollow St #536",
+        "2262 Martin Luther King Jr Hwy Apt 10",
+        "7416 SE PRAIRIE WIND BLVD",
+        "10908 112th Trl Apt 5B",
+        "3054 Ponce de Leon Street #837",
+        "6813 St. Charles St",
+        "7078 N 4th Pl",
+    ] {
+        let text = format!("ship to {address}, Pueblo CO");
+        assert_eq!(found_beyond_presidio(&text), vec![(address, "LOCATION")], "{text}");
+    }
+}
+
+#[test]
+fn leaves_counts_and_ports_that_are_not_addresses() {
+    for text in ["processed 3 records in the way it should", "listening on port 8443", "worker pid 13240 exited", "build 6247 on ap-southeast-2"] {
+        assert_eq!(found_beyond_presidio(text), vec![], "{text}");
+    }
+}
+
+#[test]
+fn finds_usernames_in_home_folders_directories_and_mentions() {
+    assert_eq!(found_beyond_presidio("reading /home/codycrowley93/exports/patients.csv"), vec![("codycrowley93", "PERSON")]);
+    assert_eq!(found_beyond_presidio(r"C:\Users\youssef_halabi\AppData\Local"), vec![("youssef_halabi", "PERSON")]);
+    assert_eq!(found_beyond_presidio("bind uid=jdoe,ou=people,dc=example"), vec![("jdoe", "PERSON")]);
+    assert_eq!(found_beyond_presidio("member cn=Ada Okafor,ou=staff"), vec![("Ada Okafor", "PERSON")]);
+    assert_eq!(found_beyond_presidio("@b.yilmaz please review"), vec![("@b.yilmaz", "PERSON")]);
+}
+
+#[test]
+fn leaves_shared_accounts_host_names_and_sql_parameters() {
+    for text in ["cd /home/ubuntu/app", "cn=api.example.com,o=Example", "ping @here now", "EXEC find @first='Ann'"] {
+        assert_eq!(found_beyond_presidio(text), vec![], "{text}");
+    }
+}
+
+#[test]
+fn finds_iso_date_times_whole() {
+    assert_eq!(found_beyond_presidio("surgery scheduled for 2023-03-10T13:00:00"), vec![("2023-03-10T13:00:00", "DATE_TIME")]);
+    assert_eq!(found_beyond_presidio("build v2023-03-10T13:00:00"), vec![]);
 }

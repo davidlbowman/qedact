@@ -7,8 +7,9 @@ const BENCHMARK_ROUNDS: usize = 5;
 
 fn main() {
     let benchmark = std::env::args().any(|argument| argument == "--bench");
+    let beyond_presidio = std::env::args().any(|argument| argument == "--beyond-presidio");
     let started = Instant::now();
-    let recognizers = Recognizers::new();
+    let recognizers = if beyond_presidio { Recognizers::new() } else { Recognizers::presidio_only() };
     let load_seconds = started.elapsed().as_secs_f64();
     let texts = read_json_string_lines();
     if benchmark {

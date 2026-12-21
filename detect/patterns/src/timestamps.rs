@@ -1,0 +1,102 @@
+use regex::{Flags, Regex, Span};
+
+use crate::recognizer::{Check, Pattern, Prerequisite, Recognizer};
+
+const MONTH: &str = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)";
+const WEEKDAY: &str = r"(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)";
+const ISO_DATE_TIME: &str = r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:[.,]\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})?";
+const EPOCH_SECONDS_OR_MILLISECONDS_SINCE_2017: &str = r"1[5-9]\d{11}|1[5-9]\d{8}";
+const LEVEL: &str = r"TRACE|DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|ERR|FATAL|CRITICAL|CRIT|SEVERE";
+const PERSONAL_DATE_WORDS: &[&str] = &[
+    "admit", "admission", "appointment", "appt", "birth", "born", "death", "deceased", "died", "discharg", "dob", "dod",
+    "encounter", "procedure", "schedul", "seen", "servic", "surg", "visit",
+];
+
+pub struct EventTimes {
+    log_header: Regex,
+    machine_timestamp: Regex,
+}
+
+fn machine_timestamp_shapes() -> String {
+    let rfc_1123 = format!(r"{WEEKDAY}, \d{{2}} {MONTH} \d{{4}} \d{{2}}:\d{{2}}:\d{{2}} (?:GMT|UTC|[+-]\d{{4}})");
+    let common_log = format!(r"\d{{2}}/{MONTH}/\d{{4}}:\d{{2}}:\d{{2}}:\d{{2}}(?: [+-]\d{{4}})?");
+    let syslog = format!(r"{MONTH} [ \d]\d \d{{2}}:\d{{2}}:\d{{2}}");
+    format!(r"{ISO_DATE_TIME}|{rfc_1123}|{common_log}|{syslog}|{EPOCH_SECONDS_OR_MILLISECONDS_SINCE_2017}")
+}
+
+impl EventTimes {
+    pub fn new() -> EventTimes {
+        let shapes = machine_timestamp_shapes();
+        let syslog_source = r"(?:[ \t]+\S+[ \t]+[^\s\[\]:]+(?:\[\d+\])?:)?";
+        let header_token = format!(r"\[?(?:(?:{shapes}){syslog_source}|{LEVEL})\]?");
+        let flags = Flags { ignore_case: false, multi_line: true, dot_all: false };
+        let compile = |pattern: &str| Regex::with_flags(pattern, flags).expect("timestamp patterns compile");
+        EventTimes {
+            log_header: compile(&format!(r"^(?:{header_token}(?:[ \t]+|$))+")),
+            machine_timestamp: compile(&format!(r"(?<![\w.:/-])(?:{shapes})(?![\w:])")),
+        }
+    }
+
+    pub fn spans(&self, text: &str) -> Vec<Span> {
+        let mut spans = self.log_header.find_all(text);
+        for (start, end) in self.machine_timestamp.find_all(text) {
+            if !follows_personal_date_word(&text[..start]) {
+                spans.push((start, end));
+            }
+        }
+        spans
+    }
+}
+
+fn follows_personal_date_word(before: &str) -> bool {
+    let line = before.rsplit('\n').next().unwrap_or(before).to_ascii_lowercase();
+    line.split(|character: char| !character.is_ascii_alphanumeric())
+        .any(|word| PERSONAL_DATE_WORDS.iter().any(|stem| word.starts_with(stem)))
+}
+
+pub fn iso_date_times() -> Recognizer {
+    Recognizer {
+        name: "IsoDateTimeRecognizer",
+        entity: "DATE_TIME",
+        patterns: vec![Pattern::new(&format!(r"(?<![\w.:/-]){ISO_DATE_TIME}(?![\w:])"), 0.6, Prerequisite::AnyByte(b"-"))],
+        context_words: &[],
+        check: Check::None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::EventTimes;
+
+    fn event_times(text: &str) -> Vec<&str> {
+        EventTimes::new().spans(text).into_iter().map(|(start, end)| &text[start..end]).collect()
+    }
+
+    #[test]
+    fn finds_the_timestamp_level_and_syslog_source_that_open_a_line() {
+        assert_eq!(event_times("2025-10-09 14:52:18,352 INFO processing claim"), vec!["2025-10-09 14:52:18,352 INFO ", "2025-10-09 14:52:18,352"]);
+        assert_eq!(event_times("Jan 12 00:54:43 worker-7 ehr-sync[62808]: booked"), vec!["Jan 12 00:54:43 worker-7 ehr-sync[62808]: ", "Jan 12 00:54:43"]);
+        assert_eq!(event_times("one\n1715576030444 INFO patient"), vec!["1715576030444 INFO ", "1715576030444"]);
+    }
+
+    #[test]
+    fn finds_machine_timestamps_without_a_personal_date_nearby() {
+        assert_eq!(event_times("Date: Fri, 28 Mar 2025 23:04:04 GMT"), vec!["Fri, 28 Mar 2025 23:04:04 GMT"]);
+        assert_eq!(event_times(r#"[04/Jan/2025:09:28:49 +0000] "GET /healthz""#), vec!["[04/Jan/2025:09:28:49 +0000] ", "04/Jan/2025:09:28:49 +0000"]);
+        assert_eq!(event_times("token issued_at=1735447615 expires_in=3600"), vec!["1735447615"]);
+    }
+
+    #[test]
+    fn leaves_dates_of_care_and_birth_and_phone_numbers() {
+        for text in [
+            "Admitted 2026-11-18T00:00:00Z via ED",
+            "DOB 2015-07-21T00:00:00Z",
+            "your visit with Dr. Haugen is on 2023-12-14T08:30:00",
+            "INSERT INTO appointments (patient_name, starts_at) VALUES ('Ann Lee', '2026-11-14T07:15:00')",
+            "1984-10-06 is the date of birth",
+            "call 4255550143",
+        ] {
+            assert_eq!(event_times(text), Vec::<&str>::new(), "{text}");
+        }
+    }
+}

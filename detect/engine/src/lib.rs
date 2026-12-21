@@ -1,6 +1,7 @@
 mod batcher;
 mod detect;
 mod gate;
+mod keyed;
 mod policy;
 mod recency;
 mod template;

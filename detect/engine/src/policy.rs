@@ -1,6 +1,8 @@
 use json::Value;
 use regex::{Regex, RegexSet};
 
+use crate::keyed::key_spellings;
+
 const DEFAULT_SCORE_THRESHOLD: f64 = 0.4;
 const DEFAULT_TEMPLATE_CACHE: usize = 100_000;
 const DEFAULT_GATE_WORDS: usize = 200_000;
@@ -27,6 +29,7 @@ pub struct Policy {
     entity_thresholds: Vec<(String, f64)>,
     ignore_entities: Vec<String>,
     key_entities: Vec<String>,
+    keyed_values: Vec<(String, RegexSet)>,
     pub min_length: usize,
     pub models: Vec<Model>,
     pub template_cache: usize,
@@ -83,6 +86,20 @@ fn key_set(keys: Option<&Value>, name: &str) -> Result<RegexSet, String> {
     full_match_set(&string_array(keys.and_then(|keys| keys.get(name)), &setting)?, &setting)
 }
 
+fn key_name_set(patterns: &[String], setting: &str) -> Result<RegexSet, String> {
+    let with_any_prefix: Vec<String> = patterns.iter().map(|pattern| format!("(?:.*_)?(?:{pattern})")).collect();
+    full_match_set(&with_any_prefix, setting)
+}
+
+fn parse_keyed_values(table: Option<&Value>) -> Result<Vec<(String, RegexSet)>, String> {
+    let mut keyed_values = Vec::new();
+    for (entity, keys) in table_members(table, "[detect.keyed_values]")? {
+        let setting = format!("detect.keyed_values.{entity}");
+        keyed_values.push((entity.clone(), key_name_set(&string_array(Some(keys), &setting)?, &setting)?));
+    }
+    Ok(keyed_values)
+}
+
 fn parse_model(model: &Value) -> Result<Model, String> {
     refuse_unknown_keys(Some(model), "[[detect.models]]", &["name", "path", "labels", "low_scores", "precision"])?;
     let required_string = |key: &str| model.get(key).and_then(Value::as_str).map(str::to_string).ok_or_else(|| format!("[[detect.models]] needs {key}"));
@@ -116,7 +133,7 @@ impl Policy {
         let keys = file.get("keys");
         refuse_unknown_keys(keys, "[keys]", &["redact", "skip"])?;
         let detect = file.get("detect");
-        refuse_unknown_keys(detect, "[detect]", &["score_threshold", "min_length", "ignore_entities", "entity_thresholds", "keys", "models", "template_cache", "gate"])?;
+        refuse_unknown_keys(detect, "[detect]", &["score_threshold", "min_length", "ignore_entities", "entity_thresholds", "keys", "keyed_values", "models", "template_cache", "gate"])?;
         let setting = |name: &str| detect.and_then(|detect| detect.get(name));
         refuse_unknown_keys(setting("keys"), "[detect.keys]", &["entities"])?;
         let gate = setting("gate");
@@ -137,6 +154,7 @@ impl Policy {
             entity_thresholds,
             ignore_entities: string_array(setting("ignore_entities"), "ignore_entities")?,
             key_entities: string_array(setting("keys").and_then(|keys| keys.get("entities")), "detect.keys.entities")?,
+            keyed_values: parse_keyed_values(setting("keyed_values"))?,
             min_length: whole_number(setting("min_length"), "min_length", 0)?,
             models: parse_models(setting("models"))?,
             template_cache: whole_number(setting("template_cache"), "template_cache", DEFAULT_TEMPLATE_CACHE)?,
@@ -163,6 +181,12 @@ impl Policy {
         self.key_entities.iter().any(|accepted| accepted == entity)
     }
 
+    pub fn keyed_value_entity(&self, key: &str) -> Option<&str> {
+        key_spellings(key).iter().find_map(|spelling| {
+            self.keyed_values.iter().find(|(_, keys)| keys.is_full_match_any(spelling)).map(|(entity, _)| entity.as_str())
+        })
+    }
+
     pub fn accepts(&self, entity: &str, score: f64) -> bool {
         if self.ignores(entity) {
             return false;
@@ -186,6 +210,20 @@ mod tests {
         assert!(Policy::parse("[[detect.models]]\nname = 'a'\npath = 'b'\nprecision = 'int4'").is_err());
         let policy = Policy::parse("[[detect.models]]\nname = 'a'\npath = 'b'\nprecision = 'f32'").unwrap();
         assert_eq!(policy.models[0].precision, ner::Precision::F32);
+    }
+
+    #[test]
+    fn names_the_entity_of_a_value_by_its_key_in_any_spelling() {
+        let policy = Policy::parse("[detect.keyed_values]\nMEDICAL_RECORD_NUMBER = ['mrn', 'patient_id']\nPERSON = ['first_name', 'first']").unwrap();
+        for key in ["mrn", "MRN", "patient_mrn", "patient.id", "patientId", "PATIENT-ID"] {
+            assert_eq!(policy.keyed_value_entity(key), Some("MEDICAL_RECORD_NUMBER"), "{key}");
+        }
+        for key in ["firstName", "patient.first", "first_name"] {
+            assert_eq!(policy.keyed_value_entity(key), Some("PERSON"), "{key}");
+        }
+        for key in ["mrnx", "id", "patient", "firsts"] {
+            assert_eq!(policy.keyed_value_entity(key), None, "{key}");
+        }
     }
 
     #[test]

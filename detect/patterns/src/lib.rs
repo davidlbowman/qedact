@@ -1,14 +1,22 @@
+mod address;
 mod bitcoin;
 mod context;
 mod custom;
 mod generic;
 mod iban;
+mod keyed;
 mod phone;
 mod public_suffixes;
 mod recognizer;
 mod text_facts;
+mod timestamps;
 mod us;
+mod usernames;
 mod validate;
+
+pub use keyed::{keyed_values, KeyedValue, Separator};
+pub use timestamps::EventTimes;
+pub use usernames::is_shared_account;
 
 use recognizer::Recognizer;
 
@@ -31,6 +39,17 @@ pub struct Recognizers {
 
 impl Recognizers {
     pub fn new() -> Recognizers {
+        let mut recognizers = Recognizers::presidio_only();
+        recognizers.pattern_recognizers.extend([
+            address::street_address(),
+            usernames::usernames(),
+            usernames::directory_common_names(),
+            timestamps::iso_date_times(),
+        ]);
+        recognizers
+    }
+
+    pub fn presidio_only() -> Recognizers {
         let pattern_recognizers = vec![
             generic::email_address(),
             generic::ip_address(),

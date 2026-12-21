@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use crate::batcher::Batcher;
 use crate::gate::Vocabulary;
+use crate::keyed::keyed_value_hits;
 use crate::policy::{Model, Policy};
 use crate::recency::RecentCache;
 use crate::template::{self, Boundary, Template};
@@ -37,8 +38,14 @@ struct LoadedModel {
 
 type Slots = Vec<(usize, usize)>;
 
+struct PatternScan {
+    hits: Vec<Hit>,
+    event_times: Vec<(usize, usize)>,
+}
+
 pub struct Detector {
     recognizers: patterns::Recognizers,
+    event_times: patterns::EventTimes,
     models: Vec<LoadedModel>,
     cache: Mutex<RecentCache<Vec<Hit>>>,
     template_answers: Mutex<RecentCache<(Slots, Vec<Hit>)>>,
@@ -71,6 +78,7 @@ impl Detector {
     fn with_models(models: Vec<LoadedModel>, cache: usize, template_cache: usize, gate_words: usize) -> Detector {
         Detector {
             recognizers: patterns::Recognizers::new(),
+            event_times: patterns::EventTimes::new(),
             models,
             cache: Mutex::new(RecentCache::new(cache)),
             template_answers: Mutex::new(RecentCache::new(template_cache)),
@@ -106,16 +114,19 @@ impl Detector {
         let unanswered: Vec<usize> = (0..texts.len()).filter(|&i| answers[i].is_none()).collect();
         stats.analyzed = unanswered.len();
         if !unanswered.is_empty() {
-            let mut found: Vec<Vec<Hit>> = unanswered.iter().map(|&i| self.pattern_hits(&texts[i])).collect();
+            let mut found: Vec<PatternScan> = unanswered.iter().map(|&i| self.scan_patterns(&texts[i], policy)).collect();
             if !self.models.is_empty() {
                 let unanswered_texts: Vec<&str> = unanswered.iter().map(|&i| texts[i].as_str()).collect();
-                for (hits, model_hits) in found.iter_mut().zip(self.model_hits(&unanswered_texts, policy, &mut stats)) {
-                    hits.extend(model_hits);
+                for (scan, model_hits) in found.iter_mut().zip(self.model_hits(&unanswered_texts, policy, &mut stats)) {
+                    scan.hits.extend(model_hits);
                 }
             }
             let mut cache = self.cache.lock().unwrap();
-            for (&i, hits) in unanswered.iter().zip(found) {
-                let accepted = merge(hits.into_iter().filter(|hit| policy.accepts(&hit.entity, hit.score) && hit.start < hit.end).collect());
+            for (&i, scan) in unanswered.iter().zip(found) {
+                let is_event_time = |hit: &Hit| scan.event_times.iter().any(|&span| lies_within_event_time(&texts[i], hit, span));
+                let accepted = merge(
+                    scan.hits.into_iter().filter(|hit| policy.accepts(&hit.entity, hit.score) && hit.start < hit.end && !is_event_time(hit)).collect(),
+                );
                 if texts[i].len() <= LONGEST_CACHED_TEXT {
                     cache.put(&texts[i], accepted.clone());
                 }
@@ -213,13 +224,22 @@ impl Detector {
         hits
     }
 
-    fn pattern_hits(&self, text: &str) -> Vec<Hit> {
-        self.recognizers
+    fn scan_patterns(&self, text: &str, policy: &Policy) -> PatternScan {
+        let mut hits: Vec<Hit> = self
+            .recognizers
             .scan(text)
             .into_iter()
             .map(|hit| Hit { start: hit.start, end: hit.end, entity: hit.entity.to_string(), score: hit.score, detector: hit.recognizer.to_string() })
-            .collect()
+            .collect();
+        hits.extend(keyed_value_hits(text, &patterns::keyed_values(text), policy));
+        PatternScan { hits, event_times: self.event_times.spans(text) }
     }
+}
+
+fn lies_within_event_time(text: &str, hit: &Hit, (start, end): (usize, usize)) -> bool {
+    let overlaps = hit.start < end && start < hit.end;
+    let attached = |outside: &str| !outside.chars().any(|character| character.is_whitespace() || character.is_ascii_digit());
+    overlaps && attached(&text[hit.start..start.max(hit.start)]) && attached(&text[end.min(hit.end)..hit.end])
 }
 
 fn entity_hit(config: &Model, entity: ner::Entity) -> Option<Hit> {
