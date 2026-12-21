@@ -1,35 +1,17 @@
-//! A port of the Presidio pattern recognizers that the old deployment ran: the same entities,
-//! patterns, scores, context words and checks, with Presidio's context enhancement.
-//!
-//! [`Recognizers::scan`] runs each recognizer as Presidio's `AnalyzerEngine` would, through its
-//! own checks and its own removal of contained duplicates, then raises scores by context
-//! ([`context`]). Hits of different recognizers may still overlap; merging them is left to the
-//! caller, as is any score threshold.
-//!
-//! Where this differs from Presidio:
-//! - spaCy's tokenizer is followed in its rules, and its lemmas are guessed without its tagger
-//!   ([`context`]). Only a context word that a lemma can lose tells: `billing`, which spaCy makes
-//!   `bill` when it takes it for a verb (as before a code), and keeps otherwise; here it is
-//!   always `bill`, so "billing" never supports a claim number.
-//! - Phone numbers are found by a port of the parts of libphonenumber that Presidio's
-//!   `PhoneRecognizer` uses, cut down as [`phone`] says.
-//! - Regexes fold case in ASCII only, and `\d` takes any numeric character past ASCII.
-
+mod bitcoin;
 mod context;
-mod crypto;
 mod custom;
-mod domain;
 mod generic;
 mod iban;
 mod phone;
+mod public_suffixes;
 mod recognizer;
-mod text;
+mod text_facts;
 mod us;
 mod validate;
 
 use recognizer::Recognizer;
 
-/// A span of text that a recognizer found, in bytes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hit {
     pub start: usize,
@@ -39,82 +21,83 @@ pub struct Hit {
     pub recognizer: &'static str,
 }
 
-/// The built-in recognizers, compiled once. They hold no state between scans, so one set can be
-/// shared by many threads.
 pub struct Recognizers {
-    recognizers: Vec<Recognizer>,
-    iban: iban::Iban,
-    phone: phone::Phone,
-    suffixes: domain::Suffixes,
-    context: context::Context,
+    pattern_recognizers: Vec<Recognizer>,
+    iban: iban::IbanRecognizer,
+    phone: phone::PhoneRecognizer,
+    public_suffixes: public_suffixes::PublicSuffixes,
+    context: context::ContextEnhancer,
 }
 
 impl Recognizers {
     pub fn new() -> Recognizers {
-        let recognizers = vec![
-            generic::email(),
-            generic::ip(),
+        let pattern_recognizers = vec![
+            generic::email_address(),
+            generic::ip_address(),
             generic::url(),
-            generic::date(),
-            generic::mac(),
+            generic::date_time(),
+            generic::mac_address(),
             generic::uuid(),
-            generic::crypto(),
+            generic::crypto_wallet(),
             generic::credit_card(),
             us::ssn(),
             us::itin(),
             us::driver_license(),
             us::passport(),
-            us::bank(),
-            us::mbi(),
+            us::bank_number(),
+            us::medicare_beneficiary_id(),
             us::health_insurance_member_id(),
-            us::claim(),
-            us::prescription(),
-            us::prior_authorization(),
-            us::referral(),
+            us::claim_number(),
+            us::prescription_number(),
+            us::prior_authorization_number(),
+            us::referral_number(),
             us::medical_license(),
-            custom::mrn(),
-            custom::us_zip(),
+            custom::medical_record_number(),
+            custom::us_zip_code(),
         ];
         Recognizers {
-            recognizers,
-            iban: iban::Iban::new(),
-            phone: phone::Phone::new(),
-            suffixes: domain::Suffixes::new(),
-            context: context::Context::new(),
+            pattern_recognizers,
+            iban: iban::IbanRecognizer::new(),
+            phone: phone::PhoneRecognizer::new(),
+            public_suffixes: public_suffixes::PublicSuffixes::new(),
+            context: context::ContextEnhancer::new(),
         }
     }
 
-    /// Every hit in `text`, after each recognizer's checks and context enhancement, sorted by
-    /// start, then end, then entity.
     pub fn scan(&self, text: &str) -> Vec<Hit> {
-        let facts = text::Facts::of(text);
+        let facts = text_facts::TextFacts::of(text);
         let mut hits = Vec::new();
-        let mut words: Vec<&'static [&'static str]> = Vec::new();
-        for r in &self.recognizers {
-            r.analyze(text, &facts, &self.suffixes, &mut hits);
-            words.resize(hits.len(), r.context);
+        let mut context_words_of_hits: Vec<&'static [&'static str]> = Vec::new();
+        for recognizer in &self.pattern_recognizers {
+            recognizer.analyze(text, &facts, &self.public_suffixes, &mut hits);
+            context_words_of_hits.resize(hits.len(), recognizer.context_words);
         }
         if facts.has_digit {
             self.iban.analyze(text, &mut hits);
-            words.resize(hits.len(), iban::CONTEXT);
+            context_words_of_hits.resize(hits.len(), iban::CONTEXT_WORDS);
             self.phone.analyze(text, &mut hits);
-            words.resize(hits.len(), phone::CONTEXT);
+            context_words_of_hits.resize(hits.len(), phone::CONTEXT_WORDS);
         }
-        self.context.enhance(text, &mut hits, &words);
-        hits.sort_by(|a, b| a.start.cmp(&b.start).then(a.end.cmp(&b.end)).then(a.entity.cmp(b.entity)));
+        self.context.enhance(text, &mut hits, &context_words_of_hits);
+        hits.sort_by(|left, right| {
+            left.start.cmp(&right.start).then(left.end.cmp(&right.end)).then(left.entity.cmp(right.entity))
+        });
         hits
     }
 
-    /// The entities that the recognizers find.
     pub fn entities(&self) -> Vec<&'static str> {
-        let mut out: Vec<&'static str> = Vec::new();
-        let all = self.recognizers.iter().map(|r| r.entity).chain(["IBAN_CODE", "PHONE_NUMBER"]);
-        for e in all {
-            if !out.contains(&e) {
-                out.push(e);
+        let mut entities: Vec<&'static str> = Vec::new();
+        let all = self
+            .pattern_recognizers
+            .iter()
+            .map(|recognizer| recognizer.entity)
+            .chain([iban::ENTITY, phone::ENTITY]);
+        for entity in all {
+            if !entities.contains(&entity) {
+                entities.push(entity);
             }
         }
-        out
+        entities
     }
 }
 

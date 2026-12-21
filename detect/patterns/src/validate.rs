@@ -1,69 +1,64 @@
-//! The checks that Presidio's recognizers run on a match, ported one for one.
-
-/// The text without the characters in `drop`: Presidio's `sanitize_value` with its usual
-/// replacement pairs, `-` and ` `.
-pub fn without(text: &str, drop: &[char]) -> String {
-    text.chars().filter(|c| !drop.contains(c)).collect()
+pub fn without_chars(text: &str, removed: &[char]) -> String {
+    text.chars().filter(|character| !removed.contains(character)).collect()
 }
 
-/// `CreditCardRecognizer.validate_result`: the Luhn checksum.
-pub fn luhn(text: &str) -> bool {
-    let digits = without(text, &['-', ' ']);
+pub fn passes_luhn(text: &str) -> bool {
+    let digits = without_chars(text, &['-', ' ']);
     let mut sum = 0u32;
-    for (i, c) in digits.chars().rev().enumerate() {
-        let Some(d) = c.to_digit(10) else { return false };
-        sum += if i % 2 == 1 {
-            let twice = d * 2;
-            twice / 10 + twice % 10
+    for (position_from_right, character) in digits.chars().rev().enumerate() {
+        let Some(digit) = character.to_digit(10) else { return false };
+        sum += if position_from_right % 2 == 1 {
+            let doubled = digit * 2;
+            doubled / 10 + doubled % 10
         } else {
-            d
+            digit
         };
     }
     sum % 10 == 0
 }
 
-/// `UsSsnRecognizer.invalidate_result`.
-pub fn ssn_invalid(text: &str) -> bool {
+pub fn is_invalid_ssn(text: &str) -> bool {
     let mut delimiters: Vec<char> = Vec::new();
-    for c in text.chars() {
-        if (c == '.' || c == '-' || c == ' ') && !delimiters.contains(&c) {
-            delimiters.push(c);
+    for character in text.chars() {
+        if matches!(character, '.' | '-' | ' ') && !delimiters.contains(&character) {
+            delimiters.push(character);
         }
     }
     if delimiters.len() > 1 {
         return true;
     }
-    let digits: String = text.chars().filter(|c| c.is_ascii_digit()).collect();
-    let d = digits.as_bytes();
-    if d.is_empty() || d.iter().all(|&c| c == d[0]) {
+    let digits: String = text.chars().filter(|character| character.is_ascii_digit()).collect();
+    let bytes = digits.as_bytes();
+    if bytes.is_empty() || bytes.iter().all(|&byte| byte == bytes[0]) {
         return true;
     }
-    if d.get(3..5) == Some(b"00".as_slice()) || d.get(5..) == Some(b"0000".as_slice()) {
+    let area = bytes.get(..3);
+    let group = bytes.get(3..5);
+    let serial = bytes.get(5..);
+    if group == Some(b"00".as_slice()) || serial == Some(b"0000".as_slice()) {
         return true;
     }
-    if d.get(..3) == Some(b"000".as_slice()) || d.get(..3) == Some(b"666".as_slice()) {
+    if area == Some(b"000".as_slice()) || area == Some(b"666".as_slice()) {
         return true;
     }
     matches!(digits.as_str(), "123456789" | "987654320" | "078051120")
 }
 
-/// `MacAddressRecognizer.invalidate_result`: twelve hex digits, and not all `F` or all `0`.
-pub fn mac_invalid(text: &str) -> bool {
-    let cleaned = without(text, &[':', '-', '.']).to_ascii_uppercase();
-    if cleaned.len() != 12 || !cleaned.bytes().all(|b| b.is_ascii_hexdigit()) {
+pub fn is_invalid_mac_address(text: &str) -> bool {
+    let hex_digits = without_chars(text, &[':', '-', '.']).to_ascii_uppercase();
+    if hex_digits.len() != 12 || !hex_digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return true;
     }
-    cleaned == "FFFFFFFFFFFF" || cleaned == "000000000000"
+    hex_digits == "FFFFFFFFFFFF" || hex_digits == "000000000000"
 }
 
-/// `UuidRecognizer.invalidate_result`: an RFC 9562 version and variant, and not the nil UUID.
-pub fn uuid_invalid(text: &str) -> bool {
+pub fn is_invalid_uuid(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     if lower == "00000000-0000-0000-0000-000000000000" {
         return true;
     }
     let groups: Vec<&str> = lower.split('-').collect();
-    if groups.len() != 5 || groups.iter().any(|g| g.is_empty()) {
+    if groups.len() != 5 || groups.iter().any(|group| group.is_empty()) {
         return true;
     }
     let version = groups[2].as_bytes()[0];
@@ -71,71 +66,56 @@ pub fn uuid_invalid(text: &str) -> bool {
     !(b'1'..=b'8').contains(&version) || !matches!(variant, b'8' | b'9' | b'a' | b'b')
 }
 
-/// `MedicalLicenseRecognizer.validate_result`: the DEA number's check digit.
-pub fn dea_valid(text: &str) -> bool {
-    let sanitized = without(text, &['-', ' ']);
-    let digits: Option<Vec<u32>> = sanitized.chars().skip(2).map(|c| c.to_digit(10)).collect();
+pub fn is_valid_dea_number(text: &str) -> bool {
+    let without_separators = without_chars(text, &['-', ' ']);
+    let digits: Option<Vec<u32>> = without_separators.chars().skip(2).map(|character| character.to_digit(10)).collect();
     let Some(mut digits) = digits else { return false };
-    let Some(check) = digits.pop() else { return false };
-    let n = digits.len();
-    let mut twice = 0;
-    let mut once = 0;
-    for (i, d) in digits.iter().enumerate() {
-        // Counting from the end: the last digit is doubled, the one before it is not, and so on.
-        if (n - 1 - i) % 2 == 0 {
-            twice += d;
+    let Some(check_digit) = digits.pop() else { return false };
+    let count = digits.len();
+    let mut doubled_sum = 0;
+    let mut plain_sum = 0;
+    for (position, digit) in digits.iter().enumerate() {
+        if (count - 1 - position) % 2 == 0 {
+            doubled_sum += digit;
         } else {
-            once += d;
+            plain_sum += digit;
         }
     }
-    (2 * twice + once) % 10 == check % 10
+    (2 * doubled_sum + plain_sum) % 10 == check_digit % 10
 }
 
-/// `IpRecognizer.invalidate_result`: what Python's `ipaddress.ip_interface` refuses.
-pub fn ip_invalid(text: &str) -> bool {
-    !(ipv4_interface(text) || ipv6_interface(text))
+pub fn is_invalid_ip_address(text: &str) -> bool {
+    !(is_interface(text, is_ipv4_address, 32) || is_interface(text, is_ipv6_address, 128))
 }
 
-fn ipv4_interface(text: &str) -> bool {
+fn is_interface(text: &str, is_address: fn(&str) -> bool, max_prefix_length: u32) -> bool {
     let parts: Vec<&str> = text.split('/').collect();
     match parts.as_slice() {
-        [address] => ipv4_address(address),
-        [address, prefix] => ipv4_address(address) && prefix_at_most(prefix, 32),
+        [address] => is_address(address),
+        [address, prefix_length] => is_address(address) && is_prefix_length_at_most(prefix_length, max_prefix_length),
         _ => false,
     }
 }
 
-fn ipv6_interface(text: &str) -> bool {
-    let parts: Vec<&str> = text.split('/').collect();
-    match parts.as_slice() {
-        [address] => ipv6_address(address),
-        [address, prefix] => ipv6_address(address) && prefix_at_most(prefix, 128),
-        _ => false,
-    }
+fn is_prefix_length_at_most(prefix_length: &str, max: u32) -> bool {
+    !prefix_length.is_empty()
+        && prefix_length.bytes().all(|byte| byte.is_ascii_digit())
+        && prefix_length.parse::<u32>().map(|length| length <= max).unwrap_or(false)
 }
 
-/// A prefix length in digits. Python also takes a netmask here, which the patterns never match.
-fn prefix_at_most(prefix: &str, max: u32) -> bool {
-    !prefix.is_empty()
-        && prefix.bytes().all(|b| b.is_ascii_digit())
-        && prefix.parse::<u32>().map(|p| p <= max).unwrap_or(false)
-}
-
-/// Four decimal octets, without leading zeros.
-fn ipv4_address(text: &str) -> bool {
+fn is_ipv4_address(text: &str) -> bool {
     let octets: Vec<&str> = text.split('.').collect();
     octets.len() == 4
-        && octets.iter().all(|o| {
-            !o.is_empty()
-                && o.len() <= 3
-                && o.bytes().all(|b| b.is_ascii_digit())
-                && (o.len() == 1 || !o.starts_with('0'))
-                && o.parse::<u32>().map(|v| v <= 255).unwrap_or(false)
+        && octets.iter().all(|octet| {
+            !octet.is_empty()
+                && octet.len() <= 3
+                && octet.bytes().all(|byte| byte.is_ascii_digit())
+                && (octet.len() == 1 || !octet.starts_with('0'))
+                && octet.parse::<u32>().map(|value| value <= 255).unwrap_or(false)
         })
 }
 
-/// Python's `IPv6Address`: hextets, at most one `::`, a dotted IPv4 tail, and a zone after `%`.
-fn ipv6_address(text: &str) -> bool {
+fn is_ipv6_address(text: &str) -> bool {
     let address = match text.split_once('%') {
         Some((address, zone)) => {
             if zone.is_empty() || zone.contains('%') {
@@ -153,57 +133,56 @@ fn ipv6_address(text: &str) -> bool {
         return false;
     }
     if parts[parts.len() - 1].contains('.') {
-        let tail = parts.pop().unwrap_or("");
-        if !ipv4_address(tail) {
+        let embedded_ipv4 = parts.pop().unwrap_or("");
+        if !is_ipv4_address(embedded_ipv4) {
             return false;
         }
-        // The IPv4 tail stands for two hextets.
         parts.push("0");
         parts.push("0");
     }
     if parts.len() > 9 {
         return false;
     }
-    let n = parts.len();
-    let mut skip = None;
-    for i in 1..n - 1 {
-        if parts[i].is_empty() {
-            if skip.is_some() {
+    let count = parts.len();
+    let mut compressed_at = None;
+    for index in 1..count - 1 {
+        if parts[index].is_empty() {
+            if compressed_at.is_some() {
                 return false;
             }
-            skip = Some(i);
+            compressed_at = Some(index);
         }
     }
-    let (hi, lo) = match skip {
-        Some(i) => {
-            let mut hi = i;
-            let mut lo = n - i - 1;
+    let (hextets_before, hextets_after) = match compressed_at {
+        Some(index) => {
+            let mut before = index;
+            let mut after = count - index - 1;
             if parts[0].is_empty() {
-                hi -= 1;
-                if hi > 0 {
+                before -= 1;
+                if before > 0 {
                     return false;
                 }
             }
-            if parts[n - 1].is_empty() {
-                lo -= 1;
-                if lo > 0 {
+            if parts[count - 1].is_empty() {
+                after -= 1;
+                if after > 0 {
                     return false;
                 }
             }
-            if hi + lo > 7 {
+            if before + after > 7 {
                 return false;
             }
-            (hi, lo)
+            (before, after)
         }
         None => {
-            if n != 8 || parts[0].is_empty() || parts[n - 1].is_empty() {
+            if count != 8 || parts[0].is_empty() || parts[count - 1].is_empty() {
                 return false;
             }
-            (n, 0)
+            (count, 0)
         }
     };
-    let hextet = |h: &&str| !h.is_empty() && h.len() <= 4 && h.bytes().all(|b| b.is_ascii_hexdigit());
-    parts[..hi].iter().all(hextet) && parts[n - lo..].iter().all(hextet)
+    let is_hextet = |part: &&str| !part.is_empty() && part.len() <= 4 && part.bytes().all(|byte| byte.is_ascii_hexdigit());
+    parts[..hextets_before].iter().all(is_hextet) && parts[count - hextets_after..].iter().all(is_hextet)
 }
 
 #[cfg(test)]
@@ -211,43 +190,43 @@ mod tests {
     use super::*;
 
     #[test]
-    fn checks_card_numbers() {
-        assert!(luhn("4111 1111 1111 1111"));
-        assert!(luhn("5500-0000-0000-0004"));
-        assert!(!luhn("4111 1111 1111 1112"));
+    fn checks_card_numbers_with_luhn() {
+        assert!(passes_luhn("4111 1111 1111 1111"));
+        assert!(passes_luhn("5500-0000-0000-0004"));
+        assert!(!passes_luhn("4111 1111 1111 1112"));
     }
 
     #[test]
-    fn checks_ssns() {
-        assert!(!ssn_invalid("536-90-4399"));
-        assert!(ssn_invalid("536-90.4399"));
-        assert!(ssn_invalid("000-12-3456"));
-        assert!(ssn_invalid("666-12-3456"));
-        assert!(ssn_invalid("536-00-4399"));
-        assert!(ssn_invalid("536-90-0000"));
-        assert!(ssn_invalid("111-11-1111"));
-        assert!(ssn_invalid("123-45-6789"));
+    fn refuses_ssns_presidio_refuses() {
+        assert!(!is_invalid_ssn("536-90-4399"));
+        assert!(is_invalid_ssn("536-90.4399"));
+        assert!(is_invalid_ssn("000-12-3456"));
+        assert!(is_invalid_ssn("666-12-3456"));
+        assert!(is_invalid_ssn("536-00-4399"));
+        assert!(is_invalid_ssn("536-90-0000"));
+        assert!(is_invalid_ssn("111-11-1111"));
+        assert!(is_invalid_ssn("123-45-6789"));
     }
 
     #[test]
-    fn checks_ip_addresses() {
-        for ok in ["1.2.3.4", "10.0.0.1/8", "::", "::1", "fe80::1%eth0", "2001:db8::8a2e:370:7334", "::ffff:1.2.3.4", "1:2:3:4:5:6:7:8", "1::/64"] {
-            assert!(!ip_invalid(ok), "{}", ok);
+    fn checks_ip_addresses_as_pythons_ipaddress_does() {
+        for valid in ["1.2.3.4", "10.0.0.1/8", "::", "::1", "fe80::1%eth0", "2001:db8::8a2e:370:7334", "::ffff:1.2.3.4", "1:2:3:4:5:6:7:8", "1::/64"] {
+            assert!(!is_invalid_ip_address(valid), "{}", valid);
         }
-        for bad in ["01.2.3.4", "1.2.3.256", "1.2.3.4/33", "1:2:3:4:5:6:7:8:9", "1::2::3", ":1:2::3", "1:2:3:4:5:6:7::8:9", "fe80::1%", "12345::1"] {
-            assert!(ip_invalid(bad), "{}", bad);
+        for invalid in ["01.2.3.4", "1.2.3.256", "1.2.3.4/33", "1:2:3:4:5:6:7:8:9", "1::2::3", ":1:2::3", "1:2:3:4:5:6:7::8:9", "fe80::1%", "12345::1"] {
+            assert!(is_invalid_ip_address(invalid), "{}", invalid);
         }
     }
 
     #[test]
-    fn checks_macs_uuids_and_dea_numbers() {
-        assert!(!mac_invalid("00:1A:2B:3C:4D:5E"));
-        assert!(mac_invalid("ff:ff:ff:ff:ff:ff"));
-        assert!(!uuid_invalid("123e4567-e89b-42d3-a456-426614174000"));
-        assert!(uuid_invalid("123e4567-e89b-02d3-a456-426614174000"));
-        assert!(uuid_invalid("123e4567-e89b-42d3-c456-426614174000"));
-        assert!(uuid_invalid("00000000-0000-0000-0000-000000000000"));
-        assert!(dea_valid("AB1234563"));
-        assert!(!dea_valid("AB1234564"));
+    fn checks_mac_addresses_uuids_and_dea_numbers() {
+        assert!(!is_invalid_mac_address("00:1A:2B:3C:4D:5E"));
+        assert!(is_invalid_mac_address("ff:ff:ff:ff:ff:ff"));
+        assert!(!is_invalid_uuid("123e4567-e89b-42d3-a456-426614174000"));
+        assert!(is_invalid_uuid("123e4567-e89b-02d3-a456-426614174000"));
+        assert!(is_invalid_uuid("123e4567-e89b-42d3-c456-426614174000"));
+        assert!(is_invalid_uuid("00000000-0000-0000-0000-000000000000"));
+        assert!(is_valid_dea_number("AB1234563"));
+        assert!(!is_valid_dea_number("AB1234564"));
     }
 }

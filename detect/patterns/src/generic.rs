@@ -1,116 +1,142 @@
-//! Presidio's generic recognizers (`predefined_recognizers/generic`), with their patterns, scores
-//! and context words as the old deployment had them.
-
-use crate::recognizer::{Check, Needs, Pattern, Recognizer};
+use crate::recognizer::{Check, Pattern, Prerequisite, Recognizer};
 use crate::validate;
 
-const DIGIT: Needs = Needs::Digit;
+const IPV4_OCTET: &str = r"(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)";
+const IPV6_PREFIX_LENGTH: &str = r"(?:/(?:12[0-8]|1[01]\d|[1-9]?\d))?";
+const HEXTET: &str = "[0-9A-Fa-f]{1,4}";
+const MONTH_NUMBER: &str = "([1-9]|0[1-9]|1[0-2])";
+const DAY_NUMBER: &str = "([1-9]|0[1-9]|[1-2][0-9]|3[0-1])";
+const MONTH_ABBREVIATION: &str = "(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)";
+const TWO_OR_FOUR_DIGIT_YEAR: &str = r"(\d{4}|\d{2})";
+const ISO_DATE: &str = r"\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])";
+const ISO_ZONE: &str = r"([+-][0-2]\d:[0-5]\d|Z)";
+const EMAIL_LOCAL_CHAR: &str = r"[!#$%&'*+\-/=?^_`{|}~\w]";
 
-pub fn email() -> Recognizer {
+pub fn email_address() -> Recognizer {
+    let local_part = format!(r"(({EMAIL_LOCAL_CHAR})|({EMAIL_LOCAL_CHAR}[!#$%&'*+\-/=?^_`{{|}}~\.\w]{{0,}}{EMAIL_LOCAL_CHAR}))");
     Recognizer {
         name: "EmailRecognizer",
         entity: "EMAIL_ADDRESS",
         patterns: vec![Pattern::new(
-            r"\b((([!#$%&'*+\-/=?^_`{|}~\w])|([!#$%&'*+\-/=?^_`{|}~\w][!#$%&'*+\-/=?^_`{|}~\.\w]{0,}[!#$%&'*+\-/=?^_`{|}~\w]))[@]\w+(?:-+\w+)*(?:\.\w+(?:-+\w+)*)+)\b",
+            &format!(r"\b({local_part}[@]\w+(?:-+\w+)*(?:\.\w+(?:-+\w+)*)+)\b"),
             0.5,
-            Needs::Byte(b"@"),
+            Prerequisite::AnyByte(b"@"),
         )],
-        context: &["email"],
-        check: Check::Domain,
+        context_words: &["email"],
+        check: Check::ScoreOneIfRegisteredDomain,
     }
 }
 
-pub fn ip() -> Recognizer {
-    const V4: &str = r"(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)";
-    let colon = Needs::Byte(b":");
+pub fn ip_address() -> Recognizer {
+    let ipv4 = format!(r"(?:{IPV4_OCTET}\.){{3}}{IPV4_OCTET}");
+    let has_colon = Prerequisite::AnyByte(b":");
+    let full_or_compressed_ipv6 = [
+        format!("(?:{HEXTET}:){{7}}{HEXTET}"),
+        format!("(?:{HEXTET}:){{1,7}}:"),
+        format!(":(?::{HEXTET}){{1,7}}"),
+        format!("(?:{HEXTET}:){{1,6}}:{HEXTET}"),
+        format!("(?:{HEXTET}:){{1,5}}(?::{HEXTET}){{1,2}}"),
+        format!("(?:{HEXTET}:){{1,4}}(?::{HEXTET}){{1,3}}"),
+        format!("(?:{HEXTET}:){{1,3}}(?::{HEXTET}){{1,4}}"),
+        format!("(?:{HEXTET}:){{1,2}}(?::{HEXTET}){{1,5}}"),
+        format!("{HEXTET}:(?::{HEXTET}){{1,6}}"),
+        format!(":(?::{HEXTET}){{1,6}}"),
+    ]
+    .join("|");
     Recognizer {
         name: "IpRecognizer",
         entity: "IP_ADDRESS",
         patterns: vec![
+            Pattern::new(&format!(r"(?<![\w:])::(?:ffff(?::0{{1,4}})?:)?{ipv4}{IPV6_PREFIX_LENGTH}\b"), 0.6, has_colon),
             Pattern::new(
-                &format!(r"(?<![\w:])::(?:ffff(?::0{{1,4}})?:)?(?:{V4}\.){{3}}{V4}(?:/(?:12[0-8]|1[01]\d|[1-9]?\d))?\b"),
+                &format!(r"(?<![\w:])(?:(?:{HEXTET}:){{1,5}}:(?:{HEXTET}:){{0,4}}|(?:{HEXTET}:){{6}}){ipv4}{IPV6_PREFIX_LENGTH}\b"),
                 0.6,
-                colon,
+                has_colon,
             ),
             Pattern::new(
-                &format!(r"(?<![\w:])(?:(?:[0-9A-Fa-f]{{1,4}}:){{1,5}}:(?:[0-9A-Fa-f]{{1,4}}:){{0,4}}|(?:[0-9A-Fa-f]{{1,4}}:){{6}})(?:{V4}\.){{3}}{V4}(?:/(?:12[0-8]|1[01]\d|[1-9]?\d))?\b"),
+                &format!(r"\b{IPV4_OCTET}\.{IPV4_OCTET}\.{IPV4_OCTET}\.{IPV4_OCTET}(?:/(?:[0-2]?\d|3[0-2]))?\b"),
                 0.6,
-                colon,
+                Prerequisite::AnyByte(b"."),
             ),
             Pattern::new(
-                &format!(r"\b{V4}\.{V4}\.{V4}\.{V4}(?:/(?:[0-2]?\d|3[0-2]))?\b"),
+                &format!(r"(?<![\w:])(?:{full_or_compressed_ipv6})(?:%[0-9a-zA-Z]+)?{IPV6_PREFIX_LENGTH}(?![\w:]|\.\d)"),
                 0.6,
-                Needs::Byte(b"."),
+                has_colon,
             ),
-            Pattern::new(
-                r"(?<![\w:])(?:(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}|(?:[0-9A-Fa-f]{1,4}:){1,7}:|:(?::[0-9A-Fa-f]{1,4}){1,7}|(?:[0-9A-Fa-f]{1,4}:){1,6}:[0-9A-Fa-f]{1,4}|(?:[0-9A-Fa-f]{1,4}:){1,5}(?::[0-9A-Fa-f]{1,4}){1,2}|(?:[0-9A-Fa-f]{1,4}:){1,4}(?::[0-9A-Fa-f]{1,4}){1,3}|(?:[0-9A-Fa-f]{1,4}:){1,3}(?::[0-9A-Fa-f]{1,4}){1,4}|(?:[0-9A-Fa-f]{1,4}:){1,2}(?::[0-9A-Fa-f]{1,4}){1,5}|[0-9A-Fa-f]{1,4}:(?::[0-9A-Fa-f]{1,4}){1,6}|:(?::[0-9A-Fa-f]{1,4}){1,6})(?:%[0-9a-zA-Z]+)?(?:/(?:12[0-8]|1[01]\d|[1-9]?\d))?(?![\w:]|\.\d)",
-                0.6,
-                colon,
-            ),
-            Pattern::new(r"(?<![\w:])::(?:/(?:12[0-8]|1[01]\d|[1-9]?\d))?(?![\w:])", 0.1, colon),
+            Pattern::new(&format!(r"(?<![\w:])::{IPV6_PREFIX_LENGTH}(?![\w:])"), 0.1, has_colon),
         ],
-        context: &["ip", "ipv4", "ipv6"],
-        check: Check::Invalidate(validate::ip_invalid),
+        context_words: &["ip", "ipv4", "ipv6"],
+        check: Check::DropIfInvalid(validate::is_invalid_ip_address),
     }
 }
 
 pub fn url() -> Recognizer {
-    let base = include_str!("url_base.txt");
-    let dot = Needs::Byte(b".");
+    let host_and_path = include_str!("url_base.txt");
+    let mentions_http = Prerequisite::AnyWord(&["http"]);
     Recognizer {
         name: "UrlRecognizer",
         entity: "URL",
         patterns: vec![
-            Pattern::new(&format!("(?i)(?:https?://){}", base), 0.6, Needs::Word(&["http"])),
-            Pattern::new(&format!("(?i){}", base), 0.5, dot),
-            Pattern::new(&format!(r#"(?i)["'](https?://{})["']"#, base), 0.6, Needs::Word(&["http"])),
-            Pattern::new(&format!(r#"(?i)["']({})["']"#, base), 0.5, Needs::Byte(b"\"'")),
+            Pattern::new(&format!("(?i)(?:https?://){host_and_path}"), 0.6, mentions_http),
+            Pattern::new(&format!("(?i){host_and_path}"), 0.5, Prerequisite::AnyByte(b".")),
+            Pattern::new(&format!(r#"(?i)["'](https?://{host_and_path})["']"#), 0.6, mentions_http),
+            Pattern::new(&format!(r#"(?i)["']({host_and_path})["']"#), 0.5, Prerequisite::AnyByte(b"\"'")),
         ],
-        context: &["url", "website", "link"],
+        context_words: &["url", "website", "link"],
         check: Check::None,
     }
 }
 
-pub fn date() -> Recognizer {
-    const MONTHS: &str = "(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)";
+pub fn date_time() -> Recognizer {
+    let iso_time = r"T[0-2]\d:[0-5]\d";
+    let iso_seconds = r":[0-5]\d";
+    let date = |pattern: String, score: f64| Pattern::new(&format!(r"\b({pattern})\b"), score, Prerequisite::AnyDigit);
     let patterns = vec![
         Pattern::new(
-            r"\b(?:(\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T[0-2]\d:[0-5]\d:[0-5]\d\.\d+([+-][0-2]\d:[0-5]\d|Z))|(\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T[0-2]\d:[0-5]\d:[0-5]\d([+-][0-2]\d:[0-5]\d|Z))|(\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T[0-2]\d:[0-5]\d([+-][0-2]\d:[0-5]\d|Z)))\b",
+            &format!(
+                r"\b(?:({ISO_DATE}{iso_time}{iso_seconds}\.\d+{ISO_ZONE})|({ISO_DATE}{iso_time}{iso_seconds}{ISO_ZONE})|({ISO_DATE}{iso_time}{ISO_ZONE}))\b"
+            ),
             0.8,
-            DIGIT,
+            Prerequisite::AnyDigit,
         ),
-        Pattern::new(r"\b(([1-9]|0[1-9]|1[0-2])/([1-9]|0[1-9]|[1-2][0-9]|3[0-1])/(\d{4}|\d{2}))\b", 0.6, DIGIT),
-        Pattern::new(r"\b(([1-9]|0[1-9]|[1-2][0-9]|3[0-1])/([1-9]|0[1-9]|1[0-2])/(\d{4}|\d{2}))\b", 0.6, DIGIT),
-        Pattern::new(r"\b(\d{4}/([1-9]|0[1-9]|1[0-2])/([1-9]|0[1-9]|[1-2][0-9]|3[0-1]))\b", 0.6, DIGIT),
-        Pattern::new(r"\b(([1-9]|0[1-9]|1[0-2])-([1-9]|0[1-9]|[1-2][0-9]|3[0-1])-\d{4})\b", 0.6, DIGIT),
-        Pattern::new(r"\b(([1-9]|0[1-9]|[1-2][0-9]|3[0-1])-([1-9]|0[1-9]|1[0-2])-\d{4})\b", 0.6, DIGIT),
-        Pattern::new(r"\b(\d{4}-([1-9]|0[1-9]|1[0-2])-([1-9]|0[1-9]|[1-2][0-9]|3[0-1]))\b", 0.6, DIGIT),
-        Pattern::new(r"\b(([1-9]|0[1-9]|[1-2][0-9]|3[0-1])\.([1-9]|0[1-9]|1[0-2])\.(\d{4}|\d{2}))\b", 0.6, DIGIT),
-        Pattern::new(&format!(r"\b(([1-9]|0[1-9]|[1-2][0-9]|3[0-1])-{MONTHS}-(\d{{4}}|\d{{2}}))\b"), 0.6, DIGIT),
-        Pattern::new(&format!(r"\b({MONTHS}-(\d{{4}}|\d{{2}}))\b"), 0.6, DIGIT),
-        Pattern::new(&format!(r"\b(([1-9]|0[1-9]|[1-2][0-9]|3[0-1])-{MONTHS})\b"), 0.6, DIGIT),
-        Pattern::new(r"\b(([1-9]|0[1-9]|1[0-2])/\d{4})\b", 0.2, DIGIT),
-        Pattern::new(r"\b(([1-9]|0[1-9]|1[0-2])/\d{2})\b", 0.1, DIGIT),
+        date(format!("{MONTH_NUMBER}/{DAY_NUMBER}/{TWO_OR_FOUR_DIGIT_YEAR}"), 0.6),
+        date(format!("{DAY_NUMBER}/{MONTH_NUMBER}/{TWO_OR_FOUR_DIGIT_YEAR}"), 0.6),
+        date(format!(r"\d{{4}}/{MONTH_NUMBER}/{DAY_NUMBER}"), 0.6),
+        date(format!(r"{MONTH_NUMBER}-{DAY_NUMBER}-\d{{4}}"), 0.6),
+        date(format!(r"{DAY_NUMBER}-{MONTH_NUMBER}-\d{{4}}"), 0.6),
+        date(format!(r"\d{{4}}-{MONTH_NUMBER}-{DAY_NUMBER}"), 0.6),
+        date(format!(r"{DAY_NUMBER}\.{MONTH_NUMBER}\.{TWO_OR_FOUR_DIGIT_YEAR}"), 0.6),
+        date(format!("{DAY_NUMBER}-{MONTH_ABBREVIATION}-{TWO_OR_FOUR_DIGIT_YEAR}"), 0.6),
+        date(format!("{MONTH_ABBREVIATION}-{TWO_OR_FOUR_DIGIT_YEAR}"), 0.6),
+        date(format!("{DAY_NUMBER}-{MONTH_ABBREVIATION}"), 0.6),
+        date(format!(r"{MONTH_NUMBER}/\d{{4}}"), 0.2),
+        date(format!(r"{MONTH_NUMBER}/\d{{2}}"), 0.1),
     ];
-    Recognizer { name: "DateRecognizer", entity: "DATE_TIME", patterns, context: &["date", "birthday"], check: Check::None }
+    Recognizer {
+        name: "DateRecognizer",
+        entity: "DATE_TIME",
+        patterns,
+        context_words: &["date", "birthday"],
+        check: Check::None,
+    }
 }
 
-/// Presidio's first pattern repeats its separator with the backreference `\1`, which this
-/// crate's regexes lack. The two alternatives here, one per separator, match the same texts.
-pub fn mac() -> Recognizer {
+pub fn mac_address() -> Recognizer {
+    let hex_pair = "[0-9A-Fa-f]{2}";
+    let hex_quad = "[0-9A-Fa-f]{4}";
     Recognizer {
         name: "MacAddressRecognizer",
         entity: "MAC_ADDRESS",
         patterns: vec![
             Pattern::new(
-                r"\b(?:[0-9A-Fa-f]{2}:(?:[0-9A-Fa-f]{2}:){4}|[0-9A-Fa-f]{2}-(?:[0-9A-Fa-f]{2}-){4})[0-9A-Fa-f]{2}\b",
+                &format!(r"\b(?:{hex_pair}:(?:{hex_pair}:){{4}}|{hex_pair}-(?:{hex_pair}-){{4}}){hex_pair}\b"),
                 0.6,
-                Needs::Byte(b":-"),
+                Prerequisite::AnyByte(b":-"),
             ),
-            Pattern::new(r"\b[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\b", 0.6, Needs::Byte(b".")),
+            Pattern::new(&format!(r"\b{hex_quad}\.{hex_quad}\.{hex_quad}\b"), 0.6, Prerequisite::AnyByte(b".")),
         ],
-        context: &["mac", "mac address", "hardware address", "physical address", "ethernet"],
-        check: Check::Invalidate(validate::mac_invalid),
+        context_words: &["mac", "mac address", "hardware address", "physical address", "ethernet"],
+        check: Check::DropIfInvalid(validate::is_invalid_mac_address),
     }
 }
 
@@ -121,24 +147,23 @@ pub fn uuid() -> Recognizer {
         patterns: vec![Pattern::new(
             r"\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\b",
             0.5,
-            Needs::Byte(b"-"),
+            Prerequisite::AnyByte(b"-"),
         )],
-        context: &["uuid", "guid", "unique identifier"],
-        check: Check::Invalidate(validate::uuid_invalid),
+        context_words: &["uuid", "guid", "unique identifier"],
+        check: Check::DropIfInvalid(validate::is_invalid_uuid),
     }
 }
 
-pub fn crypto() -> Recognizer {
+pub fn crypto_wallet() -> Recognizer {
     Recognizer {
         name: "CryptoRecognizer",
         entity: "CRYPTO",
-        patterns: vec![Pattern::new(r"(bc1|[13])[a-zA-HJ-NP-Z0-9]{25,59}", 0.5, Needs::Byte(b"13"))],
-        context: &["wallet", "btc", "bitcoin", "crypto"],
-        check: Check::Validate(crate::crypto::bitcoin_valid),
+        patterns: vec![Pattern::new(r"(bc1|[13])[a-zA-HJ-NP-Z0-9]{25,59}", 0.5, Prerequisite::AnyByte(b"13"))],
+        context_words: &["wallet", "btc", "bitcoin", "crypto"],
+        check: Check::ScoreOneIfValid(crate::bitcoin::is_valid_address),
     }
 }
 
-/// The context words are the old deployment's, which replaced Presidio's.
 pub fn credit_card() -> Recognizer {
     Recognizer {
         name: "CreditCardRecognizer",
@@ -146,9 +171,10 @@ pub fn credit_card() -> Recognizer {
         patterns: vec![Pattern::new(
             r"\b(?!1\d{12}(?!\d))((4\d{3})|(5[0-5]\d{2})|(6\d{3})|(1\d{3})|(3\d{3}))[- ]?(\d{3,4})[- ]?(\d{3,4})[- ]?(\d{3,5})\b",
             0.3,
-            DIGIT,
+            Prerequisite::AnyDigit,
         )],
-        context: &["credit", "card", "visa", "mastercard", "cc", "amex", "discover"],
-        check: Check::Validate(validate::luhn),
+        context_words: &["credit", "card", "visa", "mastercard", "cc", "amex", "discover"],
+        check: Check::ScoreOneIfValid(validate::passes_luhn),
     }
 }
+

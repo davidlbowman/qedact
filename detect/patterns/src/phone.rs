@@ -1,303 +1,157 @@
-//! Presidio's `PhoneRecognizer`: python-phonenumbers' `PhoneNumberMatcher` at leniency `VALID`,
-//! run for each of Presidio's default regions (US, GB, DE, FR, IL, IN, CA, BR), every number it
-//! finds scored 0.4.
-//!
-//! This ports the matcher and the parts of libphonenumber it calls ([`parse`]), with the metadata
-//! of every region ([`metadata`]). Its candidate regex is matched by hand ([`Phone::candidate_at`]),
-//! as the backtracking engine would match it, because its nested bounded repeats are slow in a
-//! Pike VM. The eight runs over a text share what does not depend on the region ([`Memo`]), and
-//! skip at once what has too few digits to be valid anywhere.
-//!
-//! What is left out: RFC 3966 `phone-context` (no candidate can hold one), and Unicode digits
-//! beyond the common scripts ([`digit_value`]). The matcher's budget of 65535 tries is counted
-//! per part tried, as Python counts it, but checked only before each part.
-
 mod metadata;
 mod parse;
 
 use std::collections::HashMap;
 
-use regex::Regex;
+use regex::{Regex, Span};
 
 use crate::recognizer::remove_duplicates;
 use crate::Hit;
 
-use metadata::Metadata;
+use metadata::{Metadata, Region};
 use parse::{Number, Parser, Prepared};
 
-pub const CONTEXT: &[&str] = &["phone", "number", "telephone", "cell", "cellphone", "mobile", "call"];
+pub const ENTITY: &str = "PHONE_NUMBER";
+pub const CONTEXT_WORDS: &[&str] = &["phone", "number", "telephone", "cell", "cellphone", "mobile", "call"];
+const RECOGNIZER_NAME: &str = "PhoneRecognizer";
 const SCORE: f64 = 0.4;
 const REGIONS: [&str; 8] = ["US", "GB", "DE", "FR", "IL", "IN", "CA", "BR"];
 const MAX_TRIES: usize = 65535;
+const MAX_LEADING_CHARS: usize = 2;
+const MAX_PUNCTUATION_RUN: usize = 4;
+const MAX_DIGIT_RUN: usize = 20;
+const MAX_DIGIT_GROUPS: usize = 20;
+const UNICODE_DIGIT_ZEROS: [u32; 21] = [
+    0x660, 0x6F0, 0x7C0, 0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66, 0xDE6, 0xE50, 0xED0, 0xF20,
+    0x1040, 0x1090, 0x17E0, 0x1810, 0xFF10,
+];
 
-/// libphonenumber's punctuation within numbers, for a regex class.
 const VALID_PUNCTUATION: &str = "-x\u{2010}-\u{2015}\u{2212}\u{30FC}\u{FF0D}-\u{FF0F} \u{A0}\u{AD}\u{200B}\u{2060}\u{3000}()\u{FF08}\u{FF09}\u{FF3B}\u{FF3D}.\\[\\]/~\u{2053}\u{223C}\u{FF5E}";
+const OPENING_BRACKETS: &str = r"(\[（［";
+const CLOSING_BRACKETS: &str = r")\]）］";
 
-/// The same punctuation, as the case-insensitive candidate regex takes it: with `X`.
-fn is_punctuation(c: char) -> bool {
+fn is_punctuation(character: char) -> bool {
     matches!(
-        c,
+        character,
         '-' | 'x' | 'X' | '\u{2010}'..='\u{2015}' | '\u{2212}' | '\u{30FC}' | '\u{FF0D}'..='\u{FF0F}' | ' ' | '\u{A0}'
             | '\u{AD}' | '\u{200B}' | '\u{2060}' | '\u{3000}' | '(' | ')' | '\u{FF08}' | '\u{FF09}' | '\u{FF3B}'
             | '\u{FF3D}' | '.' | '[' | ']' | '/' | '~' | '\u{2053}' | '\u{223C}' | '\u{FF5E}'
     )
 }
 
-/// Characters that may lead a candidate: opening brackets and plus signs.
-fn is_lead(c: char) -> bool {
-    matches!(c, '(' | '[' | '\u{FF08}' | '\u{FF3B}') || is_plus(c)
+fn is_bracket(character: char) -> bool {
+    matches!(character, '(' | ')' | '[' | ']' | '\u{FF08}' | '\u{FF09}' | '\u{FF3B}' | '\u{FF3D}')
 }
 
-fn is_plus(c: char) -> bool {
-    c == '+' || c == '\u{FF0B}'
+fn is_leading_char(character: char) -> bool {
+    matches!(character, '(' | '[' | '\u{FF08}' | '\u{FF3B}') || is_plus(character)
 }
 
-/// The value of a decimal digit: ASCII, and the digits of the scripts most often met.
-fn digit_value(c: char) -> Option<u32> {
-    if c.is_ascii_digit() {
-        return c.to_digit(10);
+fn is_plus(character: char) -> bool {
+    character == '+' || character == '\u{FF0B}'
+}
+
+fn digit_value(character: char) -> Option<u32> {
+    if character.is_ascii_digit() {
+        return character.to_digit(10);
     }
-    const ZEROS: [u32; 21] = [
-        0x660, 0x6F0, 0x7C0, 0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66, 0xDE6, 0xE50, 0xED0,
-        0xF20, 0x1040, 0x1090, 0x17E0, 0x1810, 0xFF10,
-    ];
-    let code = c as u32;
-    ZEROS.iter().find(|&&zero| code >= zero && code < zero + 10).map(|&zero| code - zero)
+    let code = character as u32;
+    UNICODE_DIGIT_ZEROS.iter().find(|&&zero| code >= zero && code < zero + 10).map(|&zero| code - zero)
 }
 
-/// libphonenumber's extension patterns, for parsing or, with fewer forms, for matching.
 fn extension_pattern(for_parsing: bool) -> String {
-    let digits = |n: usize| format!(r"(\d{{1,{n}}})");
+    let digits = |max: usize| format!(r"(\d{{1,{max}}})");
     let separators = "[ \u{A0}\\t,]*";
     let after_label = "[:\\.\u{FF0E}]?[ \u{A0}\\t,-]*";
-    let explicit = "(?:e?xt(?:ensi(?:o\u{301}?|\u{F3}))?n?|\u{FF45}?\u{FF58}\u{FF54}\u{FF4E}?|\u{434}\u{43E}\u{431}|anexo)";
-    let ambiguous = "(?:[x\u{FF58}#\u{FF03}~\u{FF5E}]|int|\u{FF49}\u{FF4E}\u{FF54})";
+    let explicit_label = "(?:e?xt(?:ensi(?:o\u{301}?|\u{F3}))?n?|\u{FF45}?\u{FF58}\u{FF54}\u{FF4E}?|\u{434}\u{43E}\u{431}|anexo)";
+    let ambiguous_label = "(?:[x\u{FF58}#\u{FF03}~\u{FF5E}]|int|\u{FF49}\u{FF4E}\u{FF54})";
     let mut pattern = format!(
-        ";ext={}|{separators}{explicit}{after_label}{}#?|{separators}{ambiguous}{after_label}{}#?|[- ]+{}#",
+        ";ext={}|{separators}{explicit_label}{after_label}{}#?|{separators}{ambiguous_label}{after_label}{}#?|[- ]+{}#",
         digits(20),
         digits(20),
         digits(9),
         digits(6)
     );
     if for_parsing {
-        let no_comma = "[ \u{A0}\\t]*";
-        pattern.push_str(&format!("|{no_comma}(?:,{{2}}|;){after_label}{}#?|{no_comma}(?:,)+{after_label}{}#?", digits(15), digits(9)));
+        let separators_without_comma = "[ \u{A0}\\t]*";
+        pattern.push_str(&format!(
+            "|{separators_without_comma}(?:,{{2}}|;){after_label}{}#?|{separators_without_comma}(?:,)+{after_label}{}#?",
+            digits(15),
+            digits(9)
+        ));
     }
     pattern
 }
 
 fn compile(pattern: &str) -> Regex {
     match Regex::new(pattern) {
-        Ok(r) => r,
-        Err(e) => panic!("phone pattern {:?} refused: {:?}", pattern, e),
+        Ok(compiled) => compiled,
+        Err(error) => panic!("phone pattern {:?} refused: {:?}", pattern, error),
     }
 }
 
-/// `_UNWANTED_END_CHAR_PATTERN`: drops what ends the text and is neither a letter, a digit nor `#`.
 fn trim_unwanted_end(text: &str) -> &str {
-    text.trim_end_matches(|c: char| c == '_' || (c != '#' && !c.is_alphanumeric()))
+    text.trim_end_matches(|character: char| character == '_' || (character != '#' && !character.is_alphanumeric()))
 }
 
-/// `_SECOND_NUMBER_START_PATTERN`: cuts the text before a slash, spaces and `x`, which start a
-/// second extension.
 fn trim_second_number(text: &str) -> &str {
     let bytes = text.as_bytes();
-    for (i, &b) in bytes.iter().enumerate() {
-        if b == b'/' || b == b'\\' {
-            let mut j = i + 1;
-            while j < bytes.len() && bytes[j] == b' ' {
-                j += 1;
-            }
-            if j < bytes.len() && bytes[j] == b'x' {
-                return &text[..i];
-            }
+    for (slash, &byte) in bytes.iter().enumerate() {
+        if byte != b'/' && byte != b'\\' {
+            continue;
+        }
+        let after_spaces = bytes[slash + 1..].iter().position(|&next| next != b' ').map(|skipped| slash + 1 + skipped);
+        if after_spaces.map(|at| bytes[at] == b'x').unwrap_or(false) {
+            return &text[..slash];
         }
     }
     text
 }
 
-/// Whether a neighbouring character rules a candidate out: a Latin letter, `%` or a currency sign.
-fn is_bad_neighbour(c: char) -> bool {
-    let code = c as u32;
-    let latin = matches!(code, 0..=0x24F | 0x1E00..=0x1EFF) && c.is_alphabetic() || (0x300..=0x36F).contains(&code);
-    let currency = matches!(
-        c,
+fn is_bad_neighbour(character: char) -> bool {
+    let code = character as u32;
+    let is_latin_letter_or_mark =
+        matches!(code, 0..=0x24F | 0x1E00..=0x1EFF) && character.is_alphabetic() || (0x300..=0x36F).contains(&code);
+    let is_currency = matches!(
+        character,
         '$' | '\u{A2}'..='\u{A5}' | '\u{58F}' | '\u{60B}' | '\u{7FE}' | '\u{7FF}' | '\u{9F2}' | '\u{9F3}' | '\u{9FB}'
             | '\u{AF1}' | '\u{BF9}' | '\u{E3F}' | '\u{17DB}' | '\u{20A0}'..='\u{20C0}' | '\u{A838}' | '\u{FDFC}'
             | '\u{FE69}' | '\u{FF04}' | '\u{FFE0}' | '\u{FFE1}' | '\u{FFE5}' | '\u{FFE6}'
     );
-    latin || currency || c == '%'
+    is_latin_letter_or_mark || is_currency || character == '%'
 }
 
-pub struct Phone {
-    meta: Metadata,
-    parser: Parser,
-    extension: Regex,
-    brackets: Regex,
-    pub_pages: Regex,
-    dates: Regex,
-    time_stamps: Regex,
-    time_stamp_suffix: Regex,
-    /// `_INNER_MATCHES`, each with a character that its matches hold.
-    inner: Vec<(Regex, fn(char) -> bool)>,
-}
-
-/// One run of the matcher over a text, for one region.
-struct Scan<'a> {
-    phone: &'a Phone,
-    text: &'a str,
-    region: &'a metadata::Region,
-    tries: usize,
-    memo: &'a mut Memo,
-}
-
-/// What the runs over one text learn that holds for every region, so that each region's run
-/// does only its own work. Spans are of the text.
-#[derive(Default)]
-struct Memo {
-    /// The leftmost candidate from a position.
-    candidates: HashMap<usize, Option<(usize, usize)>>,
-    /// Whether `_extract_match` skips a candidate as a date or time.
-    skipped: HashMap<(usize, usize), bool>,
-    /// A candidate's checks before parsing, and the region-free part of parsing.
-    prepared: HashMap<(usize, usize), Option<Prepared>>,
-    /// Whether a number, by its calling code and national number, is valid.
-    valid: HashMap<(u32, String), bool>,
-    /// The parts of a candidate that `_extract_inner_match` tries, in order.
-    parts: HashMap<(usize, usize), Vec<(usize, usize)>>,
-}
-
-impl Phone {
-    pub fn new() -> Phone {
-        let open = r"(\[（［";
-        let close = r")\]）］";
-        let non = format!("[^{open}{close}]");
-        Phone {
-            meta: Metadata::new(),
-            parser: Parser::new(),
-            extension: compile(&format!(r"(?i)\A(?:{})", extension_pattern(false))),
-            brackets: compile(&format!(r"(?:[{open}])?(?:{non}+[{close}])?{non}+(?:[{open}]{non}+[{close}]){{0,3}}{non}*")),
-            pub_pages: compile(r"\d{1,5}-+\d{1,5}\s{0,4}\(\d{1,4}"),
-            dates: compile(r"(?:(?:[0-3]?\d/[01]?\d)|(?:[01]?\d/[0-3]?\d))/(?:[12]\d)?\d{2}"),
-            time_stamps: compile(r"[12]\d{3}[-/]?[01]\d[-/]?[0-3]\d +[0-2]\d$"),
-            time_stamp_suffix: compile(r"\A:[0-5]\d"),
-            inner: vec![
-                (compile(r"/+(.*)"), |c| c == '/'),
-                (compile(r"(\([^(]*)"), |c| c == '('),
-                (compile(r"(?:\s-|-\s)\s*(.+)"), |c| c == '-'),
-                (compile("[\u{2012}-\u{2015}\u{FF0D}]\\s*(.+)"), |c| matches!(c, '\u{2012}'..='\u{2015}' | '\u{FF0D}')),
-                (compile(r"\.+\s*([^.]+)"), |c| c == '.'),
-                (compile(r"\s+(\S+)"), |c| c.is_whitespace() || matches!(c, '\u{1C}'..='\u{1F}')),
-            ],
-        }
-    }
-
-    /// The phone numbers in `text`, as Presidio's `PhoneRecognizer.analyze` finds them.
-    pub fn analyze(&self, text: &str, hits: &mut Vec<Hit>) {
-        let mut found = Vec::new();
-        let mut memo = Memo::default();
-        for id in REGIONS {
-            let Some(region) = self.meta.region(id) else { continue };
-            let mut scan = Scan { phone: self, text, region, tries: MAX_TRIES, memo: &mut memo };
-            let mut index = 0;
-            while let Some((start, end)) = scan.find(index) {
-                found.push(Hit { start, end, entity: "PHONE_NUMBER", score: SCORE, recognizer: "PhoneRecognizer" });
-                index = end;
-            }
-        }
-        hits.extend(remove_duplicates(found));
-    }
-
-    /// The end of the candidate regex's match at `start`, if it matches there:
-    /// `(?:[lead][punct]{0,4}){0,2}\d{1,20}(?:[punct]{0,4}\d{1,20}){0,20}(?:extension)?`.
-    fn candidate_at(&self, text: &str, start: usize) -> Option<usize> {
-        let mut at = lead(text, start, 2)?;
-        at = digits(text, at);
-        for _ in 0..20 {
-            let after = punctuation(text, at);
-            if !starts_with_digit(&text[after..]) {
-                break;
-            }
-            at = digits(text, after);
-        }
-        let rest = &text[at..];
-        if rest.starts_with(may_start_extension) {
-            if let Some((_, end)) = self.extension.find_at(rest, 0) {
-                at += end;
-            }
-        }
-        Some(at)
-    }
-
-    /// The spans of the text that `_extract_inner_match` tries for a candidate, in order: for
-    /// each separator, the text before its first match, then the text after each match.
-    fn parts(&self, candidate: &str, offset: usize) -> Vec<(usize, usize)> {
-        let mut parts = Vec::new();
-        let mut add = |start: usize, part: &str| parts.push((offset + start, offset + start + trim_unwanted_end(part).len()));
-        for (pattern, held) in &self.inner {
-            if !candidate.contains(*held) {
-                continue;
-            }
-            let mut from = 0;
-            while let Some(groups) = pattern.captures_at(candidate, from) {
-                let (Some((start, _)), Some((a, b))) = (groups[0], groups[1]) else { break };
-                if from == 0 {
-                    add(0, &candidate[..start]);
-                }
-                add(a, &candidate[a..b]);
-                from = start + 1;
-            }
-        }
-        parts
-    }
-
-    /// The leftmost candidate that starts at or after `index`.
-    fn search(&self, text: &str, index: usize) -> Option<(usize, usize)> {
-        for (i, c) in text[index..].char_indices() {
-            if digit_value(c).is_some() || is_lead(c) {
-                if let Some(end) = self.candidate_at(text, index + i) {
-                    return Some((index + i, end));
-                }
-            }
-        }
-        None
-    }
-}
-
-/// Whether a character can start an extension, as the matching extension pattern has it.
-fn may_start_extension(c: char) -> bool {
+fn may_start_extension(character: char) -> bool {
     matches!(
-        c,
+        character,
         ';' | ' ' | '\u{A0}' | '\t' | ',' | '-' | '#' | '~' | 'e' | 'E' | 'x' | 'X' | 'a' | 'A' | 'i' | 'I' | '\u{FF45}'
             | '\u{FF58}' | '\u{FF54}' | '\u{434}' | '\u{FF03}' | '\u{FF5E}' | '\u{FF49}'
     )
 }
 
-/// How many characters could become digits: digits, and letters on a keypad.
-fn symbols(text: &str) -> usize {
-    text.chars().filter(|&c| c.is_ascii_alphabetic() || digit_value(c).is_some()).count()
+fn letter_and_digit_count(text: &str) -> usize {
+    text.chars().filter(|&character| character.is_ascii_alphabetic() || digit_value(character).is_some()).count()
 }
 
 fn starts_with_digit(text: &str) -> bool {
     text.chars().next().and_then(digit_value).is_some()
 }
 
-/// Where the leading brackets and plus signs end, if a digit follows them: up to `left` rounds of
-/// a lead character and up to four punctuation characters, tried greedily with backtracking.
-fn lead(text: &str, at: usize, left: usize) -> Option<usize> {
+fn end_of_run(text: &str, at: usize, max_chars: usize, belongs: impl Fn(char) -> bool) -> usize {
+    text[at..].chars().take(max_chars).take_while(|&character| belongs(character)).map(char::len_utf8).sum::<usize>() + at
+}
+
+fn skip_leading_chars(text: &str, at: usize, leading_chars_left: usize) -> Option<usize> {
     let mut chars = text[at..].chars();
-    if left > 0 {
-        if let Some(c) = chars.next().filter(|&c| is_lead(c)) {
-            let mut ends = vec![at + c.len_utf8()];
-            for p in chars.take(4) {
-                if !is_punctuation(p) {
-                    break;
-                }
+    if leading_chars_left > 0 {
+        if let Some(leading) = chars.next().filter(|&character| is_leading_char(character)) {
+            let mut ends = vec![at + leading.len_utf8()];
+            for punctuation in chars.take(MAX_PUNCTUATION_RUN).take_while(|&character| is_punctuation(character)) {
                 let last = ends[ends.len() - 1];
-                ends.push(last + p.len_utf8());
+                ends.push(last + punctuation.len_utf8());
             }
             for &end in ends.iter().rev() {
-                if let Some(found) = lead(text, end, left - 1) {
+                if let Some(found) = skip_leading_chars(text, end, leading_chars_left - 1) {
                     return Some(found);
                 }
             }
@@ -306,39 +160,141 @@ fn lead(text: &str, at: usize, left: usize) -> Option<usize> {
     if starts_with_digit(&text[at..]) { Some(at) } else { None }
 }
 
-/// Where up to 20 digits from `at` end.
-fn digits(text: &str, at: usize) -> usize {
-    let mut end = at;
-    for c in text[at..].chars().take(20) {
-        if digit_value(c).is_none() {
-            break;
-        }
-        end += c.len_utf8();
-    }
-    end
+pub struct PhoneRecognizer {
+    metadata: Metadata,
+    parser: Parser,
+    extension_at_start: Regex,
+    balanced_brackets: Regex,
+    publication_pages: Regex,
+    slash_dates: Regex,
+    time_stamps: Regex,
+    time_stamp_seconds: Regex,
+    inner_number_splitters: Vec<(Regex, fn(char) -> bool)>,
 }
 
-/// Where up to four punctuation characters from `at` end.
-fn punctuation(text: &str, at: usize) -> usize {
-    let mut end = at;
-    for c in text[at..].chars().take(4) {
-        if !is_punctuation(c) {
-            break;
+impl PhoneRecognizer {
+    pub fn new() -> PhoneRecognizer {
+        let not_bracket = format!("[^{OPENING_BRACKETS}{CLOSING_BRACKETS}]");
+        let (open, close) = (OPENING_BRACKETS, CLOSING_BRACKETS);
+        PhoneRecognizer {
+            metadata: Metadata::new(),
+            parser: Parser::new(),
+            extension_at_start: compile(&format!(r"(?i)\A(?:{})", extension_pattern(false))),
+            balanced_brackets: compile(&format!(
+                r"(?:[{open}])?(?:{not_bracket}+[{close}])?{not_bracket}+(?:[{open}]{not_bracket}+[{close}]){{0,3}}{not_bracket}*"
+            )),
+            publication_pages: compile(r"\d{1,5}-+\d{1,5}\s{0,4}\(\d{1,4}"),
+            slash_dates: compile(r"(?:(?:[0-3]?\d/[01]?\d)|(?:[01]?\d/[0-3]?\d))/(?:[12]\d)?\d{2}"),
+            time_stamps: compile(r"[12]\d{3}[-/]?[01]\d[-/]?[0-3]\d +[0-2]\d$"),
+            time_stamp_seconds: compile(r"\A:[0-5]\d"),
+            inner_number_splitters: vec![
+                (compile(r"/+(.*)"), |character| character == '/'),
+                (compile(r"(\([^(]*)"), |character| character == '('),
+                (compile(r"(?:\s-|-\s)\s*(.+)"), |character| character == '-'),
+                (compile("[\u{2012}-\u{2015}\u{FF0D}]\\s*(.+)"), |character| {
+                    matches!(character, '\u{2012}'..='\u{2015}' | '\u{FF0D}')
+                }),
+                (compile(r"\.+\s*([^.]+)"), |character| character == '.'),
+                (compile(r"\s+(\S+)"), |character| character.is_whitespace() || matches!(character, '\u{1C}'..='\u{1F}')),
+            ],
         }
-        end += c.len_utf8();
     }
-    end
+
+    pub fn analyze(&self, text: &str, hits: &mut Vec<Hit>) {
+        let mut found = Vec::new();
+        let mut memo = ScanMemo::default();
+        for region_id in REGIONS {
+            let Some(region) = self.metadata.region(region_id) else { continue };
+            let mut scan = RegionScan { phone: self, text, region, tries_left: MAX_TRIES, memo: &mut memo };
+            let mut from = 0;
+            while let Some((start, end)) = scan.find_from(from) {
+                found.push(Hit { start, end, entity: ENTITY, score: SCORE, recognizer: RECOGNIZER_NAME });
+                from = end;
+            }
+        }
+        hits.extend(remove_duplicates(found));
+    }
+
+    fn candidate_end(&self, text: &str, start: usize) -> Option<usize> {
+        let mut at = skip_leading_chars(text, start, MAX_LEADING_CHARS)?;
+        at = end_of_run(text, at, MAX_DIGIT_RUN, |character| digit_value(character).is_some());
+        for _ in 0..MAX_DIGIT_GROUPS {
+            let after_punctuation = end_of_run(text, at, MAX_PUNCTUATION_RUN, is_punctuation);
+            if !starts_with_digit(&text[after_punctuation..]) {
+                break;
+            }
+            at = end_of_run(text, after_punctuation, MAX_DIGIT_RUN, |character| digit_value(character).is_some());
+        }
+        let rest = &text[at..];
+        if rest.starts_with(may_start_extension) {
+            if let Some((_, extension_end)) = self.extension_at_start.find_at(rest, 0) {
+                at += extension_end;
+            }
+        }
+        Some(at)
+    }
+
+    fn inner_numbers(&self, candidate: &str, offset: usize) -> Vec<Span> {
+        let mut inner_numbers = Vec::new();
+        let mut add = |start: usize, part: &str| {
+            inner_numbers.push((offset + start, offset + start + trim_unwanted_end(part).len()))
+        };
+        for (splitter, is_split_char) in &self.inner_number_splitters {
+            if !candidate.contains(*is_split_char) {
+                continue;
+            }
+            let mut from = 0;
+            while let Some(groups) = splitter.captures_at(candidate, from) {
+                let (Some((split_start, _)), Some((inner_start, inner_end))) = (groups[0], groups[1]) else { break };
+                if from == 0 {
+                    add(0, &candidate[..split_start]);
+                }
+                add(inner_start, &candidate[inner_start..inner_end]);
+                from = split_start + 1;
+            }
+        }
+        inner_numbers
+    }
+
+    fn next_candidate(&self, text: &str, from: usize) -> Option<Span> {
+        for (offset, character) in text[from..].char_indices() {
+            if digit_value(character).is_some() || is_leading_char(character) {
+                if let Some(end) = self.candidate_end(text, from + offset) {
+                    return Some((from + offset, end));
+                }
+            }
+        }
+        None
+    }
 }
 
-impl<'a> Scan<'a> {
-    /// `PhoneNumberMatcher._find`.
-    fn find(&mut self, mut index: usize) -> Option<(usize, usize)> {
-        while self.tries > 0 {
-            let (start, end) = match self.memo.candidates.get(&index) {
-                Some(&found) => found?,
+type CandidateKey = (usize, usize);
+
+#[derive(Default)]
+struct ScanMemo {
+    next_candidate: HashMap<usize, Option<Span>>,
+    is_date_or_time: HashMap<CandidateKey, bool>,
+    prepared: HashMap<CandidateKey, Option<Prepared>>,
+    is_valid: HashMap<(u32, String), bool>,
+    inner_numbers: HashMap<CandidateKey, Vec<Span>>,
+}
+
+struct RegionScan<'a> {
+    phone: &'a PhoneRecognizer,
+    text: &'a str,
+    region: &'a Region,
+    tries_left: usize,
+    memo: &'a mut ScanMemo,
+}
+
+impl<'a> RegionScan<'a> {
+    fn find_from(&mut self, mut from: usize) -> Option<Span> {
+        while self.tries_left > 0 {
+            let (start, end) = match self.memo.next_candidate.get(&from) {
+                Some(&memoized) => memoized?,
                 None => {
-                    let found = self.phone.search(self.text, index);
-                    self.memo.candidates.insert(index, found);
+                    let found = self.phone.next_candidate(self.text, from);
+                    self.memo.next_candidate.insert(from, found);
                     found?
                 }
             };
@@ -347,32 +303,30 @@ impl<'a> Scan<'a> {
                 if let Some(found) = self.extract_match(candidate, start) {
                     return Some(found);
                 }
-                self.tries -= 1;
+                self.tries_left -= 1;
             }
-            index = start + candidate.len().max(1);
-            while !self.text.is_char_boundary(index) {
-                index += 1;
+            from = start + candidate.len().max(1);
+            while !self.text.is_char_boundary(from) {
+                from += 1;
             }
         }
         None
     }
 
-    /// `_extract_match`: skips dates and times, then tries the candidate and parts of it.
-    fn extract_match(&mut self, candidate: &str, offset: usize) -> Option<(usize, usize)> {
-        // No part of a candidate with too few digits can be valid.
-        if symbols(candidate) < self.phone.meta.min_length {
+    fn extract_match(&mut self, candidate: &str, offset: usize) -> Option<Span> {
+        if letter_and_digit_count(candidate) < self.phone.metadata.min_length {
             return None;
         }
         let key = (offset, candidate.len());
-        let skipped = match self.memo.skipped.get(&key) {
-            Some(&skipped) => skipped,
+        let is_date_or_time = match self.memo.is_date_or_time.get(&key) {
+            Some(&memoized) => memoized,
             None => {
-                let skipped = self.is_date_or_time(candidate, offset);
-                self.memo.skipped.insert(key, skipped);
-                skipped
+                let is_date_or_time = self.is_date_or_time(candidate, offset);
+                self.memo.is_date_or_time.insert(key, is_date_or_time);
+                is_date_or_time
             }
         };
-        if skipped {
+        if is_date_or_time {
             return None;
         }
         if let Some(found) = self.parse_and_verify(candidate, offset) {
@@ -381,106 +335,101 @@ impl<'a> Scan<'a> {
         self.extract_inner_match(candidate, offset)
     }
 
-    /// Whether a candidate is a slashed date, or a time stamp that the text goes on with.
     fn is_date_or_time(&self, candidate: &str, offset: usize) -> bool {
-        let p = self.phone;
-        if candidate.contains('/') && p.dates.is_match(candidate) {
+        let phone = self.phone;
+        if candidate.contains('/') && phone.slash_dates.is_match(candidate) {
             return true;
         }
         candidate.contains(' ')
-            && p.time_stamps.is_match(candidate)
-            && p.time_stamp_suffix.is_match(&self.text[offset + candidate.len()..])
+            && phone.time_stamps.is_match(candidate)
+            && phone.time_stamp_seconds.is_match(&self.text[offset + candidate.len()..])
     }
 
-    /// `_extract_inner_match`: the text before and after each of a few separators.
-    fn extract_inner_match(&mut self, candidate: &str, offset: usize) -> Option<(usize, usize)> {
+    fn extract_inner_match(&mut self, candidate: &str, offset: usize) -> Option<Span> {
         let key = (offset, candidate.len());
-        if !self.memo.parts.contains_key(&key) {
-            let parts = self.phone.parts(candidate, offset);
-            self.memo.parts.insert(key, parts);
+        if !self.memo.inner_numbers.contains_key(&key) {
+            let inner_numbers = self.phone.inner_numbers(candidate, offset);
+            self.memo.inner_numbers.insert(key, inner_numbers);
         }
-        let parts = self.memo.parts.get(&key).cloned().unwrap_or_default();
-        for (start, end) in parts {
-            if self.tries == 0 {
+        let inner_numbers = self.memo.inner_numbers.get(&key).cloned().unwrap_or_default();
+        for (start, end) in inner_numbers {
+            if self.tries_left == 0 {
                 break;
             }
             if let Some(found) = self.parse_and_verify(&self.text[start..end], start) {
                 return Some(found);
             }
-            self.tries -= 1;
+            self.tries_left -= 1;
         }
         None
     }
 
-    /// `_parse_and_verify` at leniency `VALID`.
-    fn parse_and_verify(&mut self, candidate: &str, offset: usize) -> Option<(usize, usize)> {
-        let p = self.phone;
+    fn parse_and_verify(&mut self, candidate: &str, offset: usize) -> Option<Span> {
+        let phone = self.phone;
         let key = (offset, candidate.len());
         if !self.memo.prepared.contains_key(&key) {
             let prepared = self.prepare(candidate, offset);
             self.memo.prepared.insert(key, prepared);
         }
         let prepared = self.memo.prepared.get(&key)?.as_ref()?;
-        let number = p.parser.finish(&p.meta, prepared, Some(self.region))?;
-        let valid_key = (number.country_code, number.national.clone());
-        let valid = match self.memo.valid.get(&valid_key) {
-            Some(&valid) => valid,
+        let number = phone.parser.finish(&phone.metadata, prepared, Some(self.region))?;
+        let validity_key = (number.country_code, number.national.clone());
+        let is_valid = match self.memo.is_valid.get(&validity_key) {
+            Some(&memoized) => memoized,
             None => {
-                let valid = parse::is_valid(&p.meta, &number);
-                self.memo.valid.insert(valid_key, valid);
-                valid
+                let is_valid = parse::is_valid(&phone.metadata, &number);
+                self.memo.is_valid.insert(validity_key, is_valid);
+                is_valid
             }
         };
-        let verified = valid
-            && self.only_valid_x(&number, candidate)
-            && parse::national_prefix_present_if_required(&p.meta, &number, candidate);
+        let verified = is_valid
+            && self.every_x_is_a_valid_separator(&number, candidate)
+            && parse::national_prefix_present_if_required(&phone.metadata, &number, candidate);
         if verified { Some((offset, offset + candidate.len())) } else { None }
     }
 
-    /// The checks of `_parse_and_verify` before parsing, and the region-free part of parsing.
     fn prepare(&self, candidate: &str, offset: usize) -> Option<Prepared> {
-        let p = self.phone;
-        // A valid number has at least this many digits, and only digits and letters become them.
-        if symbols(candidate) < p.meta.min_length {
+        let phone = self.phone;
+        if letter_and_digit_count(candidate) < phone.metadata.min_length {
             return None;
         }
-        let bracketed = candidate.contains(|c| matches!(c, '(' | ')' | '[' | ']' | '\u{FF08}' | '\u{FF09}' | '\u{FF3B}' | '\u{FF3D}'));
-        if bracketed && !p.brackets.is_full_match(candidate) {
+        if candidate.contains(is_bracket) && !phone.balanced_brackets.is_full_match(candidate) {
             return None;
         }
-        if candidate.contains('(') && candidate.contains('-') && p.pub_pages.is_match(candidate) {
+        if candidate.contains('(') && candidate.contains('-') && phone.publication_pages.is_match(candidate) {
             return None;
         }
-        let leads = candidate.chars().next().map(is_lead).unwrap_or(false);
-        if offset > 0 && !leads && self.text[..offset].chars().next_back().map(is_bad_neighbour).unwrap_or(false) {
+        let starts_with_leading_char = candidate.chars().next().map(is_leading_char).unwrap_or(false);
+        let follows_bad_neighbour = self.text[..offset].chars().next_back().map(is_bad_neighbour).unwrap_or(false);
+        if offset > 0 && !starts_with_leading_char && follows_bad_neighbour {
             return None;
         }
         let end = offset + candidate.len();
         if self.text[end..].chars().next().map(is_bad_neighbour).unwrap_or(false) {
             return None;
         }
-        p.parser.prepare(candidate)
+        phone.parser.prepare(candidate)
     }
 
-    /// `_contains_only_valid_x_chars`: an `x` must lead the extension, and a doubled one the
-    /// same number again.
-    fn only_valid_x(&self, number: &Number, candidate: &str) -> bool {
+    fn every_x_is_a_valid_separator(&self, number: &Number, candidate: &str) -> bool {
         let chars: Vec<(usize, char)> = candidate.char_indices().collect();
-        let mut i = 0;
-        while i + 1 < chars.len() {
-            let (at, c) = chars[i];
-            if c == 'x' || c == 'X' {
-                let (next_at, next) = chars[i + 1];
-                if next == 'x' || next == 'X' {
-                    i += 1;
-                    if !parse::is_nsn_match(&self.phone.parser, &self.phone.meta, number, &candidate[next_at..]) {
+        let is_x = |character: char| character == 'x' || character == 'X';
+        let mut index = 0;
+        while index + 1 < chars.len() {
+            let (offset, character) = chars[index];
+            if is_x(character) {
+                let (next_offset, next) = chars[index + 1];
+                if is_x(next) {
+                    index += 1;
+                    let second_number = &candidate[next_offset..];
+                    if !parse::is_same_national_number(&self.phone.parser, &self.phone.metadata, number, second_number) {
                         return false;
                     }
-                } else if Some(parse::digits_only(&candidate[at..])) != number.extension {
+                } else if Some(parse::digits_only(&candidate[offset..])) != number.extension {
                     return false;
                 }
             }
-            i += 1;
+            index += 1;
         }
         true
     }
@@ -490,15 +439,15 @@ impl<'a> Scan<'a> {
 mod tests {
     use super::*;
 
-    fn spans(text: &str) -> Vec<(usize, usize)> {
+    fn spans(text: &str) -> Vec<Span> {
         let mut hits = Vec::new();
-        Phone::new().analyze(text, &mut hits);
-        hits.iter().map(|h| (h.start, h.end)).collect()
+        PhoneRecognizer::new().analyze(text, &mut hits);
+        hits.iter().map(|hit| (hit.start, hit.end)).collect()
     }
 
     #[test]
-    fn compiles_every_region() {
-        assert_eq!(Metadata::new().compile_all(), 761);
+    fn compiles_every_region_of_libphonenumber() {
+        assert_eq!(Metadata::new().format_count_after_compiling_every_region(), 761);
     }
 
     #[test]
@@ -513,4 +462,3 @@ mod tests {
         assert_eq!(spans("id A2025550147"), []);
     }
 }
-

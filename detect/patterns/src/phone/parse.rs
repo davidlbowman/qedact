@@ -1,20 +1,18 @@
-//! libphonenumber's `parse` and `is_valid_number`, as python-phonenumbers writes them, without
-//! RFC 3966 `phone-context` (a matched candidate cannot hold one).
+use regex::{Regex, Span};
 
-use regex::Regex;
-
-use super::metadata::{Metadata, Region, FIXED_LINE, MOBILE, NON_GEO};
+use super::metadata::{Metadata, Region, FIXED_LINE, GENERAL, MOBILE, NON_GEOGRAPHIC_REGION};
 use super::{digit_value, is_plus};
 
-const MIN_NSN: usize = 2;
-const MAX_NSN: usize = 17;
-const MAX_INPUT: usize = 250;
+const MIN_NATIONAL_NUMBER_LENGTH: usize = 2;
+const MAX_NATIONAL_NUMBER_LENGTH: usize = 17;
+const MAX_INPUT_LENGTH: usize = 250;
+const MAX_COUNTRY_CODE_DIGITS: usize = 3;
+const MIN_LETTERS_FOR_VANITY_NUMBER: usize = 3;
 
-/// Where a number's country calling code came from.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Source {
+pub enum CountryCodeSource {
     Plus,
-    Idd,
+    InternationalDialingPrefix,
     WithoutPlus,
     DefaultCountry,
 }
@@ -22,27 +20,23 @@ pub enum Source {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Number {
     pub country_code: u32,
-    /// The national significant number, leading zeros kept.
     pub national: String,
     pub extension: Option<String>,
-    pub source: Source,
+    pub country_code_source: CountryCodeSource,
 }
 
-/// A candidate as far as parsing goes before it needs a region.
 pub struct Prepared {
     national: String,
     extension: Option<String>,
 }
 
-/// The regexes that parsing needs.
 pub struct Parser {
-    viable: Regex,
-    extension: Regex,
+    viable_number: Regex,
+    extension_at_end: Regex,
 }
 
-/// How the length of a national number fares against a region's lengths.
 #[derive(PartialEq)]
-enum Length {
+enum LengthCheck {
     Possible,
     LocalOnly,
     TooShort,
@@ -50,175 +44,180 @@ enum Length {
     Invalid,
 }
 
-/// Failures that change what parsing does next; every other failure is `Fail::Other`.
 #[derive(PartialEq, Debug)]
-enum Fail {
+enum CountryCodeError {
     InvalidCountryCode,
-    Other,
+    TooShortAfterPrefix,
 }
 
 impl Parser {
     pub fn new() -> Parser {
-        let punct = super::VALID_PUNCTUATION;
+        let punctuation = super::VALID_PUNCTUATION;
         let extension = super::extension_pattern(true);
-        // As in Python, the extension belongs to the second alternative alone.
-        let viable = format!(r"(?i)\d{{{MIN_NSN}}}|[+＋]*(?:[{punct}*]*\d){{3,}}[{punct}*A-Za-z\d]*(?:{extension})?");
-        Parser { viable: super::compile(&viable), extension: super::compile(&format!("(?i)(?:{extension})$")) }
+        let viable_number = format!(
+            r"(?i)\d{{{MIN_NATIONAL_NUMBER_LENGTH}}}|[+＋]*(?:[{punctuation}*]*\d){{3,}}[{punctuation}*A-Za-z\d]*(?:{extension})?"
+        );
+        Parser {
+            viable_number: super::compile(&viable_number),
+            extension_at_end: super::compile(&format!("(?i)(?:{extension})$")),
+        }
     }
 
-    /// `parse(number, region, keep_raw_input=True)`; `None` where Python raises. A region of
-    /// `None` is Python's unknown region, which needs a leading plus.
-    pub fn parse(&self, meta: &Metadata, number: &str, region: Option<&Region>) -> Option<Number> {
-        self.finish(meta, &self.prepare(number)?, region)
+    pub fn parse(&self, metadata: &Metadata, number: &str, region: Option<&Region>) -> Option<Number> {
+        self.finish(metadata, &self.prepare(number)?, region)
     }
 
-    /// The part of parsing that no region affects: the number's text without what comes
-    /// before and after it, and its extension.
     pub fn prepare(&self, number: &str) -> Option<Prepared> {
-        if number.chars().count() > MAX_INPUT {
+        if number.chars().count() > MAX_INPUT_LENGTH {
             return None;
         }
         let national = extract_possible_number(number);
         if !self.is_viable(national) {
             return None;
         }
-        let (extension, national) = self.strip_extension(national);
+        let (extension, national) = self.split_extension(national);
         Some(Prepared { national: national.to_string(), extension })
     }
 
-    /// The rest of parsing, for a region.
-    pub fn finish(&self, meta: &Metadata, prepared: &Prepared, region: Option<&Region>) -> Option<Number> {
+    pub fn finish(&self, metadata: &Metadata, prepared: &Prepared, region: Option<&Region>) -> Option<Number> {
         let national = prepared.national.as_str();
         if region.is_none() && !national.starts_with(is_plus) {
             return None;
         }
-        let (mut code, mut normalized, source) = match self.extract_country_code(meta, national, region) {
-            Ok(found) => found,
-            Err(Fail::InvalidCountryCode) if national.starts_with(is_plus) => {
-                let rest = national.trim_start_matches(is_plus);
-                let found = self.extract_country_code(meta, rest, region).ok()?;
-                if found.0 == 0 {
-                    return None;
+        let (mut country_code, mut normalized, country_code_source) =
+            match self.extract_country_code(metadata, national, region) {
+                Ok(found) => found,
+                Err(CountryCodeError::InvalidCountryCode) if national.starts_with(is_plus) => {
+                    let without_plus = national.trim_start_matches(is_plus);
+                    let found = self.extract_country_code(metadata, without_plus, region).ok()?;
+                    if found.0 == 0 {
+                        return None;
+                    }
+                    found
                 }
-                found
-            }
-            Err(_) => return None,
-        };
-        let mut metadata = region;
-        if code != 0 {
-            let main = meta.main_region(code)?;
-            if Some(main) != region.map(|r| r.id) {
-                metadata = meta.region_or_code(code, main);
-                metadata?;
+                Err(_) => return None,
+            };
+        let mut number_region = region;
+        if country_code != 0 {
+            let main = metadata.main_region(country_code)?;
+            if Some(main) != region.map(|region| region.id) {
+                number_region = Some(metadata.region_for(country_code, main)?);
             }
         } else {
-            normalized.push_str(&self.normalize(national));
-            if let Some(r) = region {
-                // Too short for any number of the calling code: Python goes on, to find it invalid.
-                if normalized.len() < meta.shortest(r.country_code) {
+            normalized.push_str(&normalize(national));
+            if let Some(region) = region {
+                if normalized.len() < metadata.shortest_length(region.country_code) {
                     return None;
                 }
-                code = r.country_code;
+                country_code = region.country_code;
             }
         }
-        if normalized.len() < MIN_NSN {
+        if normalized.len() < MIN_NATIONAL_NUMBER_LENGTH {
             return None;
         }
-        if let Some(m) = metadata {
-            let (potential, _) = strip_national_prefix(&normalized, m);
-            if matches!(test_length(&potential, m), Length::Possible | Length::TooLong) {
-                normalized = potential;
+        if let Some(region) = number_region {
+            let (without_prefix, _) = strip_national_prefix(&normalized, region);
+            if matches!(check_length(&without_prefix, region), LengthCheck::Possible | LengthCheck::TooLong) {
+                normalized = without_prefix;
             }
         }
-        if normalized.len() < MIN_NSN || normalized.len() > MAX_NSN {
+        if !(MIN_NATIONAL_NUMBER_LENGTH..=MAX_NATIONAL_NUMBER_LENGTH).contains(&normalized.len()) {
             return None;
         }
-        Some(Number { country_code: code, national: normalized, extension: prepared.extension.clone(), source })
+        Some(Number { country_code, national: normalized, extension: prepared.extension.clone(), country_code_source })
     }
 
     fn is_viable(&self, number: &str) -> bool {
-        number.chars().count() >= MIN_NSN && self.viable.is_full_match(number)
+        number.chars().count() >= MIN_NATIONAL_NUMBER_LENGTH && self.viable_number.is_full_match(number)
     }
 
-    /// `_maybe_strip_extension`.
-    fn strip_extension<'a>(&self, number: &'a str) -> (Option<String>, &'a str) {
-        if let Some(groups) = self.extension.captures_at(number, 0) {
-            if let Some((start, _)) = groups[0] {
-                if self.is_viable(&number[..start]) {
-                    if let Some(&Some((a, b))) = groups[1..].iter().find(|g| g.is_some()) {
-                        return (Some(number[a..b].to_string()), &number[..start]);
-                    }
-                }
-            }
+    fn split_extension<'a>(&self, number: &'a str) -> (Option<String>, &'a str) {
+        let Some(groups) = self.extension_at_end.captures_at(number, 0) else { return (None, number) };
+        let Some((extension_start, _)) = groups[0] else { return (None, number) };
+        if !self.is_viable(&number[..extension_start]) {
+            return (None, number);
         }
-        (None, number)
+        match groups[1..].iter().flatten().next() {
+            Some(&(start, end)) => (Some(number[start..end].to_string()), &number[..extension_start]),
+            None => (None, number),
+        }
     }
 
-    /// `_maybe_extract_country_code`: the code, the national number after it if there was one,
-    /// and where it came from.
-    fn extract_country_code(&self, meta: &Metadata, number: &str, region: Option<&Region>) -> Result<(u32, String, Source), Fail> {
+    fn extract_country_code(
+        &self,
+        metadata: &Metadata,
+        number: &str,
+        region: Option<&Region>,
+    ) -> Result<(u32, String, CountryCodeSource), CountryCodeError> {
+        let no_country_code = Ok((0, String::new(), CountryCodeSource::DefaultCountry));
         if number.is_empty() {
-            return Ok((0, String::new(), Source::DefaultCountry));
+            return no_country_code;
         }
         let (source, full) = if number.starts_with(is_plus) {
-            (Source::Plus, self.normalize(number.trim_start_matches(is_plus)))
+            (CountryCodeSource::Plus, normalize(number.trim_start_matches(is_plus)))
         } else {
-            let normalized = self.normalize(number);
-            match region.and_then(|r| r.international_prefix.as_ref()).and_then(|idd| idd.captures_prefix(&normalized)) {
-                Some(groups) => {
-                    let end = groups[0].map(|g| g.1).unwrap_or(0);
-                    let next = normalized[end..].chars().find_map(digit_value);
-                    if next == Some(0) { (Source::DefaultCountry, normalized) } else { (Source::Idd, normalized[end..].to_string()) }
-                }
-                None => (Source::DefaultCountry, normalized),
-            }
+            strip_international_dialing_prefix(normalize(number), region)
         };
-        if source != Source::DefaultCountry {
-            if full.len() <= MIN_NSN {
-                return Err(Fail::Other);
+        if source != CountryCodeSource::DefaultCountry {
+            if full.len() <= MIN_NATIONAL_NUMBER_LENGTH {
+                return Err(CountryCodeError::TooShortAfterPrefix);
             }
             if !full.starts_with('0') {
-                for n in 1..=full.len().min(3) {
-                    let code: u32 = full[..n].parse().unwrap_or(0);
-                    if meta.is_code(code) {
-                        return Ok((code, full[n..].to_string(), source));
+                for digits in 1..=full.len().min(MAX_COUNTRY_CODE_DIGITS) {
+                    let country_code: u32 = full[..digits].parse().unwrap_or(0);
+                    if metadata.is_country_code(country_code) {
+                        return Ok((country_code, full[digits..].to_string(), source));
                     }
                 }
             }
-            return Err(Fail::InvalidCountryCode);
+            return Err(CountryCodeError::InvalidCountryCode);
         }
-        if let Some(m) = region {
-            let code = m.country_code.to_string();
-            if let (Some(rest), Some(general)) = (full.strip_prefix(code.as_str()), m.general()) {
-                let (potential, _) = strip_national_prefix(rest, m);
-                if (!general.matches_pattern(&full) && general.matches_pattern(&potential)) || test_length(&full, m) == Length::TooLong {
-                    return Ok((m.country_code, potential, Source::WithoutPlus));
+        if let Some(region) = region {
+            let country_code = region.country_code.to_string();
+            if let (Some(rest), Some(general)) = (full.strip_prefix(country_code.as_str()), region.general()) {
+                let (without_prefix, _) = strip_national_prefix(rest, region);
+                let country_code_was_dialed = (!general.matches_pattern(&full) && general.matches_pattern(&without_prefix))
+                    || check_length(&full, region) == LengthCheck::TooLong;
+                if country_code_was_dialed {
+                    return Ok((region.country_code, without_prefix, CountryCodeSource::WithoutPlus));
                 }
             }
         }
-        Ok((0, String::new(), Source::DefaultCountry))
-    }
-
-    /// `_normalize`: letters become keypad digits if there are three or more, else digits only.
-    fn normalize(&self, number: &str) -> String {
-        // Python's `(?:.*?[A-Za-z]){3}.*`, matched in full.
-        if number.chars().filter(char::is_ascii_alphabetic).count() >= 3 && !number.contains('\n') {
-            number
-                .chars()
-                .filter_map(|c| match c.to_ascii_uppercase() {
-                    d @ '0'..='9' => Some(d),
-                    l @ 'A'..='Z' => Some(keypad(l)),
-                    _ => None,
-                })
-                .collect()
-        } else {
-            digits_only(number)
-        }
+        no_country_code
     }
 }
 
-/// The digit that a letter stands for on a phone's keypad.
-fn keypad(letter: char) -> char {
+fn strip_international_dialing_prefix(normalized: String, region: Option<&Region>) -> (CountryCodeSource, String) {
+    let prefix_match = region
+        .and_then(|region| region.international_prefix.as_ref())
+        .and_then(|prefix| prefix.captures_prefix(&normalized));
+    let Some(groups) = prefix_match else { return (CountryCodeSource::DefaultCountry, normalized) };
+    let end = groups[0].map(|(_, end)| end).unwrap_or(0);
+    let next_digit = normalized[end..].chars().find_map(digit_value);
+    if next_digit == Some(0) {
+        (CountryCodeSource::DefaultCountry, normalized)
+    } else {
+        (CountryCodeSource::InternationalDialingPrefix, normalized[end..].to_string())
+    }
+}
+
+fn normalize(number: &str) -> String {
+    let letters = number.chars().filter(char::is_ascii_alphabetic).count();
+    let is_vanity_number = letters >= MIN_LETTERS_FOR_VANITY_NUMBER && !number.contains('\n');
+    if !is_vanity_number {
+        return digits_only(number);
+    }
+    number
+        .chars()
+        .filter_map(|character| match character.to_ascii_uppercase() {
+            digit @ '0'..='9' => Some(digit),
+            letter @ 'A'..='Z' => Some(keypad_digit(letter)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn keypad_digit(letter: char) -> char {
     match letter {
         'A'..='C' => '2',
         'D'..='F' => '3',
@@ -231,142 +230,138 @@ fn keypad(letter: char) -> char {
     }
 }
 
-/// `normalize_digits_only`: the decimal digits of any script, as ASCII.
 pub fn digits_only(number: &str) -> String {
-    number.chars().filter_map(digit_value).filter_map(|d| char::from_digit(d, 10)).collect()
+    number.chars().filter_map(digit_value).filter_map(|digit| char::from_digit(digit, 10)).collect()
 }
 
-/// `_extract_possible_number`: from the first plus or digit, without trailing punctuation or a
-/// second number.
 fn extract_possible_number(number: &str) -> &str {
-    let Some(start) = number.char_indices().find(|&(_, c)| is_plus(c) || digit_value(c).is_some()).map(|(i, _)| i) else {
-        return "";
-    };
-    let number = super::trim_unwanted_end(&number[start..]);
-    super::trim_second_number(number)
+    let start = number.char_indices().find(|&(_, character)| is_plus(character) || digit_value(character).is_some());
+    let Some((start, _)) = start else { return "" };
+    super::trim_second_number(super::trim_unwanted_end(&number[start..]))
 }
 
-/// `_maybe_strip_national_prefix_carrier_code`: the number without its national prefix, and
-/// whether one came off.
-pub fn strip_national_prefix(number: &str, m: &Region) -> (String, bool) {
+pub fn strip_national_prefix(number: &str, region: &Region) -> (String, bool) {
     let unchanged = (number.to_string(), false);
-    let Some(prefix) = &m.national_prefix_for_parsing else { return unchanged };
+    let Some(prefix) = &region.national_prefix_for_parsing else { return unchanged };
     if number.is_empty() {
         return unchanged;
     }
     let Some(groups) = prefix.captures_prefix(number) else { return unchanged };
-    let end = groups[0].map(|g| g.1).unwrap_or(0);
-    let viable_before = m.general().map(|g| g.matches_pattern(number)).unwrap_or(false);
-    let last_group = if groups.len() > 1 { groups[groups.len() - 1] } else { None };
-    let stripped = match (m.transform, last_group) {
-        (Some(rule), Some(_)) if !rule.is_empty() => format!("{}{}", expand(rule, number, &groups), &number[end..]),
+    let end = groups[0].map(|(_, end)| end).unwrap_or(0);
+    let is_viable = |candidate: &str| region.general().map(|general| general.matches_pattern(candidate)).unwrap_or(false);
+    let last_group_matched = groups.len() > 1 && groups[groups.len() - 1].is_some();
+    let stripped = match region.national_prefix_transform {
+        Some(transform) if last_group_matched && !transform.is_empty() => {
+            format!("{}{}", expand_group_references(transform, number, &groups), &number[end..])
+        }
         _ => number[end..].to_string(),
     };
-    let viable_after = m.general().map(|g| g.matches_pattern(&stripped)).unwrap_or(false);
-    if viable_before && !viable_after {
+    if is_viable(number) && !is_viable(&stripped) {
         return unchanged;
     }
     (stripped, true)
 }
 
-/// Expands `\1` and the like in a replacement, as `re.sub` does.
-fn expand(rule: &str, text: &str, groups: &[Option<(usize, usize)>]) -> String {
-    let mut out = String::new();
-    let mut chars = rule.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c == '\\' {
-            if let Some(d) = chars.peek().and_then(|d| d.to_digit(10)) {
-                chars.next();
-                if let Some(Some((a, b))) = groups.get(d as usize) {
-                    out.push_str(&text[*a..*b]);
+fn expand_group_references(transform: &str, text: &str, groups: &[Option<Span>]) -> String {
+    let mut expanded = String::new();
+    let mut characters = transform.chars().peekable();
+    while let Some(character) = characters.next() {
+        if character == '\\' {
+            if let Some(group) = characters.peek().and_then(|next| next.to_digit(10)) {
+                characters.next();
+                if let Some(Some((start, end))) = groups.get(group as usize) {
+                    expanded.push_str(&text[*start..*end]);
                 }
                 continue;
             }
         }
-        out.push(c);
+        expanded.push(character);
     }
-    out
+    expanded
 }
 
-/// `_test_number_length` for an unknown type: against the region's general lengths.
-fn test_length(number: &str, m: &Region) -> Length {
-    let Some(general) = m.general() else { return Length::Invalid };
-    let n = number.len();
-    if general.local_only_lengths.contains(&n) {
-        return Length::LocalOnly;
+fn check_length(number: &str, region: &Region) -> LengthCheck {
+    let Some(general) = region.general() else { return LengthCheck::Invalid };
+    let length = number.len();
+    if general.local_only_lengths.contains(&length) {
+        return LengthCheck::LocalOnly;
     }
-    let Some(&min) = general.possible_lengths.first() else { return Length::Invalid };
+    let Some(&min) = general.possible_lengths.first() else { return LengthCheck::Invalid };
     let max = general.possible_lengths.iter().copied().max().unwrap_or(min);
-    if n == min || general.possible_lengths[1..].contains(&n) {
-        Length::Possible
-    } else if n < min {
-        Length::TooShort
-    } else if n > max {
-        Length::TooLong
+    if length == min || general.possible_lengths[1..].contains(&length) {
+        LengthCheck::Possible
+    } else if length < min {
+        LengthCheck::TooShort
+    } else if length > max {
+        LengthCheck::TooLong
     } else {
-        Length::Invalid
+        LengthCheck::Invalid
     }
 }
 
-/// `is_valid_number`.
-pub fn is_valid(meta: &Metadata, number: &Number) -> bool {
-    let Some(regions) = meta.regions_of(number.country_code) else { return false };
-    let region = if regions.len() == 1 {
+pub fn is_valid(metadata: &Metadata, number: &Number) -> bool {
+    let Some(regions) = metadata.regions_of(number.country_code) else { return false };
+    let region_id = if regions.len() == 1 {
         Some(regions[0])
     } else {
-        regions.iter().copied().find(|&id| match meta.region(id) {
+        regions.iter().copied().find(|&id| match metadata.region(id) {
             None => false,
-            Some(m) => match &m.leading_digits {
-                Some(leading) => leading.captures_prefix(&number.national).is_some(),
-                None => has_type(&number.national, m),
+            Some(region) => match &region.leading_digits {
+                Some(leading_digits) => leading_digits.captures_prefix(&number.national).is_some(),
+                None => matches_a_number_type(&number.national, region),
             },
         })
     };
-    let Some(id) = region else { return false };
-    match meta.region_or_code(number.country_code, id) {
-        Some(m) if id == NON_GEO || m.country_code == number.country_code => has_type(&number.national, m),
+    let Some(id) = region_id else { return false };
+    match metadata.region_for(number.country_code, id) {
+        Some(region) if id == NON_GEOGRAPHIC_REGION || region.country_code == number.country_code => {
+            matches_a_number_type(&number.national, region)
+        }
         _ => false,
     }
 }
 
-/// Whether `_number_type_helper` finds a type other than `UNKNOWN`.
-fn has_type(national: &str, m: &Region) -> bool {
-    let matches = |kind: usize| m.desc(kind).map(|d| d.matches(national)).unwrap_or(false);
-    if !matches(0) {
+fn matches_a_number_type(national: &str, region: &Region) -> bool {
+    let matches = |number_type: usize| region.number_type(number_type).map(|pattern| pattern.matches(national)).unwrap_or(false);
+    if !matches(GENERAL) {
         return false;
     }
-    (1..=FIXED_LINE).any(matches) || (!m.same_mobile_and_fixed_line && matches(MOBILE))
+    (GENERAL + 1..=FIXED_LINE).any(matches) || (!region.same_mobile_and_fixed_line && matches(MOBILE))
 }
 
-/// `_is_national_prefix_present_if_required`, given the candidate the number came from.
-pub fn national_prefix_present_if_required(meta: &Metadata, number: &Number, raw: &str) -> bool {
-    if number.source != Source::DefaultCountry {
+pub fn national_prefix_present_if_required(metadata: &Metadata, number: &Number, raw: &str) -> bool {
+    if number.country_code_source != CountryCodeSource::DefaultCountry {
         return true;
     }
-    let Some(m) = meta.main_region(number.country_code).and_then(|id| meta.region(id)) else { return true };
-    let format = m.formats.iter().find(|f| {
-        f.leading_digits.as_ref().map(|l| l.captures_prefix(&number.national).is_some()).unwrap_or(true)
-            && f.pattern.is_full_match(&number.national)
+    let main_region = metadata.main_region(number.country_code).and_then(|id| metadata.region(id));
+    let Some(region) = main_region else { return true };
+    let format = region.formats.iter().find(|format| {
+        let leading_digits_match = format
+            .leading_digits
+            .as_ref()
+            .map(|leading_digits| leading_digits.captures_prefix(&number.national).is_some())
+            .unwrap_or(true);
+        leading_digits_match && format.pattern.is_full_match(&number.national)
     });
     let Some(format) = format else { return true };
-    let Some(rule) = format.national_prefix_rule.filter(|r| !r.is_empty()) else { return true };
-    if format.national_prefix_optional || matches!(rule, "\\1" | "(\\1)" | "(\\1" | "\\1)") {
+    let Some(rule) = format.national_prefix_rule.filter(|rule| !rule.is_empty()) else { return true };
+    let rule_has_no_prefix = matches!(rule, "\\1" | "(\\1)" | "(\\1" | "\\1)");
+    if format.national_prefix_optional || rule_has_no_prefix {
         return true;
     }
-    strip_national_prefix(&digits_only(raw), m).1
+    strip_national_prefix(&digits_only(raw), region).1
 }
 
-/// `is_number_match(number, text) == NSN_MATCH`, which `_contains_only_valid_x_chars` asks of
-/// what follows a doubled `x`.
-pub fn is_nsn_match(parser: &Parser, meta: &Metadata, number: &Number, text: &str) -> bool {
-    // With a plus, the text parses with no region, and then only an exact match is possible,
-    // which is not an NSN match.
-    if parser.parse(meta, text, None).is_some() {
+pub fn is_same_national_number(parser: &Parser, metadata: &Metadata, number: &Number, text: &str) -> bool {
+    if parser.parse(metadata, text, None).is_some() {
         return false;
     }
-    let Some(region) = meta.main_region(number.country_code).and_then(|id| meta.region(id)) else { return false };
-    match parser.parse(meta, text, Some(region)) {
-        Some(other) => other.country_code == number.country_code && other.national == number.national && other.extension == number.extension,
+    let main_region = metadata.main_region(number.country_code).and_then(|id| metadata.region(id));
+    let Some(region) = main_region else { return false };
+    match parser.parse(metadata, text, Some(region)) {
+        Some(other) => {
+            other.country_code == number.country_code && other.national == number.national && other.extension == number.extension
+        }
         None => false,
     }
 }

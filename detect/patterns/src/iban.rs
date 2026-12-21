@@ -1,67 +1,63 @@
-//! `IbanRecognizer`, which has its own `analyze`: each match is tried whole, then without its
-//! last group, then without its last two, and the first that validates is kept.
-//!
-//! Validation is the mod-97 check digits, then the country's format (`iban_formats.txt`, from
-//! Presidio's `iban_patterns.py`) matched at the start, case-sensitively. A lower-case IBAN with
-//! good check digits fits only once upper-cased, and then keeps its score of 0.5 unvalidated.
-
 use std::collections::HashMap;
 
 use regex::Regex;
 
-use crate::recognizer::{Pattern, Recognizer};
+use crate::recognizer::{Check, Pattern, Prerequisite, Recognizer};
+use crate::validate::without_chars;
 use crate::Hit;
 
-pub const CONTEXT: &[&str] = &["iban", "bank", "transaction"];
+pub const ENTITY: &str = "IBAN_CODE";
+pub const CONTEXT_WORDS: &[&str] = &["iban", "bank", "transaction"];
+const IBAN_MODULUS: u32 = 97;
 
-pub struct Iban {
+pub struct IbanRecognizer {
     recognizer: Recognizer,
-    formats: HashMap<String, Regex>,
+    format_by_country: HashMap<String, Regex>,
 }
 
-impl Iban {
-    pub fn new() -> Iban {
+impl IbanRecognizer {
+    pub fn new() -> IbanRecognizer {
         let pattern = Pattern::new(
             r"(?<![A-Z0-9])([A-Z]{2}[0-9]{2}(?:[ -]?[A-Z0-9]{4}){2,6})((?:[ -]?[A-Z0-9]{4})?)((?:[ -]?[A-Z0-9]{1,3})?)(?![A-Z0-9])",
             0.5,
-            crate::recognizer::Needs::Digit,
+            Prerequisite::AnyDigit,
         );
         let recognizer = Recognizer {
             name: "IbanRecognizer",
-            entity: "IBAN_CODE",
+            entity: ENTITY,
             patterns: vec![pattern],
-            context: CONTEXT,
-            check: crate::recognizer::Check::None,
+            context_words: CONTEXT_WORDS,
+            check: Check::None,
         };
-        let mut formats = HashMap::new();
+        let mut format_by_country = HashMap::new();
         for line in include_str!("iban_formats.txt").lines() {
             let Some((country, format)) = line.split_once(' ') else { continue };
-            match Regex::new(&format!(r"\A(?:{})", format)) {
-                Ok(r) => {
-                    formats.insert(country.to_string(), r);
+            match Regex::new(&format!(r"\A(?:{format})")) {
+                Ok(compiled) => {
+                    format_by_country.insert(country.to_string(), compiled);
                 }
-                Err(e) => panic!("IBAN format {} refused: {:?}", country, e),
+                Err(error) => panic!("IBAN format {} refused: {:?}", country, error),
             }
         }
-        Iban { recognizer, formats }
+        IbanRecognizer { recognizer, format_by_country }
     }
 
     pub fn analyze(&self, text: &str, hits: &mut Vec<Hit>) {
         let pattern = &self.recognizer.patterns[0];
         for groups in pattern.regex.captures_all(text) {
             let Some((start, whole_end)) = groups[0] else { continue };
-            for g in (1..groups.len()).rev() {
-                let end = match groups[g] {
-                    Some((_, e)) if e > 0 => e,
+            for group in groups[1..].iter().rev() {
+                let end = match group {
+                    Some((_, group_end)) if *group_end > 0 => *group_end,
                     _ => whole_end,
                 };
                 if end == start {
                     continue;
                 }
-                let score = match self.validate(&text[start..end]) {
-                    Some(true) => 1.0,
-                    Some(false) => 0.0,
-                    None => pattern.score,
+                let score = match self.validity(&text[start..end]) {
+                    Validity::Valid => 1.0,
+                    Validity::Invalid => 0.0,
+                    Validity::ValidOnlyUppercased => pattern.score,
                 };
                 if score > 0.0 {
                     hits.push(self.recognizer.hit(start, end, score));
@@ -71,63 +67,68 @@ impl Iban {
         }
     }
 
-    /// `IbanRecognizer.validate_result`.
-    fn validate(&self, text: &str) -> Option<bool> {
-        let iban = crate::validate::without(text, &['-', ' ']);
+    fn validity(&self, text: &str) -> Validity {
+        let iban = without_chars(text, &['-', ' ']);
         if iban.len() < 4 || !iban.is_char_boundary(4) || !check_digits_match(&iban) {
-            return Some(false);
+            return Validity::Invalid;
         }
-        if self.fits(&iban) {
-            Some(true)
-        } else if self.fits(&iban.to_uppercase()) {
-            None
+        if self.matches_country_format(&iban) {
+            Validity::Valid
+        } else if self.matches_country_format(&iban.to_uppercase()) {
+            Validity::ValidOnlyUppercased
         } else {
-            Some(false)
+            Validity::Invalid
         }
     }
 
-    fn fits(&self, iban: &str) -> bool {
+    fn matches_country_format(&self, iban: &str) -> bool {
         let Some(country) = iban.get(..2) else { return false };
-        match self.formats.get(country) {
+        match self.format_by_country.get(country) {
             Some(format) => format.is_match(iban),
             None => false,
         }
     }
 }
 
-/// Whether the third and fourth characters are the check digits of the rest.
+enum Validity {
+    Valid,
+    ValidOnlyUppercased,
+    Invalid,
+}
+
 fn check_digits_match(iban: &str) -> bool {
     let upper = iban.to_uppercase();
-    let moved = format!("{}{}00", &upper[4..], &upper[..2]);
+    let rearranged = format!("{}{}00", &upper[4..], &upper[..2]);
     let mut remainder: u32 = 0;
-    for c in moved.chars() {
-        let value = match c {
-            '0'..='9' => c as u32 - '0' as u32,
-            'A'..='Z' => c as u32 - 'A' as u32 + 10,
+    for character in rearranged.chars() {
+        let value = match character {
+            '0'..='9' => character as u32 - '0' as u32,
+            'A'..='Z' => character as u32 - 'A' as u32 + 10,
             _ => return false,
         };
-        remainder = if value >= 10 { (remainder * 100 + value) % 97 } else { (remainder * 10 + value) % 97 };
+        let shift = if value >= 10 { 100 } else { 10 };
+        remainder = (remainder * shift + value) % IBAN_MODULUS;
     }
-    format!("{:02}", 98 - remainder) == iban[2..4]
+    format!("{:02}", IBAN_MODULUS + 1 - remainder) == iban[2..4]
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn found(iban: &Iban, text: &str) -> Vec<(usize, usize, f64)> {
+    fn found(recognizer: &IbanRecognizer, text: &str) -> Vec<(usize, usize, f64)> {
         let mut hits = Vec::new();
-        iban.analyze(text, &mut hits);
-        hits.iter().map(|h| (h.start, h.end, h.score)).collect()
+        recognizer.analyze(text, &mut hits);
+        hits.iter().map(|hit| (hit.start, hit.end, hit.score)).collect()
     }
 
     #[test]
-    fn validates_ibans() {
-        let iban = Iban::new();
-        assert_eq!(found(&iban, "pay DE89370400440532013000 now"), vec![(4, 26, 1.0)]);
-        assert_eq!(found(&iban, "GB82 WEST 1234 5698 7654 32"), vec![(0, 27, 1.0)]);
-        assert_eq!(found(&iban, "de89370400440532013000"), vec![(0, 22, 0.5)]);
-        assert_eq!(found(&iban, "DE89370400440532013001"), vec![]);
-        assert_eq!(found(&iban, "DE89 3704 0044 0532 0130 00 12"), vec![(0, 27, 1.0)]);
+    fn scores_ibans_by_check_digits_and_country_format() {
+        let recognizer = IbanRecognizer::new();
+        assert_eq!(found(&recognizer, "pay DE89370400440532013000 now"), vec![(4, 26, 1.0)]);
+        assert_eq!(found(&recognizer, "GB82 WEST 1234 5698 7654 32"), vec![(0, 27, 1.0)]);
+        assert_eq!(found(&recognizer, "de89370400440532013000"), vec![(0, 22, 0.5)]);
+        assert_eq!(found(&recognizer, "DE89370400440532013001"), vec![]);
+        assert_eq!(found(&recognizer, "DE89 3704 0044 0532 0130 00 12"), vec![(0, 27, 1.0)]);
     }
 }

@@ -1,10 +1,6 @@
-//! Lines checked against Presidio itself (the analyzer the old deployment ran, with its YAML),
-//! each with every hit it gave: span, entity and score after context.
-
 use super::*;
 
-/// Each line and Presidio's hits, sorted by span, entity and score.
-const PRESIDIO: &[(&str, &[(&str, &str, f64)])] = &[
+const PRESIDIO_RESULTS: &[(&str, &[(&str, &str, f64)])] = &[
     ("card 4111 1111 1111 1111 exp 12/27", &[("4111 1111 1111 1111", "CREDIT_CARD", 1.0), ("12/27", "DATE_TIME", 0.1)]),
     ("amex 378282246310005", &[("378282246310005", "CREDIT_CARD", 1.0), ("378282246310005", "US_BANK_NUMBER", 0.05)]),
     ("visa 4111111111111112", &[("4111111111111112", "US_BANK_NUMBER", 0.05), ("4111111111111112", "US_DRIVER_LICENSE", 0.01)]),
@@ -82,36 +78,40 @@ const PRESIDIO: &[(&str, &[(&str, &str, f64)])] = &[
 ];
 
 #[test]
-fn agrees_with_presidio() {
+fn finds_what_presidio_finds() {
     let recognizers = Recognizers::new();
-    for (text, want) in PRESIDIO {
+    for (text, want) in PRESIDIO_RESULTS {
         let mut hits = recognizers.scan(text);
-        hits.sort_by(|a, b| (a.start, a.end, a.entity).cmp(&(b.start, b.end, b.entity)).then(a.score.total_cmp(&b.score)));
-        let got: Vec<(&str, &str, f64)> = hits.iter().map(|h| (&text[h.start..h.end], h.entity, h.score)).collect();
+        hits.sort_by(|left, right| {
+            (left.start, left.end, left.entity)
+                .cmp(&(right.start, right.end, right.entity))
+                .then(left.score.total_cmp(&right.score))
+        });
+        let got: Vec<(&str, &str, f64)> = hits.iter().map(|hit| (&text[hit.start..hit.end], hit.entity, hit.score)).collect();
         let same = got.len() == want.len()
-            && got.iter().zip(want.iter()).all(|(g, w)| g.0 == w.0 && g.1 == w.1 && (g.2 - w.2).abs() < 1e-6);
+            && got.iter().zip(want.iter()).all(|(got, want)| got.0 == want.0 && got.1 == want.1 && (got.2 - want.2).abs() < 1e-6);
         assert!(same, "{:?}\n got  {:?}\n want {:?}", text, got, want);
     }
 }
 
 #[test]
-fn names_its_entities() {
+fn lists_each_entity_once() {
     let entities = Recognizers::new().entities();
     assert_eq!(entities.len(), 24);
-    for e in ["EMAIL_ADDRESS", "PHONE_NUMBER", "IBAN_CODE", "US_SSN", "MEDICAL_RECORD_NUMBER", "US_ZIP_CODE"] {
-        assert!(entities.contains(&e), "{e}");
+    for entity in ["EMAIL_ADDRESS", "PHONE_NUMBER", "IBAN_CODE", "US_SSN", "MEDICAL_RECORD_NUMBER", "US_ZIP_CODE"] {
+        assert!(entities.contains(&entity), "{entity}");
     }
 }
 
 #[test]
 fn can_be_shared_between_threads() {
-    fn shared<T: Sync + Send>() {}
-    shared::<Recognizers>();
+    fn assert_shareable<T: Sync + Send>() {}
+    assert_shareable::<Recognizers>();
     let recognizers = Recognizers::new();
-    let found = std::thread::scope(|s| {
-        let a = s.spawn(|| recognizers.scan("ssn 536-90-4399").len());
-        let b = s.spawn(|| recognizers.scan("call (202) 555-0147 now").len());
-        (a.join().unwrap_or(0), b.join().unwrap_or(0))
+    let found = std::thread::scope(|scope| {
+        let ssn = scope.spawn(|| recognizers.scan("ssn 536-90-4399").len());
+        let phone = scope.spawn(|| recognizers.scan("call (202) 555-0147 now").len());
+        (ssn.join().unwrap_or(0), phone.join().unwrap_or(0))
     });
     assert_eq!(found, (recognizers.scan("ssn 536-90-4399").len(), recognizers.scan("call (202) 555-0147 now").len()));
 }

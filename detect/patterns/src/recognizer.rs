@@ -1,31 +1,24 @@
-//! Presidio's `PatternRecognizer`: regexes with scores, a check on each match, and the removal of
-//! matches that another of the recognizer's own matches contains.
-
 use regex::{Flags, Regex};
 
-use crate::domain::Suffixes;
-use crate::text::Facts;
+use crate::public_suffixes::PublicSuffixes;
+use crate::text_facts::TextFacts;
 use crate::Hit;
 
-/// Presidio's `global_regex_flags: 26`: IGNORECASE, MULTILINE and DOTALL.
 pub const PRESIDIO_FLAGS: Flags = Flags { ignore_case: true, multi_line: true, dot_all: true };
 
-/// What a text must hold before a regex is worth running on it. Each is implied by every match.
 #[derive(Clone, Copy)]
-pub enum Needs {
-    Digit,
-    /// One of these bytes.
-    Byte(&'static [u8]),
-    /// One of these words, in any case.
-    Word(&'static [&'static str]),
+pub enum Prerequisite {
+    AnyDigit,
+    AnyByte(&'static [u8]),
+    AnyWord(&'static [&'static str]),
 }
 
-impl Needs {
-    fn met(self, facts: &Facts) -> bool {
+impl Prerequisite {
+    fn is_met_by(self, facts: &TextFacts) -> bool {
         match self {
-            Needs::Digit => facts.has_digit,
-            Needs::Byte(bytes) => bytes.iter().any(|&b| facts.has_byte(b)),
-            Needs::Word(words) => words.iter().any(|w| facts.contains_word(w)),
+            Prerequisite::AnyDigit => facts.has_digit,
+            Prerequisite::AnyByte(bytes) => bytes.iter().any(|&byte| facts.has_byte(byte)),
+            Prerequisite::AnyWord(words) => words.iter().any(|word| facts.contains_word(word)),
         }
     }
 }
@@ -33,63 +26,46 @@ impl Needs {
 pub struct Pattern {
     pub regex: Regex,
     pub score: f64,
-    pub needs: Needs,
+    pub prerequisite: Prerequisite,
 }
 
 impl Pattern {
-    /// Compiles a pattern with Presidio's flags. The patterns are this crate's own, so a refusal
-    /// is a bug in it.
-    pub fn new(regex: &str, score: f64, needs: Needs) -> Pattern {
+    pub fn new(regex: &str, score: f64, prerequisite: Prerequisite) -> Pattern {
         match Regex::with_flags(regex, PRESIDIO_FLAGS) {
-            Ok(regex) => Pattern { regex, score, needs },
-            Err(e) => panic!("pattern {:?} refused: {:?}", regex, e),
+            Ok(compiled) => Pattern { regex: compiled, score, prerequisite },
+            Err(error) => panic!("pattern {:?} refused: {:?}", regex, error),
         }
     }
 }
 
-/// A recognizer's own test of a match: Presidio's `validate_result`, which makes the score 1.0 or
-/// drops the match, or its `invalidate_result`, which drops it or leaves it.
 #[derive(Clone, Copy)]
 pub enum Check {
     None,
-    Validate(fn(&str) -> bool),
-    Invalidate(fn(&str) -> bool),
-    /// Validates that an email's domain is registered under a public suffix.
-    Domain,
+    ScoreOneIfValid(fn(&str) -> bool),
+    DropIfInvalid(fn(&str) -> bool),
+    ScoreOneIfRegisteredDomain,
 }
 
 pub struct Recognizer {
     pub name: &'static str,
     pub entity: &'static str,
     pub patterns: Vec<Pattern>,
-    pub context: &'static [&'static str],
+    pub context_words: &'static [&'static str],
     pub check: Check,
 }
 
 impl Recognizer {
-    /// Presidio's `PatternRecognizer.analyze`.
-    pub fn analyze(&self, text: &str, facts: &Facts, suffixes: &Suffixes, hits: &mut Vec<Hit>) {
+    pub fn analyze(&self, text: &str, facts: &TextFacts, public_suffixes: &PublicSuffixes, hits: &mut Vec<Hit>) {
         let mut found = Vec::new();
         for pattern in &self.patterns {
-            if !pattern.needs.met(facts) {
+            if !pattern.prerequisite.is_met_by(facts) {
                 continue;
             }
             for (start, end) in pattern.regex.find_all(text) {
                 if start == end {
                     continue;
                 }
-                let matched = &text[start..end];
-                let mut score = pattern.score;
-                match self.check {
-                    Check::None => {}
-                    Check::Validate(valid) => score = if valid(matched) { 1.0 } else { 0.0 },
-                    Check::Domain => score = if suffixes.has_registered_domain(matched) { 1.0 } else { 0.0 },
-                    Check::Invalidate(invalid) => {
-                        if invalid(matched) {
-                            score = 0.0;
-                        }
-                    }
-                }
+                let score = self.checked_score(&text[start..end], pattern.score, public_suffixes);
                 if score > 0.0 {
                     found.push(self.hit(start, end, score));
                 }
@@ -98,32 +74,43 @@ impl Recognizer {
         hits.extend(remove_duplicates(found));
     }
 
+    fn checked_score(&self, matched: &str, pattern_score: f64, public_suffixes: &PublicSuffixes) -> f64 {
+        let score_if = |passes: bool| if passes { 1.0 } else { 0.0 };
+        match self.check {
+            Check::None => pattern_score,
+            Check::ScoreOneIfValid(is_valid) => score_if(is_valid(matched)),
+            Check::ScoreOneIfRegisteredDomain => score_if(public_suffixes.has_registered_domain(matched)),
+            Check::DropIfInvalid(is_invalid) => {
+                if is_invalid(matched) { 0.0 } else { pattern_score }
+            }
+        }
+    }
+
     pub fn hit(&self, start: usize, end: usize, score: f64) -> Hit {
         Hit { start, end, entity: self.entity, score, recognizer: self.name }
     }
 }
 
-/// Presidio's `EntityRecognizer.remove_duplicates`: drops exact duplicates, and any hit that
-/// another of the same entity contains with a score at least as high.
 pub fn remove_duplicates(mut hits: Vec<Hit>) -> Vec<Hit> {
-    hits.sort_by(|a, b| {
-        a.entity
-            .cmp(b.entity)
-            .then(a.start.cmp(&b.start))
-            .then((b.end - b.start).cmp(&(a.end - a.start)))
-            .then(b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal))
+    hits.sort_by(|left, right| {
+        left.entity
+            .cmp(right.entity)
+            .then(left.start.cmp(&right.start))
+            .then((right.end - right.start).cmp(&(left.end - left.start)))
+            .then(right.score.partial_cmp(&left.score).unwrap_or(std::cmp::Ordering::Equal))
     });
     let mut kept: Vec<Hit> = Vec::new();
-    // The kept hits of the current entity that reach the current start: only they can contain it.
-    let mut active: Vec<usize> = Vec::new();
+    let mut still_open: Vec<usize> = Vec::new();
     for hit in hits {
         if hit.score <= 0.0 {
             continue;
         }
-        active.retain(|&k| kept[k].entity == hit.entity && kept[k].end >= hit.start);
-        let contained = active.iter().any(|&k| hit.end <= kept[k].end && hit.score <= kept[k].score);
-        if !contained {
-            active.push(kept.len());
+        still_open.retain(|&index| kept[index].entity == hit.entity && kept[index].end >= hit.start);
+        let contained_by_stronger = still_open
+            .iter()
+            .any(|&index| hit.end <= kept[index].end && hit.score <= kept[index].score);
+        if !contained_by_stronger {
+            still_open.push(kept.len());
             kept.push(hit);
         }
     }
