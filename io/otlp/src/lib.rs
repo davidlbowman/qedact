@@ -1,4 +1,6 @@
+pub mod build;
 mod encode;
+pub mod field;
 pub mod json;
 mod response;
 mod schema;
@@ -12,6 +14,7 @@ pub use walk::{rewrite, Context, Error, KeyRule, Visitor, MAX_NESTING};
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::build::{key_value, Value};
 
     struct UppercasingRecorder {
         seen: Vec<String>,
@@ -40,7 +43,7 @@ mod tests {
 
     fn resource(service: &str) -> Message {
         let mut resource = Message::new();
-        resource.string_attribute(1, "service.name", service);
+        resource.message(1, &key_value("service.name", &Value::string(service)));
         resource
     }
 
@@ -65,7 +68,7 @@ mod tests {
         let mut body = Message::new();
         body.string(1, "hello jane");
         let mut record = Message::new();
-        record.message(5, &body).bytes(9, &[0xab, 0x01]).string_attribute(6, "ssn", "123-45-6789").string_attribute(6, "note", "x");
+        record.message(5, &body).bytes(9, &[0xab, 0x01]).message(6, &key_value("ssn", &Value::string("123-45-6789"))).message(6, &key_value("note", &Value::string("x")));
         let (rewritten, seen) = rewrite_and_record(Signal::Logs, &logs_request(&record, "api"));
         assert!(seen.contains(&"api|ab01|log.body|hello jane".to_string()));
         assert!(seen.contains(&"api|ab01|log.attributes[note]|x".to_string()));
@@ -105,11 +108,11 @@ mod tests {
         let mut current_names = Message::new();
         current_names
             .message(5, &body)
-            .string_attribute(6, "code.file.path", "billing/claims.py")
-            .int_attribute(6, "code.line.number", 214)
-            .string_attribute(6, "code.function.name", "submit_claim");
+            .message(6, &key_value("code.file.path", &Value::string("billing/claims.py")))
+            .message(6, &key_value("code.line.number", &Value::int(214)))
+            .message(6, &key_value("code.function.name", &Value::string("submit_claim")));
         let mut old_names = Message::new();
-        old_names.message(5, &body).string_attribute(6, "code.function", "send").string_attribute(6, "code.namespace", "com.clinic.Mailer");
+        old_names.message(5, &body).message(6, &key_value("code.function", &Value::string("send"))).message(6, &key_value("code.namespace", &Value::string("com.clinic.Mailer")));
         let mut no_location = Message::new();
         no_location.message(5, &body);
         let mut scope_logs = Message::new();
@@ -212,7 +215,7 @@ mod tests {
         let mut status = Message::new();
         status.string(2, "failed for jane");
         let mut event = Message::new();
-        event.string(2, "exception").string_attribute(3, "exception.message", "no jane");
+        event.string(2, "exception").message(3, &key_value("exception.message", &Value::string("no jane")));
         let mut span = Message::new();
         span.bytes(1, &[1, 2]).bytes(2, &[3]).string(5, "GET /jane").fixed64(7, 5).message(11, &event).message(15, &status);
         let mut scope_spans = Message::new();
@@ -229,7 +232,7 @@ mod tests {
         assert!(String::from_utf8_lossy(&rewritten).contains("GET /JANE"));
 
         let mut point = Message::new();
-        point.string_attribute(7, "user", "jane").fixed64(3, 9).double(4, 1.5);
+        point.message(7, &key_value("user", &Value::string("jane"))).fixed64(3, 9).double(4, 1.5);
         let mut gauge = Message::new();
         gauge.message(1, &point);
         let mut metric = Message::new();

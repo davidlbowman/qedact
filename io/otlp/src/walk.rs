@@ -1,5 +1,6 @@
 use crate::encode::Message;
-use crate::schema::{any_value, field_number, wire_type, Field, Kind, MessageType, Signal};
+use crate::field::{any_value, key_value, list, log_record, resource, resource_items, span};
+use crate::schema::{wire_type, Field, Kind, MessageType, Signal};
 
 pub const MAX_NESTING: usize = 64;
 
@@ -131,17 +132,17 @@ fn last_attribute_value(input: &[u8], fields: &[RawField], attributes_field: u64
         let Ok(parts) = read_fields(key_value) else {
             continue;
         };
-        let key = parts.iter().filter(|part| part.number == field_number::KEY && part.is_length_delimited()).last().map(|part| part.payload(key_value));
+        let key = parts.iter().filter(|part| part.number == key_value::KEY && part.is_length_delimited()).last().map(|part| part.payload(key_value));
         if key != Some(name.as_bytes()) {
             continue;
         }
-        found = scalar_text(&merged_payloads(key_value, &parts, field_number::VALUE));
+        found = scalar_text(&merged_payloads(key_value, &parts, key_value::VALUE));
     }
     found
 }
 
 fn resource_attribute(resource: &[u8], name: &str) -> Option<String> {
-    last_attribute_value(resource, &read_fields(resource).ok()?, field_number::RESOURCE_ATTRIBUTES, name)
+    last_attribute_value(resource, &read_fields(resource).ok()?, resource::ATTRIBUTES, name)
 }
 
 fn last_id(input: &[u8], fields: &[RawField], number: u64) -> String {
@@ -181,14 +182,14 @@ impl<'v> Walker<'v> {
         let changes_context = message_type.sets_resource_context() || message_type.sets_record_context();
         let saved = if changes_context { Some(context.clone()) } else { None };
         if message_type.sets_resource_context() {
-            let resource = merged_payloads(input, &fields, field_number::RESOURCE);
+            let resource = merged_payloads(input, &fields, resource_items::RESOURCE);
             context.service = resource_attribute(&resource, "service.name").unwrap_or_default();
             context.instance = resource_attribute(&resource, "service.instance.id").unwrap_or_default();
         } else if message_type.sets_record_context() {
             let (trace_id_field, span_id_field, attributes_field) = if message_type == MessageType::Span {
-                (field_number::SPAN_TRACE_ID, field_number::SPAN_SPAN_ID, field_number::SPAN_ATTRIBUTES)
+                (span::TRACE_ID, span::SPAN_ID, span::ATTRIBUTES)
             } else {
-                (field_number::LOG_TRACE_ID, field_number::LOG_SPAN_ID, field_number::LOG_ATTRIBUTES)
+                (log_record::TRACE_ID, log_record::SPAN_ID, log_record::ATTRIBUTES)
             };
             context.trace_id = last_id(input, &fields, trace_id_field);
             context.span_id = last_id(input, &fields, span_id_field);
@@ -272,12 +273,12 @@ impl<'v> Walker<'v> {
         let fields = read_fields(input)?;
         let mut key = "";
         for raw in &fields {
-            if raw.number == field_number::KEY {
+            if raw.number == key_value::KEY {
                 if !raw.is_length_delimited() {
                     return Err(WRONG_WIRE_TYPE);
                 }
                 key = utf8(raw.payload(input))?;
-            } else if raw.number == field_number::VALUE && !raw.is_length_delimited() {
+            } else if raw.number == key_value::VALUE && !raw.is_length_delimited() {
                 return Err(WRONG_WIRE_TYPE);
             }
         }
@@ -285,19 +286,19 @@ impl<'v> Walker<'v> {
         let shown_key = self.visitor.visit_key(context, &format!("{field_name}.key"), key).unwrap_or_else(|| key.to_string());
         let value_field_name = format!("{field_name}[{shown_key}]");
         let mut output = Message::new();
-        output.string(field_number::KEY, &shown_key);
+        output.string(key_value::KEY, &shown_key);
         if rule == KeyRule::Redact {
             if let Some(replacement) = self.visitor.redaction(context, &value_field_name) {
                 let mut any = Message::new();
                 any.string(any_value::STRING, &replacement);
-                output.message(field_number::VALUE, &any);
+                output.message(key_value::VALUE, &any);
                 return Ok(output);
             }
         }
-        if fields.iter().any(|raw| raw.number == field_number::VALUE) {
-            let value = merged_payloads(input, &fields, field_number::VALUE);
+        if fields.iter().any(|raw| raw.number == key_value::VALUE) {
+            let value = merged_payloads(input, &fields, key_value::VALUE);
             let written = self.any_value(&value, &value_field_name, scan && rule == KeyRule::Scan, context, depth)?;
-            output.message(field_number::VALUE, &written);
+            output.message(key_value::VALUE, &written);
         }
         Ok(output)
     }
@@ -350,7 +351,7 @@ impl<'v> Walker<'v> {
                 let merged = merged_payloads(input, &fields[winner_run_start..], raw.number);
                 let mut list = Message::new();
                 for item in read_fields(&merged)? {
-                    if item.number != field_number::LIST_VALUES {
+                    if item.number != list::VALUES {
                         continue;
                     }
                     if !item.is_length_delimited() {
@@ -362,7 +363,7 @@ impl<'v> Walker<'v> {
                     } else {
                         self.key_value(inner, field_name, scan, context, depth + 1)?
                     };
-                    list.message(field_number::LIST_VALUES, &written);
+                    list.message(list::VALUES, &written);
                 }
                 output.message(raw.number, &list);
             }

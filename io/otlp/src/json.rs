@@ -1,7 +1,8 @@
 use ::json::Value;
 
 use crate::encode::Message;
-use crate::schema::{any_value, field_number, wire_type, EnumType, Field, JsonForm, Kind, MessageType, Signal};
+use crate::field::{any_value, key_value, list};
+use crate::schema::{wire_type, EnumType, Field, JsonForm, Kind, MessageType, Signal};
 use crate::walk::{Error, MAX_NESTING};
 
 const JSON_LEVELS_PER_ANY_VALUE: usize = 4;
@@ -168,9 +169,9 @@ fn key_value(value: &Value, depth: usize) -> Result<Message, Error> {
         Some(key) => expect_string(key)?,
         None => "",
     };
-    output.string(field_number::KEY, key);
+    output.string(key_value::KEY, key);
     if let Some(value) = last_member(members, "value") {
-        output.message(field_number::VALUE, &any_value(value, depth)?);
+        output.message(key_value::VALUE, &any_value(value, depth)?);
     }
     Ok(output)
 }
@@ -208,7 +209,7 @@ fn any_value(value: &Value, depth: usize) -> Result<Message, Error> {
             if let Some(items) = last_member(expect_object(member)?, "values") {
                 for item in expect_array(items)? {
                     let written = if number == any_value::ARRAY { any_value(item, depth + 1)? } else { key_value(item, depth + 1)? };
-                    list.message(field_number::LIST_VALUES, &written);
+                    list.message(list::VALUES, &written);
                 }
             }
             output.message(number, &list);

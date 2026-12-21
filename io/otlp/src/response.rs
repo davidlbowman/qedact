@@ -1,14 +1,14 @@
 use crate::encode::Message;
-use crate::schema::field_number;
+use crate::field::partial_success;
 
 pub fn encode_response(partial_success: Option<(u64, &str)>) -> Vec<u8> {
     let Some((rejected, error_message)) = partial_success else {
         return Vec::new();
     };
     let mut partial = Message::new();
-    partial.varint(field_number::REJECTED_COUNT, rejected).string(field_number::ERROR_MESSAGE, error_message);
+    partial.varint(partial_success::REJECTED_COUNT, rejected).string(partial_success::ERROR_MESSAGE, error_message);
     let mut response = Message::new();
-    response.message(field_number::PARTIAL_SUCCESS, &partial);
+    response.message(partial_success::IN_RESPONSE, &partial);
     response.into_bytes()
 }
 

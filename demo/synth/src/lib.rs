@@ -1,4 +1,3 @@
-pub mod telemetry;
 
 use std::net::Ipv6Addr;
 

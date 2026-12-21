@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use engine::{Detector, Hit, Policy};
-use otlp::{Message, Signal};
+use otlp::build::{logs_request, Attributes, LogRecord, Resource, Scope};
+use otlp::Signal;
 use redaction::{collect_texts, FindingKey, Findings, Mode, Redactor};
 
 const SHIPPED_POLICY: &str = include_str!("qedact.toml");
@@ -71,24 +72,16 @@ fn person(start: usize, end: usize) -> Hit {
     Hit { start, end, entity: "PERSON".to_string(), score: 0.9, detector: "test".to_string() }
 }
 
-fn log_request(record: &Message, resource: &Message) -> Vec<u8> {
-    let mut scope_logs = Message::new();
-    scope_logs.message(2, record);
-    let mut resource_logs = Message::new();
-    resource_logs.message(1, resource).message(2, &scope_logs);
-    let mut request = Message::new();
-    request.message(1, &resource_logs);
-    request.into_bytes()
+fn log_request(record: LogRecord, resource: &Resource) -> Vec<u8> {
+    logs_request(resource, &Scope::unnamed(), &[record])
 }
 
 fn log_request_with_mrn_attribute(body: &str) -> Vec<u8> {
-    let mut any_value = Message::new();
-    any_value.string(1, body);
-    let mut record = Message::new();
-    record.message(5, &any_value).string_attribute(6, "patient.mrn", "48213977");
-    let mut resource = Message::new();
-    resource.string_attribute(1, "service.name", "api");
-    log_request(&record, &resource)
+    let mut record = LogRecord::new(0);
+    record.body(body).string_attribute("patient.mrn", "48213977");
+    let mut resource = Resource::new();
+    resource.string_attribute("service.name", "api");
+    log_request(record, &resource)
 }
 
 fn redact_with_hits(request: &[u8], hits_for: &dyn Fn(&str) -> Vec<Hit>, mode: Mode) -> (String, Findings) {
@@ -116,14 +109,12 @@ fn json_in_a_log_line_is_redacted_value_by_value() {
 
 #[test]
 fn findings_say_where_in_the_code_with_names_redacted_even_in_flag_mode() {
-    let mut any_value = Message::new();
-    any_value.string(1, "results for Ada Okafor");
-    let mut record = Message::new();
+    let mut record = LogRecord::new(0);
     record
-        .message(5, &any_value)
-        .string_attribute(6, "code.file.path", "/home/aokafor/app/labs.py")
-        .int_attribute(6, "code.line.number", 88);
-    let request = log_request(&record, &Message::new());
+        .body("results for Ada Okafor")
+        .string_attribute("code.file.path", "/home/aokafor/app/labs.py")
+        .int_attribute("code.line.number", 88);
+    let request = log_request(record, &Resource::new());
     let location = "/home/aokafor/app/labs.py:88";
     let texts = collect_texts(&shipped_policy(), Signal::Logs, &request).unwrap();
     assert!(texts.iter().any(|text| text == location), "{texts:?}");

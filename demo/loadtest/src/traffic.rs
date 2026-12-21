@@ -1,6 +1,6 @@
-use otlp::{Message, Signal};
+use otlp::build::{logs_request, traces_request, Attributes, Event, LogRecord, Resource, Scope, Severity, Span, SpanKind, StatusCode, Value};
+use otlp::Signal;
 use random::SplitMix64;
-use synth::telemetry::{array_value, key_value, severity, span_kind, status_code, string_value};
 
 const TIMESTAMPS_START_NANOS: u64 = 1_766_000_000_000_000_000;
 const PODS_PER_SERVICE: u64 = 6;
@@ -224,39 +224,26 @@ impl Traffic {
         let service_index = self.random.below(self.services.len() as u64) as usize;
         let pod = self.services[service_index].pods[self.random.below(PODS_PER_SERVICE) as usize].clone();
         let service = self.services[service_index].name;
-        let mut resource = Message::new();
+        let mut resource = Resource::new();
         resource
-            .string_attribute(1, "service.name", service)
-            .string_attribute(1, "service.version", &format!("2.{}.{}", self.random.between(3, 4), self.random.below(3)))
-            .string_attribute(1, "service.instance.id", &pod)
-            .string_attribute(1, "k8s.pod.name", &pod)
-            .string_attribute(1, "k8s.namespace.name", "clinic-prod")
-            .string_attribute(1, "host.name", &format!("ip-{}.ec2.internal", internal_ip(&mut self.random).replace('.', "-")))
-            .string_attribute(1, "deployment.environment.name", "production");
-        let mut scope = Message::new();
-        scope.string(1, &format!("com.clinic.{}", service.replace('-', "."))).string(2, "1.4.0");
-        let sends_traces = self.random.below(2) == 0;
-        let mut scoped_items = Message::new();
-        scoped_items.message(1, &scope);
-        if sends_traces {
-            let mut spans = 0;
-            while spans < items {
-                for span in self.trace(service) {
-                    scoped_items.message(2, &span);
-                    spans += 1;
-                }
+            .string_attribute("service.name", service)
+            .string_attribute("service.version", &format!("2.{}.{}", self.random.between(3, 4), self.random.below(3)))
+            .string_attribute("service.instance.id", &pod)
+            .string_attribute("k8s.pod.name", &pod)
+            .string_attribute("k8s.namespace.name", "clinic-prod")
+            .string_attribute("host.name", &format!("ip-{}.ec2.internal", internal_ip(&mut self.random).replace('.', "-")))
+            .string_attribute("deployment.environment.name", "production");
+        let scope = Scope::named(&format!("com.clinic.{}", service.replace('-', ".")), "1.4.0");
+        if self.random.below(2) == 0 {
+            let mut spans = Vec::new();
+            while spans.len() < items {
+                spans.extend(self.trace(service));
             }
+            (Signal::Traces, traces_request(&resource, &scope, &spans))
         } else {
-            for _ in 0..items {
-                let record = self.log_record(service);
-                scoped_items.message(2, &record);
-            }
+            let records: Vec<LogRecord> = (0..items).map(|_| self.log_record(service)).collect();
+            (Signal::Logs, logs_request(&resource, &scope, &records))
         }
-        let mut resource_items = Message::new();
-        resource_items.message(1, &resource).message(2, &scoped_items);
-        let mut request = Message::new();
-        request.message(1, &resource_items);
-        (if sends_traces { Signal::Traces } else { Signal::Logs }, request.into_bytes())
     }
 
     fn id(&mut self) -> String {
@@ -276,7 +263,7 @@ impl Traffic {
         path
     }
 
-    fn trace(&mut self, service: &str) -> Vec<Message> {
+    fn trace(&mut self, service: &str) -> Vec<Span> {
         let trace_id = self.random.bytes(16);
         let root_id = self.random.bytes(8);
         let start = TIMESTAMPS_START_NANOS + self.random.below(1u64 << 40);
@@ -290,49 +277,39 @@ impl Traffic {
         spans
     }
 
-    fn server_span(&mut self, trace_id: &[u8], root_id: &[u8], start: u64, method: &str, route: &str, person: Option<&Person>, failed: bool) -> Message {
+    fn server_span(&mut self, trace_id: &[u8], root_id: &[u8], start: u64, method: &str, route: &str, person: Option<&Person>, failed: bool) -> Span {
         let person_in_path = self.random.chance(0.3);
         let path = self.concrete_path(route, person.filter(|_| person_in_path));
         let status: i64 = if failed { 500 } else { *self.random.pick(&[200, 200, 200, 201, 204, 304, 404]) };
-        let mut root = Message::new();
-        root.bytes(1, trace_id)
-            .bytes(2, root_id)
-            .string(5, &format!("{method} {route}"))
-            .varint(6, span_kind::SERVER)
-            .fixed64(7, start)
-            .fixed64(8, start + self.random.between(1, 900) * 1_000_000);
-        root.string_attribute(9, "http.request.method", method)
-            .string_attribute(9, "http.route", route)
-            .string_attribute(9, "url.path", &path)
-            .string_attribute(9, "url.scheme", "https")
-            .int_attribute(9, "http.response.status_code", status)
-            .string_attribute(9, "server.address", "api.clinic.example.com")
-            .string_attribute(9, "network.protocol.version", "1.1")
-            .string_attribute(9, "user_agent.original", self.random.pick(USER_AGENTS))
-            .string_attribute(9, "client.address", &internal_ip(&mut self.random))
-            .string_attribute(9, "http.request.header.x-request-id", &uuid(&mut self.random));
+        let mut root = Span::new(trace_id, root_id);
+        root.name(&format!("{method} {route}")).kind(SpanKind::Server).start(start).end(start + self.random.between(1, 900) * 1_000_000);
+        root.string_attribute("http.request.method", method)
+            .string_attribute("http.route", route)
+            .string_attribute("url.path", &path)
+            .string_attribute("url.scheme", "https")
+            .int_attribute("http.response.status_code", status)
+            .string_attribute("server.address", "api.clinic.example.com")
+            .string_attribute("network.protocol.version", "1.1")
+            .string_attribute("user_agent.original", self.random.pick(USER_AGENTS))
+            .string_attribute("client.address", &internal_ip(&mut self.random))
+            .string_attribute("http.request.header.x-request-id", &uuid(&mut self.random));
         if self.random.chance(0.3) {
             let query = self.url_query(person);
-            root.string_attribute(9, "url.query", &query);
+            root.string_attribute("url.query", &query);
         }
         if self.random.chance(0.5) {
-            root.string_attribute(9, "clinic.tenant", &format!("clinic-{:03}", self.random.below(120)));
+            root.string_attribute("clinic.tenant", &format!("clinic-{:03}", self.random.below(120)));
         }
         if failed {
             let (kind, template) = *self.random.pick(EXCEPTIONS);
             let message = self.fill_template(template);
             let stack_trace = format!("{kind}: {message}\n{JAVA_STACK_TRACE_PREFIX}{})\n", self.random.between(80, 240));
-            let mut event = Message::new();
+            let mut event = Event::new(start + 5_000_000, "exception");
             event
-                .fixed64(1, start + 5_000_000)
-                .string(2, "exception")
-                .string_attribute(3, "exception.type", kind)
-                .string_attribute(3, "exception.message", &message)
-                .string_attribute(3, "exception.stacktrace", &stack_trace);
-            root.message(11, &event);
-            let mut status = Message::new();
-            status.string(2, &message).varint(3, status_code::ERROR);
-            root.message(15, &status);
+                .string_attribute("exception.type", kind)
+                .string_attribute("exception.message", &message)
+                .string_attribute("exception.stacktrace", &stack_trace);
+            root.event(&event).status(StatusCode::Error, &message);
         }
         root
     }
@@ -350,14 +327,10 @@ impl Traffic {
         }
     }
 
-    fn child_span(&mut self, trace_id: &[u8], root_id: &[u8], root_start: u64, service: &str, person: Option<&Person>) -> Message {
-        let mut span = Message::new();
+    fn child_span(&mut self, trace_id: &[u8], root_id: &[u8], root_start: u64, service: &str, person: Option<&Person>) -> Span {
         let start = root_start + self.random.below(50_000_000);
-        span.bytes(1, trace_id)
-            .bytes(2, &self.random.bytes(8))
-            .bytes(4, root_id)
-            .fixed64(7, start)
-            .fixed64(8, start + self.random.between(1, 80) * 1_000_000);
+        let mut span = Span::new(trace_id, &self.random.bytes(8));
+        span.parent(root_id).start(start).end(start + self.random.between(1, 80) * 1_000_000);
         match self.random.below(6) {
             0 | 1 => self.describe_database_span(&mut span, person),
             2 => self.describe_cache_span(&mut span),
@@ -368,29 +341,29 @@ impl Traffic {
         span
     }
 
-    fn describe_cache_span(&mut self, span: &mut Message) {
+    fn describe_cache_span(&mut self, span: &mut Span) {
         let key = format!(
             "{}:{}:{}",
             self.random.pick(&["appt", "slots", "session", "elig", "chart"]),
             self.id(),
             self.random.pick(&["v2", "summary", "2026-12-21", "lock"])
         );
-        span.string(5, self.random.pick(&["GET", "SET", "DEL", "EXPIRE"])).varint(6, span_kind::CLIENT);
-        span.string_attribute(9, "db.system.name", "redis")
-            .string_attribute(9, "db.query.text", &format!("GET {key}"))
-            .string_attribute(9, "server.address", "redis-cache.clinic.svc");
+        span.name(self.random.pick(&["GET", "SET", "DEL", "EXPIRE"])).kind(SpanKind::Client);
+        span.string_attribute("db.system.name", "redis")
+            .string_attribute("db.query.text", &format!("GET {key}"))
+            .string_attribute("server.address", "redis-cache.clinic.svc");
     }
 
-    fn describe_queue_span(&mut self, span: &mut Message) {
+    fn describe_queue_span(&mut self, span: &mut Span) {
         let queue = *self.random.pick(QUEUES);
-        span.string(5, &format!("publish {queue}")).varint(6, span_kind::PRODUCER);
-        span.string_attribute(9, "messaging.system", "kafka")
-            .string_attribute(9, "messaging.destination.name", queue)
-            .string_attribute(9, "messaging.message.id", &uuid(&mut self.random))
-            .int_attribute(9, "messaging.kafka.offset", self.random.below(1 << 30) as i64);
+        span.name(&format!("publish {queue}")).kind(SpanKind::Producer);
+        span.string_attribute("messaging.system", "kafka")
+            .string_attribute("messaging.destination.name", queue)
+            .string_attribute("messaging.message.id", &uuid(&mut self.random))
+            .int_attribute("messaging.kafka.offset", self.random.below(1 << 30) as i64);
     }
 
-    fn describe_rpc_span(&mut self, span: &mut Message, service: &str) {
+    fn describe_rpc_span(&mut self, span: &mut Span, service: &str) {
         let (rpc_service, rpc_method) = *self.random.pick(&[
             ("ehr.v1.ChartService", "GetChart"),
             ("billing.v1.Eligibility", "Check"),
@@ -398,14 +371,14 @@ impl Traffic {
             ("grpc.health.v1.Health", "Check"),
             ("notify.v1.Sender", "Send"),
         ]);
-        span.string(5, &format!("{rpc_service}/{rpc_method}")).varint(6, span_kind::CLIENT);
-        span.string_attribute(9, "rpc.system", "grpc")
-            .string_attribute(9, "rpc.service", rpc_service)
-            .string_attribute(9, "rpc.method", rpc_method)
-            .string_attribute(9, "server.address", &format!("{service}.clinic.svc"));
+        span.name(&format!("{rpc_service}/{rpc_method}")).kind(SpanKind::Client);
+        span.string_attribute("rpc.system", "grpc")
+            .string_attribute("rpc.service", rpc_service)
+            .string_attribute("rpc.method", rpc_method)
+            .string_attribute("server.address", &format!("{service}.clinic.svc"));
     }
 
-    fn describe_internal_span(&mut self, span: &mut Message, service: &str, person: Option<&Person>) {
+    fn describe_internal_span(&mut self, span: &mut Span, service: &str, person: Option<&Person>) {
         let task = *self.random.pick(&[
             "render_template",
             "validate_eligibility",
@@ -419,20 +392,18 @@ impl Traffic {
             Some(person) if self.random.chance(0.3) => format!("{task} for {}", person.full_name()),
             _ => task.to_string(),
         };
-        span.string(5, &name).varint(6, span_kind::INTERNAL);
-        span.string_attribute(9, "code.function.name", task)
-            .string_attribute(9, "code.file.path", &format!("/app/src/{}/{}.py", service.replace('-', "_"), task))
-            .int_attribute(9, "code.line.number", self.random.between(20, 600) as i64);
+        span.name(&name).kind(SpanKind::Internal);
+        span.string_attribute("code.function.name", task)
+            .string_attribute("code.file.path", &format!("/app/src/{}/{}.py", service.replace('-', "_"), task))
+            .int_attribute("code.line.number", self.random.between(20, 600) as i64);
         if self.random.chance(0.3) {
-            span.string_attribute(
-                9,
-                "template.name",
+            span.string_attribute("template.name",
                 self.random.pick(&["discharge_summary.html", "visit_reminder.txt", "lab_report.html", "invoice.pdf"]),
             );
         }
     }
 
-    fn describe_database_span(&mut self, span: &mut Message, person: Option<&Person>) {
+    fn describe_database_span(&mut self, span: &mut Span, person: Option<&Person>) {
         let table = *self.random.pick(TABLES);
         let (operation, query) = match self.random.below(8) {
             0 => ("SELECT", format!("SELECT id, status, starts_at FROM {table} WHERE clinic_id = $1 AND starts_at >= $2 ORDER BY starts_at LIMIT 50")),
@@ -461,14 +432,14 @@ impl Traffic {
             },
             _ => query,
         };
-        span.string(5, &format!("{operation} {table}")).varint(6, span_kind::CLIENT);
-        span.string_attribute(9, "db.system.name", "postgresql")
-            .string_attribute(9, "db.namespace", "clinic")
-            .string_attribute(9, "db.operation.name", operation)
-            .string_attribute(9, "db.collection.name", table)
-            .string_attribute(9, "db.query.text", &query)
-            .string_attribute(9, "server.address", "pg-primary.clinic.svc")
-            .int_attribute(9, "db.response.returned_rows", self.random.below(60) as i64);
+        span.name(&format!("{operation} {table}")).kind(SpanKind::Client);
+        span.string_attribute("db.system.name", "postgresql")
+            .string_attribute("db.namespace", "clinic")
+            .string_attribute("db.operation.name", operation)
+            .string_attribute("db.collection.name", table)
+            .string_attribute("db.query.text", &query)
+            .string_attribute("server.address", "pg-primary.clinic.svc")
+            .int_attribute("db.response.returned_rows", self.random.below(60) as i64);
     }
 
     fn fill_template(&mut self, template: &str) -> String {
@@ -625,43 +596,32 @@ impl Traffic {
         body
     }
 
-    fn log_record(&mut self, service: &str) -> Message {
+    fn log_record(&mut self, service: &str) -> LogRecord {
         let has_phi = self.random.chance(self.phi_rates.log_message_share);
         let message = if has_phi { self.message_with_phi() } else { self.message_without_phi(service) };
         let level = if has_phi { "INFO" } else { *self.random.pick(&["INFO", "INFO", "INFO", "INFO", "DEBUG", "WARN", "ERROR"]) };
-        let severity_number = match level {
-            "DEBUG" => severity::DEBUG,
-            "INFO" => severity::INFO,
-            "WARN" => severity::WARN,
-            _ => severity::ERROR,
-        };
-        let observed = TIMESTAMPS_START_NANOS + self.random.below(1u64 << 40);
-        let mut record = Message::new();
-        record.fixed64(1, observed).varint(2, severity_number).string(3, level);
+        let severity = Severity::from_text(level).unwrap_or(Severity::Error);
+        let mut record = LogRecord::new(TIMESTAMPS_START_NANOS + self.random.below(1u64 << 40));
+        record.severity(severity);
         let logs_structured_json = self.random.chance(0.3);
         let body = if logs_structured_json { self.structured_json_body(level, &message, service) } else { message };
-        record.message(5, &string_value(&body));
+        record.body(&body);
         if self.random.chance(0.6) {
-            record.bytes(9, &self.random.bytes(16)).bytes(10, &self.random.bytes(8));
+            record.trace_id(&self.random.bytes(16)).span_id(&self.random.bytes(8));
         }
-        record.string_attribute(6, "thread.name", &format!("pool-{}-thread-{}", self.random.between(1, 8), self.random.between(1, 32)));
-        record.string_attribute(
-            6,
-            "code.namespace",
+        record.string_attribute("thread.name", &format!("pool-{}-thread-{}", self.random.between(1, 8), self.random.between(1, 32)));
+        record.string_attribute("code.namespace",
             &format!("com.clinic.{}.{}", service.replace('-', "."), self.random.pick(&["Handler", "Worker", "Repository", "Client", "Job"])),
         );
         if self.random.chance(0.5) {
-            record.string_attribute(6, "request.id", &uuid(&mut self.random));
+            record.string_attribute("request.id", &uuid(&mut self.random));
         }
         if self.random.chance(0.3) {
-            record.string_attribute(6, "tenant.id", &format!("clinic-{:03}", self.random.below(120)));
+            record.string_attribute("tenant.id", &format!("clinic-{:03}", self.random.below(120)));
         }
         if self.random.chance(0.1) {
-            let tags = [
-                string_value(self.random.pick(&["scheduling", "billing", "labs"])),
-                string_value(self.random.pick(&["v2", "beta"])),
-            ];
-            record.message(6, &key_value("tags", &array_value(&tags)));
+            let tags = [Value::string(self.random.pick(&["scheduling", "billing", "labs"])), Value::string(self.random.pick(&["v2", "beta"]))];
+            record.attribute("tags", &Value::array(&tags));
         }
         record
     }

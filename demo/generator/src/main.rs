@@ -6,8 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use cli::{environment, environment_number, environment_switch, fail, Flags};
 use http::{Client, Headers, Url};
-use otlp::Message;
-use synth::telemetry::{array_value, key_value, map_value, severity, span_kind, status_code, string_value};
+use otlp::build::{logs_request, traces_request, Attributes, Event, LogRecord, Resource, Scope, Severity, Span, SpanKind, StatusCode, Value};
 use synth::Patient;
 
 const USAGE: &str = "generator [--endpoint URL] [--run-id HEX8] [--patients N] [--loop SECONDS] [--hostile]
@@ -130,104 +129,85 @@ struct PatientTrace {
 }
 
 impl PatientTrace {
-    fn log_record(&self, offset: u64, severity_number: u64, severity_text: &str, span_id: &[u8], body: &str, code: CodeLocation) -> Message {
-        let mut record = Message::new();
+    fn log_record(&self, offset: u64, severity: Severity, span_id: &[u8], body: &str, code: CodeLocation) -> LogRecord {
+        let mut record = LogRecord::new(self.start + offset);
         record
-            .fixed64(1, self.start + offset)
-            .varint(2, severity_number)
-            .string(3, severity_text)
-            .message(5, &string_value(body))
-            .bytes(9, &self.trace_id)
-            .bytes(10, span_id)
-            .fixed64(11, self.start + offset)
-            .string_attribute(6, "code.file.path", code.file)
-            .int_attribute(6, "code.line.number", code.line)
-            .string_attribute(6, "code.function.name", code.function);
+            .severity(severity)
+            .body(body)
+            .trace_id(&self.trace_id)
+            .span_id(span_id)
+            .observed(self.start + offset)
+            .string_attribute("code.file.path", code.file)
+            .int_attribute("code.line.number", code.line)
+            .string_attribute("code.function.name", code.function);
         record
     }
 
-    fn server_span_with_phi_in_attributes(&self, patient: &Patient) -> Message {
-        let mut status = Message::new();
-        status.varint(3, status_code::OK);
+    fn server_span_with_phi_in_attributes(&self, patient: &Patient) -> Span {
         let record_number = &patient.medical_record_number;
         let address = format!("{}, {}", patient.street, patient.city_state_zip);
-        let mut server = Message::new();
+        let mut server = Span::new(&self.trace_id, &self.server_id);
         server
-            .bytes(1, &self.trace_id)
-            .bytes(2, &self.server_id)
-            .string(5, "GET /patients/{id}/labs")
-            .varint(6, span_kind::SERVER)
-            .fixed64(7, self.start)
-            .fixed64(8, self.start + 180_000_000)
-            .string_attribute(9, "http.request.method", "GET")
-            .string_attribute(9, "http.route", "/patients/{id}/labs")
-            .int_attribute(9, "http.response.status_code", 200)
-            .string_attribute(9, "url.scheme", "https")
-            .string_attribute(9, "url.path", &format!("/patients/{record_number}/labs"))
-            .string_attribute(9, "url.query", &format!("dob={}&include=all", patient.birth_date_iso()))
-            .string_attribute(9, "client.address", &patient.documentation_ip.to_string())
-            .string_attribute(9, "user_agent.original", "ClinicPortal/4.2 (iPad)")
-            .string_attribute(9, "enduser.id", &patient.email)
-            .string_attribute(9, "patient.mrn", record_number)
-            .string_attribute(9, "patient.name", &patient.full_name())
-            .message(
-                9,
-                &key_value(
-                    "patient",
-                    &map_value(&[
-                        key_value("mrn", &string_value(record_number)),
-                        key_value("dob", &string_value(&patient.birth_date_iso())),
-                        key_value("address", &string_value(&address)),
-                    ]),
-                ),
+            .name("GET /patients/{id}/labs")
+            .kind(SpanKind::Server)
+            .start(self.start)
+            .end(self.start + 180_000_000)
+            .string_attribute("http.request.method", "GET")
+            .string_attribute("http.route", "/patients/{id}/labs")
+            .int_attribute("http.response.status_code", 200)
+            .string_attribute("url.scheme", "https")
+            .string_attribute("url.path", &format!("/patients/{record_number}/labs"))
+            .string_attribute("url.query", &format!("dob={}&include=all", patient.birth_date_iso()))
+            .string_attribute("client.address", &patient.documentation_ip.to_string())
+            .string_attribute("user_agent.original", "ClinicPortal/4.2 (iPad)")
+            .string_attribute("enduser.id", &patient.email)
+            .string_attribute("patient.mrn", record_number)
+            .string_attribute("patient.name", &patient.full_name())
+            .attribute(
+                "patient",
+                &Value::map(&[
+                    ("mrn", Value::string(record_number)),
+                    ("dob", Value::string(&patient.birth_date_iso())),
+                    ("address", Value::string(&address)),
+                ]),
             )
-            .message(9, &key_value("http.request.header.x-patient-id", &array_value(&[string_value(record_number)])))
-            .message(15, &status);
+            .attribute("http.request.header.x-patient-id", &Value::array(&[Value::string(record_number)]))
+            .status(StatusCode::Ok, "");
         server
     }
 
-    fn database_span_with_phi_in_query(&self, patient: &Patient) -> Message {
+    fn database_span_with_phi_in_query(&self, patient: &Patient) -> Span {
         let query = format!(
             "SELECT * FROM lab_results WHERE mrn = '{}' AND ssn = '{}'",
             patient.medical_record_number, patient.social_security_number
         );
-        let mut database = Message::new();
+        let mut database = Span::new(&self.trace_id, &self.database_id);
         database
-            .bytes(1, &self.trace_id)
-            .bytes(2, &self.database_id)
-            .bytes(4, &self.server_id)
-            .string(5, "SELECT clinic.lab_results")
-            .varint(6, span_kind::CLIENT)
-            .fixed64(7, self.start + 20_000_000)
-            .fixed64(8, self.start + 90_000_000)
-            .string_attribute(9, "db.system.name", "postgresql")
-            .string_attribute(9, "db.namespace", "clinic")
-            .string_attribute(9, "db.operation.name", "SELECT")
-            .string_attribute(9, "db.collection.name", "lab_results")
-            .string_attribute(9, "db.query.text", &query);
+            .parent(&self.server_id)
+            .name("SELECT clinic.lab_results")
+            .kind(SpanKind::Client)
+            .start(self.start + 20_000_000)
+            .end(self.start + 90_000_000)
+            .string_attribute("db.system.name", "postgresql")
+            .string_attribute("db.namespace", "clinic")
+            .string_attribute("db.operation.name", "SELECT")
+            .string_attribute("db.collection.name", "lab_results")
+            .string_attribute("db.query.text", &query);
         database
     }
 
-    fn render_span_with_phi_in_name_event_and_status(&self, name: &str, error: &str) -> Message {
-        let mut event = Message::new();
-        event
-            .fixed64(1, self.start + 160_000_000)
-            .string(2, "exception")
-            .string_attribute(3, "exception.type", "ConsentError")
-            .string_attribute(3, "exception.message", error);
-        let mut failed_status = Message::new();
-        failed_status.string(2, error).varint(3, status_code::ERROR);
-        let mut render = Message::new();
+    fn render_span_with_phi_in_name_event_and_status(&self, name: &str, error: &str) -> Span {
+        let mut event = Event::new(self.start + 160_000_000, "exception");
+        event.string_attribute("exception.type", "ConsentError").string_attribute("exception.message", error);
+        let mut render = Span::new(&self.trace_id, &self.render_id);
         render
-            .bytes(1, &self.trace_id)
-            .bytes(2, &self.render_id)
-            .bytes(4, &self.server_id)
-            .string(5, &format!("render lab report for {name}"))
-            .varint(6, span_kind::INTERNAL)
-            .fixed64(7, self.start + 100_000_000)
-            .fixed64(8, self.start + 170_000_000)
-            .message(11, &event)
-            .message(15, &failed_status);
+            .parent(&self.server_id)
+            .name(&format!("render lab report for {name}"))
+            .kind(SpanKind::Internal)
+            .start(self.start + 100_000_000)
+            .end(self.start + 170_000_000)
+            .event(&event)
+            .status(StatusCode::Error, error);
         render
     }
 }
@@ -255,28 +235,26 @@ fn build_batch(run: &str, run_number: u32, batch_number: u64, patients: u32) -> 
 
         let mut results_ready = trace.log_record(
             175_000_000,
-            severity::INFO,
-            "INFO",
+            Severity::Info,
             &trace.server_id,
             &format!("lab results ready for {name} (MRN {}), phone {}", patient.medical_record_number, patient.phone),
             CodeLocation { file: "clinic/labs/notify.py", line: 42, function: "notify_results_ready" },
         );
         results_ready
-            .string(12, "lab.results.ready")
-            .string_attribute(6, "patient.mrn", &patient.medical_record_number)
-            .string_attribute(6, "patient.email", &patient.email)
-            .string_attribute(6, "lab.panel", "CMP");
+            .event_name("lab.results.ready")
+            .string_attribute("patient.mrn", &patient.medical_record_number)
+            .string_attribute("patient.email", &patient.email)
+            .string_attribute("lab.panel", "CMP");
         records.push(results_ready);
 
         let mut render_failed = trace.log_record(
             165_000_000,
-            severity::ERROR,
-            "ERROR",
+            Severity::Error,
             &trace.render_id,
             &consent_error,
             CodeLocation { file: "clinic/labs/render.py", line: 118, function: "render_report" },
         );
-        render_failed.string_attribute(6, "exception.type", "ConsentError");
+        render_failed.string_attribute("exception.type", "ConsentError");
         records.push(render_failed);
 
         let patient_as_json = format!(
@@ -289,8 +267,7 @@ fn build_batch(run: &str, run_number: u32, batch_number: u64, patients: u32) -> 
         );
         records.push(trace.log_record(
             120_000_000,
-            severity::DEBUG,
-            "DEBUG",
+            Severity::Debug,
             &trace.server_id,
             &patient_as_json,
             CodeLocation { file: "clinic/patients/repository.py", line: 77, function: "load_patient" },
@@ -298,8 +275,7 @@ fn build_batch(run: &str, run_number: u32, batch_number: u64, patients: u32) -> 
 
         records.push(trace.log_record(
             178_000_000,
-            severity::WARN,
-            "WARN",
+            Severity::Warn,
             &trace.server_id,
             &format!("eligibility check failed for member {} ({name}); reminder sent to {} at {}", patient.member_id, patient.email, patient.phone),
             CodeLocation { file: "clinic/billing/eligibility.py", line: 203, function: "check_eligibility" },
@@ -307,35 +283,21 @@ fn build_batch(run: &str, run_number: u32, batch_number: u64, patients: u32) -> 
     }
 
     let resource = resource(run);
-    let mut scope = Message::new();
-    scope.string(1, "qedact.generator").string(2, "0.2.0");
+    let scope = Scope::named("qedact.generator", "0.2.0");
     Batch {
-        traces: export_request(&resource, &scope, &spans),
-        logs: export_request(&resource, &scope, &records),
+        traces: traces_request(&resource, &scope, &spans),
+        logs: logs_request(&resource, &scope, &records),
         span_count: spans.len(),
         record_count: records.len(),
     }
 }
 
-fn export_request(resource: &Message, scope: &Message, items: &[Message]) -> Vec<u8> {
-    let mut scoped_items = Message::new();
-    scoped_items.message(1, scope);
-    for item in items {
-        scoped_items.message(2, item);
-    }
-    let mut resource_items = Message::new();
-    resource_items.message(1, resource).message(2, &scoped_items);
-    let mut request = Message::new();
-    request.message(1, &resource_items);
-    request.into_bytes()
-}
-
-pub(crate) fn resource(run: &str) -> Message {
-    let mut resource = Message::new();
+pub(crate) fn resource(run: &str) -> Resource {
+    let mut resource = Resource::new();
     resource
-        .string_attribute(1, "service.name", "clinic-api")
-        .string_attribute(1, "service.instance.id", &format!("run-{run}"))
-        .string_attribute(1, "deployment.environment.name", "demo");
+        .string_attribute("service.name", "clinic-api")
+        .string_attribute("service.instance.id", &format!("run-{run}"))
+        .string_attribute("deployment.environment.name", "demo");
     resource
 }
 

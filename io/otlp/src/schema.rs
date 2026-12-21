@@ -30,45 +30,6 @@ pub(crate) mod wire_type {
     pub const FIXED32: u8 = 5;
 }
 
-pub(crate) mod field_number {
-    pub const RESOURCE: u64 = 1;
-    pub const SPAN_TRACE_ID: u64 = 1;
-    pub const SPAN_SPAN_ID: u64 = 2;
-    pub const SPAN_ATTRIBUTES: u64 = 9;
-    pub const LOG_ATTRIBUTES: u64 = 6;
-    pub const LOG_TRACE_ID: u64 = 9;
-    pub const LOG_SPAN_ID: u64 = 10;
-    pub const RESOURCE_ATTRIBUTES: u64 = 1;
-    pub const KEY: u64 = 1;
-    pub const VALUE: u64 = 2;
-    pub const LIST_VALUES: u64 = 1;
-    pub const PARTIAL_SUCCESS: u64 = 1;
-    pub const REJECTED_COUNT: u64 = 1;
-    pub const ERROR_MESSAGE: u64 = 2;
-}
-
-pub(crate) mod any_value {
-    pub const STRING: u64 = 1;
-    pub const BOOL: u64 = 2;
-    pub const INT: u64 = 3;
-    pub const DOUBLE: u64 = 4;
-    pub const ARRAY: u64 = 5;
-    pub const KEY_VALUE_LIST: u64 = 6;
-    pub const BYTES: u64 = 7;
-    pub const STRING_INDEX: u64 = 8;
-    pub const NAMES: [&str; 7] = ["string_value", "bool_value", "int_value", "double_value", "array_value", "kvlist_value", "bytes_value"];
-
-    pub fn wire_type_of(member: u64) -> Option<u8> {
-        use super::wire_type::*;
-        match member {
-            STRING | ARRAY | KEY_VALUE_LIST | BYTES => Some(LENGTH_DELIMITED),
-            BOOL | INT | STRING_INDEX => Some(VARINT),
-            DOUBLE => Some(FIXED64),
-            _ => None,
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MessageType {
     TracesRequest,
