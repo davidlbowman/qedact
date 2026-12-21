@@ -1,17 +1,9 @@
-//! The evaluation's own names and places. They are wide on purpose: common and rare names, names
-//! that are also words, names with diacritics, apostrophes, particles and hyphens, from many
-//! origins. None of them come from `demo/synth`, so a detector tuned on the leak checker's patients
-//! has no head start here. Every combination is invented.
-
-/// A group of names that are given together, and how often its people write the family name first.
 pub struct Origin {
     pub name: &'static str,
     pub first: &'static [&'static str],
     pub last: &'static [&'static str],
-    /// Out of 100, how often the family name comes first in a full name.
-    pub family_first: u64,
-    /// Out of 100, how often a person of this origin is drawn.
-    pub weight: u64,
+    pub family_name_first_percent: u64,
+    pub weight_percent: u64,
 }
 
 pub const ORIGINS: &[Origin] = &[
@@ -31,8 +23,8 @@ pub const ORIGINS: &[Origin] = &[
             "Young", "King", "Rich", "Walker", "Baker", "Cook", "Price", "Little", "Stone", "Hatfield",
             "Pennington", "Crowley", "Sutherland", "Blackwood", "Fairbanks", "Holloway", "Kirkland", "Sweeney", "Gentry", "Booker",
         ],
-        family_first: 0,
-        weight: 24,
+        family_name_first_percent: 0,
+        weight_percent: 24,
     },
     Origin {
         name: "hispanic",
@@ -48,8 +40,8 @@ pub const ORIGINS: &[Origin] = &[
             "Ibarra", "Lozano", "Maldonado", "Navarro", "Orozco", "Pacheco", "Rosales", "Salazar", "Trujillo", "Valenzuela",
             "Zamora", "de la Cruz", "del Río", "Peña", "Muñoz", "Núñez", "Villaseñor", "Arellano", "Cisneros", "Bustamante",
         ],
-        family_first: 0,
-        weight: 15,
+        family_name_first_percent: 0,
+        weight_percent: 15,
     },
     Origin {
         name: "south_asian",
@@ -65,8 +57,8 @@ pub const ORIGINS: &[Origin] = &[
             "Chaudhary", "Malhotra", "Agarwal", "Kapoor", "Siddiqui", "Qureshi", "Rahman", "Hossain", "Perera", "Wickramasinghe",
             "Thapa", "Shrestha", "Gill", "Sandhu", "Dhillon", "Trivedi", "Kulkarni", "Naidu", "Choudhury", "Bose",
         ],
-        family_first: 0,
-        weight: 12,
+        family_name_first_percent: 0,
+        weight_percent: 12,
     },
     Origin {
         name: "chinese",
@@ -78,8 +70,8 @@ pub const ORIGINS: &[Origin] = &[
             "Wang", "Li", "Zhang", "Liu", "Chen", "Yang", "Huang", "Zhao", "Wu", "Zhou",
             "Xu", "Sun", "Ma", "Zhu", "Hu", "Guo", "Lin", "He", "Gao", "Luo",
         ],
-        family_first: 35,
-        weight: 4,
+        family_name_first_percent: 35,
+        weight_percent: 4,
     },
     Origin {
         name: "japanese",
@@ -88,22 +80,22 @@ pub const ORIGINS: &[Origin] = &[
             "Sato", "Suzuki", "Takahashi", "Watanabe", "Ito", "Yamamoto", "Kobayashi", "Matsumoto", "Inoue", "Ishikawa",
             "Kimura", "Hayashi", "Saito", "Shimizu",
         ],
-        family_first: 30,
-        weight: 3,
+        family_name_first_percent: 30,
+        weight_percent: 3,
     },
     Origin {
         name: "korean",
         first: &["Minjun", "Seoyeon", "Jiho", "Hyunwoo", "Eunji", "Jisoo", "Jae-won", "Soo-ah", "Dong-hyun", "Ha-eun", "Yejin", "Seojun"],
         last: &["Kim", "Lee", "Park", "Choi", "Jung", "Kang", "Cho", "Yoon", "Jang", "Lim", "Han", "Shin"],
-        family_first: 35,
-        weight: 3,
+        family_name_first_percent: 35,
+        weight_percent: 3,
     },
     Origin {
         name: "vietnamese",
         first: &["Thanh", "Minh", "Linh", "Duc", "Huong", "Quang", "Bao", "Tuan", "Phuong", "Anh", "Hieu", "Trang"],
         last: &["Nguyen", "Tran", "Le", "Pham", "Hoang", "Vu", "Dang", "Bui", "Do", "Ngo", "Nguyen-Tran", "Huynh"],
-        family_first: 40,
-        weight: 3,
+        family_name_first_percent: 40,
+        weight_percent: 3,
     },
     Origin {
         name: "arabic",
@@ -117,8 +109,8 @@ pub const ORIGINS: &[Origin] = &[
             "Barakat", "Shalabi", "Aziz", "Qasim", "Al-Masri", "Bakr", "Najjar", "Sabbagh", "Ghanem", "Zaher",
             "Othman", "Suleiman", "Halabi", "Mahmoud", "Hijazi", "Ayoub", "Jaber", "Tamimi", "Abboud", "El-Sayed",
         ],
-        family_first: 0,
-        weight: 10,
+        family_name_first_percent: 0,
+        weight_percent: 10,
     },
     Origin {
         name: "african",
@@ -134,8 +126,8 @@ pub const ORIGINS: &[Origin] = &[
             "Moyo", "Chikwanha", "Diallo", "Traoré", "Keita", "N'Diaye", "Diop", "Tesfaye", "Bekele", "Haile",
             "Girma", "Oyelowo", "Achebe-Nwankwo", "Uchenna",
         ],
-        family_first: 0,
-        weight: 10,
+        family_name_first_percent: 0,
+        weight_percent: 10,
     },
     Origin {
         name: "slavic",
@@ -149,8 +141,8 @@ pub const ORIGINS: &[Origin] = &[
             "Kamiński", "Lewandowska", "Dąbrowski", "Nowicki", "Svoboda", "Dvořák", "Černý", "Kovačević", "Petrović", "Jovanović",
             "Nikolić", "Marković", "Shevchenko", "Bondarenko", "Kovalenko", "Tkachenko", "Horák", "Král", "Zelenko", "Szymańska",
         ],
-        family_first: 0,
-        weight: 8,
+        family_name_first_percent: 0,
+        weight_percent: 8,
     },
     Origin {
         name: "other",
@@ -166,13 +158,12 @@ pub const ORIGINS: &[Origin] = &[
             "Berg", "Nilsson", "Haugen", "Kealoha", "Kahananui", "Fifita", "Taufa", "Cohen", "Levi", "Mizrahi",
             "Friedman", "Papadopoulos", "Georgiou", "Dubois", "Lefèvre", "Müller", "Schröder", "van der Meer", "de Vries", "Guðmundsdóttir",
         ],
-        family_first: 0,
-        weight: 8,
+        family_name_first_percent: 0,
+        weight_percent: 8,
     },
 ];
 
-/// Names written in their own script, with the script's name.
-pub const NATIVE: &[(&str, &str)] = &[
+pub const NATIVE_SCRIPT_NAMES: &[(&str, &str)] = &[
     ("Дмитрий Волков", "cyrillic"),
     ("Анна Кузнецова", "cyrillic"),
     ("Игорь Лебедев", "cyrillic"),
@@ -212,7 +203,6 @@ pub const NATIVE: &[(&str, &str)] = &[
     ("Ægir Sigurðsson", "icelandic"),
 ];
 
-/// Cities, their states, and the first three digits of their ZIP codes.
 pub const CITIES: &[(&str, &str, u32)] = &[
     ("Tucson", "AZ", 857),
     ("Boise", "ID", 837),
@@ -292,13 +282,11 @@ pub const STREET_SUFFIXES: &[&str] = &[
 
 pub const DIRECTIONS: &[&str] = &["N", "S", "E", "W", "NE", "NW", "SE", "SW", "North", "West"];
 
-/// Area codes for phone numbers. The numbers themselves are 555-0100 to 555-0199, which are fictional.
 pub const AREA_CODES: &[&str] = &[
     "201", "205", "212", "214", "303", "305", "312", "313", "404", "406", "415", "425", "503", "505", "509", "602",
     "608", "612", "617", "702", "713", "720", "801", "808", "907", "919", "937", "971",
 ];
 
-/// The parts of email addresses after the `@`: reserved domains only.
 pub const EMAIL_DOMAINS: &[&str] = &[
     "example.org", "example.com", "example.net", "mail.example.com", "patients.example.org", "clinic.example.net",
 ];

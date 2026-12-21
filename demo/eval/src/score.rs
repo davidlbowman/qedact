@@ -1,39 +1,26 @@
-//! Scoring detections against the labels.
-//!
-//! - A labeled value **leaks** unless the hits cover all of it. Only its letters and digits count,
-//!   so `Smith, John` redacted as `<PERSON>, <PERSON>` is covered, while `maria.gonzalez@` with
-//!   only `maria` redacted is a partial leak.
-//! - **Character recall** is the share of those bytes covered.
-//! - A hit that overlaps no labeled span, optional ones included, is a **false alarm**.
-//! - **Type accuracy** is, for covered values, how often the hit overlapping the value most is
-//!   of the value's entity.
-
 use std::collections::BTreeMap;
 
 use engine::Hit;
 
 use crate::corpus::{Item, Span};
 
-/// Whether a byte counts toward coverage: letters and digits, and every byte of a character
-/// that isn't ASCII.
-pub fn significant(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b >= 0x80
+pub fn counts_toward_coverage(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte >= 0x80
 }
 
-pub fn overlaps(h: &Hit, s: &Span) -> bool {
-    h.start < s.end && s.start < h.end
+pub fn overlaps(hit: &Hit, span: &Span) -> bool {
+    hit.start < span.end && span.start < hit.end
 }
 
-/// How many of the span's significant bytes the hits cover, and how many it has.
 pub fn coverage(text: &str, span: &Span, hits: &[Hit]) -> (usize, usize) {
     let bytes = text.as_bytes();
     let (mut covered, mut total) = (0, 0);
-    for i in span.start..span.end.min(bytes.len()) {
-        if !significant(bytes[i]) {
+    for offset in span.start..span.end.min(bytes.len()) {
+        if !counts_toward_coverage(bytes[offset]) {
             continue;
         }
         total += 1;
-        if hits.iter().any(|h| h.start <= i && i < h.end) {
+        if hits.iter().any(|hit| hit.start <= offset && offset < hit.end) {
             covered += 1;
         }
     }
@@ -67,27 +54,24 @@ impl Outcome {
     }
 }
 
-/// The entity of the hit that overlaps the span most.
-pub fn main_entity(span: &Span, hits: &[Hit]) -> Option<String> {
+pub fn dominant_entity(span: &Span, hits: &[Hit]) -> Option<String> {
     let mut best: Option<(usize, &Hit)> = None;
-    for h in hits {
-        if !overlaps(h, span) {
+    for hit in hits {
+        if !overlaps(hit, span) {
             continue;
         }
-        let n = h.end.min(span.end) - h.start.max(span.start);
-        if best.map_or(true, |(m, _)| n > m) {
-            best = Some((n, h));
+        let overlap = hit.end.min(span.end) - hit.start.max(span.start);
+        if best.map_or(true, |(best_overlap, _)| overlap > best_overlap) {
+            best = Some((overlap, hit));
         }
     }
-    best.map(|(_, h)| h.entity.clone())
+    best.map(|(_, hit)| hit.entity.clone())
 }
 
-/// The hits that overlap no labeled span.
 pub fn false_alarms<'a>(spans: &[Span], hits: &'a [Hit]) -> Vec<&'a Hit> {
-    hits.iter().filter(|h| !spans.iter().any(|s| overlaps(h, s))).collect()
+    hits.iter().filter(|hit| !spans.iter().any(|span| overlaps(hit, span))).collect()
 }
 
-/// Tallies for a group of labeled values.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Counts {
     pub values: usize,
@@ -96,34 +80,37 @@ pub struct Counts {
     pub missed: usize,
     pub bytes: usize,
     pub bytes_covered: usize,
-    /// Covered values, and those whose main hit has the right entity.
     pub typed: usize,
     pub typed_right: usize,
 }
 
-fn share(a: usize, b: usize) -> f64 {
-    if b == 0 {
+fn ratio(numerator: usize, denominator: usize) -> f64 {
+    if denominator == 0 {
         0.0
     } else {
-        a as f64 / b as f64
+        numerator as f64 / denominator as f64
     }
 }
 
 impl Counts {
     pub fn leak_rate(&self) -> f64 {
-        share(self.partial + self.missed, self.values)
+        ratio(self.partial + self.missed, self.values)
     }
+
     pub fn missed_rate(&self) -> f64 {
-        share(self.missed, self.values)
+        ratio(self.missed, self.values)
     }
+
     pub fn partial_rate(&self) -> f64 {
-        share(self.partial, self.values)
+        ratio(self.partial, self.values)
     }
-    pub fn char_recall(&self) -> f64 {
-        share(self.bytes_covered, self.bytes)
+
+    pub fn character_recall(&self) -> f64 {
+        ratio(self.bytes_covered, self.bytes)
     }
+
     pub fn type_accuracy(&self) -> f64 {
-        share(self.typed_right, self.typed)
+        ratio(self.typed_right, self.typed)
     }
 
     fn add(&mut self, outcome: Outcome, covered: usize, total: usize, typed_right: Option<bool>) {
@@ -144,7 +131,6 @@ impl Counts {
     }
 }
 
-/// A value that leaked, for `--show-misses`.
 #[derive(Clone, Debug)]
 pub struct Miss {
     pub item: usize,
@@ -152,7 +138,6 @@ pub struct Miss {
     pub outcome: Outcome,
 }
 
-/// A false alarm, for `--show-misses`.
 #[derive(Clone, Debug)]
 pub struct Alarm {
     pub item: usize,
@@ -162,91 +147,87 @@ pub struct Alarm {
 #[derive(Default)]
 pub struct Score {
     pub texts: usize,
-    /// Texts with no value that must be redacted.
     pub negatives: usize,
     pub overall: Counts,
     pub by_entity: BTreeMap<String, Counts>,
     pub by_category: BTreeMap<String, Counts>,
-    pub by_origin: BTreeMap<String, Counts>,
+    pub by_name_origin: BTreeMap<String, Counts>,
     pub category_texts: BTreeMap<String, usize>,
-    /// False alarms, by the hit's entity, over all texts.
     pub alarms_by_entity: BTreeMap<String, usize>,
     pub alarms_by_category: BTreeMap<String, usize>,
-    pub alarms: usize,
-    /// Negative texts with any hit, with any hit but a date, and with a hit of each entity.
+    pub alarm_count: usize,
     pub negatives_hit: usize,
     pub negatives_hit_not_date: usize,
     pub negatives_hit_by_entity: BTreeMap<String, usize>,
-    /// For covered values whose main hit has another entity: (label, hit) and how often.
     pub confusion: BTreeMap<(String, String), usize>,
     pub misses: Vec<Miss>,
-    pub alarm_list: Vec<Alarm>,
+    pub alarms: Vec<Alarm>,
 }
 
 impl Score {
-    /// Scores one text. `index` is its place in the corpus, for the samples.
     pub fn add(&mut self, index: usize, item: &Item, hits: &[Hit]) {
         self.texts += 1;
         *self.category_texts.entry(item.category.clone()).or_insert(0) += 1;
         let mut required = 0;
-        for (si, span) in item.spans.iter().enumerate() {
+        for (span_index, span) in item.spans.iter().enumerate() {
             if span.optional {
                 continue;
             }
             required += 1;
             let (covered, total) = coverage(&item.text, span, hits);
             let outcome = Outcome::of(covered, total);
-            let typed = if outcome == Outcome::Covered {
-                let entity = main_entity(span, hits).unwrap_or_default();
-                if entity != span.entity {
+            let typed_right = if outcome == Outcome::Covered {
+                let entity = dominant_entity(span, hits).unwrap_or_default();
+                let right = entity == span.entity;
+                if !right {
                     *self.confusion.entry((span.entity.clone(), entity)).or_insert(0) += 1;
                 }
-                Some(main_entity(span, hits).as_deref() == Some(span.entity.as_str()))
+                Some(right)
             } else {
-                self.misses.push(Miss { item: index, span: si, outcome });
+                self.misses.push(Miss { item: index, span: span_index, outcome });
                 None
             };
-            self.overall.add(outcome, covered, total, typed);
-            self.by_entity.entry(span.entity.clone()).or_default().add(outcome, covered, total, typed);
-            self.by_category.entry(item.category.clone()).or_default().add(outcome, covered, total, typed);
-            if !span.origin.is_empty() {
-                self.by_origin.entry(span.origin.clone()).or_default().add(outcome, covered, total, typed);
+            self.overall.add(outcome, covered, total, typed_right);
+            self.by_entity.entry(span.entity.clone()).or_default().add(outcome, covered, total, typed_right);
+            self.by_category.entry(item.category.clone()).or_default().add(outcome, covered, total, typed_right);
+            if !span.name_origin.is_empty() {
+                self.by_name_origin.entry(span.name_origin.clone()).or_default().add(outcome, covered, total, typed_right);
             }
         }
         let alarms = false_alarms(&item.spans, hits);
-        self.alarms += alarms.len();
+        self.alarm_count += alarms.len();
         *self.alarms_by_category.entry(item.category.clone()).or_insert(0) += alarms.len();
-        for h in &alarms {
-            *self.alarms_by_entity.entry(h.entity.clone()).or_insert(0) += 1;
-            self.alarm_list.push(Alarm { item: index, hit: (*h).clone() });
+        for hit in &alarms {
+            *self.alarms_by_entity.entry(hit.entity.clone()).or_insert(0) += 1;
+            self.alarms.push(Alarm { item: index, hit: (*hit).clone() });
         }
         if required == 0 {
             self.negatives += 1;
             if !alarms.is_empty() {
                 self.negatives_hit += 1;
             }
-            if alarms.iter().any(|h| h.entity != "DATE_TIME") {
+            if alarms.iter().any(|hit| hit.entity != "DATE_TIME") {
                 self.negatives_hit_not_date += 1;
             }
-            let mut seen: Vec<&str> = alarms.iter().map(|h| h.entity.as_str()).collect();
-            seen.sort();
-            seen.dedup();
-            for e in seen {
-                *self.negatives_hit_by_entity.entry(e.to_string()).or_insert(0) += 1;
+            let mut entities: Vec<&str> = alarms.iter().map(|hit| hit.entity.as_str()).collect();
+            entities.sort();
+            entities.dedup();
+            for entity in entities {
+                *self.negatives_hit_by_entity.entry(entity.to_string()).or_insert(0) += 1;
             }
         }
     }
 
-    pub fn per_1000(&self, n: usize) -> f64 {
-        share(n * 1000, self.texts)
+    pub fn per_thousand_texts(&self, count: usize) -> f64 {
+        ratio(count * 1000, self.texts)
     }
 
-    pub fn date_alarms(&self) -> usize {
+    pub fn date_alarm_count(&self) -> usize {
         self.alarms_by_entity.get("DATE_TIME").copied().unwrap_or(0)
     }
 
-    pub fn negative_share(&self, n: usize) -> f64 {
-        share(n, self.negatives)
+    pub fn share_of_negatives(&self, count: usize) -> f64 {
+        ratio(count, self.negatives)
     }
 }
 
@@ -259,7 +240,7 @@ mod tests {
     }
 
     fn span(start: usize, end: usize, entity: &str) -> Span {
-        Span { start, end, entity: entity.to_string(), origin: String::new(), optional: false }
+        Span { start, end, entity: entity.to_string(), name_origin: String::new(), optional: false }
     }
 
     fn item(text: &str, spans: Vec<Span>) -> Item {
@@ -269,40 +250,39 @@ mod tests {
     #[test]
     fn a_value_inside_a_hit_is_covered() {
         let text = "pt Jane Roe c/o chest pain";
-        let s = span(3, 11, "PERSON");
-        assert_eq!(coverage(text, &s, &[hit(0, 11, "PERSON")]), (7, 7));
+        let value = span(3, 11, "PERSON");
+        assert_eq!(coverage(text, &value, &[hit(0, 11, "PERSON")]), (7, 7));
         assert_eq!(Outcome::of(7, 7), Outcome::Covered);
     }
 
     #[test]
     fn punctuation_between_hits_does_not_count() {
-        // "Smith, John" redacted as two names leaves only ", " behind.
         let text = "seen Smith, John today";
-        let s = span(5, 16, "PERSON");
-        let (c, t) = coverage(text, &s, &[hit(5, 10, "PERSON"), hit(12, 16, "PERSON")]);
-        assert_eq!((c, t), (9, 9));
-        assert_eq!(Outcome::of(c, t), Outcome::Covered);
+        let value = span(5, 16, "PERSON");
+        let (covered, total) = coverage(text, &value, &[hit(5, 10, "PERSON"), hit(12, 16, "PERSON")]);
+        assert_eq!((covered, total), (9, 9));
+        assert_eq!(Outcome::of(covered, total), Outcome::Covered);
     }
 
     #[test]
     fn a_value_half_covered_is_partial_and_leaks() {
         let text = "to maria.gonzalez@example.org";
-        let s = span(3, 29, "EMAIL_ADDRESS");
-        let (c, t) = coverage(text, &s, &[hit(3, 8, "PERSON")]);
-        assert_eq!(c, 5);
-        assert_eq!(Outcome::of(c, t), Outcome::Partial);
+        let value = span(3, 29, "EMAIL_ADDRESS");
+        let (covered, total) = coverage(text, &value, &[hit(3, 8, "PERSON")]);
+        assert_eq!(covered, 5);
+        assert_eq!(Outcome::of(covered, total), Outcome::Partial);
         let mut score = Score::default();
-        score.add(0, &item(text, vec![s]), &[hit(3, 8, "PERSON")]);
+        score.add(0, &item(text, vec![value]), &[hit(3, 8, "PERSON")]);
         assert_eq!(score.overall.partial, 1);
         assert_eq!(score.overall.leak_rate(), 1.0);
-        assert_eq!(score.alarms, 0);
+        assert_eq!(score.alarm_count, 0);
     }
 
     #[test]
     fn a_value_no_hit_touches_is_missed() {
         let text = "MRN 00482913 ok";
-        let s = span(4, 12, "MEDICAL_RECORD_NUMBER");
-        assert_eq!(Outcome::of(coverage(text, &s, &[hit(13, 15, "PERSON")]).0, 8), Outcome::Missed);
+        let value = span(4, 12, "MEDICAL_RECORD_NUMBER");
+        assert_eq!(Outcome::of(coverage(text, &value, &[hit(13, 15, "PERSON")]).0, 8), Outcome::Missed);
     }
 
     #[test]
@@ -314,11 +294,10 @@ mod tests {
         assert_eq!(alarms.len(), 2);
         let mut score = Score::default();
         score.add(0, &item(text, spans), &hits);
-        assert_eq!(score.alarms, 2);
-        assert_eq!(score.date_alarms(), 1);
+        assert_eq!(score.alarm_count, 2);
+        assert_eq!(score.date_alarm_count(), 1);
         assert_eq!(score.overall.covered, 1);
         assert_eq!(score.overall.type_accuracy(), 1.0);
-        // Not a negative text, so the negative shares don't move.
         assert_eq!(score.negatives, 0);
     }
 
@@ -332,7 +311,7 @@ mod tests {
         assert_eq!(score.negatives_hit, 2);
         assert_eq!(score.negatives_hit_not_date, 1);
         assert_eq!(score.negatives_hit_by_entity.get("PERSON"), Some(&1));
-        assert!((score.per_1000(score.alarms) - 666.666).abs() < 0.01);
+        assert!((score.per_thousand_texts(score.alarm_count) - 666.666).abs() < 0.01);
     }
 
     #[test]
@@ -346,7 +325,7 @@ mod tests {
         score.add(0, &item(text, spans), &hits);
         assert_eq!(score.overall.values, 2);
         assert_eq!(score.overall.covered, 2);
-        assert_eq!(score.alarms, 0);
+        assert_eq!(score.alarm_count, 0);
     }
 
     #[test]

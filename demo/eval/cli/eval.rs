@@ -1,14 +1,7 @@
-//! Scores qedact's detection on a labeled corpus.
-//!
-//! eval --policy qedact/qedact.toml --models models --corpus demo/eval/corpus/test.jsonl
-//!      [--json out.json] [--compare baseline.json] [--category X] [--show-misses N]
-//!
-//! Runs `engine::Detector` over the corpus in batches, as the service does, and reports what
-//! leaked, what was flagged that isn't PHI, and how fast it went. See `demo/eval/README.md`.
-
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
+use cli::{fail, read_file, workspace_path, Flags};
 use engine::{Detector, Hit, Policy};
 use evaluation::corpus::{from_json, Item};
 use evaluation::score::{Counts, Score};
@@ -24,396 +17,437 @@ Scores qedact's detection on a labeled corpus.
   --warmup FILE  run another corpus through the detector first, unscored, so what it learns from
                  traffic is learned";
 
-struct Args {
+const CONTEXT_BYTES_AROUND_A_MISS: usize = 80;
+
+struct Options {
     policy: String,
     models: String,
     corpus: String,
     json: Option<String>,
     compare: Option<String>,
     category: Option<String>,
-    show: usize,
+    misses_to_show: usize,
     batch: usize,
     read_all: bool,
     warmup: Option<String>,
 }
 
-fn fail(message: &str) -> ! {
-    eprintln!("eval: {message}");
-    std::process::exit(2)
-}
-
-/// A path as given, or under the workspace when run by `bazel run`.
-fn resolve(path: &str) -> String {
-    if path.starts_with('/') {
-        return path.to_string();
-    }
-    match std::env::var("BUILD_WORKSPACE_DIRECTORY") {
-        Ok(root) => format!("{root}/{path}"),
-        Err(_) => path.to_string(),
-    }
-}
-
-fn args() -> Args {
-    let mut a = Args {
+fn parse_options() -> Options {
+    let mut options = Options {
         policy: "qedact/qedact.toml".to_string(),
         models: "models".to_string(),
         corpus: "demo/eval/corpus/test.jsonl".to_string(),
         json: None,
         compare: None,
         category: None,
-        show: 0,
+        misses_to_show: 0,
         batch: 64,
         read_all: false,
         warmup: None,
     };
-    let mut it = std::env::args().skip(1);
-    while let Some(flag) = it.next() {
-        let mut value = || it.next().unwrap_or_else(|| fail(&format!("{flag} needs a value")));
+    let mut flags = Flags::new(USAGE);
+    while let Some(flag) = flags.next_flag() {
         match flag.as_str() {
-            "--policy" => a.policy = value(),
-            "--models" => a.models = value(),
-            "--corpus" => a.corpus = value(),
-            "--json" => a.json = Some(value()),
-            "--compare" => a.compare = Some(value()),
-            "--category" => a.category = Some(value()),
-            "--show-misses" => a.show = value().parse().unwrap_or_else(|_| fail("--show-misses takes a number")),
-            "--batch" => a.batch = value().parse().unwrap_or_else(|_| fail("--batch takes a number")),
-            "--read-all" => a.read_all = true,
-            "--warmup" => a.warmup = Some(value()),
-            "-h" | "--help" => {
-                println!("{USAGE}");
-                std::process::exit(0);
-            }
-            _ => fail(&format!("unknown flag {flag}\n\n{USAGE}")),
+            "--policy" => options.policy = flags.value(&flag),
+            "--models" => options.models = flags.value(&flag),
+            "--corpus" => options.corpus = flags.value(&flag),
+            "--json" => options.json = Some(flags.value(&flag)),
+            "--compare" => options.compare = Some(flags.value(&flag)),
+            "--category" => options.category = Some(flags.value(&flag)),
+            "--show-misses" => options.misses_to_show = flags.number(&flag),
+            "--batch" => options.batch = flags.number(&flag),
+            "--read-all" => options.read_all = true,
+            "--warmup" => options.warmup = Some(flags.value(&flag)),
+            _ => flags.unknown(&flag),
         }
     }
-    if a.batch == 0 {
+    if options.batch == 0 {
         fail("--batch must be at least 1");
     }
-    a
+    options
 }
 
-fn wanted(category: &str, filter: &Option<String>) -> bool {
+fn category_matches(category: &str, filter: &Option<String>) -> bool {
     match filter {
         None => true,
-        Some(f) => match f.strip_suffix('*') {
+        Some(filter) => match filter.strip_suffix('*') {
             Some(prefix) => category.starts_with(prefix),
-            None => category == f,
+            None => category == filter,
         },
     }
 }
 
 fn main() {
-    let args = args();
+    let options = parse_options();
     let started = Instant::now();
-    let policy_text = std::fs::read_to_string(resolve(&args.policy)).unwrap_or_else(|e| fail(&format!("{}: {e}", args.policy)));
-    let policy = load_policy(&args, &policy_text);
-    let items: Vec<Item> = read_corpus(&args.corpus).into_iter().filter(|i| wanted(&i.category, &args.category)).collect();
+    let policy = load_policy(&options);
+    let items: Vec<Item> = read_corpus(&options.corpus).into_iter().filter(|item| category_matches(&item.category, &options.category)).collect();
     if items.is_empty() {
         fail("no texts to score");
     }
-    // No cache: every text is analyzed, so the throughput is the detector's own.
-    let detector = Detector::new(&policy, &resolve(&args.models), 0).unwrap_or_else(|e| fail(&e));
-    let loaded = started.elapsed();
-    if let Some(path) = &args.warmup {
-        let texts: Vec<String> = read_corpus(path).into_iter().map(|i| i.text).collect();
-        for chunk in texts.chunks(args.batch) {
-            detector.analyze(chunk, &policy);
+    let uncached = 0;
+    let detector = Detector::new(&policy, &workspace_path(&options.models), uncached).unwrap_or_else(|error| fail(&error));
+    let load_time = started.elapsed();
+    if let Some(path) = &options.warmup {
+        let texts: Vec<String> = read_corpus(path).into_iter().map(|item| item.text).collect();
+        for batch in texts.chunks(options.batch) {
+            detector.analyze(batch, &policy);
         }
         eprintln!("eval: warmed up on {} texts of {path}", texts.len());
     }
     let mut score = Score::default();
-    let mut all_hits: Vec<Vec<Hit>> = Vec::with_capacity(items.len());
-    let mut busy = Duration::ZERO;
-    let mut done = 0;
-    for chunk in items.chunks(args.batch) {
-        let texts: Vec<String> = chunk.iter().map(|i| i.text.clone()).collect();
+    let mut hits_by_item: Vec<Vec<Hit>> = Vec::with_capacity(items.len());
+    let mut detection_time = Duration::ZERO;
+    let mut scored = 0;
+    for batch in items.chunks(options.batch) {
+        let texts: Vec<String> = batch.iter().map(|item| item.text.clone()).collect();
         let (hits, stats) = detector.analyze(&texts, &policy);
-        busy += stats.elapsed;
-        for (k, h) in hits.into_iter().enumerate() {
-            score.add(done + k, &chunk[k], &h);
-            all_hits.push(h);
+        detection_time += stats.elapsed;
+        for (offset, item_hits) in hits.into_iter().enumerate() {
+            score.add(scored + offset, &batch[offset], &item_hits);
+            hits_by_item.push(item_hits);
         }
-        done += chunk.len();
-        eprint!("\reval: {done}/{} texts", items.len());
+        scored += batch.len();
+        eprint!("\reval: {scored}/{} texts", items.len());
     }
     eprintln!();
-    let seconds = busy.as_secs_f64().max(1e-9);
-    let rate = items.len() as f64 / seconds;
-    let summary = summarize(&args, &detector, &score, rate);
-    report(&args, &detector, &score, rate, seconds, loaded.as_secs_f64());
-    if args.show > 0 {
-        show_misses(&score, &items, &all_hits, args.show);
+    let seconds = detection_time.as_secs_f64().max(1e-9);
+    let texts_per_second = items.len() as f64 / seconds;
+    let summary = summarize(&options, &detector, &score, texts_per_second);
+    report(&options, &detector, &score, texts_per_second, seconds, load_time.as_secs_f64());
+    if options.misses_to_show > 0 {
+        show_misses(&score, &items, &hits_by_item, options.misses_to_show);
     }
-    if let Some(path) = &args.compare {
-        let text = std::fs::read_to_string(resolve(path)).unwrap_or_else(|e| fail(&format!("{path}: {e}")));
-        let before = json::parse(&text).unwrap_or_else(|_| fail(&format!("{path} isn't JSON")));
-        compare(path, &before, &summary);
+    if let Some(path) = &options.compare {
+        let baseline = json::parse(&read_file(path)).unwrap_or_else(|_| fail(&format!("{path} isn't JSON")));
+        compare(path, &baseline, &summary);
     }
-    if let Some(path) = &args.json {
+    if let Some(path) = &options.json {
         let mut out = String::new();
-        pretty(&mut out, &summary, 0);
+        write_pretty_json(&mut out, &summary, 0);
         out.push('\n');
-        std::fs::write(resolve(path), out).unwrap_or_else(|e| fail(&format!("{path}: {e}")));
+        std::fs::write(workspace_path(path), out).unwrap_or_else(|error| fail(&format!("{path}: {error}")));
         println!("\nwrote {path}");
     }
 }
 
 fn read_corpus(path: &str) -> Vec<Item> {
-    let corpus = std::fs::read_to_string(resolve(path)).unwrap_or_else(|e| fail(&format!("{path}: {e}")));
     let mut items = Vec::new();
-    for (n, line) in corpus.lines().enumerate() {
+    for (line_index, line) in read_file(path).lines().enumerate() {
         if line.trim().is_empty() {
             continue;
         }
-        items.push(from_json(line).unwrap_or_else(|e| fail(&format!("{path} line {}: {e}", n + 1))));
+        items.push(from_json(line).unwrap_or_else(|error| fail(&format!("{path} line {}: {error}", line_index + 1))));
     }
     items
 }
 
-/// The policy, with the shortcuts past the models turned off for `--read-all`. That is done in
-/// the policy's text, so an engine without them still builds this: it gets the policy as written,
-/// which reads everything already.
-fn load_policy(args: &Args, text: &str) -> Policy {
-    if args.read_all {
-        let off = text.replacen("\n[detect]\n", "\n[detect]\ntemplate_cache = 0\ngate = { known_after = 0 }\n", 1);
-        match Policy::parse(&off) {
-            Ok(p) if off != text => return p,
+fn load_policy(options: &Options) -> Policy {
+    let text = read_file(&options.policy);
+    if options.read_all {
+        let shortcuts_off = text.replacen("\n[detect]\n", "\n[detect]\ntemplate_cache = 0\ngate = { known_after = 0 }\n", 1);
+        match Policy::parse(&shortcuts_off) {
+            Ok(policy) if shortcuts_off != text => return policy,
             _ => eprintln!("eval: this engine takes no template_cache or gate settings; using the policy as written"),
         }
     }
-    Policy::parse(text).unwrap_or_else(|e| fail(&format!("{}: {e}", args.policy)))
+    Policy::parse(&text).unwrap_or_else(|error| fail(&format!("{}: {error}", options.policy)))
 }
 
-fn pct(x: f64) -> String {
-    format!("{:5.1}%", x * 100.0)
+fn percent(fraction: f64) -> String {
+    format!("{:5.1}%", fraction * 100.0)
 }
 
-fn report(args: &Args, detector: &Detector, s: &Score, rate: f64, seconds: f64, load: f64) {
-    let o = &s.overall;
-    println!("QEDact detection on {}", args.corpus);
-    println!("policy {}, models {}", args.policy, detector.model_names().join(" + "));
-    if let Some(c) = &args.category {
-        println!("category {c}");
+fn percent_or_dash(counts: &Counts, rate: fn(&Counts) -> f64) -> String {
+    if counts.values == 0 {
+        "     -".to_string()
+    } else {
+        percent(rate(counts))
     }
-    if args.read_all {
+}
+
+fn alarms_per_thousand(alarms: usize, texts: usize) -> f64 {
+    alarms as f64 * 1000.0 / texts as f64
+}
+
+fn report(options: &Options, detector: &Detector, score: &Score, texts_per_second: f64, seconds: f64, load_seconds: f64) {
+    let overall = &score.overall;
+    println!("QEDact detection on {}", options.corpus);
+    println!("policy {}, models {}", options.policy, detector.model_names().join(" + "));
+    if let Some(category) = &options.category {
+        println!("category {category}");
+    }
+    if options.read_all {
         println!("every text read by the models: template cache and gate off");
     }
-    if let Some(w) = &args.warmup {
-        println!("warmed up on {w}");
+    if let Some(warmup) = &options.warmup {
+        println!("warmed up on {warmup}");
     }
-    println!("{} texts ({} with PHI, {} negative), {} labeled values", s.texts, s.texts - s.negatives, s.negatives, o.values);
+    println!(
+        "{} texts ({} with PHI, {} negative), {} labeled values",
+        score.texts,
+        score.texts - score.negatives,
+        score.negatives,
+        overall.values
+    );
     println!();
-    println!("  leak rate            {}   {} of {} values not fully redacted", pct(o.leak_rate()), o.partial + o.missed, o.values);
-    println!("    missed outright    {}", pct(o.missed_rate()));
-    println!("    partly covered     {}", pct(o.partial_rate()));
-    println!("  character recall     {}", pct(o.char_recall()));
-    println!("  type accuracy        {}   of fully covered values", pct(o.type_accuracy()));
-    let date = s.date_alarms();
+    println!("  leak rate            {}   {} of {} values not fully redacted", percent(overall.leak_rate()), overall.partial + overall.missed, overall.values);
+    println!("    missed outright    {}", percent(overall.missed_rate()));
+    println!("    partly covered     {}", percent(overall.partial_rate()));
+    println!("  character recall     {}", percent(overall.character_recall()));
+    println!("  type accuracy        {}   of fully covered values", percent(overall.type_accuracy()));
+    let date_alarms = score.date_alarm_count();
     println!(
         "  false alarms         {:6.1} per 1000 texts   ({:.1} of them DATE_TIME, {:.1} the rest)",
-        s.per_1000(s.alarms),
-        s.per_1000(date),
-        s.per_1000(s.alarms - date)
+        score.per_thousand_texts(score.alarm_count),
+        score.per_thousand_texts(date_alarms),
+        score.per_thousand_texts(score.alarm_count - date_alarms)
     );
     println!(
         "  negatives with a hit {}   {}, not counting DATE_TIME",
-        pct(s.negative_share(s.negatives_hit)),
-        pct(s.negative_share(s.negatives_hit_not_date)).trim()
+        percent(score.share_of_negatives(score.negatives_hit)),
+        percent(score.share_of_negatives(score.negatives_hit_not_date)).trim()
     );
-    println!("  throughput           {:6.1} texts/s   ({} texts in {:.1} s of detection; models loaded in {:.1} s)", rate, s.texts, seconds, load);
+    println!(
+        "  throughput           {:6.1} texts/s   ({} texts in {:.1} s of detection; models loaded in {:.1} s)",
+        texts_per_second, score.texts, seconds, load_seconds
+    );
+    report_by_entity(score);
+    report_by_category(score);
+    report_by_name_origin(score);
+    report_false_alarms(score);
+    report_confusion(score);
+}
 
+fn report_by_entity(score: &Score) {
     println!();
     println!("  {:<32} {:>6} {:>7} {:>7} {:>7} {:>8} {:>7}", "by entity", "values", "leak", "missed", "partial", "chars", "type ok");
-    let mut entities: Vec<(&String, &Counts)> = s.by_entity.iter().collect();
-    entities.sort_by(|a, b| b.1.values.cmp(&a.1.values).then(a.0.cmp(b.0)));
-    for (e, c) in entities {
+    let mut entities: Vec<(&String, &Counts)> = score.by_entity.iter().collect();
+    entities.sort_by(|left, right| right.1.values.cmp(&left.1.values).then(left.0.cmp(right.0)));
+    for (entity, counts) in entities {
         println!(
             "  {:<32} {:>6} {:>7} {:>7} {:>7} {:>8} {:>7}",
-            e,
-            c.values,
-            pct(c.leak_rate()),
-            pct(c.missed_rate()),
-            pct(c.partial_rate()),
-            pct(c.char_recall()),
-            pct(c.type_accuracy())
+            entity,
+            counts.values,
+            percent(counts.leak_rate()),
+            percent(counts.missed_rate()),
+            percent(counts.partial_rate()),
+            percent(counts.character_recall()),
+            percent(counts.type_accuracy())
         );
-    }
-
-    println!();
-    println!("  {:<32} {:>6} {:>6} {:>7} {:>7} {:>8} {:>12}", "by category", "texts", "values", "leak", "partial", "chars", "alarms/1000");
-    for (cat, n) in &s.category_texts {
-        let c = s.by_category.get(cat).cloned().unwrap_or_default();
-        let alarms = s.alarms_by_category.get(cat).copied().unwrap_or(0);
-        let leak = if c.values == 0 { "     -".to_string() } else { pct(c.leak_rate()) };
-        let partial = if c.values == 0 { "     -".to_string() } else { pct(c.partial_rate()) };
-        let chars = if c.values == 0 { "     -".to_string() } else { pct(c.char_recall()) };
-        println!("  {:<32} {:>6} {:>6} {:>7} {:>7} {:>8} {:>12.1}", cat, n, c.values, leak, partial, chars, alarms as f64 * 1000.0 / *n as f64);
-    }
-
-    if !s.by_origin.is_empty() {
-        println!();
-        println!("  {:<32} {:>6} {:>7} {:>7} {:>8}", "names by origin", "values", "leak", "partial", "chars");
-        for (origin, c) in &s.by_origin {
-            println!("  {:<32} {:>6} {:>7} {:>7} {:>8}", origin, c.values, pct(c.leak_rate()), pct(c.partial_rate()), pct(c.char_recall()));
-        }
-    }
-
-    println!();
-    println!("  {:<32} {:>8} {:>12} {:>16}", "false alarms by hit entity", "hits", "per 1000", "negatives with");
-    let mut alarms: Vec<(&String, &usize)> = s.alarms_by_entity.iter().collect();
-    alarms.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
-    for (e, n) in alarms {
-        let neg = s.negatives_hit_by_entity.get(e).copied().unwrap_or(0);
-        println!("  {:<32} {:>8} {:>12.1} {:>16}", e, n, s.per_1000(*n), pct(s.negative_share(neg)));
-    }
-
-    if !s.confusion.is_empty() {
-        println!();
-        println!("  covered under another entity (label -> hit)");
-        let mut pairs: Vec<(&(String, String), &usize)> = s.confusion.iter().collect();
-        pairs.sort_by(|a, b| b.1.cmp(a.1));
-        for ((label, hit), n) in pairs.into_iter().take(12) {
-            println!("    {:<30} -> {:<30} {:>5}", label, hit, n);
-        }
     }
 }
 
-/// The text around `start..end`, the span marked, on one line.
-fn marked(text: &str, start: usize, end: usize) -> String {
-    let mut from = start.saturating_sub(80);
+fn report_by_category(score: &Score) {
+    println!();
+    println!("  {:<32} {:>6} {:>6} {:>7} {:>7} {:>8} {:>12}", "by category", "texts", "values", "leak", "partial", "chars", "alarms/1000");
+    for (category, texts) in &score.category_texts {
+        let counts = score.by_category.get(category).cloned().unwrap_or_default();
+        let alarms = score.alarms_by_category.get(category).copied().unwrap_or(0);
+        println!(
+            "  {:<32} {:>6} {:>6} {:>7} {:>7} {:>8} {:>12.1}",
+            category,
+            texts,
+            counts.values,
+            percent_or_dash(&counts, Counts::leak_rate),
+            percent_or_dash(&counts, Counts::partial_rate),
+            percent_or_dash(&counts, Counts::character_recall),
+            alarms_per_thousand(alarms, *texts)
+        );
+    }
+}
+
+fn report_by_name_origin(score: &Score) {
+    if score.by_name_origin.is_empty() {
+        return;
+    }
+    println!();
+    println!("  {:<32} {:>6} {:>7} {:>7} {:>8}", "names by origin", "values", "leak", "partial", "chars");
+    for (origin, counts) in &score.by_name_origin {
+        println!(
+            "  {:<32} {:>6} {:>7} {:>7} {:>8}",
+            origin,
+            counts.values,
+            percent(counts.leak_rate()),
+            percent(counts.partial_rate()),
+            percent(counts.character_recall())
+        );
+    }
+}
+
+fn report_false_alarms(score: &Score) {
+    println!();
+    println!("  {:<32} {:>8} {:>12} {:>16}", "false alarms by hit entity", "hits", "per 1000", "negatives with");
+    let mut alarms: Vec<(&String, &usize)> = score.alarms_by_entity.iter().collect();
+    alarms.sort_by(|left, right| right.1.cmp(left.1).then(left.0.cmp(right.0)));
+    for (entity, hits) in alarms {
+        let negatives_hit = score.negatives_hit_by_entity.get(entity).copied().unwrap_or(0);
+        println!(
+            "  {:<32} {:>8} {:>12.1} {:>16}",
+            entity,
+            hits,
+            score.per_thousand_texts(*hits),
+            percent(score.share_of_negatives(negatives_hit))
+        );
+    }
+}
+
+fn report_confusion(score: &Score) {
+    if score.confusion.is_empty() {
+        return;
+    }
+    println!();
+    println!("  covered under another entity (label -> hit)");
+    let mut pairs: Vec<(&(String, String), &usize)> = score.confusion.iter().collect();
+    pairs.sort_by(|left, right| right.1.cmp(left.1));
+    for ((label, hit), count) in pairs.into_iter().take(12) {
+        println!("    {:<30} -> {:<30} {:>5}", label, hit, count);
+    }
+}
+
+fn marked_in_context(text: &str, start: usize, end: usize) -> String {
+    let mut from = start.saturating_sub(CONTEXT_BYTES_AROUND_A_MISS);
     while !text.is_char_boundary(from) {
         from -= 1;
     }
-    let mut to = (end + 80).min(text.len());
+    let mut to = (end + CONTEXT_BYTES_AROUND_A_MISS).min(text.len());
     while !text.is_char_boundary(to) {
         to += 1;
     }
-    let flat = |s: &str| s.replace('\n', "⏎").replace('\t', " ");
+    let one_line = |piece: &str| piece.replace('\n', "⏎").replace('\t', " ");
     format!(
         "{}{}⟦{}⟧{}{}",
         if from > 0 { "…" } else { "" },
-        flat(&text[from..start]),
-        flat(&text[start..end]),
-        flat(&text[end..to]),
+        one_line(&text[from..start]),
+        one_line(&text[start..end]),
+        one_line(&text[end..to]),
         if to < text.len() { "…" } else { "" }
     )
 }
 
-fn sample<T: Clone>(list: &[T], n: usize) -> Vec<T> {
-    if list.len() <= n {
+fn evenly_spaced_sample<T: Clone>(list: &[T], count: usize) -> Vec<T> {
+    if list.len() <= count {
         return list.to_vec();
     }
-    (0..n).map(|i| list[i * list.len() / n].clone()).collect()
+    (0..count).map(|index| list[index * list.len() / count].clone()).collect()
 }
 
-fn show_misses(s: &Score, items: &[Item], hits: &[Vec<Hit>], n: usize) {
+fn show_misses(score: &Score, items: &[Item], hits_by_item: &[Vec<Hit>], count: usize) {
     println!();
-    println!("Sample leaks ({} of {}):", n.min(s.misses.len()), s.misses.len());
-    for m in sample(&s.misses, n) {
-        let item = &items[m.item];
-        let span = &item.spans[m.span];
-        println!("  [{}] {} {}: {}", item.id, span.entity, m.outcome.name(), marked(&item.text, span.start, span.end));
-        let near: Vec<String> = hits[m.item]
+    println!("Sample leaks ({} of {}):", count.min(score.misses.len()), score.misses.len());
+    for miss in evenly_spaced_sample(&score.misses, count) {
+        let item = &items[miss.item];
+        let span = &item.spans[miss.span];
+        println!("  [{}] {} {}: {}", item.id, span.entity, miss.outcome.name(), marked_in_context(&item.text, span.start, span.end));
+        let nearby: Vec<String> = hits_by_item[miss.item]
             .iter()
-            .filter(|h| h.start < span.end + 80 && h.end + 80 > span.start)
-            .map(|h| format!("{:?} {} {:.2} {}", &item.text[h.start..h.end], h.entity, h.score, h.detector))
+            .filter(|hit| hit.start < span.end + CONTEXT_BYTES_AROUND_A_MISS && hit.end + CONTEXT_BYTES_AROUND_A_MISS > span.start)
+            .map(|hit| format!("{:?} {} {:.2} {}", &item.text[hit.start..hit.end], hit.entity, hit.score, hit.detector))
             .collect();
-        if !near.is_empty() {
-            println!("      hits nearby: {}", near.join("; "));
+        if !nearby.is_empty() {
+            println!("      hits nearby: {}", nearby.join("; "));
         }
     }
     println!();
-    println!("Sample false alarms ({} of {}):", n.min(s.alarm_list.len()), s.alarm_list.len());
-    for a in sample(&s.alarm_list, n) {
-        let item = &items[a.item];
-        println!("  [{}] {} {:.2} {}: {}", item.id, a.hit.entity, a.hit.score, a.hit.detector, marked(&item.text, a.hit.start, a.hit.end));
+    println!("Sample false alarms ({} of {}):", count.min(score.alarms.len()), score.alarms.len());
+    for alarm in evenly_spaced_sample(&score.alarms, count) {
+        let item = &items[alarm.item];
+        let hit = &alarm.hit;
+        println!("  [{}] {} {:.2} {}: {}", item.id, hit.entity, hit.score, hit.detector, marked_in_context(&item.text, hit.start, hit.end));
     }
 }
 
-fn num(x: f64) -> Value {
-    Value::Number(format!("{:.4}", x))
+fn decimal(value: f64) -> Value {
+    Value::Number(format!("{:.4}", value))
 }
 
-fn int(n: usize) -> Value {
-    Value::Number(n.to_string())
+fn whole(count: usize) -> Value {
+    Value::Number(count.to_string())
 }
 
-fn obj(members: Vec<(&str, Value)>) -> Value {
-    Value::Object(members.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
+fn object(members: Vec<(&str, Value)>) -> Value {
+    Value::Object(members.into_iter().map(|(key, value)| (key.to_string(), value)).collect())
 }
 
-fn counts(c: &Counts) -> Vec<(&'static str, Value)> {
+fn counts_members(counts: &Counts) -> Vec<(&'static str, Value)> {
     vec![
-        ("values", int(c.values)),
-        ("leak_rate", num(c.leak_rate())),
-        ("missed_rate", num(c.missed_rate())),
-        ("partial_rate", num(c.partial_rate())),
-        ("char_recall", num(c.char_recall())),
-        ("type_accuracy", num(c.type_accuracy())),
+        ("values", whole(counts.values)),
+        ("leak_rate", decimal(counts.leak_rate())),
+        ("missed_rate", decimal(counts.missed_rate())),
+        ("partial_rate", decimal(counts.partial_rate())),
+        ("char_recall", decimal(counts.character_recall())),
+        ("type_accuracy", decimal(counts.type_accuracy())),
     ]
 }
 
-fn summarize(args: &Args, detector: &Detector, s: &Score, rate: f64) -> Value {
-    let o = &s.overall;
-    let date = s.date_alarms();
-    let mut overall = counts(o);
+fn summarize(options: &Options, detector: &Detector, score: &Score, texts_per_second: f64) -> Value {
+    let date_alarms = score.date_alarm_count();
+    let mut overall = counts_members(&score.overall);
     overall.extend(vec![
-        ("false_alarms_per_1000", num(s.per_1000(s.alarms))),
-        ("false_alarms_per_1000_not_date", num(s.per_1000(s.alarms - date))),
-        ("date_false_alarms_per_1000", num(s.per_1000(date))),
-        ("negatives_with_hit", num(s.negative_share(s.negatives_hit))),
-        ("negatives_with_hit_not_date", num(s.negative_share(s.negatives_hit_not_date))),
-        ("texts_per_second", num(rate)),
+        ("false_alarms_per_1000", decimal(score.per_thousand_texts(score.alarm_count))),
+        ("false_alarms_per_1000_not_date", decimal(score.per_thousand_texts(score.alarm_count - date_alarms))),
+        ("date_false_alarms_per_1000", decimal(score.per_thousand_texts(date_alarms))),
+        ("negatives_with_hit", decimal(score.share_of_negatives(score.negatives_hit))),
+        ("negatives_with_hit_not_date", decimal(score.share_of_negatives(score.negatives_hit_not_date))),
+        ("texts_per_second", decimal(texts_per_second)),
     ]);
-    let by_entity = s.by_entity.iter().map(|(e, c)| (e.clone(), obj(counts(c)))).collect();
+    let by_entity = score.by_entity.iter().map(|(entity, counts)| (entity.clone(), object(counts_members(counts)))).collect();
     let mut by_category = Vec::new();
-    for (cat, n) in &s.category_texts {
-        let c = s.by_category.get(cat).cloned().unwrap_or_default();
-        let alarms = s.alarms_by_category.get(cat).copied().unwrap_or(0);
-        let mut m = vec![("texts", int(*n))];
-        m.extend(counts(&c));
-        m.push(("false_alarms_per_1000", num(alarms as f64 * 1000.0 / *n as f64)));
-        by_category.push((cat.clone(), obj(m)));
+    for (category, texts) in &score.category_texts {
+        let counts = score.by_category.get(category).cloned().unwrap_or_default();
+        let alarms = score.alarms_by_category.get(category).copied().unwrap_or(0);
+        let mut members = vec![("texts", whole(*texts))];
+        members.extend(counts_members(&counts));
+        members.push(("false_alarms_per_1000", decimal(alarms_per_thousand(alarms, *texts))));
+        by_category.push((category.clone(), object(members)));
     }
-    let by_origin = s.by_origin.iter().map(|(e, c)| (e.clone(), obj(counts(c)))).collect();
-    let mut alarms = Vec::new();
-    for (e, n) in &s.alarms_by_entity {
-        let neg = s.negatives_hit_by_entity.get(e).copied().unwrap_or(0);
-        alarms.push((e.clone(), obj(vec![("hits", int(*n)), ("per_1000", num(s.per_1000(*n))), ("negatives_with", num(s.negative_share(neg)))])));
+    let by_name_origin = score.by_name_origin.iter().map(|(origin, counts)| (origin.clone(), object(counts_members(counts)))).collect();
+    let mut false_alarms = Vec::new();
+    for (entity, hits) in &score.alarms_by_entity {
+        let negatives_hit = score.negatives_hit_by_entity.get(entity).copied().unwrap_or(0);
+        false_alarms.push((
+            entity.clone(),
+            object(vec![
+                ("hits", whole(*hits)),
+                ("per_1000", decimal(score.per_thousand_texts(*hits))),
+                ("negatives_with", decimal(score.share_of_negatives(negatives_hit))),
+            ]),
+        ));
     }
-    obj(vec![
-        ("corpus", Value::String(args.corpus.clone())),
-        ("policy", Value::String(args.policy.clone())),
+    object(vec![
+        ("corpus", Value::String(options.corpus.clone())),
+        ("policy", Value::String(options.policy.clone())),
         ("models", Value::Array(detector.model_names().into_iter().map(Value::String).collect())),
-        ("category", args.category.clone().map(Value::String).unwrap_or(Value::Null)),
-        ("read_all", Value::Bool(args.read_all)),
-        ("warmup", args.warmup.clone().map(Value::String).unwrap_or(Value::Null)),
-        ("texts", int(s.texts)),
-        ("negatives", int(s.negatives)),
-        ("overall", obj(overall)),
+        ("category", options.category.clone().map(Value::String).unwrap_or(Value::Null)),
+        ("read_all", Value::Bool(options.read_all)),
+        ("warmup", options.warmup.clone().map(Value::String).unwrap_or(Value::Null)),
+        ("texts", whole(score.texts)),
+        ("negatives", whole(score.negatives)),
+        ("overall", object(overall)),
         ("by_entity", Value::Object(by_entity)),
         ("by_category", Value::Object(by_category)),
-        ("by_origin", Value::Object(by_origin)),
-        ("false_alarms", Value::Object(alarms)),
+        ("by_origin", Value::Object(by_name_origin)),
+        ("false_alarms", Value::Object(false_alarms)),
     ])
 }
 
-/// JSON with nesting on its own lines, and objects of plain values on one line.
-fn pretty(out: &mut String, v: &Value, depth: usize) {
-    let flat = |v: &Value| match v {
-        Value::Object(m) => m.iter().all(|(_, x)| !matches!(x, Value::Object(_) | Value::Array(_))),
+fn holds_only_plain_values(value: &Value) -> bool {
+    match value {
+        Value::Object(members) => members.iter().all(|(_, member)| !matches!(member, Value::Object(_) | Value::Array(_))),
         _ => true,
-    };
-    match v {
-        Value::Object(members) if !flat(v) => {
+    }
+}
+
+fn write_pretty_json(out: &mut String, value: &Value, depth: usize) {
+    match value {
+        Value::Object(members) if !holds_only_plain_values(value) => {
             out.push_str("{\n");
-            for (i, (k, x)) in members.iter().enumerate() {
+            for (index, (key, member)) in members.iter().enumerate() {
                 out.push_str(&"  ".repeat(depth + 1));
-                json::write_string(out, k);
+                json::write_string(out, key);
                 out.push_str(": ");
-                pretty(out, x, depth + 1);
-                if i + 1 < members.len() {
+                write_pretty_json(out, member, depth + 1);
+                if index + 1 < members.len() {
                     out.push(',');
                 }
                 out.push('\n');
@@ -421,98 +455,114 @@ fn pretty(out: &mut String, v: &Value, depth: usize) {
             out.push_str(&"  ".repeat(depth));
             out.push('}');
         }
-        _ => json::write(out, v),
+        _ => json::write(out, value),
     }
 }
 
-fn get<'a>(v: &'a Value, path: &[&str]) -> Option<&'a Value> {
-    let mut at = v;
-    for p in path {
-        at = at.get(p)?;
+fn lookup<'a>(value: &'a Value, path: &[&str]) -> Option<&'a Value> {
+    let mut at = value;
+    for key in path {
+        at = at.get(key)?;
     }
     Some(at)
 }
 
-fn keys(v: &Value, path: &[&str]) -> BTreeSet<String> {
-    match get(v, path) {
-        Some(Value::Object(m)) => m.iter().map(|(k, _)| k.clone()).collect(),
+fn number_at(value: &Value, path: &[&str]) -> Option<f64> {
+    lookup(value, path).and_then(|found| found.as_f64())
+}
+
+fn keys_at(value: &Value, path: &[&str]) -> BTreeSet<String> {
+    match lookup(value, path) {
+        Some(Value::Object(members)) => members.iter().map(|(key, _)| key.clone()).collect(),
         _ => BTreeSet::new(),
     }
 }
 
-/// One line of a comparison: a rate in percent, or a number.
-fn delta_line(label: &str, before: Option<f64>, after: Option<f64>, rate: bool, higher_better: bool) {
-    let show = |x: Option<f64>| match x {
-        None => "-".to_string(),
-        Some(x) if rate => format!("{:.1}%", x * 100.0),
-        Some(x) => format!("{:.1}", x),
+fn keys_in_either(before: &Value, after: &Value, section: &str) -> BTreeSet<String> {
+    keys_at(before, &[section]).union(&keys_at(after, &[section])).cloned().collect()
+}
+
+#[derive(Clone, Copy)]
+enum Measure {
+    Rate,
+    Amount,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Better {
+    Higher,
+    Lower,
+}
+
+fn print_change(label: &str, before: Option<f64>, after: Option<f64>, measure: Measure, better: Better) {
+    let shown = |value: Option<f64>| match (value, measure) {
+        (None, _) => "-".to_string(),
+        (Some(value), Measure::Rate) => format!("{:.1}%", value * 100.0),
+        (Some(value), Measure::Amount) => format!("{:.1}", value),
     };
     let change = match (before, after) {
-        (Some(b), Some(a)) => {
-            let d = a - b;
-            let shown = if rate { format!("{:+.1} pp", d * 100.0) } else if b != 0.0 { format!("{:+.1}%", d / b * 100.0) } else { format!("{:+.1}", d) };
-            let small = if rate { d.abs() < 0.0005 } else { d.abs() < 1e-9 || (b != 0.0 && (d / b).abs() < 0.005) };
-            if small {
+        (Some(before), Some(after)) => {
+            let difference = after - before;
+            let (described, negligible) = match measure {
+                Measure::Rate => (format!("{:+.1} pp", difference * 100.0), difference.abs() < 0.0005),
+                Measure::Amount if before != 0.0 => {
+                    (format!("{:+.1}%", difference / before * 100.0), difference.abs() < 1e-9 || (difference / before).abs() < 0.005)
+                }
+                Measure::Amount => (format!("{:+.1}", difference), difference.abs() < 1e-9),
+            };
+            if negligible {
                 "=".to_string()
             } else {
-                let arrow = if d > 0.0 { "↑" } else { "↓" };
-                let verdict = if (d > 0.0) == higher_better { "better" } else { "worse" };
-                format!("{arrow} {shown}  {verdict}")
+                let arrow = if difference > 0.0 { "↑" } else { "↓" };
+                let verdict = if (difference > 0.0) == (better == Better::Higher) { "better" } else { "worse" };
+                format!("{arrow} {described}  {verdict}")
             }
         }
         _ => "new".to_string(),
     };
-    println!("  {:<40} {:>9} {:>9}   {}", label, show(before), show(after), change);
+    println!("  {:<40} {:>9} {:>9}   {}", label, shown(before), shown(after), change);
 }
 
+const OVERALL_CHANGES: [(&str, &str, Measure, Better); 11] = [
+    ("leak rate", "leak_rate", Measure::Rate, Better::Lower),
+    ("  missed", "missed_rate", Measure::Rate, Better::Lower),
+    ("  partial", "partial_rate", Measure::Rate, Better::Lower),
+    ("character recall", "char_recall", Measure::Rate, Better::Higher),
+    ("type accuracy", "type_accuracy", Measure::Rate, Better::Higher),
+    ("false alarms per 1000 texts", "false_alarms_per_1000", Measure::Amount, Better::Lower),
+    ("  not DATE_TIME", "false_alarms_per_1000_not_date", Measure::Amount, Better::Lower),
+    ("  DATE_TIME", "date_false_alarms_per_1000", Measure::Amount, Better::Lower),
+    ("negatives with a hit", "negatives_with_hit", Measure::Rate, Better::Lower),
+    ("  not DATE_TIME", "negatives_with_hit_not_date", Measure::Rate, Better::Lower),
+    ("texts per second", "texts_per_second", Measure::Amount, Better::Higher),
+];
+
 fn compare(path: &str, before: &Value, after: &Value) {
-    let f = |v: &Value, p: &[&str]| get(v, p).and_then(|x| x.as_f64());
     println!();
     println!("Compared with {path}");
     println!("  {:<40} {:>9} {:>9}", "", "before", "after");
-    let lines: [(&str, &str, bool, bool); 11] = [
-        ("leak rate", "leak_rate", true, false),
-        ("  missed", "missed_rate", true, false),
-        ("  partial", "partial_rate", true, false),
-        ("character recall", "char_recall", true, true),
-        ("type accuracy", "type_accuracy", true, true),
-        ("false alarms per 1000 texts", "false_alarms_per_1000", false, false),
-        ("  not DATE_TIME", "false_alarms_per_1000_not_date", false, false),
-        ("  DATE_TIME", "date_false_alarms_per_1000", false, false),
-        ("negatives with a hit", "negatives_with_hit", true, false),
-        ("  not DATE_TIME", "negatives_with_hit_not_date", true, false),
-        ("texts per second", "texts_per_second", false, true),
-    ];
-    for (label, key, rate, higher) in lines {
-        delta_line(label, f(before, &["overall", key]), f(after, &["overall", key]), rate, higher);
+    for (label, key, measure, better) in OVERALL_CHANGES {
+        print_change(label, number_at(before, &["overall", key]), number_at(after, &["overall", key]), measure, better);
     }
     for (section, title) in [("by_entity", "leak rate by entity"), ("by_category", "leak rate by category"), ("by_origin", "leak rate by name origin")] {
         println!("  {title}");
-        let names: BTreeSet<String> = keys(before, &[section]).union(&keys(after, &[section])).cloned().collect();
-        for name in names {
-            let values = f(after, &[section, &name, "values"]).or_else(|| f(before, &[section, &name, "values"])).unwrap_or(0.0);
+        for name in keys_in_either(before, after, section) {
+            let values = number_at(after, &[section, &name, "values"]).or_else(|| number_at(before, &[section, &name, "values"])).unwrap_or(0.0);
             if values == 0.0 {
                 continue;
             }
-            delta_line(&format!("  {name}"), f(before, &[section, &name, "leak_rate"]), f(after, &[section, &name, "leak_rate"]), true, false);
+            let leak_rate = |summary: &Value| number_at(summary, &[section, &name, "leak_rate"]);
+            print_change(&format!("  {name}"), leak_rate(before), leak_rate(after), Measure::Rate, Better::Lower);
         }
     }
     println!("  false alarms per 1000 texts, by category");
-    let cats: BTreeSet<String> = keys(before, &["by_category"]).union(&keys(after, &["by_category"])).cloned().collect();
-    for name in cats {
-        delta_line(
-            &format!("  {name}"),
-            f(before, &["by_category", &name, "false_alarms_per_1000"]),
-            f(after, &["by_category", &name, "false_alarms_per_1000"]),
-            false,
-            false,
-        );
+    for name in keys_in_either(before, after, "by_category") {
+        let alarms = |summary: &Value| number_at(summary, &["by_category", &name, "false_alarms_per_1000"]);
+        print_change(&format!("  {name}"), alarms(before), alarms(after), Measure::Amount, Better::Lower);
     }
     println!("  false alarms per 1000 texts, by hit entity");
-    let ents: BTreeSet<String> = keys(before, &["false_alarms"]).union(&keys(after, &["false_alarms"])).cloned().collect();
-    for name in ents {
-        let b = f(before, &["false_alarms", &name, "per_1000"]).or(Some(0.0));
-        let a = f(after, &["false_alarms", &name, "per_1000"]).or(Some(0.0));
-        delta_line(&format!("  {name}"), b, a, false, false);
+    for name in keys_in_either(before, after, "false_alarms") {
+        let alarms = |summary: &Value| number_at(summary, &["false_alarms", &name, "per_1000"]).or(Some(0.0));
+        print_change(&format!("  {name}"), alarms(before), alarms(after), Measure::Amount, Better::Lower);
     }
 }

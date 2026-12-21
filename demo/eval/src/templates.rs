@@ -1,20 +1,14 @@
-//! The corpus's templates, by category, and the words that fill what isn't PHI.
-//!
-//! A slot is written `‹name›`. PHI slots are listed in `corpus::Filler::phi_slot`; the rest are
-//! fillers. Every fourth template of a category (index 3, 7, 11, ...) is used only in test.
-//! These were written for this evaluation, apart from `demo/generator`'s templates.
+pub const SLOT_OPEN: char = '‹';
+pub const SLOT_CLOSE: char = '›';
 
 pub struct Category {
     pub name: &'static str,
-    /// Its share of the corpus.
     pub weight: u64,
-    /// Out of 100, how many of its texts start with a log header, with a timestamp.
-    pub header: u64,
+    pub log_header_percent: u64,
     pub templates: &'static [&'static str],
 }
 
-/// Log line prefixes. Their timestamps are events, not PHI.
-pub const HEADERS: &[&str] = &[
+pub const LOG_HEADERS: &[&str] = &[
     "‹ts› INFO  ",
     "[‹ts›] [‹level›] ",
     "‹syslog_ts› ‹host› ‹svc›[‹pid›]: ",
@@ -26,25 +20,25 @@ pub const HEADERS: &[&str] = &[
 ];
 
 pub const CATEGORIES: &[Category] = &[
-    Category { name: "printf", weight: 65, header: 35, templates: PRINTF },
-    Category { name: "logfmt", weight: 55, header: 0, templates: LOGFMT },
-    Category { name: "json", weight: 50, header: 10, templates: JSON },
-    Category { name: "exception", weight: 45, header: 15, templates: EXCEPTION },
-    Category { name: "sql", weight: 40, header: 15, templates: SQL },
-    Category { name: "url", weight: 40, header: 10, templates: URL },
-    Category { name: "header", weight: 25, header: 0, templates: HEADER },
-    Category { name: "name_forms", weight: 55, header: 15, templates: NAME_FORMS },
-    Category { name: "username", weight: 40, header: 15, templates: USERNAME },
-    Category { name: "script", weight: 25, header: 10, templates: SCRIPT },
-    Category { name: "clinical", weight: 60, header: 10, templates: CLINICAL },
-    Category { name: "fragment", weight: 50, header: 0, templates: FRAGMENT },
-    Category { name: "address", weight: 35, header: 10, templates: ADDRESS },
-    Category { name: "dates", weight: 35, header: 10, templates: DATES },
-    Category { name: "ids", weight: 45, header: 15, templates: IDS },
-    Category { name: "neg_service", weight: 90, header: 30, templates: NEG_SERVICE },
-    Category { name: "neg_infra", weight: 90, header: 20, templates: NEG_INFRA },
-    Category { name: "neg_timestamp", weight: 65, header: 0, templates: NEG_TIMESTAMP },
-    Category { name: "neg_bait", weight: 90, header: 20, templates: NEG_BAIT },
+    Category { name: "printf", weight: 65, log_header_percent: 35, templates: PRINTF },
+    Category { name: "logfmt", weight: 55, log_header_percent: 0, templates: LOGFMT },
+    Category { name: "json", weight: 50, log_header_percent: 10, templates: JSON },
+    Category { name: "exception", weight: 45, log_header_percent: 15, templates: EXCEPTION },
+    Category { name: "sql", weight: 40, log_header_percent: 15, templates: SQL },
+    Category { name: "url", weight: 40, log_header_percent: 10, templates: URL },
+    Category { name: "header", weight: 25, log_header_percent: 0, templates: HEADER },
+    Category { name: "name_forms", weight: 55, log_header_percent: 15, templates: NAME_FORMS },
+    Category { name: "username", weight: 40, log_header_percent: 15, templates: USERNAME },
+    Category { name: "script", weight: 25, log_header_percent: 10, templates: SCRIPT },
+    Category { name: "clinical", weight: 60, log_header_percent: 10, templates: CLINICAL },
+    Category { name: "fragment", weight: 50, log_header_percent: 0, templates: FRAGMENT },
+    Category { name: "address", weight: 35, log_header_percent: 10, templates: ADDRESS },
+    Category { name: "dates", weight: 35, log_header_percent: 10, templates: DATES },
+    Category { name: "ids", weight: 45, log_header_percent: 15, templates: IDS },
+    Category { name: "neg_service", weight: 90, log_header_percent: 30, templates: NEG_SERVICE },
+    Category { name: "neg_infra", weight: 90, log_header_percent: 20, templates: NEG_INFRA },
+    Category { name: "neg_timestamp", weight: 65, log_header_percent: 0, templates: NEG_TIMESTAMP },
+    Category { name: "neg_bait", weight: 90, log_header_percent: 20, templates: NEG_BAIT },
 ];
 
 const PRINTF: &[&str] = &[
@@ -539,9 +533,8 @@ pub const SERVICES: &[&str] = &[
     "reminder-cron", "document-store",
 ];
 
-/// The words of the other filler slots.
-pub fn filler_list(name: &str) -> Option<&'static [&'static str]> {
-    let list: &'static [&'static str] = match name {
+pub fn filler_words(slot: &str) -> Option<&'static [&'static str]> {
+    let words: &'static [&'static str] = match slot {
         "svc" => SERVICES,
         "host" => &[
             "db-primary.internal", "redis-03.cache.svc.cluster.local", "ip-10-0-3-17.ec2.internal", "pg-replica-2",
@@ -603,5 +596,5 @@ pub fn filler_list(name: &str) -> Option<&'static [&'static str]> {
         "alert" => &["HighErrorRate", "DiskPressure", "CertExpiringSoon", "KafkaLagHigh", "PodCrashLooping"],
         _ => return None,
     };
-    Some(list)
+    Some(words)
 }
