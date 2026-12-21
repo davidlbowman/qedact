@@ -2,4 +2,5 @@
 !dist/qedact
 !dist/generator
 !dist/leakcheck
+!dist/ca-certificates.crt
 !qedact/qedact.toml

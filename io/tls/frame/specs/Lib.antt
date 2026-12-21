@@ -1,0 +1,59 @@
+-- What `frame`'s readers return. Bytes and numbers are natural numbers here.
+
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, drop, eqb, leb, length, ltb, true, false, ℕ,
+    ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌||◌, ◌∷◌
+from native.List use get_or
+from Prim.Native.Nat use suc, zero
+
+abbrev pub max_ciphertext : ℕ
+max_ciphertext = 16640
+
+-- The byte at `i`, or 0 past the end.
+abbrev pub byte : List ℕ → ℕ → ℕ
+byte bytes i = get_or bytes i 0
+
+-- A record header: type, two version bytes, two length bytes.
+abbrev pub record_header : List ℕ → Option (ℕ × ℕ × ℕ)
+record_header bytes =
+  cond (ltb (length bytes) 5) None
+    (cond (ltb max_ciphertext (byte bytes 3 * 256 + byte bytes 4)) None
+      (Some (byte bytes 0, byte bytes 1 * 256 + byte bytes 2, byte bytes 3 * 256 + byte bytes 4)))
+
+-- A handshake header: type and a three-byte length; then where the body ends.
+abbrev pub handshake : List ℕ → Option (ℕ × ℕ)
+handshake bytes =
+  cond (ltb (length bytes) 4) None
+    (cond (ltb (length bytes - 4) (byte bytes 1 * 65536 + byte bytes 2 * 256 + byte bytes 3)) None
+      (Some (byte bytes 0, 4 + (byte bytes 1 * 65536 + byte bytes 2 * 256 + byte bytes 3))))
+
+-- The big-endian number in `width` bytes at `at`.
+abbrev pub number : List ℕ → ℕ → ℕ → ℕ
+number bytes at width =
+  cond (eqb width 1) (byte bytes at)
+    (cond (eqb width 2) (byte bytes at * 256 + byte bytes (at + 1))
+      (byte bytes at * 65536 + byte bytes (at + 1) * 256 + byte bytes (at + 2)))
+
+abbrev pub vector : List ℕ → ℕ → ℕ → Option (ℕ × ℕ)
+vector bytes at width =
+  cond (ltb width 1 || ltb 3 width || ltb (length bytes) at || ltb (length bytes - at) width) None
+    (cond (ltb (length bytes - (at + width)) (number bytes at width)) None
+      (Some (at + width, at + width + number bytes at width)))
+
+-- DER: a one-byte tag that isn't the high form, then a short length, or 1 to 3 length bytes
+-- holding at least 128 with no leading zero.
+abbrev pub tlv_long : List ℕ → ℕ → ℕ → ℕ → Option (ℕ × ℕ × ℕ)
+tlv_long bytes at tag k =
+  cond (ltb k 1 || ltb 3 k || ltb (length bytes - (at + 2)) k) None
+    (cond (ltb (number bytes (at + 2) k) 128 || eqb (byte bytes (at + 2)) 0) None
+      (cond (ltb (length bytes - (at + 2 + k)) (number bytes (at + 2) k)) None
+        (Some (tag, at + 2 + k, at + 2 + k + number bytes (at + 2) k))))
+
+abbrev pub tlv : List ℕ → ℕ → Option (ℕ × ℕ × ℕ)
+tlv bytes at =
+  cond (ltb (length bytes) at || ltb (length bytes - at) 2) None
+    (cond (eqb (byte bytes at % 32) 31) None
+      (cond (ltb (byte bytes (at + 1)) 128)
+        (cond (ltb (length bytes - (at + 2)) (byte bytes (at + 1))) None
+          (Some (byte bytes at, at + 2, at + 2 + byte bytes (at + 1))))
+        (tlv_long bytes at (byte bytes at) (byte bytes (at + 1) - 128))))

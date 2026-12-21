@@ -1,0 +1,11 @@
+{
+  "name": "specs",
+  "src": ".",
+  "mounts": {
+    "RattleGenerated": "../../../../third_party/rattle/rattle/logic/generated",
+    "native": "../../../../third_party/rattle/rattle/../antt/lib/native",
+    "std": "../../../../third_party/rattle/rattle/../antt/lib",
+    "text": "../../../../third_party/rattle/rattle/../antt/lib/native-text"
+  },
+  "native-extensions": ["nat", "char", "string"]
+}

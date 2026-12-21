@@ -1,0 +1,12 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+# Cryptography for TLS 1.3: SHA-2, HMAC and HKDF, AES-GCM and ChaCha20-Poly1305, X25519, P-256
+# and P-384, Ed25519, RSA signature checks, and a CSPRNG. Code touching secrets is constant time.
+rattle_library(
+    name = "crypto",
+    const_eval = True,
+    visibility = ["//visibility:public"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(name = "tests", crate = ":crypto")

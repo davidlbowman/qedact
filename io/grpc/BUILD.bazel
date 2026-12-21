@@ -1,0 +1,21 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_library", "rattle_test")
+
+# gRPC over HTTP/2: length-prefixed messages, gzip, deadlines and status trailers, for unary
+# methods whose handler takes the whole request message and gives the whole response.
+rattle_library(
+    name = "grpc",
+    visibility = ["//visibility:public"],
+    deps = ["//io/gzip", "//io/http2", "@rattle//library/std"],
+)
+
+rattle_test(name = "tests", crate = ":grpc")
+
+# Serves OTLP's three Export methods, reads each request with otlp's walker, and prints what it
+# held: for trying real gRPC clients against the server.
+rattle_binary(
+    name = "echo_otlp",
+    root = "echo/main.rs",
+    srcs = ["echo/main.rs"],
+    o3 = True,
+    deps = [":grpc", "//io/otlp", "@rattle//library/std"],
+)

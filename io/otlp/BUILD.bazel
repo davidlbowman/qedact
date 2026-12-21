@@ -6,7 +6,7 @@ rattle_library(
     name = "otlp",
     visibility = ["//visibility:public"],
     const_eval = True,
-    deps = ["//io/wire", "@rattle//library/std"],
+    deps = ["//io/json", "//io/wire", "@rattle//library/std"],
 )
 
 rattle_test(name = "tests", crate = ":otlp")

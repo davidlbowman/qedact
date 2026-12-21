@@ -1,14 +1,34 @@
-//! A server whose threads each take a connection and answer its requests in turn.
+//! A server whose threads each take a connection and answer its requests in turn, over plain
+//! TCP or, with `serve_tls`, TLS 1.3.
 
 use std::io::{self, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::Duration;
 
 use crate::message::{invalid, read_body, read_headers, read_line, reason, write_message, Limits, Request, Response};
+use crate::stream::Stream;
+use tls::{ServerConfig, TlsStream};
 
 /// Answers requests on `address` with `handler`, on `threads` threads, until the process ends.
 /// A connection that sends nothing for `idle` is closed.
 pub fn serve<H>(address: &str, threads: usize, limits: Limits, idle: Duration, handler: H) -> io::Result<()>
+where
+    H: Fn(&Request) -> Response + Sync,
+{
+    serve_with(address, threads, limits, idle, None, handler)
+}
+
+/// As `serve`, but each connection is TLS 1.3 with `config`'s certificate. A connection whose
+/// handshake fails, or takes longer than `idle`, is dropped.
+pub fn serve_tls<H>(address: &str, threads: usize, limits: Limits, idle: Duration, config: &ServerConfig, handler: H) -> io::Result<()>
+where
+    H: Fn(&Request) -> Response + Sync,
+{
+    serve_with(address, threads, limits, idle, Some(config), handler)
+}
+
+/// `serve` or `serve_tls`, by whether `config` is given.
+pub fn serve_with<H>(address: &str, threads: usize, limits: Limits, idle: Duration, config: Option<&ServerConfig>, handler: H) -> io::Result<()>
 where
     H: Fn(&Request) -> Response + Sync,
 {
@@ -19,7 +39,7 @@ where
         for _ in 0..threads.max(1) {
             scope.spawn(move || loop {
                 if let Ok((stream, _)) = listener.accept() {
-                    let _ = connection(stream, limits, idle, handler);
+                    let _ = connection(stream, config, limits, idle, handler);
                 }
             });
         }
@@ -27,17 +47,30 @@ where
     Ok(())
 }
 
-fn connection<H>(stream: TcpStream, limits: Limits, idle: Duration, handler: &H) -> io::Result<()>
+fn connection<H>(stream: TcpStream, config: Option<&ServerConfig>, limits: Limits, idle: Duration, handler: &H) -> io::Result<()>
 where
     H: Fn(&Request) -> Response,
 {
     stream.set_read_timeout(Some(idle))?;
+    stream.set_write_timeout(Some(idle))?;
     stream.set_nodelay(true)?;
-    let mut writer = stream.try_clone()?;
+    let stream = match config {
+        None => Stream::Plain(stream),
+        Some(config) => Stream::Tls(Box::new(TlsStream::accept(stream, config).map_err(io::Error::from)?)),
+    };
     let mut reader = BufReader::new(stream);
+    let result = requests(&mut reader, limits, handler);
+    reader.get_mut().close();
+    result
+}
+
+fn requests<H>(reader: &mut BufReader<Stream>, limits: Limits, handler: &H) -> io::Result<()>
+where
+    H: Fn(&Request) -> Response,
+{
     loop {
         let mut room = limits.head;
-        let request = match read_request(&mut reader, &mut writer, &mut room, limits.body) {
+        let request = match read_request(reader, &mut room, limits.body) {
             Ok(Some(request)) => request,
             Ok(None) => return Ok(()),
             Err(e) => {
@@ -49,7 +82,7 @@ where
                 };
                 let mut response = Response::text(status, reason(status));
                 response.headers.add("Connection", "close");
-                return send(&mut writer, &response);
+                return send(reader.get_mut(), &response);
             }
         };
         let close = request.headers.has_token("Connection", "close");
@@ -57,19 +90,14 @@ where
         if close {
             response.headers.add("Connection", "close");
         }
-        send(&mut writer, &response)?;
+        send(reader.get_mut(), &response)?;
         if close {
             return Ok(());
         }
     }
 }
 
-fn read_request(
-    reader: &mut BufReader<TcpStream>,
-    writer: &mut TcpStream,
-    room: &mut usize,
-    body_limit: usize,
-) -> io::Result<Option<Request>> {
+fn read_request(reader: &mut BufReader<Stream>, room: &mut usize, body_limit: usize) -> io::Result<Option<Request>> {
     // RFC 9112 asks a server to ignore empty lines before a request.
     let line = loop {
         match read_line(reader, room)? {
@@ -90,13 +118,15 @@ fn read_request(
         headers.add("Connection", "close");
     }
     if headers.has_token("Expect", "100-continue") {
-        writer.write_all(b"HTTP/1.1 100 Continue\r\n\r\n")?;
+        let out = reader.get_mut();
+        out.write_all(b"HTTP/1.1 100 Continue\r\n\r\n")?;
+        out.flush()?;
     }
     let body = read_body(reader, &headers, body_limit, false)?;
     Ok(Some(Request { method: method.to_string(), target: target.to_string(), headers, body }))
 }
 
-fn send(out: &mut TcpStream, response: &Response) -> io::Result<()> {
+fn send(out: &mut Stream, response: &Response) -> io::Result<()> {
     let head = format!("HTTP/1.1 {} {}\r\n", response.status, reason(response.status));
     write_message(out, head, &response.headers, &response.body)
 }

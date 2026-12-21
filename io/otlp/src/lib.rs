@@ -6,12 +6,18 @@
 //! from the input, since protobuf keeps the last of a repeated scalar and merges repeated
 //! messages. So the backend sees only what the visitor saw, and a field that the schema doesn't
 //! know, which no backend would show, can't carry text past it.
+//!
+//! [`json::decode`] turns OTLP/JSON into that protobuf, and [`response`] writes the protobuf
+//! answer to an export.
 
 mod encode;
+pub mod json;
+mod response;
 mod schema;
 mod walk;
 
 pub use encode::Message;
+pub use response::response;
 pub use schema::Signal;
 pub use walk::{rewrite, Ctx, Error, KeyRule, Visitor, MAX_NESTING};
 

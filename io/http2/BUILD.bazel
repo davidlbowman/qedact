@@ -1,0 +1,11 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+# HTTP/2 (RFC 9113) over cleartext with prior knowledge, as gRPC clients speak it: frames, HPACK
+# (RFC 7541), flow control both ways, and concurrent streams, each answered on its own thread.
+rattle_library(
+    name = "http2",
+    visibility = ["//visibility:public"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(name = "tests", crate = ":http2")

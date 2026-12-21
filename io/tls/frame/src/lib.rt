@@ -1,0 +1,144 @@
+//! The byte-level readers under TLS 1.3 (RFC 8446) and DER (X.690).
+//!
+//! Each is total: it never panics or loops, for any bytes. Each part it finds lies inside the
+//! bytes it was given, and starts after where it was asked to read. `specs/Lib.antt` gives
+//! what each returns exactly, and the code is proved to return that.
+
+#![targets("x86_64-linux")]
+#![total]
+
+/// The largest record a peer may send: 2^14 bytes of plaintext, plus 256 for the cipher.
+pub const MAX_CIPHERTEXT: usize = 16640;
+
+/// The header at the start of a TLS record: its content type, legacy version, and the length
+/// of what follows. `None` if fewer than 5 bytes are given, or the length is over
+/// `MAX_CIPHERTEXT`.
+pub fn record_header(input: &[u8]) -> Option<(u8, u16, usize)>
+    ensures { result ≡ specs.record_header input.now }
+    ensures fits { (t v n : ℕ) → result ≡ Some (t, v, n) → (n ≤ types.MAX_CIPHERTEXT) × (5 ≤ length input.now) }
+{
+    let [t, v1, v2, l1, l2, ..] = input else {
+        return None;
+    };
+    let n = *l1 as usize * 256 + *l2 as usize;
+    if n > MAX_CIPHERTEXT {
+        return None;
+    }
+    Some((*t, *v1 as u16 * 256 + *v2 as u16, n))
+}
+
+/// The handshake message at the start of `input`: its type, and where its body ends. The body
+/// starts at 4. `None` if the header or the body runs past the input.
+pub fn handshake(input: &[u8]) -> Option<(u8, usize)>
+    ensures { result ≡ specs.handshake input.now }
+    ensures within { (t e : ℕ) → result ≡ Some (t, e) → (4 ≤ e) × (e ≤ length input.now) }
+{
+    let [t, a, b, c, ..] = input else {
+        return None;
+    };
+    let n = *a as usize * 65536 + *b as usize * 256 + *c as usize;
+    if n > input.len() - 4 {
+        return None;
+    }
+    Some((*t, 4 + n))
+}
+
+/// The big-endian number in the `width` bytes at `at`, for a width of 1, 2 or 3.
+fn number(input: &[u8], at: usize, width: usize) -> usize
+    requires { (1 ≤ width) × (width ≤ 3) × (at + width ≤ length input.now) }
+    ensures { result ≡ specs.number input.now at width }
+    ensures small { result < 16777216 }
+{
+    if width == 1 {
+        input[at] as usize
+    } else if width == 2 {
+        input[at] as usize * 256 + input[at + 1] as usize
+    } else {
+        input[at] as usize * 65536 + input[at + 1] as usize * 256 + input[at + 2] as usize
+    }
+}
+
+/// The vector at `at` whose length takes `width` bytes (1, 2 or 3), as where its contents start
+/// and end. `None` if the width is another, or the vector runs past the input.
+pub fn vector(input: &[u8], at: usize, width: usize) -> Option<(usize, usize)>
+    ensures { result ≡ specs.vector input.now at width }
+    ensures within { (s e : ℕ) → result ≡ Some (s, e) → (at < s) × (s ≤ e) × (e ≤ length input.now) }
+{
+    if width < 1 || width > 3 || at > input.len() || input.len() - at < width {
+        return None;
+    }
+    let n = number(input, at, width);
+    let start = at + width;
+    if n > input.len() - start {
+        return None;
+    }
+    Some((start, start + n))
+}
+
+/// The DER element at `at`: its tag, and where its contents start and end. Only DER is taken:
+/// a one-byte tag (the high tag form is refused), and a definite length in the fewest bytes,
+/// at most three. `None` if anything runs past the input.
+pub fn tlv(input: &[u8], at: usize) -> Option<(u8, usize, usize)>
+    ensures { result ≡ specs.tlv input.now at }
+    ensures within { (t s e : ℕ) → result ≡ Some (t, s, e) → (at < s) × (s ≤ e) × (e ≤ length input.now) }
+{
+    if at > input.len() || input.len() - at < 2 {
+        return None;
+    }
+    let tag = input[at];
+    if tag % 32 == 31 {
+        return None;
+    }
+    let first = input[at + 1] as usize;
+    if first < 128 {
+        let start = at + 2;
+        if first > input.len() - start {
+            return None;
+        }
+        return Some((tag, start, start + first));
+    }
+    let k = first - 128;
+    if k < 1 || k > 3 || input.len() - (at + 2) < k {
+        return None;
+    }
+    let n = number(input, at + 2, k);
+    // The fewest bytes: a long form only for 128 and up, and no leading zero byte.
+    if n < 128 || input[at + 2] == 0 {
+        return None;
+    }
+    let start = at + 2 + k;
+    if n > input.len() - start {
+        return None;
+    }
+    Some((tag, start, start + n))
+}
+
+#[test]
+fn reads_records() {
+    assert!(record_header(&[23, 3, 3, 0, 5]) == Some((23, 771, 5)));
+    assert!(record_header(&[23, 3, 3, 65, 1]) == None);
+    assert!(record_header(&[23, 3, 3, 0]) == None);
+}
+
+#[test]
+fn reads_handshakes() {
+    assert!(handshake(&[1, 0, 0, 2, 9, 9]) == Some((1, 6)));
+    assert!(handshake(&[1, 0, 0, 3, 9, 9]) == None);
+}
+
+#[test]
+fn reads_vectors() {
+    assert!(vector(&[9, 0, 2, 7, 7], 1, 2) == Some((3, 5)));
+    assert!(vector(&[9, 0, 3, 7, 7], 1, 2) == None);
+    assert!(vector(&[3, 1, 2, 3], 0, 1) == Some((1, 4)));
+    assert!(vector(&[3, 1, 2, 3], 0, 4) == None);
+}
+
+#[test]
+fn reads_der() {
+    assert!(tlv(&[48, 3, 2, 1, 5], 0) == Some((48, 2, 5)));
+    assert!(tlv(&[48, 129, 127], 0) == None);
+    assert!(tlv(&[48, 130, 0, 200], 0) == None);
+    assert!(tlv(&[31, 1, 0], 0) == None);
+    assert!(tlv(&[48, 128], 0) == None);
+}
