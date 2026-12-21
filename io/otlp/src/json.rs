@@ -17,14 +17,33 @@ const EXPECTED_NUMBER: Error = Error::Malformed("expected a number");
 const INTEGER_OUT_OF_RANGE: Error = Error::Malformed("integer out of range");
 const BAD_BASE64: Error = Error::Malformed("bad base64");
 
-pub fn decode(signal: Signal, input: &[u8]) -> Result<Vec<u8>, Error> {
+const SIGNALS_BY_TOP_LEVEL_FIELD: [(Signal, &str); 3] =
+    [(Signal::Traces, "resource_spans"), (Signal::Logs, "resource_logs"), (Signal::Metrics, "resource_metrics")];
+
+fn parse(input: &[u8]) -> Result<Value, Error> {
     let text = core::str::from_utf8(input).map_err(|_| Error::Malformed("JSON is not UTF-8"))?;
-    let value = match ::json::parse_nested(text, MAX_JSON_DEPTH) {
-        Ok(value) => value,
-        Err(error) if error.reason == ::json::NESTED_TOO_DEEPLY => return Err(Error::TooDeep),
-        Err(_) => return Err(Error::Malformed("not JSON")),
+    match ::json::parse_nested(text, MAX_JSON_DEPTH) {
+        Ok(value) => Ok(value),
+        Err(error) if error.reason == ::json::NESTED_TOO_DEEPLY => Err(Error::TooDeep),
+        Err(_) => Err(Error::Malformed("not JSON")),
+    }
+}
+
+pub fn decode(signal: Signal, input: &[u8]) -> Result<Vec<u8>, Error> {
+    Ok(message(signal.request_type(), &parse(input)?)?.into_bytes())
+}
+
+pub fn decode_any_signal(input: &[u8]) -> Result<(Signal, Vec<u8>), Error> {
+    let value = parse(input)?;
+    let Value::Object(members) = &value else {
+        return Err(Error::Malformed("expected a JSON object"));
     };
-    Ok(message(signal.request_type(), &value)?.into_bytes())
+    let signal = SIGNALS_BY_TOP_LEVEL_FIELD
+        .iter()
+        .find(|(_, field)| members.iter().any(|(key, _)| json_name_matches(key, field)))
+        .map(|(signal, _)| *signal)
+        .ok_or(Error::Malformed("no resourceSpans, resourceLogs or resourceMetrics"))?;
+    Ok((signal, message(signal.request_type(), &value)?.into_bytes()))
 }
 
 pub fn encode_response(signal: Signal, partial_success: Option<(u64, &str)>) -> String {
@@ -415,6 +434,17 @@ mod tests {
         let mut field = vec![number << 3 | wire_type::FIXED64];
         field.extend_from_slice(&bits.to_le_bytes());
         field
+    }
+
+    #[test]
+    fn decodes_any_signal_by_its_top_level_field() {
+        let logs = logs_request(r#"{"body":{"stringValue":"hello"}}"#);
+        assert_eq!(decode_any_signal(logs.as_bytes()).unwrap(), (Signal::Logs, decode(Signal::Logs, logs.as_bytes()).unwrap()));
+        let traces = traces_request(r#"{"name":"GET /"}"#);
+        assert_eq!(decode_any_signal(traces.as_bytes()).unwrap().0, Signal::Traces);
+        assert_eq!(decode_any_signal(br#"{"resource_metrics":[]}"#).unwrap().0, Signal::Metrics);
+        assert!(decode_any_signal(br#"{"spans":[]}"#).is_err());
+        assert!(decode_any_signal(b"[]").is_err());
     }
 
     #[test]

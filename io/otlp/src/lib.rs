@@ -131,6 +131,14 @@ mod tests {
     }
 
     #[test]
+    fn names_each_signal_by_its_otlp_http_path() {
+        for signal in [Signal::Traces, Signal::Logs, Signal::Metrics] {
+            assert_eq!(Signal::from_http_path(signal.http_path()), Some(signal));
+        }
+        assert_eq!(Signal::from_http_path("/v1/profiles"), None);
+    }
+
+    #[test]
     fn drops_unknown_fields_and_keeps_the_last_scalar() {
         let mut record = Message::new();
         record.string(4242, "hidden jane doe").string(12, "first").string(12, "second");

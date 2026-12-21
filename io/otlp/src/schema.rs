@@ -14,6 +14,18 @@ impl Signal {
         }
     }
 
+    pub fn from_http_path(path: &str) -> Option<Signal> {
+        [Signal::Traces, Signal::Logs, Signal::Metrics].into_iter().find(|signal| signal.http_path() == path)
+    }
+
+    pub fn http_path(self) -> &'static str {
+        match self {
+            Signal::Traces => "/v1/traces",
+            Signal::Logs => "/v1/logs",
+            Signal::Metrics => "/v1/metrics",
+        }
+    }
+
     pub(crate) fn request_type(self) -> MessageType {
         match self {
             Signal::Traces => MessageType::TracesRequest,
