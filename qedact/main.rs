@@ -239,7 +239,7 @@ fn export_grpc(app: &App, call: &grpc::Call) -> Result<Vec<u8>, grpc::Status> {
     };
     let status = |code, why: &str| Err(grpc::Status::new(code, why));
     match export(app, signal, &call.message) {
-        Ok(r) if r.status / 100 == 2 => Ok(otlp::response(signal, None)),
+        Ok(r) if r.status / 100 == 2 => Ok(otlp::encode_response(None)),
         // As OTLP maps HTTP to gRPC: what a retry can fix is UNAVAILABLE, which clients retry.
         Ok(r) => match r.status {
             401 => status(grpc::code::UNAUTHENTICATED, "the next hop refused qedact's credentials"),

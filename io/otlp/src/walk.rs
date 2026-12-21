@@ -1,434 +1,375 @@
-//! The walk: read a message by its schema, visit its strings, write it back canonically.
-
 use crate::encode::Message;
-use crate::schema::{attributes_name, fields, Field, Kind, Signal, Ty};
+use crate::schema::{any_value, field_number, wire_type, Field, Kind, MessageType, Signal};
 
-/// How deeply values may nest inside one another, as arrays and maps in an attribute or a body.
 pub const MAX_NESTING: usize = 64;
 
-/// Where a string was found.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Ctx {
+pub struct Context {
     pub signal: Signal,
-    /// The resource's `service.name` and `service.instance.id`.
     pub service: String,
     pub instance: String,
-    /// The span or log record's ids, in hex, if it has them.
     pub trace_id: String,
     pub span_id: String,
-    /// Where in the app's code the span or log record came from, from its `code.*`
-    /// attributes, as `billing/claims.py:214 (submit_claim)`; empty if it doesn't say.
-    pub code: String,
+    pub code_location: String,
 }
 
-/// What a visitor does with an attribute, by its key.
+impl Context {
+    fn new(signal: Signal) -> Context {
+        Context {
+            signal,
+            service: String::new(),
+            instance: String::new(),
+            trace_id: String::new(),
+            span_id: String::new(),
+            code_location: String::new(),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyRule {
-    /// Its value is scanned.
     Scan,
-    /// Its value is left alone.
     Skip,
-    /// Its value is sensitive whatever it holds, and is replaced whole.
     Redact,
 }
 
-/// Sees every string of a request. Each method may give text to put in place of what it saw.
 pub trait Visitor {
-    fn rule(&self, key: &str) -> KeyRule;
-    /// A string: a span's name, a log's body, an attribute's value.
-    fn text(&mut self, ctx: &Ctx, field: &str, text: &str) -> Option<String>;
-    /// An attribute's key, before its rule is applied.
-    fn key(&mut self, ctx: &Ctx, field: &str, key: &str) -> Option<String>;
-    /// The value of an attribute whose rule is `Redact`. `None` keeps it.
-    fn redact(&mut self, ctx: &Ctx, field: &str) -> Option<String>;
+    fn key_rule(&self, key: &str) -> KeyRule;
+    fn visit_text(&mut self, context: &Context, field: &str, text: &str) -> Option<String>;
+    fn visit_key(&mut self, context: &Context, field: &str, key: &str) -> Option<String>;
+    fn redaction(&mut self, context: &Context, field: &str) -> Option<String>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
-    /// Not an OTLP request of the signal: bad wire format, a field of the wrong wire type, or a
-    /// string that isn't UTF-8.
     Malformed(&'static str),
-    /// Values nested more deeply than [`MAX_NESTING`].
     TooDeep,
 }
 
-/// Reads an export request of `signal`, shows its strings to `v`, and writes it back.
-pub fn rewrite(signal: Signal, input: &[u8], v: &mut dyn Visitor) -> Result<Vec<u8>, Error> {
-    let ty = match signal {
-        Signal::Traces => Ty::TracesRequest,
-        Signal::Logs => Ty::LogsRequest,
-        Signal::Metrics => Ty::MetricsRequest,
-    };
-    let mut ctx = Ctx { signal, service: String::new(), instance: String::new(), trace_id: String::new(), span_id: String::new(), code: String::new() };
-    let mut walk = Walk { v };
-    Ok(walk.message(ty, input, &mut ctx)?.into_bytes())
+const WRONG_WIRE_TYPE: Error = Error::Malformed("field of the wrong wire type");
+
+pub fn rewrite(signal: Signal, input: &[u8], visitor: &mut dyn Visitor) -> Result<Vec<u8>, Error> {
+    let mut context = Context::new(signal);
+    let mut walker = Walker { visitor };
+    Ok(walker.message(signal.request_type(), input, &mut context)?.into_bytes())
 }
 
-/// A field as read: number, wire type, value, payload's start, field's end, and field's start.
 #[derive(Clone, Copy, Debug)]
-struct Raw {
+struct RawField {
     number: u64,
-    wire: u8,
-    value: u64,
-    start: usize,
-    end: usize,
+    wire_type: u8,
+    varint_value: u64,
     key_start: usize,
+    payload_start: usize,
+    end: usize,
 }
 
-fn parse(input: &[u8]) -> Result<Vec<Raw>, Error> {
+impl RawField {
+    fn payload<'a>(&self, input: &'a [u8]) -> &'a [u8] {
+        &input[self.payload_start..self.end]
+    }
+
+    fn whole<'a>(&self, input: &'a [u8]) -> &'a [u8] {
+        &input[self.key_start..self.end]
+    }
+
+    fn is_length_delimited(&self) -> bool {
+        self.wire_type == wire_type::LENGTH_DELIMITED
+    }
+}
+
+fn read_fields(input: &[u8]) -> Result<Vec<RawField>, Error> {
     let mut fields = Vec::new();
     let mut at = 0;
     while at < input.len() {
-        let Some((number, wire, value, start, end)) = wire::read_field(&input[at..]) else {
+        let Some((number, wire_type, varint_value, payload_start, end)) = wire::read_field(&input[at..]) else {
             return Err(Error::Malformed("bad wire format"));
         };
-        fields.push(Raw { number, wire, value, start: at + start, end: at + end, key_start: at });
+        fields.push(RawField { number, wire_type, varint_value, key_start: at, payload_start: at + payload_start, end: at + end });
         at += end;
     }
     Ok(fields)
 }
 
-fn text(bytes: &[u8]) -> Result<&str, Error> {
+fn utf8(bytes: &[u8]) -> Result<&str, Error> {
     core::str::from_utf8(bytes).map_err(|_| Error::Malformed("string is not UTF-8"))
 }
 
-fn hex(bytes: &[u8]) -> String {
-    let digits = b"0123456789abcdef";
-    let mut out = String::new();
-    for &b in bytes {
-        out.push(digits[(b / 16) as usize] as char);
-        out.push(digits[(b % 16) as usize] as char);
-    }
-    out
-}
-
-/// Whether a field of `kind` may come with wire type `wire`.
-fn fits(kind: Kind, repeated: bool, wire: u8) -> bool {
+fn wire_type_fits(kind: Kind, repeated: bool, wire: u8) -> bool {
     match kind {
-        Kind::Number(w) => wire == w || (repeated && wire == 2),
-        _ => wire == 2,
+        Kind::Number(expected) => wire == expected || (repeated && wire == wire_type::LENGTH_DELIMITED),
+        _ => wire == wire_type::LENGTH_DELIMITED,
     }
 }
 
-/// The payloads of the occurrences of field `number`, joined: a singular message's merge.
-fn joined(input: &[u8], raws: &[Raw], number: u64) -> Vec<u8> {
-    let mut all = Vec::new();
-    for r in raws {
-        if r.number == number {
-            all.extend_from_slice(&input[r.start..r.end]);
+fn merged_payloads(input: &[u8], fields: &[RawField], number: u64) -> Vec<u8> {
+    let mut merged = Vec::new();
+    for field in fields.iter().filter(|field| field.number == number) {
+        merged.extend_from_slice(field.payload(input));
+    }
+    merged
+}
+
+fn scalar_text(any: &[u8]) -> Option<String> {
+    let mut scalar = None;
+    if let Ok(members) = read_fields(any) {
+        for member in members.iter().filter(|member| any_value::wire_type_of(member.number).is_some()) {
+            scalar = match (member.number, member.wire_type) {
+                (any_value::STRING, wire_type::LENGTH_DELIMITED) => core::str::from_utf8(member.payload(any)).ok().map(str::to_string),
+                (any_value::INT, wire_type::VARINT) => Some((member.varint_value as i64).to_string()),
+                _ => None,
+            };
         }
     }
-    all
+    scalar
 }
 
-/// The last value of the attribute `name` among the attributes in field `field`, if it is a
-/// string or an integer.
-fn attribute(input: &[u8], raws: &[Raw], field: u64, name: &str) -> Option<String> {
+fn last_attribute_value(input: &[u8], fields: &[RawField], attributes_field: u64, name: &str) -> Option<String> {
     let mut found = None;
-    for r in raws {
-        if r.number != field || r.wire != 2 {
-            continue;
-        }
-        let kv = &input[r.start..r.end];
-        let Ok(parts) = parse(kv) else {
+    for field in fields.iter().filter(|field| field.number == attributes_field && field.is_length_delimited()) {
+        let key_value = field.payload(input);
+        let Ok(parts) = read_fields(key_value) else {
             continue;
         };
-        let mut key = None;
-        for k in &parts {
-            if k.number == 1 && k.wire == 2 {
-                key = Some(&kv[k.start..k.end]);
-            }
-        }
+        let key = parts.iter().filter(|part| part.number == field_number::KEY && part.is_length_delimited()).last().map(|part| part.payload(key_value));
         if key != Some(name.as_bytes()) {
             continue;
         }
-        let value = joined(kv, &parts, 2);
-        let mut scalar = None;
-        if let Ok(fields) = parse(&value) {
-            for a in &fields {
-                if (1..=8).contains(&a.number) {
-                    scalar = match (a.number, a.wire) {
-                        (1, 2) => core::str::from_utf8(&value[a.start..a.end]).ok().map(|s| s.to_string()),
-                        (3, 0) => Some((a.value as i64).to_string()),
-                        _ => None,
-                    };
-                }
-            }
-        }
-        found = scalar;
+        found = scalar_text(&merged_payloads(key_value, &parts, field_number::VALUE));
     }
     found
 }
 
-/// The last string value of the attribute `name` among a resource's attributes.
-fn resource_string(resource: &[u8], name: &str) -> Option<String> {
-    attribute(resource, &parse(resource).ok()?, 1, name)
+fn resource_attribute(resource: &[u8], name: &str) -> Option<String> {
+    last_attribute_value(resource, &read_fields(resource).ok()?, field_number::RESOURCE_ATTRIBUTES, name)
 }
 
-/// Where a span or log record says it came from, by OTel's `code.*` attributes, current names
-/// first: `path:line (function)`, any part left out that it lacks.
-fn code_location(input: &[u8], raws: &[Raw], field: u64) -> String {
-    let first = |names: &[&str]| names.iter().find_map(|n| attribute(input, raws, field, n)).filter(|v| !v.is_empty());
-    let path = first(&["code.file.path", "code.filepath"]);
-    let line = first(&["code.line.number", "code.lineno"]);
-    let function = first(&["code.function.name", "code.function"]).map(|f| match first(&["code.namespace"]) {
-        Some(ns) if !f.contains(ns.as_str()) => format!("{ns}.{f}"),
-        _ => f,
+fn last_id(input: &[u8], fields: &[RawField], number: u64) -> String {
+    fields.iter().filter(|field| field.number == number && field.is_length_delimited()).last().map(|field| hex::encode(field.payload(input))).unwrap_or_default()
+}
+
+fn code_location(input: &[u8], fields: &[RawField], attributes_field: u64) -> String {
+    let first_present = |names: &[&str]| names.iter().find_map(|name| last_attribute_value(input, fields, attributes_field, name)).filter(|value| !value.is_empty());
+    let path = first_present(&["code.file.path", "code.filepath"]);
+    let line = first_present(&["code.line.number", "code.lineno"]);
+    let function = first_present(&["code.function.name", "code.function"]).map(|function| match first_present(&["code.namespace"]) {
+        Some(namespace) if !function.contains(namespace.as_str()) => format!("{namespace}.{function}"),
+        _ => function,
     });
-    let mut out = String::new();
-    if let Some(p) = path {
-        out.push_str(&p);
-        if let Some(l) = line {
-            out.push(':');
-            out.push_str(&l);
+    let mut location = String::new();
+    if let Some(path) = path {
+        location.push_str(&path);
+        if let Some(line) = line {
+            location.push(':');
+            location.push_str(&line);
         }
     }
-    if let Some(f) = function {
-        if out.is_empty() {
-            out = f;
-        } else {
-            out = format!("{out} ({f})");
-        }
+    match function {
+        Some(function) if location.is_empty() => function,
+        Some(function) => format!("{location} ({function})"),
+        None => location,
     }
-    out
 }
 
-struct Walk<'v> {
-    v: &'v mut dyn Visitor,
+struct Walker<'v> {
+    visitor: &'v mut dyn Visitor,
 }
 
-impl<'v> Walk<'v> {
-    fn message(&mut self, ty: Ty, input: &[u8], ctx: &mut Ctx) -> Result<Message, Error> {
-        let raws = parse(input)?;
-        let saved = ctx.clone();
-        match ty {
-            Ty::ResourceSpans | Ty::ResourceLogs | Ty::ResourceMetrics => {
-                let resource = joined(input, &raws, 1);
-                ctx.service = resource_string(&resource, "service.name").unwrap_or_default();
-                ctx.instance = resource_string(&resource, "service.instance.id").unwrap_or_default();
-            }
-            Ty::Span | Ty::LogRecord => {
-                let (trace, span) = if ty == Ty::Span { (1, 2) } else { (9, 10) };
-                ctx.trace_id.clear();
-                ctx.span_id.clear();
-                for r in &raws {
-                    if r.wire == 2 && r.number == trace {
-                        ctx.trace_id = hex(&input[r.start..r.end]);
-                    }
-                    if r.wire == 2 && r.number == span {
-                        ctx.span_id = hex(&input[r.start..r.end]);
-                    }
-                }
-                ctx.code = code_location(input, &raws, if ty == Ty::Span { 9 } else { 6 });
-            }
-            _ => {}
+impl<'v> Walker<'v> {
+    fn message(&mut self, message_type: MessageType, input: &[u8], context: &mut Context) -> Result<Message, Error> {
+        let fields = read_fields(input)?;
+        let changes_context = message_type.sets_resource_context() || message_type.sets_record_context();
+        let saved = if changes_context { Some(context.clone()) } else { None };
+        if message_type.sets_resource_context() {
+            let resource = merged_payloads(input, &fields, field_number::RESOURCE);
+            context.service = resource_attribute(&resource, "service.name").unwrap_or_default();
+            context.instance = resource_attribute(&resource, "service.instance.id").unwrap_or_default();
+        } else if message_type.sets_record_context() {
+            let (trace_id_field, span_id_field, attributes_field) = if message_type == MessageType::Span {
+                (field_number::SPAN_TRACE_ID, field_number::SPAN_SPAN_ID, field_number::SPAN_ATTRIBUTES)
+            } else {
+                (field_number::LOG_TRACE_ID, field_number::LOG_SPAN_ID, field_number::LOG_ATTRIBUTES)
+            };
+            context.trace_id = last_id(input, &fields, trace_id_field);
+            context.span_id = last_id(input, &fields, span_id_field);
+            context.code_location = code_location(input, &fields, attributes_field);
         }
-        let mut out = Message::new();
-        for field in fields(ty) {
-            self.field(ty, *field, input, &raws, ctx, &mut out)?;
+        let mut output = Message::new();
+        for field in message_type.fields() {
+            self.field(message_type, *field, input, &fields, context, &mut output)?;
         }
-        if matches!(ty, Ty::Span | Ty::LogRecord | Ty::ResourceSpans | Ty::ResourceLogs | Ty::ResourceMetrics) {
-            *ctx = saved;
+        if let Some(saved) = saved {
+            *context = saved;
         }
-        Ok(out)
+        Ok(output)
     }
 
-    fn field(&mut self, ty: Ty, field: Field, input: &[u8], raws: &[Raw], ctx: &mut Ctx, out: &mut Message) -> Result<(), Error> {
+    fn field(&mut self, parent: MessageType, field: Field, input: &[u8], fields: &[RawField], context: &mut Context, output: &mut Message) -> Result<(), Error> {
         let mut last = None;
-        let mut any = false;
-        for r in raws {
-            if r.number != field.number {
-                continue;
+        for raw in fields.iter().filter(|raw| raw.number == field.number) {
+            if !wire_type_fits(field.kind, field.repeated, raw.wire_type) {
+                return Err(WRONG_WIRE_TYPE);
             }
-            if !fits(field.kind, field.repeated, r.wire) {
-                return Err(Error::Malformed("field of the wrong wire type"));
-            }
-            any = true;
-            last = Some(*r);
+            last = Some(raw);
             if field.repeated {
-                self.one(ty, field.kind, input, r, ctx, out)?;
+                self.occurrence(parent, field.kind, input, raw, context, output)?;
             }
         }
-        if field.repeated || !any {
+        let Some(last) = last else {
+            return Ok(());
+        };
+        if field.repeated {
             return Ok(());
         }
         match field.kind {
             Kind::Message(inner) => {
-                let merged = joined(input, raws, field.number);
-                let written = self.message(inner, &merged, ctx)?;
-                out.message(field.number, &written);
-                Ok(())
+                let written = self.message(inner, &merged_payloads(input, fields, field.number), context)?;
+                output.message(field.number, &written);
             }
-            Kind::Value(name) => {
-                let merged = joined(input, raws, field.number);
-                let written = self.any_value(&merged, name, true, ctx, 0)?;
-                out.message(field.number, &written);
-                Ok(())
+            Kind::ScannedAnyValue(name) => {
+                let written = self.any_value(&merged_payloads(input, fields, field.number), name, true, context, 0)?;
+                output.message(field.number, &written);
             }
-            _ => match last {
-                Some(r) => self.one(ty, field.kind, input, &r, ctx, out),
-                None => Ok(()),
-            },
+            _ => self.occurrence(parent, field.kind, input, last, context, output)?,
         }
-    }
-
-    /// One occurrence of a field.
-    fn one(&mut self, ty: Ty, kind: Kind, input: &[u8], r: &Raw, ctx: &mut Ctx, out: &mut Message) -> Result<(), Error> {
-        let payload = &input[r.start..r.end];
-        match kind {
-            Kind::Number(_) => {
-                out.raw(&input[r.key_start..r.end]);
-            }
-            Kind::Bytes => {
-                out.raw(&input[r.key_start..r.end]);
-            }
-            Kind::Name => {
-                text(payload)?;
-                out.raw(&input[r.key_start..r.end]);
-            }
-            Kind::Text(name) => {
-                let s = text(payload)?;
-                match self.v.text(ctx, name, s) {
-                    Some(new) => out.string(r.number, &new),
-                    None => out.raw(&input[r.key_start..r.end]),
-                };
-            }
-            Kind::Message(Ty::KeyValue) => {
-                let kv = self.key_value(payload, attributes_name(ty), true, ctx, 0)?;
-                out.message(r.number, &kv);
-            }
-            Kind::Message(inner) => {
-                let written = self.message(inner, payload, ctx)?;
-                out.message(r.number, &written);
-            }
-            Kind::Value(name) => {
-                let written = self.any_value(payload, name, true, ctx, 0)?;
-                out.message(r.number, &written);
-            }
-        }
-        let _ = r.value;
         Ok(())
     }
 
-    /// An attribute, named `{field}[{key}]`. Its value is scanned if `scan` and its key's rule
-    /// say so.
-    fn key_value(&mut self, input: &[u8], field: &str, scan: bool, ctx: &mut Ctx, depth: usize) -> Result<Message, Error> {
-        let raws = parse(input)?;
-        let mut key = "";
-        for r in &raws {
-            if r.number == 1 {
-                if r.wire != 2 {
-                    return Err(Error::Malformed("field of the wrong wire type"));
-                }
-                key = text(&input[r.start..r.end])?;
-            } else if r.number == 2 && r.wire != 2 {
-                return Err(Error::Malformed("field of the wrong wire type"));
+    fn occurrence(&mut self, parent: MessageType, kind: Kind, input: &[u8], raw: &RawField, context: &mut Context, output: &mut Message) -> Result<(), Error> {
+        let payload = raw.payload(input);
+        match kind {
+            Kind::Number(_) | Kind::Bytes => {
+                output.raw(raw.whole(input));
+            }
+            Kind::UnscannedName => {
+                utf8(payload)?;
+                output.raw(raw.whole(input));
+            }
+            Kind::ScannedText(name) => {
+                let text = utf8(payload)?;
+                match self.visitor.visit_text(context, name, text) {
+                    Some(replacement) => output.string(raw.number, &replacement),
+                    None => output.raw(raw.whole(input)),
+                };
+            }
+            Kind::Message(MessageType::KeyValue) => {
+                let written = self.key_value(payload, parent.attributes_field_name(), true, context, 0)?;
+                output.message(raw.number, &written);
+            }
+            Kind::Message(inner) => {
+                let written = self.message(inner, payload, context)?;
+                output.message(raw.number, &written);
+            }
+            Kind::ScannedAnyValue(name) => {
+                let written = self.any_value(payload, name, true, context, 0)?;
+                output.message(raw.number, &written);
             }
         }
-        let rule = self.v.rule(key);
-        let key_field = format!("{field}.key");
-        let shown = match self.v.key(ctx, &key_field, key) {
-            Some(new) => new,
-            None => key.to_string(),
-        };
-        let at = format!("{field}[{shown}]");
-        let mut out = Message::new();
-        out.string(1, &shown);
-        let has_value = raws.iter().any(|r| r.number == 2);
-        if rule == KeyRule::Redact {
-            if let Some(replacement) = self.v.redact(ctx, &at) {
-                let mut any = Message::new();
-                any.string(1, &replacement);
-                out.message(2, &any);
-                return Ok(out);
-            }
-        }
-        if has_value {
-            let value = joined(input, &raws, 2);
-            let written = self.any_value(&value, &at, scan && rule == KeyRule::Scan, ctx, depth)?;
-            out.message(2, &written);
-        }
-        Ok(out)
+        Ok(())
     }
 
-    /// An `AnyValue`: whichever member of its oneof came last, merged if it is a message.
-    fn any_value(&mut self, input: &[u8], field: &str, scan: bool, ctx: &mut Ctx, depth: usize) -> Result<Message, Error> {
+    fn key_value(&mut self, input: &[u8], field_name: &str, scan: bool, context: &mut Context, depth: usize) -> Result<Message, Error> {
+        let fields = read_fields(input)?;
+        let mut key = "";
+        for raw in &fields {
+            if raw.number == field_number::KEY {
+                if !raw.is_length_delimited() {
+                    return Err(WRONG_WIRE_TYPE);
+                }
+                key = utf8(raw.payload(input))?;
+            } else if raw.number == field_number::VALUE && !raw.is_length_delimited() {
+                return Err(WRONG_WIRE_TYPE);
+            }
+        }
+        let rule = self.visitor.key_rule(key);
+        let shown_key = self.visitor.visit_key(context, &format!("{field_name}.key"), key).unwrap_or_else(|| key.to_string());
+        let value_field_name = format!("{field_name}[{shown_key}]");
+        let mut output = Message::new();
+        output.string(field_number::KEY, &shown_key);
+        if rule == KeyRule::Redact {
+            if let Some(replacement) = self.visitor.redaction(context, &value_field_name) {
+                let mut any = Message::new();
+                any.string(any_value::STRING, &replacement);
+                output.message(field_number::VALUE, &any);
+                return Ok(output);
+            }
+        }
+        if fields.iter().any(|raw| raw.number == field_number::VALUE) {
+            let value = merged_payloads(input, &fields, field_number::VALUE);
+            let written = self.any_value(&value, &value_field_name, scan && rule == KeyRule::Scan, context, depth)?;
+            output.message(field_number::VALUE, &written);
+        }
+        Ok(output)
+    }
+
+    fn any_value(&mut self, input: &[u8], field_name: &str, scan: bool, context: &mut Context, depth: usize) -> Result<Message, Error> {
         if depth >= MAX_NESTING {
             return Err(Error::TooDeep);
         }
-        let raws = parse(input)?;
+        let fields = read_fields(input)?;
         let mut winner: Option<usize> = None;
-        let mut since = 0;
-        for (i, r) in raws.iter().enumerate() {
-            let wire_type = match r.number {
-                1 | 5 | 6 | 7 => 2,
-                2 | 3 | 8 => 0,
-                4 => 1,
-                _ => continue,
+        let mut winner_run_start = 0;
+        for (i, raw) in fields.iter().enumerate() {
+            let Some(expected) = any_value::wire_type_of(raw.number) else {
+                continue;
             };
-            if r.wire != wire_type {
-                return Err(Error::Malformed("field of the wrong wire type"));
+            if raw.wire_type != expected {
+                return Err(WRONG_WIRE_TYPE);
             }
-            match winner {
-                Some(w) if raws[w].number == r.number => {}
-                _ => since = i,
+            if winner.map(|previous| fields[previous].number) != Some(raw.number) {
+                winner_run_start = i;
             }
             winner = Some(i);
         }
-        let mut out = Message::new();
-        let Some(w) = winner else {
-            return Ok(out);
+        let mut output = Message::new();
+        let Some(winner) = winner else {
+            return Ok(output);
         };
-        let r = raws[w];
-        let payload = &input[r.start..r.end];
-        match r.number {
-            1 => {
-                let s = text(payload)?;
-                let new = if scan { self.v.text(ctx, field, s) } else { None };
-                match new {
-                    Some(new) => out.string(1, &new),
-                    None => out.raw(&input[r.key_start..r.end]),
+        let raw = fields[winner];
+        let payload = raw.payload(input);
+        match raw.number {
+            any_value::STRING => {
+                let text = utf8(payload)?;
+                let replacement = if scan { self.visitor.visit_text(context, field_name, text) } else { None };
+                match replacement {
+                    Some(replacement) => output.string(any_value::STRING, &replacement),
+                    None => output.raw(raw.whole(input)),
                 };
             }
-            7 => {
-                let new = match core::str::from_utf8(payload) {
-                    Ok(s) if scan => self.v.text(ctx, field, s),
+            any_value::BYTES => {
+                let replacement = match core::str::from_utf8(payload) {
+                    Ok(text) if scan => self.visitor.visit_text(context, field_name, text),
                     _ => None,
                 };
-                match new {
-                    Some(new) => out.bytes(7, new.as_bytes()),
-                    None => out.raw(&input[r.key_start..r.end]),
+                match replacement {
+                    Some(replacement) => output.bytes(any_value::BYTES, replacement.as_bytes()),
+                    None => output.raw(raw.whole(input)),
                 };
             }
-            5 | 6 => {
-                let mut merged = Vec::new();
-                for m in &raws[since..] {
-                    if m.number == r.number {
-                        merged.extend_from_slice(&input[m.start..m.end]);
-                    }
-                }
+            any_value::ARRAY | any_value::KEY_VALUE_LIST => {
+                let merged = merged_payloads(input, &fields[winner_run_start..], raw.number);
                 let mut list = Message::new();
-                for item in parse(&merged)? {
-                    if item.number != 1 {
+                for item in read_fields(&merged)? {
+                    if item.number != field_number::LIST_VALUES {
                         continue;
                     }
-                    if item.wire != 2 {
-                        return Err(Error::Malformed("field of the wrong wire type"));
+                    if !item.is_length_delimited() {
+                        return Err(WRONG_WIRE_TYPE);
                     }
-                    let inner = &merged[item.start..item.end];
-                    let written = if r.number == 5 {
-                        self.any_value(inner, &format!("{field}[]"), scan, ctx, depth + 1)?
+                    let inner = item.payload(&merged);
+                    let written = if raw.number == any_value::ARRAY {
+                        self.any_value(inner, &format!("{field_name}[]"), scan, context, depth + 1)?
                     } else {
-                        self.key_value(inner, field, scan, ctx, depth + 1)?
+                        self.key_value(inner, field_name, scan, context, depth + 1)?
                     };
-                    list.message(1, &written);
+                    list.message(field_number::LIST_VALUES, &written);
                 }
-                out.message(r.number, &list);
+                output.message(raw.number, &list);
             }
             _ => {
-                out.raw(&input[r.key_start..r.end]);
+                output.raw(raw.whole(input));
             }
         }
-        Ok(out)
+        Ok(output)
     }
 }

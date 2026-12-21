@@ -14,7 +14,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use json::Value;
-use otlp::{Ctx, KeyRule, Visitor};
+use otlp::{Context, KeyRule, Visitor};
 
 use engine::{self as detect, Hit};
 use engine::Policy;
@@ -79,13 +79,13 @@ impl<'a> Collect<'a> {
 }
 
 impl<'a> Visitor for Collect<'a> {
-    fn rule(&self, key: &str) -> KeyRule {
+    fn key_rule(&self, key: &str) -> KeyRule {
         rule(self.policy, key)
     }
 
-    fn text(&mut self, ctx: &Ctx, _: &str, text: &str) -> Option<String> {
+    fn visit_text(&mut self, ctx: &Context, _: &str, text: &str) -> Option<String> {
         // Where in the code it came from goes into findings, so it is scanned too.
-        self.add(&ctx.code);
+        self.add(&ctx.code_location);
         match split(text) {
             Some((prefix, value)) => {
                 self.add(prefix);
@@ -96,14 +96,14 @@ impl<'a> Visitor for Collect<'a> {
         None
     }
 
-    fn key(&mut self, ctx: &Ctx, _: &str, key: &str) -> Option<String> {
-        self.add(&ctx.code);
+    fn visit_key(&mut self, ctx: &Context, _: &str, key: &str) -> Option<String> {
+        self.add(&ctx.code_location);
         self.add(key);
         None
     }
 
-    fn redact(&mut self, ctx: &Ctx, _: &str) -> Option<String> {
-        self.add(&ctx.code);
+    fn redaction(&mut self, ctx: &Context, _: &str) -> Option<String> {
+        self.add(&ctx.code_location);
         None
     }
 }
@@ -145,13 +145,13 @@ impl<'a> Apply<'a> {
         Apply { policy, hits: texts.into_iter().zip(hits).collect(), redact, findings: BTreeMap::new() }
     }
 
-    fn record(&mut self, ctx: &Ctx, field: &str, entity: &str, detector: &str, n: u64, score: f64) {
+    fn record(&mut self, ctx: &Context, field: &str, entity: &str, detector: &str, n: u64, score: f64) {
         let at = Where {
             signal: ctx.signal.name(),
             service: ctx.service.clone(),
             instance: ctx.instance.clone(),
             field: field.to_string(),
-            code: self.location(&ctx.code),
+            code: self.location(&ctx.code_location),
             entity: entity.to_string(),
             detector: detector.to_string(),
         };
@@ -172,7 +172,7 @@ impl<'a> Apply<'a> {
     }
 
     /// The text with its detections applied, if any; in a key, only those it accepts there.
-    fn apply(&mut self, text: &str, field: &str, ctx: &Ctx, in_key: bool) -> Option<String> {
+    fn apply(&mut self, text: &str, field: &str, ctx: &Context, in_key: bool) -> Option<String> {
         let found = self.hits.get(text)?;
         let hits: Vec<Hit> = found.iter().filter(|h| !in_key || self.policy.accepts_in_key(&h.entity)).cloned().collect();
         if hits.is_empty() {
@@ -194,7 +194,7 @@ impl<'a> Apply<'a> {
     }
 
     /// Applies detections and key rules to each string of a JSON value. Whether it changed.
-    fn json(&mut self, value: &mut Value, field: &str, ctx: &Ctx) -> bool {
+    fn json(&mut self, value: &mut Value, field: &str, ctx: &Context) -> bool {
         match value {
             Value::String(s) => match self.apply(s, field, ctx, false) {
                 Some(new) => {
@@ -240,11 +240,11 @@ impl<'a> Apply<'a> {
 }
 
 impl<'a> Visitor for Apply<'a> {
-    fn rule(&self, key: &str) -> KeyRule {
+    fn key_rule(&self, key: &str) -> KeyRule {
         rule(self.policy, key)
     }
 
-    fn text(&mut self, ctx: &Ctx, field: &str, text: &str) -> Option<String> {
+    fn visit_text(&mut self, ctx: &Context, field: &str, text: &str) -> Option<String> {
         let Some((prefix, mut value)) = split(text) else {
             return self.apply(text, field, ctx, false);
         };
@@ -259,11 +259,11 @@ impl<'a> Visitor for Apply<'a> {
         Some(out)
     }
 
-    fn key(&mut self, ctx: &Ctx, field: &str, key: &str) -> Option<String> {
+    fn visit_key(&mut self, ctx: &Context, field: &str, key: &str) -> Option<String> {
         self.apply(key, field, ctx, true)
     }
 
-    fn redact(&mut self, ctx: &Ctx, field: &str) -> Option<String> {
+    fn redaction(&mut self, ctx: &Context, field: &str) -> Option<String> {
         self.record(ctx, field, "SENSITIVE_KEY", "policy.keys.redact", 1, 1.0);
         if self.redact { Some(REDACTED.to_string()) } else { None }
     }

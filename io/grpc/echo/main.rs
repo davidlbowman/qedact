@@ -14,7 +14,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use grpc::{code, Call, Limits, Status};
-use otlp::{Ctx, KeyRule, Signal, Visitor};
+use otlp::{Context, KeyRule, Signal, Visitor};
 
 /// Counts what a request holds: its texts by field, its keys, and its distinct services.
 #[derive(Default)]
@@ -28,10 +28,10 @@ struct Count {
 }
 
 impl Visitor for Count {
-    fn rule(&self, _: &str) -> KeyRule {
+    fn key_rule(&self, _: &str) -> KeyRule {
         KeyRule::Scan
     }
-    fn text(&mut self, ctx: &Ctx, field: &str, _: &str) -> Option<String> {
+    fn visit_text(&mut self, ctx: &Context, field: &str, _: &str) -> Option<String> {
         self.texts += 1;
         match field {
             "span.name" => self.spans += 1,
@@ -44,11 +44,11 @@ impl Visitor for Count {
         }
         None
     }
-    fn key(&mut self, _: &Ctx, _: &str, _: &str) -> Option<String> {
+    fn visit_key(&mut self, _: &Context, _: &str, _: &str) -> Option<String> {
         self.keys += 1;
         None
     }
-    fn redact(&mut self, _: &Ctx, _: &str) -> Option<String> {
+    fn redaction(&mut self, _: &Context, _: &str) -> Option<String> {
         None
     }
 }
@@ -117,7 +117,7 @@ fn main() {
         if let Some(c) = fail {
             return Err(Status::new(c, "echo_otlp was told to fail"));
         }
-        Ok(otlp::response(signal, None))
+        Ok(otlp::encode_response(None))
     };
     if let Err(e) = grpc::serve(&listen, connections, Limits::new(max << 20), idle, &grpc::OTLP_METHODS, handler) {
         eprintln!("echo_otlp: listen on {listen}: {e}");

@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use engine::Policy;
 use json::Value;
-use otlp::{Ctx, KeyRule, Signal, Visitor};
+use otlp::{Context, KeyRule, Signal, Visitor};
 
 /// The text before the JSON, and the JSON, when the text from its first `{` or `[` on is JSON.
 fn split(text: &str) -> Option<(&str, Value)> {
@@ -50,7 +50,7 @@ impl<'a> Collect<'a> {
 }
 
 impl<'a> Visitor for Collect<'a> {
-    fn rule(&self, key: &str) -> KeyRule {
+    fn key_rule(&self, key: &str) -> KeyRule {
         if self.policy.redacts_key(key) {
             KeyRule::Redact
         } else if self.policy.skips_key(key) {
@@ -60,8 +60,8 @@ impl<'a> Visitor for Collect<'a> {
         }
     }
 
-    fn text(&mut self, ctx: &Ctx, _: &str, text: &str) -> Option<String> {
-        self.add(&ctx.code);
+    fn visit_text(&mut self, ctx: &Context, _: &str, text: &str) -> Option<String> {
+        self.add(&ctx.code_location);
         match split(text) {
             Some((prefix, value)) => {
                 self.add(prefix);
@@ -72,14 +72,14 @@ impl<'a> Visitor for Collect<'a> {
         None
     }
 
-    fn key(&mut self, ctx: &Ctx, _: &str, key: &str) -> Option<String> {
-        self.add(&ctx.code);
+    fn visit_key(&mut self, ctx: &Context, _: &str, key: &str) -> Option<String> {
+        self.add(&ctx.code_location);
         self.add(key);
         None
     }
 
-    fn redact(&mut self, ctx: &Ctx, _: &str) -> Option<String> {
-        self.add(&ctx.code);
+    fn redaction(&mut self, ctx: &Context, _: &str) -> Option<String> {
+        self.add(&ctx.code_location);
         None
     }
 }

@@ -1,12 +1,10 @@
 load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 
-# OTLP's protobuf messages, walked on the wire: every string reached, and the message written
-# back in a canonical form.
 rattle_library(
     name = "otlp",
     visibility = ["//visibility:public"],
     const_eval = True,
-    deps = ["//io/json", "//io/wire", "@rattle//library/std"],
+    deps = ["//io/hex", "//io/json", "//io/wire", "@rattle//library/std"],
 )
 
 rattle_test(name = "tests", crate = ":otlp")
