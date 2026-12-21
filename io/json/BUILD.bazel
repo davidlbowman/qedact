@@ -1,10 +1,9 @@
 load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 
-# JSON (RFC 8259): a parser that keeps numbers' text, and a printer.
 rattle_library(
     name = "json",
     visibility = ["//visibility:public"],
-    deps = ["@rattle//library/std"],
+    deps = ["//io/hex", "@rattle//library/std"],
 )
 
 rattle_test(name = "tests", crate = ":json")

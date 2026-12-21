@@ -1,6 +1,5 @@
 load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 
-# The part of TOML 1.0 that configuration files use, read into JSON values.
 rattle_library(
     name = "toml",
     visibility = ["//visibility:public"],

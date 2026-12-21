@@ -1,8 +1,3 @@
-//! TOML 1.0, as configuration files use it, read into [`json::Value`]s: tables (`[a.b]`),
-//! arrays of tables (`[[a]]`), bare, quoted and dotted keys, basic and literal strings (not the
-//! multi-line forms), integers, floats, booleans, arrays and inline tables. Dates are refused, as
-//! is a key defined twice. A number keeps its text, as JSON's do.
-
 use json::Value;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -12,101 +7,83 @@ pub struct Error {
 }
 
 pub fn parse(text: &str) -> Result<Value, Error> {
-    let mut p = Parser { bytes: text.as_bytes(), at: 0, line: 1 };
+    let mut parser = Parser { bytes: text.as_bytes(), at: 0, line: 1 };
     let mut root = Value::Object(Vec::new());
-    // The path of the table that key-value lines go into, and whether its last part is an array
-    // of tables, whose last element is meant.
-    let mut current: Vec<String> = Vec::new();
-    let mut tables: Vec<Vec<String>> = Vec::new();
+    let mut current_table: Vec<String> = Vec::new();
+    let mut defined_tables: Vec<Vec<String>> = Vec::new();
     loop {
-        p.blank();
-        match p.peek() {
+        parser.skip_blank_lines();
+        match parser.peek() {
             None => return Ok(root),
             Some(b'[') => {
-                p.at += 1;
-                let array = p.peek() == Some(b'[');
-                if array {
-                    p.at += 1;
-                }
-                p.space();
-                let path = p.key_path()?;
-                p.space();
-                p.expect(b']')?;
-                if array {
-                    p.expect(b']')?;
-                }
-                p.end_of_line()?;
-                if array {
-                    let parent = table_at(&mut root, &path[..path.len() - 1], p.line)?;
-                    let last = &path[path.len() - 1];
-                    match lookup(parent, last) {
-                        None => insert(parent, last, Value::Array(vec![Value::Object(Vec::new())])),
+                let (path, is_array_of_tables) = parser.table_header()?;
+                if is_array_of_tables {
+                    let (parent_path, name) = split_last(&path);
+                    let parent = table_at_path(&mut root, parent_path, parser.line)?;
+                    match member_mut(parent, name) {
+                        None => add_member(parent, name, Value::Array(vec![Value::Object(Vec::new())])),
                         Some(Value::Array(items)) => items.push(Value::Object(Vec::new())),
-                        Some(_) => return Err(p.error(&format!("{last} is not an array of tables"))),
+                        Some(_) => return Err(parser.error(&format!("{name} is not an array of tables"))),
                     }
                 } else {
-                    if tables.contains(&path) {
-                        return Err(p.error(&format!("table [{}] is defined twice", path.join("."))));
+                    if defined_tables.contains(&path) {
+                        return Err(parser.error(&format!("table [{}] is defined twice", path.join("."))));
                     }
-                    tables.push(path.clone());
-                    table_at(&mut root, &path, p.line)?;
+                    defined_tables.push(path.clone());
+                    table_at_path(&mut root, &path, parser.line)?;
                 }
-                current = path;
+                current_table = path;
             }
             Some(_) => {
-                let path = p.key_path()?;
-                p.space();
-                p.expect(b'=')?;
-                p.space();
-                let value = p.value()?;
-                p.end_of_line()?;
-                let line = p.line;
-                let mut full = current.clone();
-                full.extend_from_slice(&path[..path.len() - 1]);
-                let table = table_at(&mut root, &full, line)?;
-                let key = &path[path.len() - 1];
-                if lookup(table, key).is_some() {
-                    return Err(Error { line, reason: format!("{key} is defined twice") });
-                }
-                insert(table, key, value);
+                let (key_path, value) = parser.key_value()?;
+                parser.end_of_line()?;
+                let mut full_path = current_table.clone();
+                full_path.extend(key_path);
+                define(&mut root, &full_path, value, parser.line)?;
             }
         }
     }
 }
 
-fn lookup<'a>(table: &'a mut Value, key: &str) -> Option<&'a mut Value> {
+fn split_last(path: &[String]) -> (&[String], &str) {
+    let (last, parents) = path.split_last().expect("a key path has at least one key");
+    (parents, last)
+}
+
+fn member_mut<'a>(table: &'a mut Value, key: &str) -> Option<&'a mut Value> {
     match table {
-        Value::Object(members) => {
-            for (k, v) in members.iter_mut() {
-                if k == key {
-                    return Some(v);
-                }
-            }
-            None
-        }
+        Value::Object(members) => members.iter_mut().find(|(name, _)| name == key).map(|(_, value)| value),
         _ => None,
     }
 }
 
-fn insert(table: &mut Value, key: &str, value: Value) {
+fn add_member(table: &mut Value, key: &str, value: Value) {
     if let Value::Object(members) = table {
         members.push((key.to_string(), value));
     }
 }
 
-/// The table at `path`, made if it isn't there. A part that is an array of tables means its
-/// last element.
-fn table_at<'a>(root: &'a mut Value, path: &[String], line: usize) -> Result<&'a mut Value, Error> {
+fn define(root: &mut Value, path: &[String], value: Value, line: usize) -> Result<(), Error> {
+    let (table_path, key) = split_last(path);
+    let table = table_at_path(root, table_path, line)?;
+    if member_mut(table, key).is_some() {
+        return Err(Error { line, reason: format!("{key} is defined twice") });
+    }
+    add_member(table, key, value);
+    Ok(())
+}
+
+fn table_at_path<'a>(root: &'a mut Value, path: &[String], line: usize) -> Result<&'a mut Value, Error> {
     let mut table = root;
-    for part in path {
-        if lookup(table, part).is_none() {
-            insert(table, part, Value::Object(Vec::new()));
+    for name in path {
+        if member_mut(table, name).is_none() {
+            add_member(table, name, Value::Object(Vec::new()));
         }
-        let next = lookup(table, part).unwrap();
-        table = match next {
-            Value::Array(items) if matches!(items.last(), Some(Value::Object(_))) => items.last_mut().unwrap(),
-            Value::Object(_) => next,
-            _ => return Err(Error { line, reason: format!("{part} is not a table") }),
+        let member = member_mut(table, name).expect("the member was just added");
+        table = match member {
+            Value::Array(items) if matches!(items.last(), Some(Value::Object(_))) => items.last_mut().expect("the array is not empty"),
+            Value::Object(_) => member,
+            _ => return Err(Error { line, reason: format!("{name} is not a table") }),
         };
     }
     Ok(table)
@@ -124,26 +101,29 @@ impl<'a> Parser<'a> {
     }
 
     fn peek(&self) -> Option<u8> {
-        if self.at < self.bytes.len() { Some(self.bytes[self.at]) } else { None }
+        self.bytes.get(self.at).copied()
     }
 
-    fn expect(&mut self, b: u8) -> Result<(), Error> {
-        if self.peek() == Some(b) {
+    fn rest_starts_with(&self, prefix: &[u8]) -> bool {
+        self.bytes[self.at..].starts_with(prefix)
+    }
+
+    fn expect(&mut self, expected: u8) -> Result<(), Error> {
+        if self.peek() == Some(expected) {
             self.at += 1;
             Ok(())
         } else {
-            Err(self.error(&format!("expected {}", b as char)))
+            Err(self.error(&format!("expected {}", expected as char)))
         }
     }
 
-    /// Spaces and tabs.
-    fn space(&mut self) {
-        while matches!(self.peek(), Some(b' ') | Some(b'\t')) {
+    fn skip_spaces(&mut self) {
+        while matches!(self.peek(), Some(b' ' | b'\t')) {
             self.at += 1;
         }
     }
 
-    fn comment(&mut self) {
+    fn skip_comment(&mut self) {
         if self.peek() == Some(b'#') {
             while !matches!(self.peek(), None | Some(b'\n')) {
                 self.at += 1;
@@ -151,11 +131,10 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Whitespace, comments and line ends.
-    fn blank(&mut self) {
+    fn skip_blank_lines(&mut self) {
         loop {
-            self.space();
-            self.comment();
+            self.skip_spaces();
+            self.skip_comment();
             match self.peek() {
                 Some(b'\n') => {
                     self.at += 1;
@@ -168,8 +147,8 @@ impl<'a> Parser<'a> {
     }
 
     fn end_of_line(&mut self) -> Result<(), Error> {
-        self.space();
-        self.comment();
+        self.skip_spaces();
+        self.skip_comment();
         if self.peek() == Some(b'\r') {
             self.at += 1;
         }
@@ -184,15 +163,41 @@ impl<'a> Parser<'a> {
         }
     }
 
+    fn table_header(&mut self) -> Result<(Vec<String>, bool), Error> {
+        self.expect(b'[')?;
+        let is_array_of_tables = self.peek() == Some(b'[');
+        if is_array_of_tables {
+            self.at += 1;
+        }
+        self.skip_spaces();
+        let path = self.key_path()?;
+        self.skip_spaces();
+        self.expect(b']')?;
+        if is_array_of_tables {
+            self.expect(b']')?;
+        }
+        self.end_of_line()?;
+        Ok((path, is_array_of_tables))
+    }
+
+    fn key_value(&mut self) -> Result<(Vec<String>, Value), Error> {
+        let path = self.key_path()?;
+        self.skip_spaces();
+        self.expect(b'=')?;
+        self.skip_spaces();
+        let value = self.value()?;
+        Ok((path, value))
+    }
+
     fn key_path(&mut self) -> Result<Vec<String>, Error> {
         let mut path = vec![self.key()?];
         loop {
-            self.space();
+            self.skip_spaces();
             if self.peek() != Some(b'.') {
                 return Ok(path);
             }
             self.at += 1;
-            self.space();
+            self.skip_spaces();
             path.push(self.key()?);
         }
     }
@@ -203,12 +208,8 @@ impl<'a> Parser<'a> {
             Some(b'\'') => self.literal_string(),
             _ => {
                 let start = self.at;
-                while let Some(b) = self.peek() {
-                    if b.is_ascii_alphanumeric() || b == b'_' || b == b'-' {
-                        self.at += 1;
-                    } else {
-                        break;
-                    }
+                while matches!(self.peek(), Some(byte) if byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-') {
+                    self.at += 1;
                 }
                 if self.at == start {
                     return Err(self.error("expected a key"));
@@ -220,77 +221,17 @@ impl<'a> Parser<'a> {
 
     fn value(&mut self) -> Result<Value, Error> {
         match self.peek() {
-            Some(b'"') => {
-                if self.bytes[self.at..].starts_with(b"\"\"\"") {
-                    return Err(self.error("multi-line strings aren't supported"));
-                }
-                self.basic_string().map(Value::String)
-            }
-            Some(b'\'') => {
-                if self.bytes[self.at..].starts_with(b"'''") {
-                    return Err(self.error("multi-line strings aren't supported"));
-                }
-                self.literal_string().map(Value::String)
-            }
-            Some(b'[') => {
-                self.at += 1;
-                let mut items = Vec::new();
-                loop {
-                    self.blank();
-                    if self.peek() == Some(b']') {
-                        self.at += 1;
-                        return Ok(Value::Array(items));
-                    }
-                    items.push(self.value()?);
-                    self.blank();
-                    match self.peek() {
-                        Some(b',') => self.at += 1,
-                        Some(b']') => {
-                            self.at += 1;
-                            return Ok(Value::Array(items));
-                        }
-                        _ => return Err(self.error("expected , or ]")),
-                    }
-                }
-            }
-            Some(b'{') => {
-                self.at += 1;
-                let mut table = Value::Object(Vec::new());
-                self.space();
-                if self.peek() == Some(b'}') {
-                    self.at += 1;
-                    return Ok(table);
-                }
-                loop {
-                    self.space();
-                    let path = self.key_path()?;
-                    self.space();
-                    self.expect(b'=')?;
-                    self.space();
-                    let value = self.value()?;
-                    let line = self.line;
-                    let inner = table_at(&mut table, &path[..path.len() - 1], line)?;
-                    let key = &path[path.len() - 1];
-                    if lookup(inner, key).is_some() {
-                        return Err(self.error(&format!("{key} is defined twice")));
-                    }
-                    insert(inner, key, value);
-                    self.space();
-                    match self.peek() {
-                        Some(b',') => self.at += 1,
-                        Some(b'}') => {
-                            self.at += 1;
-                            return Ok(table);
-                        }
-                        _ => return Err(self.error("expected , or }")),
-                    }
-                }
-            }
-            Some(b't') if self.bytes[self.at..].starts_with(b"true") => {
+            Some(b'"') if self.rest_starts_with(b"\"\"\"") => Err(self.error("multi-line strings aren't supported")),
+            Some(b'\'') if self.rest_starts_with(b"'''") => Err(self.error("multi-line strings aren't supported")),
+            Some(b'"') => self.basic_string().map(Value::String),
+            Some(b'\'') => self.literal_string().map(Value::String),
+            Some(b'[') => self.array(),
+            Some(b'{') => self.inline_table(),
+            Some(b't') if self.rest_starts_with(b"true") => {
                 self.at += 4;
                 Ok(Value::Bool(true))
             }
-            Some(b'f') if self.bytes[self.at..].starts_with(b"false") => {
+            Some(b'f') if self.rest_starts_with(b"false") => {
                 self.at += 5;
                 Ok(Value::Bool(false))
             }
@@ -299,21 +240,62 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn number(&mut self) -> Result<Value, Error> {
-        let start = self.at;
-        while let Some(b) = self.peek() {
-            if b.is_ascii_alphanumeric() || b == b'+' || b == b'-' || b == b'.' || b == b'_' {
+    fn array(&mut self) -> Result<Value, Error> {
+        self.at += 1;
+        let mut items = Vec::new();
+        loop {
+            self.skip_blank_lines();
+            if self.peek() == Some(b']') {
                 self.at += 1;
-            } else {
-                break;
+                return Ok(Value::Array(items));
+            }
+            items.push(self.value()?);
+            self.skip_blank_lines();
+            match self.peek() {
+                Some(b',') => self.at += 1,
+                Some(b']') => {
+                    self.at += 1;
+                    return Ok(Value::Array(items));
+                }
+                _ => return Err(self.error("expected , or ]")),
             }
         }
-        let raw: String = String::from_utf8_lossy(&self.bytes[start..self.at]).chars().filter(|c| *c != '_').collect();
-        let text = raw.strip_prefix('+').unwrap_or(&raw);
-        // TOML allows leading zeros nowhere, as JSON doesn't; JSON's grammar checks the rest.
-        match json::parse(text) {
-            Ok(Value::Number(n)) => Ok(Value::Number(n)),
-            _ => Err(self.error(&format!("{raw} is not a value that this reader takes"))),
+    }
+
+    fn inline_table(&mut self) -> Result<Value, Error> {
+        self.at += 1;
+        let mut table = Value::Object(Vec::new());
+        self.skip_spaces();
+        if self.peek() == Some(b'}') {
+            self.at += 1;
+            return Ok(table);
+        }
+        loop {
+            self.skip_spaces();
+            let (path, value) = self.key_value()?;
+            define(&mut table, &path, value, self.line)?;
+            self.skip_spaces();
+            match self.peek() {
+                Some(b',') => self.at += 1,
+                Some(b'}') => {
+                    self.at += 1;
+                    return Ok(table);
+                }
+                _ => return Err(self.error("expected , or }")),
+            }
+        }
+    }
+
+    fn number(&mut self) -> Result<Value, Error> {
+        let start = self.at;
+        while matches!(self.peek(), Some(byte) if byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'-' | b'.' | b'_')) {
+            self.at += 1;
+        }
+        let written: String = String::from_utf8_lossy(&self.bytes[start..self.at]).chars().filter(|character| *character != '_').collect();
+        let unsigned = written.strip_prefix('+').unwrap_or(&written);
+        match json::parse(unsigned) {
+            Ok(Value::Number(digits)) => Ok(Value::Number(digits)),
+            _ => Err(self.error(&format!("{written} is not a value that this reader takes"))),
         }
     }
 
@@ -334,10 +316,9 @@ impl<'a> Parser<'a> {
         if self.at > self.bytes.len() {
             return Err(self.error("unterminated string"));
         }
-        // TOML's escapes are JSON's, but for \e, \xHH and \UHHHHHHHH, which are refused.
-        let text = String::from_utf8_lossy(&self.bytes[start..self.at]).to_string();
-        match json::parse(&text) {
-            Ok(Value::String(s)) => Ok(s),
+        let quoted_with_json_escapes = String::from_utf8_lossy(&self.bytes[start..self.at]).to_string();
+        match json::parse(&quoted_with_json_escapes) {
+            Ok(Value::String(text)) => Ok(text),
             _ => Err(self.error("bad string")),
         }
     }
@@ -352,9 +333,9 @@ impl<'a> Parser<'a> {
                 Some(_) => self.at += 1,
             }
         }
-        let s = core::str::from_utf8(&self.bytes[start..self.at]).map_err(|_| self.error("string is not UTF-8"))?.to_string();
+        let text = core::str::from_utf8(&self.bytes[start..self.at]).map_err(|_| self.error("string is not UTF-8"))?.to_string();
         self.at += 1;
-        Ok(s)
+        Ok(text)
     }
 }
 
@@ -385,20 +366,20 @@ labels = { PER = "PERSON", "B" = 'x' }
 [[models]]
 name = "b"
 "#;
-        let v = parse(text).unwrap();
-        assert_eq!(v.get("title").and_then(|t| t.as_str()), Some("qedact"));
-        let redact = v.get("keys").and_then(|k| k.get("redact")).and_then(|r| r.as_array()).unwrap();
+        let config = parse(text).unwrap();
+        assert_eq!(config.get("title").and_then(Value::as_str), Some("qedact"));
+        let redact = config.get("keys").and_then(|keys| keys.get("redact")).and_then(Value::as_array).unwrap();
         assert_eq!(redact[0].as_str(), Some("(?i)address"));
         assert_eq!(redact[1].as_str(), Some("enduser\\..*"));
-        let detect = v.get("detect").unwrap();
-        assert_eq!(detect.get("min_length").and_then(|n| n.as_u64()), Some(3));
-        assert_eq!(detect.get("on").and_then(|b| b.as_bool()), Some(true));
-        let url = detect.get("entity_thresholds").and_then(|t| t.get("URL")).and_then(|n| n.as_f64()).unwrap();
+        let detect = config.get("detect").unwrap();
+        assert_eq!(detect.get("min_length").and_then(Value::as_u64), Some(3));
+        assert_eq!(detect.get("on").and_then(Value::as_bool), Some(true));
+        let url = detect.get("entity_thresholds").and_then(|thresholds| thresholds.get("URL")).and_then(Value::as_f64).unwrap();
         assert!(url > 0.59 && url < 0.61);
-        let models = v.get("models").and_then(|m| m.as_array()).unwrap();
+        let models = config.get("models").and_then(Value::as_array).unwrap();
         assert_eq!(models.len(), 2);
-        assert_eq!(models[0].get("labels").and_then(|l| l.get("PER")).and_then(|p| p.as_str()), Some("PERSON"));
-        assert_eq!(models[1].get("name").and_then(|n| n.as_str()), Some("b"));
+        assert_eq!(models[0].get("labels").and_then(|labels| labels.get("PER")).and_then(Value::as_str), Some("PERSON"));
+        assert_eq!(models[1].get("name").and_then(Value::as_str), Some("b"));
     }
 
     #[test]
@@ -411,13 +392,15 @@ name = "b"
         assert!(parse("a = 1 b = 2").is_err());
         assert_eq!(parse("a = 1 b").unwrap_err().line, 1);
         assert!(parse("a = 'x\nb = 1").is_err());
+        assert!(parse("t = { a = 1, a = 2 }").is_err());
     }
 
     #[test]
     fn reads_dotted_keys() {
-        let v = parse("a.b = 1\n[x.y]\nz.w = 'q'").unwrap();
-        assert_eq!(v.get("a").and_then(|a| a.get("b")).and_then(|b| b.as_u64()), Some(1));
-        assert_eq!(v.get("x").and_then(|x| x.get("y")).and_then(|y| y.get("z")).and_then(|z| z.get("w")).and_then(|w| w.as_str()), Some("q"));
-        assert_eq!(parse("n = 1_000").unwrap().get("n").and_then(|n| n.as_u64()), Some(1000));
+        let config = parse("a.b = 1\n[x.y]\nz.w = 'q'").unwrap();
+        assert_eq!(config.get("a").and_then(|a| a.get("b")).and_then(Value::as_u64), Some(1));
+        let nested = config.get("x").and_then(|x| x.get("y")).and_then(|y| y.get("z")).and_then(|z| z.get("w"));
+        assert_eq!(nested.and_then(Value::as_str), Some("q"));
+        assert_eq!(parse("n = 1_000").unwrap().get("n").and_then(Value::as_u64), Some(1000));
     }
 }
