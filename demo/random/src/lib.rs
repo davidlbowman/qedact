@@ -1,0 +1,105 @@
+const GOLDEN_GAMMA: u64 = 0x9E37_79B9_7F4A_7C15;
+const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
+const LOWERCASE_ALPHANUMERICS: &[u8; 36] = b"abcdefghijklmnopqrstuvwxyz0123456789";
+
+pub struct SplitMix64 {
+    state: u64,
+}
+
+impl SplitMix64 {
+    pub fn new(state: u64) -> SplitMix64 {
+        SplitMix64 { state }
+    }
+
+    pub fn next_u64(&mut self) -> u64 {
+        self.state = self.state.wrapping_add(GOLDEN_GAMMA);
+        let mut z = self.state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    pub fn below(&mut self, bound: u64) -> u64 {
+        if bound == 0 {
+            return 0;
+        }
+        self.next_u64() % bound
+    }
+
+    pub fn between(&mut self, low: u64, high_inclusive: u64) -> u64 {
+        low + self.below(high_inclusive - low + 1)
+    }
+
+    pub fn chance(&mut self, probability: f64) -> bool {
+        ((self.next_u64() >> 11) as f64) / ((1u64 << 53) as f64) < probability
+    }
+
+    pub fn percent_chance(&mut self, percent: u64) -> bool {
+        self.below(100) < percent
+    }
+
+    pub fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
+        &items[self.below(items.len() as u64) as usize]
+    }
+
+    pub fn digits(&mut self, count: usize) -> String {
+        (0..count).map(|_| (b'0' + self.below(10) as u8) as char).collect()
+    }
+
+    pub fn number(&mut self, digit_count: usize) -> String {
+        let mut number = String::with_capacity(digit_count);
+        number.push((b'1' + self.below(9) as u8) as char);
+        number.push_str(&self.digits(digit_count - 1));
+        number
+    }
+
+    pub fn uppercase_letters(&mut self, count: usize) -> String {
+        (0..count).map(|_| (b'A' + self.below(26) as u8) as char).collect()
+    }
+
+    pub fn hex_digits(&mut self, count: usize) -> String {
+        (0..count).map(|_| *self.pick(HEX_DIGITS) as char).collect()
+    }
+
+    pub fn lowercase_alphanumerics(&mut self, count: usize) -> String {
+        (0..count).map(|_| *self.pick(LOWERCASE_ALPHANUMERICS) as char).collect()
+    }
+
+    pub fn bytes(&mut self, count: usize) -> Vec<u8> {
+        (0..count).map(|_| self.next_u64() as u8).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SplitMix64;
+
+    #[test]
+    fn matches_the_reference_splitmix64_sequence() {
+        let mut random = SplitMix64::new(1234567);
+        assert_eq!(random.next_u64(), 6457827717110365317);
+        assert_eq!(random.next_u64(), 3203168211198807973);
+    }
+
+    #[test]
+    fn the_same_state_gives_the_same_draws() {
+        let draws = |state| {
+            let mut random = SplitMix64::new(state);
+            (random.digits(8), random.hex_digits(8), random.between(5, 9))
+        };
+        assert_eq!(draws(7), draws(7));
+    }
+
+    #[test]
+    fn numbers_never_start_with_zero() {
+        let mut random = SplitMix64::new(0);
+        for _ in 0..200 {
+            assert!(!random.number(3).starts_with('0'));
+        }
+    }
+
+    #[test]
+    fn below_zero_is_zero() {
+        assert_eq!(SplitMix64::new(9).below(0), 0);
+    }
+}
