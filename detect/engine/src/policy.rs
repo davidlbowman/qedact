@@ -5,7 +5,7 @@ const DEFAULT_SCORE_THRESHOLD: f64 = 0.4;
 const DEFAULT_TEMPLATE_CACHE: usize = 100_000;
 const DEFAULT_GATE_WORDS: usize = 200_000;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Model {
     pub name: String,
     pub path: String,

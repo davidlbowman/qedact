@@ -79,6 +79,11 @@ impl Detector {
         }
     }
 
+    pub fn forget_answers(&self) {
+        self.cache.lock().unwrap().clear();
+        self.template_answers.lock().unwrap().clear();
+    }
+
     pub fn model_names(&self) -> Vec<String> {
         self.models.iter().map(|loaded| loaded.config.name.clone()).collect()
     }
@@ -272,6 +277,22 @@ mod tests {
 
     fn hit(start: usize, end: usize, entity: &str, score: f64) -> Hit {
         Hit { start, end, entity: entity.to_string(), score, detector: "test".to_string() }
+    }
+
+    #[test]
+    fn forgotten_answers_are_detected_again_under_the_new_policy() {
+        let detector = Detector::patterns_only(100);
+        let texts = vec!["call 212-555-0123 or mail ada@example.org".to_string()];
+        let everything = Policy::parse("").unwrap();
+        let (hits, _) = detector.analyze(&texts, &everything);
+        assert!(hits[0].iter().any(|hit| hit.entity == "EMAIL_ADDRESS"));
+        let ignoring_email = Policy::parse("[detect]\nignore_entities = ['EMAIL_ADDRESS']").unwrap();
+        let (_, stats) = detector.analyze(&texts, &ignoring_email);
+        assert_eq!(stats.cached, 1);
+        detector.forget_answers();
+        let (hits, stats) = detector.analyze(&texts, &ignoring_email);
+        assert_eq!(stats.cached, 0);
+        assert!(!hits[0].iter().any(|hit| hit.entity == "EMAIL_ADDRESS"));
     }
 
     #[test]

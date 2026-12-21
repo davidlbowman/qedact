@@ -39,6 +39,10 @@ impl<V: Clone> RecentCache<V> {
         self.clock += 1;
         self.entries.insert(key.to_string(), (value, self.clock));
     }
+
+    pub fn clear(&mut self) {
+        self.entries.clear();
+    }
 }
 
 #[cfg(test)]
