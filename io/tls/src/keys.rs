@@ -1,10 +1,9 @@
-//! Public keys and signatures, as X.509 and TLS 1.3 name them, and private keys from PKCS #8
-//! or SEC1.
-
-use crate::der::{self, Der};
+use crate::der::{self, DerReader};
 use crate::error::Error;
+use crate::pem;
 use crypto::curve25519::{ed25519_verify, Ed25519Key};
-use crypto::ec::{self, Curve, Hash, P256Key};
+use crypto::ec::{self, Curve, P256Key};
+use crypto::sha2::Hash;
 use crypto::rsa::RsaPublicKey;
 
 pub const OID_EC_PUBLIC_KEY: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
@@ -24,7 +23,6 @@ pub const OID_SHA256: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 
 pub const OID_SHA384: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02];
 pub const OID_SHA512: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03];
 
-/// TLS 1.3 signature schemes (RFC 8446, 4.2.3).
 pub const ECDSA_P256_SHA256: u16 = 0x0403;
 pub const ECDSA_P384_SHA384: u16 = 0x0503;
 pub const RSA_PSS_RSAE_SHA256: u16 = 0x0804;
@@ -35,8 +33,9 @@ pub const RSA_PKCS1_SHA256: u16 = 0x0401;
 pub const RSA_PKCS1_SHA384: u16 = 0x0501;
 pub const RSA_PKCS1_SHA512: u16 = 0x0601;
 
-/// What we offer: these for CertificateVerify, and the PKCS #1 ones too for certificates.
-pub const SCHEMES: &[u16] = &[
+pub const CERTIFICATE_VERIFY_SCHEMES: &[u16] = &[ECDSA_P256_SHA256, ECDSA_P384_SHA384, ED25519, RSA_PSS_RSAE_SHA256, RSA_PSS_RSAE_SHA384, RSA_PSS_RSAE_SHA512];
+
+pub const OFFERED_SIGNATURE_SCHEMES: &[u16] = &[
     ECDSA_P256_SHA256,
     ECDSA_P384_SHA384,
     ED25519,
@@ -48,6 +47,39 @@ pub const SCHEMES: &[u16] = &[
     RSA_PKCS1_SHA512,
 ];
 
+const MINIMUM_RSA_BITS: usize = 2048;
+const DEFAULT_PSS_SALT_LENGTH: usize = 20;
+const ED25519_KEY_LENGTH: usize = 32;
+const P256_SCALAR_LENGTH: usize = 32;
+
+const DIGESTS: [(&[u8], Hash); 3] = [(OID_SHA256, Hash::Sha256), (OID_SHA384, Hash::Sha384), (OID_SHA512, Hash::Sha512)];
+
+fn digest_of_oid(oid: &[u8]) -> Option<Hash> {
+    DIGESTS.iter().find(|(digest_oid, _)| *digest_oid == oid).map(|(_, hash)| *hash)
+}
+
+fn oid_of_digest(hash: Hash) -> &'static [u8] {
+    DIGESTS.iter().find(|(_, digest)| *digest == hash).map(|(oid, _)| *oid).expect("every hash has an OID")
+}
+
+enum CertificateSignatureAlgorithm {
+    RsaPkcs1(Hash),
+    RsaPss,
+    Ecdsa(Hash),
+    Ed25519,
+}
+
+const CERTIFICATE_SIGNATURE_ALGORITHMS: [(&[u8], CertificateSignatureAlgorithm); 8] = [
+    (OID_RSA_SHA256, CertificateSignatureAlgorithm::RsaPkcs1(Hash::Sha256)),
+    (OID_RSA_SHA384, CertificateSignatureAlgorithm::RsaPkcs1(Hash::Sha384)),
+    (OID_RSA_SHA512, CertificateSignatureAlgorithm::RsaPkcs1(Hash::Sha512)),
+    (OID_RSA_PSS, CertificateSignatureAlgorithm::RsaPss),
+    (OID_ECDSA_SHA256, CertificateSignatureAlgorithm::Ecdsa(Hash::Sha256)),
+    (OID_ECDSA_SHA384, CertificateSignatureAlgorithm::Ecdsa(Hash::Sha384)),
+    (OID_ECDSA_SHA512, CertificateSignatureAlgorithm::Ecdsa(Hash::Sha512)),
+    (OID_ED25519, CertificateSignatureAlgorithm::Ed25519),
+];
+
 #[derive(Clone, Debug)]
 pub enum PublicKey {
     P256(Vec<u8>),
@@ -56,162 +88,142 @@ pub enum PublicKey {
     Ed25519(Vec<u8>),
 }
 
-fn bad(why: &str) -> Error {
-    Error::BadCertificate(why.to_string())
-}
-
 impl PublicKey {
-    /// From a SubjectPublicKeyInfo's contents.
-    pub fn from_spki(spki: &[u8]) -> Result<PublicKey, Error> {
-        let mut d = Der::new(spki);
-        let mut alg = d.sequence()?;
-        let key = der::bit_string_bytes(d.expect(der::BIT_STRING)?)?;
-        d.finish()?;
-        let oid = alg.expect(der::OID)?;
+    pub fn from_subject_public_key_info(contents: &[u8]) -> Result<PublicKey, Error> {
+        let mut info = DerReader::new(contents);
+        let mut algorithm = info.sequence()?;
+        let key = der::octet_aligned_bit_string(info.expect(der::BIT_STRING)?)?;
+        info.finish()?;
+        let oid = algorithm.expect(der::OBJECT_IDENTIFIER)?;
         if oid == OID_EC_PUBLIC_KEY {
-            let curve = alg.expect(der::OID)?;
-            alg.finish()?;
-            if curve == OID_P256 {
-                Curve::p256().decode(key).ok_or_else(|| bad("bad P-256 point"))?;
-                return Ok(PublicKey::P256(key.to_vec()));
-            }
-            if curve == OID_P384 {
-                Curve::p384().decode(key).ok_or_else(|| bad("bad P-384 point"))?;
-                return Ok(PublicKey::P384(key.to_vec()));
-            }
-            return Err(bad("unsupported EC curve"));
+            let curve_oid = algorithm.expect(der::OBJECT_IDENTIFIER)?;
+            algorithm.finish()?;
+            return PublicKey::ec_point(curve_oid, key);
         }
         if oid == OID_RSA {
-            let mut k = Der::new(key).sequence()?;
-            let n = der::unsigned(k.expect(der::INTEGER)?)?;
-            let e = der::unsigned(k.expect(der::INTEGER)?)?;
-            k.finish()?;
-            let key = RsaPublicKey::new(n, e).ok_or_else(|| bad("unsupported RSA key"))?;
-            if key.bits < 2048 {
-                return Err(bad("RSA key under 2048 bits"));
-            }
-            return Ok(PublicKey::Rsa(key));
+            return PublicKey::rsa(key);
         }
         if oid == OID_ED25519 {
-            alg.finish()?;
-            if key.len() != 32 {
-                return Err(bad("bad Ed25519 key"));
+            algorithm.finish()?;
+            if key.len() != ED25519_KEY_LENGTH {
+                return Err(Error::bad_certificate("bad Ed25519 key"));
             }
             return Ok(PublicKey::Ed25519(key.to_vec()));
         }
-        Err(bad("unsupported public key algorithm"))
+        Err(Error::bad_certificate("unsupported public key algorithm"))
     }
 
-    /// Checks a TLS 1.3 CertificateVerify signature. PKCS #1 v1.5 isn't allowed there.
-    pub fn verify_scheme(&self, scheme: u16, message: &[u8], signature: &[u8]) -> bool {
+    fn ec_point(curve_oid: &[u8], point: &[u8]) -> Result<PublicKey, Error> {
+        if curve_oid == OID_P256 {
+            Curve::p256().decode(point).ok_or_else(|| Error::bad_certificate("bad P-256 point"))?;
+            return Ok(PublicKey::P256(point.to_vec()));
+        }
+        if curve_oid == OID_P384 {
+            Curve::p384().decode(point).ok_or_else(|| Error::bad_certificate("bad P-384 point"))?;
+            return Ok(PublicKey::P384(point.to_vec()));
+        }
+        Err(Error::bad_certificate("unsupported EC curve"))
+    }
+
+    fn rsa(encoded: &[u8]) -> Result<PublicKey, Error> {
+        let mut fields = DerReader::new(encoded).sequence()?;
+        let modulus = der::unsigned_magnitude(fields.expect(der::INTEGER)?)?;
+        let exponent = der::unsigned_magnitude(fields.expect(der::INTEGER)?)?;
+        fields.finish()?;
+        let key = RsaPublicKey::new(modulus, exponent).ok_or_else(|| Error::bad_certificate("unsupported RSA key"))?;
+        if key.bits < MINIMUM_RSA_BITS {
+            return Err(Error::bad_certificate("RSA key under 2048 bits"));
+        }
+        Ok(PublicKey::Rsa(key))
+    }
+
+    pub fn verifies_certificate_verify(&self, scheme: u16, message: &[u8], signature: &[u8]) -> bool {
         match (self, scheme) {
-            (PublicKey::P256(q), ECDSA_P256_SHA256) => ec::ecdsa_verify_der(Curve::p256(), Hash::Sha256, q, message, signature),
-            (PublicKey::P384(q), ECDSA_P384_SHA384) => ec::ecdsa_verify_der(Curve::p384(), Hash::Sha384, q, message, signature),
-            (PublicKey::Ed25519(k), ED25519) => ed25519_verify(k, message, signature),
-            (PublicKey::Rsa(k), RSA_PSS_RSAE_SHA256) => k.verify_pss(Hash::Sha256, message, signature, 32),
-            (PublicKey::Rsa(k), RSA_PSS_RSAE_SHA384) => k.verify_pss(Hash::Sha384, message, signature, 48),
-            (PublicKey::Rsa(k), RSA_PSS_RSAE_SHA512) => k.verify_pss(Hash::Sha512, message, signature, 64),
+            (PublicKey::P256(point), ECDSA_P256_SHA256) => ec::ecdsa_verify_der(Curve::p256(), Hash::Sha256, point, message, signature),
+            (PublicKey::P384(point), ECDSA_P384_SHA384) => ec::ecdsa_verify_der(Curve::p384(), Hash::Sha384, point, message, signature),
+            (PublicKey::Ed25519(key), ED25519) => ed25519_verify(key, message, signature),
+            (PublicKey::Rsa(key), RSA_PSS_RSAE_SHA256) => key.verify_pss(Hash::Sha256, message, signature, 32),
+            (PublicKey::Rsa(key), RSA_PSS_RSAE_SHA384) => key.verify_pss(Hash::Sha384, message, signature, 48),
+            (PublicKey::Rsa(key), RSA_PSS_RSAE_SHA512) => key.verify_pss(Hash::Sha512, message, signature, 64),
             _ => false,
         }
     }
 
-    /// Checks a certificate's signature, by the AlgorithmIdentifier's contents.
-    pub fn verify_x509(&self, algorithm: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error> {
-        let mut alg = Der::new(algorithm);
-        let oid = alg.expect(der::OID)?;
-        let rsa_hash = if oid == OID_RSA_SHA256 {
-            Some(Hash::Sha256)
-        } else if oid == OID_RSA_SHA384 {
-            Some(Hash::Sha384)
-        } else if oid == OID_RSA_SHA512 {
-            Some(Hash::Sha512)
-        } else {
-            None
+    pub fn verify_certificate_signature(&self, algorithm_identifier: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error> {
+        let mut identifier = DerReader::new(algorithm_identifier);
+        let oid = identifier.expect(der::OBJECT_IDENTIFIER)?;
+        let Some((_, algorithm)) = CERTIFICATE_SIGNATURE_ALGORITHMS.iter().find(|(algorithm_oid, _)| *algorithm_oid == oid) else {
+            return Err(Error::bad_certificate("unsupported signature algorithm"));
         };
-        let ok = if let Some(hash) = rsa_hash {
-            // The parameters are NULL, or absent.
-            alg.optional(der::NULL)?;
-            alg.finish()?;
-            matches!(self, PublicKey::Rsa(k) if k.verify_pkcs1(hash, message, signature))
-        } else if oid == OID_RSA_PSS {
-            let (hash, salt) = pss_params(alg.expect(der::SEQUENCE)?)?;
-            alg.finish()?;
-            matches!(self, PublicKey::Rsa(k) if k.verify_pss(hash, message, signature, salt))
-        } else if oid == OID_ECDSA_SHA256 || oid == OID_ECDSA_SHA384 || oid == OID_ECDSA_SHA512 {
-            alg.finish()?;
-            let hash = if oid == OID_ECDSA_SHA256 {
-                Hash::Sha256
-            } else if oid == OID_ECDSA_SHA384 {
-                Hash::Sha384
-            } else {
-                Hash::Sha512
-            };
-            match self {
-                PublicKey::P256(q) => ec::ecdsa_verify_der(Curve::p256(), hash, q, message, signature),
-                PublicKey::P384(q) => ec::ecdsa_verify_der(Curve::p384(), hash, q, message, signature),
-                _ => false,
+        let is_valid = match algorithm {
+            CertificateSignatureAlgorithm::RsaPkcs1(hash) => {
+                identifier.optional(der::NULL)?;
+                identifier.finish()?;
+                matches!(self, PublicKey::Rsa(key) if key.verify_pkcs1(*hash, message, signature))
             }
-        } else if oid == OID_ED25519 {
-            alg.finish()?;
-            matches!(self, PublicKey::Ed25519(k) if ed25519_verify(k, message, signature))
-        } else {
-            return Err(bad("unsupported signature algorithm"));
+            CertificateSignatureAlgorithm::RsaPss => {
+                let (hash, salt_length) = pss_parameters(identifier.expect(der::SEQUENCE)?)?;
+                identifier.finish()?;
+                matches!(self, PublicKey::Rsa(key) if key.verify_pss(hash, message, signature, salt_length))
+            }
+            CertificateSignatureAlgorithm::Ecdsa(hash) => {
+                identifier.finish()?;
+                match self {
+                    PublicKey::P256(point) => ec::ecdsa_verify_der(Curve::p256(), *hash, point, message, signature),
+                    PublicKey::P384(point) => ec::ecdsa_verify_der(Curve::p384(), *hash, point, message, signature),
+                    _ => false,
+                }
+            }
+            CertificateSignatureAlgorithm::Ed25519 => {
+                identifier.finish()?;
+                matches!(self, PublicKey::Ed25519(key) if ed25519_verify(key, message, signature))
+            }
         };
-        if ok {
+        if is_valid {
             Ok(())
         } else {
-            Err(bad("bad signature"))
+            Err(Error::bad_certificate("bad signature"))
+        }
+    }
+
+    pub fn is_public_half_of(&self, key: &SigningKey) -> bool {
+        match (self, key) {
+            (PublicKey::P256(point), SigningKey::EcdsaP256(private)) => *point == private.public,
+            (PublicKey::Ed25519(public), SigningKey::Ed25519(private)) => public.as_slice() == private.public.as_slice(),
+            _ => false,
         }
     }
 }
 
-/// RSASSA-PSS-params, for SHA-256, -384 or -512 with MGF1 of the same hash.
-fn pss_params(params: &[u8]) -> Result<(Hash, usize), Error> {
-    let mut p = Der::new(params);
-    let hash_alg = p.expect(der::explicit(0))?;
+fn pss_parameters(contents: &[u8]) -> Result<(Hash, usize), Error> {
+    let mut parameters = DerReader::new(contents);
     let hash = {
-        let mut a = Der::new(hash_alg).sequence()?;
-        let oid = a.expect(der::OID)?;
-        a.optional(der::NULL)?;
-        if oid == OID_SHA256 {
-            Hash::Sha256
-        } else if oid == OID_SHA384 {
-            Hash::Sha384
-        } else if oid == OID_SHA512 {
-            Hash::Sha512
-        } else {
-            return Err(bad("unsupported PSS hash"));
-        }
+        let mut hash_algorithm = DerReader::new(parameters.expect(der::context_specific_constructed(0))?).sequence()?;
+        let oid = hash_algorithm.expect(der::OBJECT_IDENTIFIER)?;
+        hash_algorithm.optional(der::NULL)?;
+        digest_of_oid(oid).ok_or_else(|| Error::bad_certificate("unsupported PSS hash"))?
     };
-    let mgf = p.expect(der::explicit(1))?;
-    let mut m = Der::new(mgf).sequence()?;
-    if m.expect(der::OID)? != OID_MGF1 {
-        return Err(bad("unsupported PSS mask"));
+    let mut mask_generation = DerReader::new(parameters.expect(der::context_specific_constructed(1))?).sequence()?;
+    if mask_generation.expect(der::OBJECT_IDENTIFIER)? != OID_MGF1 {
+        return Err(Error::bad_certificate("unsupported PSS mask"));
     }
-    let mut mh = m.sequence()?;
-    let mgf_hash = mh.expect(der::OID)?;
-    let expected: &[u8] = match hash {
-        Hash::Sha256 => OID_SHA256,
-        Hash::Sha384 => OID_SHA384,
-        Hash::Sha512 => OID_SHA512,
-    };
-    if mgf_hash != expected {
-        return Err(bad("PSS mask hash differs"));
+    let mask_hash_oid = mask_generation.sequence()?.expect(der::OBJECT_IDENTIFIER)?;
+    if mask_hash_oid != oid_of_digest(hash) {
+        return Err(Error::bad_certificate("PSS mask hash differs"));
     }
-    let salt = match p.optional(der::explicit(2))? {
-        Some(s) => der::small_unsigned(der::single(s, der::INTEGER)?)? as usize,
-        None => 20,
+    let salt_length = match parameters.optional(der::context_specific_constructed(2))? {
+        Some(salt) => der::small_unsigned(der::only_element(salt, der::INTEGER)?)? as usize,
+        None => DEFAULT_PSS_SALT_LENGTH,
     };
-    if let Some(t) = p.optional(der::explicit(3))? {
-        if der::small_unsigned(der::single(t, der::INTEGER)?)? != 1 {
-            return Err(bad("bad PSS trailer"));
+    if let Some(trailer) = parameters.optional(der::context_specific_constructed(3))? {
+        if der::small_unsigned(der::only_element(trailer, der::INTEGER)?)? != 1 {
+            return Err(Error::bad_certificate("bad PSS trailer"));
         }
     }
-    p.finish()?;
-    Ok((hash, salt))
+    parameters.finish()?;
+    Ok((hash, salt_length))
 }
 
-/// A private key that signs CertificateVerify.
 #[derive(Clone)]
 pub enum SigningKey {
     EcdsaP256(P256Key),
@@ -228,80 +240,108 @@ impl SigningKey {
 
     pub fn sign(&self, message: &[u8]) -> Vec<u8> {
         match self {
-            SigningKey::EcdsaP256(k) => k.sign_sha256(message),
-            SigningKey::Ed25519(k) => k.sign(message).to_vec(),
+            SigningKey::EcdsaP256(key) => key.sign_sha256(message),
+            SigningKey::Ed25519(key) => key.sign(message).to_vec(),
         }
     }
 
-    /// The public key, as a certificate would carry it.
     pub fn public_bytes(&self) -> Vec<u8> {
         match self {
-            SigningKey::EcdsaP256(k) => k.public.clone(),
-            SigningKey::Ed25519(k) => k.public.to_vec(),
+            SigningKey::EcdsaP256(key) => key.public.clone(),
+            SigningKey::Ed25519(key) => key.public.to_vec(),
         }
     }
 
-    /// From PEM: PKCS #8 (EC P-256 or Ed25519) or SEC1 (EC P-256).
     pub fn from_pem(text: &str) -> Result<SigningKey, Error> {
-        for (label, der) in crate::pem::parse(text)? {
-            if label == "PRIVATE KEY" {
-                return SigningKey::from_pkcs8(&der);
-            }
-            if label == "EC PRIVATE KEY" {
-                return SigningKey::from_sec1(&der, true);
-            }
-            if label == "RSA PRIVATE KEY" || label == "ENCRYPTED PRIVATE KEY" {
-                return Err(Error::Config(format!("{label} is not supported: use an EC P-256 or Ed25519 key")));
+        for (label, contents) in pem::blocks(text)? {
+            match label.as_str() {
+                "PRIVATE KEY" => return SigningKey::from_pkcs8(&contents),
+                "EC PRIVATE KEY" => return SigningKey::from_sec1(&contents, CurveParameter::Required),
+                "RSA PRIVATE KEY" | "ENCRYPTED PRIVATE KEY" => {
+                    return Err(Error::Config(format!("{label} is not supported: use an EC P-256 or Ed25519 key")));
+                }
+                _ => {}
             }
         }
-        Err(Error::Config("no private key in PEM".to_string()))
+        Err(Error::config("no private key in PEM"))
     }
 
-    pub fn from_pkcs8(data: &[u8]) -> Result<SigningKey, Error> {
-        let cfg = |e: Error| Error::Config(format!("bad PKCS #8 key: {e}"));
-        let mut d = Der::new(der::single(data, der::SEQUENCE).map_err(cfg)?);
-        let version = der::small_unsigned(d.expect(der::INTEGER).map_err(cfg)?).map_err(cfg)?;
+    fn from_pkcs8(encoded: &[u8]) -> Result<SigningKey, Error> {
+        let invalid = |error: Error| Error::Config(format!("bad PKCS #8 key: {error}"));
+        let mut fields = DerReader::new(der::only_element(encoded, der::SEQUENCE).map_err(invalid)?);
+        let version = der::small_unsigned(fields.expect(der::INTEGER).map_err(invalid)?).map_err(invalid)?;
         if version > 1 {
-            return Err(Error::Config("unknown PKCS #8 version".to_string()));
+            return Err(Error::config("unknown PKCS #8 version"));
         }
-        let mut alg = d.sequence().map_err(cfg)?;
-        let oid = alg.expect(der::OID).map_err(cfg)?;
-        let private = d.expect(der::OCTET_STRING).map_err(cfg)?;
+        let mut algorithm = fields.sequence().map_err(invalid)?;
+        let oid = algorithm.expect(der::OBJECT_IDENTIFIER).map_err(invalid)?;
+        let private_key = fields.expect(der::OCTET_STRING).map_err(invalid)?;
         if oid == OID_EC_PUBLIC_KEY {
-            if alg.expect(der::OID).map_err(cfg)? != OID_P256 {
-                return Err(Error::Config("only P-256 EC keys can sign".to_string()));
+            if algorithm.expect(der::OBJECT_IDENTIFIER).map_err(invalid)? != OID_P256 {
+                return Err(Error::config("only P-256 EC keys can sign"));
             }
-            return SigningKey::from_sec1(private, false);
+            return SigningKey::from_sec1(private_key, CurveParameter::Optional);
         }
         if oid == OID_ED25519 {
-            let seed = der::single(private, der::OCTET_STRING).map_err(cfg)?;
-            let seed: [u8; 32] = seed.try_into().map_err(|_| Error::Config("bad Ed25519 seed".to_string()))?;
+            let seed = der::only_element(private_key, der::OCTET_STRING).map_err(invalid)?;
+            let seed: [u8; ED25519_KEY_LENGTH] = seed.try_into().map_err(|_| Error::config("bad Ed25519 seed"))?;
             return Ok(SigningKey::Ed25519(Ed25519Key::from_seed(&seed)));
         }
         if oid == OID_RSA {
-            return Err(Error::Config("RSA server keys are not supported: use EC P-256 or Ed25519".to_string()));
+            return Err(Error::config("RSA server keys are not supported: use EC P-256 or Ed25519"));
         }
-        Err(Error::Config("unsupported private key algorithm".to_string()))
+        Err(Error::config("unsupported private key algorithm"))
     }
 
-    /// SEC1's ECPrivateKey; `own_curve` says whether its curve parameter must be checked.
-    pub fn from_sec1(data: &[u8], own_curve: bool) -> Result<SigningKey, Error> {
-        let cfg = |e: Error| Error::Config(format!("bad EC key: {e}"));
-        let mut d = Der::new(der::single(data, der::SEQUENCE).map_err(cfg)?);
-        if der::small_unsigned(d.expect(der::INTEGER).map_err(cfg)?).map_err(cfg)? != 1 {
-            return Err(Error::Config("bad EC key version".to_string()));
+    fn from_sec1(encoded: &[u8], curve_parameter: CurveParameter) -> Result<SigningKey, Error> {
+        let invalid = |error: Error| Error::Config(format!("bad EC key: {error}"));
+        let mut fields = DerReader::new(der::only_element(encoded, der::SEQUENCE).map_err(invalid)?);
+        if der::small_unsigned(fields.expect(der::INTEGER).map_err(invalid)?).map_err(invalid)? != 1 {
+            return Err(Error::config("bad EC key version"));
         }
-        let secret = d.expect(der::OCTET_STRING).map_err(cfg)?;
-        if let Some(params) = d.optional(der::explicit(0)).map_err(cfg)? {
-            if der::single(params, der::OID).map_err(cfg)? != OID_P256 {
-                return Err(Error::Config("only P-256 EC keys can sign".to_string()));
+        let scalar = fields.expect(der::OCTET_STRING).map_err(invalid)?;
+        match fields.optional(der::context_specific_constructed(0)).map_err(invalid)? {
+            Some(curve) => {
+                if der::only_element(curve, der::OBJECT_IDENTIFIER).map_err(invalid)? != OID_P256 {
+                    return Err(Error::config("only P-256 EC keys can sign"));
+                }
             }
-        } else if own_curve {
-            return Err(Error::Config("EC key without its curve".to_string()));
+            None => {
+                if curve_parameter == CurveParameter::Required {
+                    return Err(Error::config("EC key without its curve"));
+                }
+            }
         }
-        let mut padded = vec![0u8; 32usize.saturating_sub(secret.len())];
-        padded.extend_from_slice(secret);
-        let key = P256Key::from_secret(&padded).ok_or_else(|| Error::Config("bad P-256 private key".to_string()))?;
+        let mut padded = vec![0u8; P256_SCALAR_LENGTH.saturating_sub(scalar.len())];
+        padded.extend_from_slice(scalar);
+        let key = P256Key::from_secret(&padded).ok_or_else(|| Error::config("bad P-256 private key"))?;
         Ok(SigningKey::EcdsaP256(key))
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum CurveParameter {
+    Required,
+    Optional,
+}
+
+#[derive(Clone)]
+pub struct CertifiedKey {
+    pub chain: Vec<Vec<u8>>,
+    pub key: SigningKey,
+}
+
+impl CertifiedKey {
+    pub fn from_pem_files(chain_path: &str, key_path: &str) -> Result<CertifiedKey, Error> {
+        let chain = pem::certificates(&pem::read_file(chain_path)?)?;
+        if chain.is_empty() {
+            return Err(Error::Config(format!("{chain_path}: no certificates")));
+        }
+        let key = SigningKey::from_pem(&pem::read_file(key_path)?)?;
+        let leaf = crate::x509::Certificate::parse(&chain[0]).map_err(|error| Error::Config(format!("{chain_path}: {error}")))?;
+        if !leaf.public_key.is_public_half_of(&key) {
+            return Err(Error::Config(format!("{key_path} is not the key of {chain_path}'s first certificate")));
+        }
+        Ok(CertifiedKey { chain, key })
     }
 }

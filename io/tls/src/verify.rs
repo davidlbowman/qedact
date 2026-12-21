@@ -1,24 +1,15 @@
-//! Chain building to trust anchors, and checking the leaf against a name (RFC 5280, RFC 6125).
-//!
-//! Checked on every certificate of a path, the anchor included: its validity period, a
-//! supported signature by the next one up, and no name constraints (which aren't implemented,
-//! so a path through a constrained CA is refused). Issuers must be CAs by basicConstraints,
-//! with keyCertSign if they have keyUsage, and within their path length. The leaf must allow
-//! the purpose (serverAuth or clientAuth) if it has extKeyUsage, and digitalSignature if it has
-//! keyUsage. Revocation isn't checked.
-
 use crate::error::Error;
-use crate::x509::{Certificate, KU_DIGITAL_SIGNATURE, KU_KEY_CERT_SIGN};
+use crate::pem;
+use crate::x509::{Certificate, KEY_USAGE_DIGITAL_SIGNATURE, KEY_USAGE_KEY_CERT_SIGN};
 use std::collections::HashMap;
+use std::net::{Ipv4Addr, Ipv6Addr};
 
-/// The longest path, counting the leaf and the anchor.
-const MAX_DEPTH: usize = 10;
+const MAX_PATH_LENGTH: usize = 10;
 
-/// Trusted CA certificates, by subject.
 #[derive(Clone, Default)]
 pub struct RootStore {
     roots: Vec<Certificate>,
-    by_subject: HashMap<Vec<u8>, Vec<usize>>,
+    roots_by_subject: HashMap<Vec<u8>, Vec<usize>>,
 }
 
 impl RootStore {
@@ -26,18 +17,16 @@ impl RootStore {
         RootStore::default()
     }
 
-    pub fn add(&mut self, cert: Certificate) {
-        self.by_subject.entry(cert.subject.clone()).or_default().push(self.roots.len());
-        self.roots.push(cert);
+    pub fn add(&mut self, root: Certificate) {
+        self.roots_by_subject.entry(root.subject.clone()).or_default().push(self.roots.len());
+        self.roots.push(root);
     }
 
-    /// Every certificate in a PEM bundle that parses; returns how many were added. Ones that
-    /// don't parse, such as those with unsupported keys, are skipped.
     pub fn add_pem(&mut self, text: &str) -> Result<usize, Error> {
         let mut added = 0;
-        for der in crate::pem::certificates(text)? {
-            if let Ok(cert) = Certificate::parse(&der) {
-                self.add(cert);
+        for encoding in pem::certificates(text)? {
+            if let Ok(root) = Certificate::parse(&encoding) {
+                self.add(root);
                 added += 1;
             }
         }
@@ -46,8 +35,7 @@ impl RootStore {
 
     pub fn from_pem_file(path: &str) -> Result<RootStore, Error> {
         let mut store = RootStore::new();
-        let n = store.add_pem(&crate::pem::read_file(path)?)?;
-        if n == 0 {
+        if store.add_pem(&pem::read_file(path)?)? == 0 {
             return Err(Error::Config(format!("{path}: no usable CA certificates")));
         }
         Ok(store)
@@ -61,163 +49,157 @@ impl RootStore {
         self.roots.is_empty()
     }
 
-    fn issuers_of(&self, cert: &Certificate) -> Vec<&Certificate> {
-        match self.by_subject.get(&cert.issuer) {
-            Some(list) => list.iter().map(|&i| &self.roots[i]).collect(),
-            None => Vec::new(),
-        }
+    fn roots_named_as_issuer_of(&self, certificate: &Certificate) -> impl Iterator<Item = &Certificate> {
+        self.roots_by_subject.get(&certificate.issuer).into_iter().flatten().map(|&index| &self.roots[index])
     }
 }
 
-pub fn now() -> i64 {
-    match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
-        Ok(d) => d.as_secs() as i64,
-        Err(_) => 0,
-    }
+pub fn unix_now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_secs() as i64)
 }
 
-fn check_time(cert: &Certificate, time: i64) -> Result<(), Error> {
-    if time < cert.not_before || time > cert.not_after {
-        return Err(Error::Expired(format!("'{}' is valid from {} to {} (Unix time), not at {}", cert.common_name(), cert.not_before, cert.not_after, time)));
+fn check_validity_period(certificate: &Certificate, time: i64) -> Result<(), Error> {
+    if time < certificate.not_before || time > certificate.not_after {
+        return Err(Error::Expired(format!(
+            "'{}' is valid from {} to {} (Unix time), not at {}",
+            certificate.common_name(),
+            certificate.not_before,
+            certificate.not_after,
+            time
+        )));
     }
     Ok(())
 }
 
-/// May `issuer` sign `below` other CAs' certificates under it?
-fn check_issuer(issuer: &Certificate, cas_below: usize) -> Result<(), Error> {
-    if !issuer.ca {
-        return Err(Error::BadCertificate(format!("'{}' is not a CA", issuer.common_name())));
+fn check_may_issue(issuer: &Certificate, certificate_authorities_below: usize) -> Result<(), Error> {
+    let refuse = |reason: &str| Err(Error::BadCertificate(format!("'{}' {reason}", issuer.common_name())));
+    if !issuer.is_certificate_authority {
+        return refuse("is not a CA");
     }
-    if let Some(ku) = issuer.key_usage {
-        if ku & KU_KEY_CERT_SIGN == 0 {
-            return Err(Error::BadCertificate(format!("'{}' may not sign certificates", issuer.common_name())));
-        }
+    if issuer.key_usage.is_some_and(|usage| usage & KEY_USAGE_KEY_CERT_SIGN == 0) {
+        return refuse("may not sign certificates");
     }
-    if let Some(limit) = issuer.path_len {
-        if cas_below as u64 > limit {
-            return Err(Error::BadCertificate(format!("'{}' exceeds its path length", issuer.common_name())));
-        }
+    if issuer.path_length_limit.is_some_and(|limit| certificate_authorities_below as u64 > limit) {
+        return refuse("exceeds its path length");
     }
     if issuer.has_name_constraints {
-        return Err(Error::BadCertificate(format!("'{}' has name constraints, which aren't supported", issuer.common_name())));
+        return refuse("has name constraints, which aren't supported");
     }
     Ok(())
 }
 
-fn signed_by(cert: &Certificate, issuer: &Certificate) -> Result<(), Error> {
-    issuer.public_key.verify_x509(&cert.signature_algorithm, &cert.tbs, &cert.signature)
+fn check_issued(certificate: &Certificate, issuer: &Certificate, certificate_authorities_below: usize, time: i64) -> Result<(), Error> {
+    check_may_issue(issuer, certificate_authorities_below)?;
+    check_validity_period(issuer, time)?;
+    issuer.public_key.verify_certificate_signature(&certificate.signature_algorithm, &certificate.to_be_signed, &certificate.signature)
 }
 
-/// Finds a path from `chain[0]` (the leaf) through certificates of `chain` to an anchor in
-/// `roots`, valid at `time`, for `purpose` (an extKeyUsage OID). Returns the path, leaf first,
-/// anchor last.
 pub fn verify_chain<'a>(chain: &'a [Certificate], roots: &'a RootStore, time: i64, purpose: &[u8]) -> Result<Vec<&'a Certificate>, Error> {
     let Some(leaf) = chain.first() else {
-        return Err(Error::BadCertificate("no certificate".to_string()));
+        return Err(Error::bad_certificate("no certificate"));
     };
-    if !leaf.allows_eku(purpose) {
-        return Err(Error::BadCertificate("the certificate isn't for this purpose (extKeyUsage)".to_string()));
+    if !leaf.allows_purpose(purpose) {
+        return Err(Error::bad_certificate("the certificate isn't for this purpose (extKeyUsage)"));
     }
-    if let Some(ku) = leaf.key_usage {
-        if ku & KU_DIGITAL_SIGNATURE == 0 {
-            return Err(Error::BadCertificate("the certificate's key may not sign (keyUsage)".to_string()));
-        }
+    if leaf.key_usage.is_some_and(|usage| usage & KEY_USAGE_DIGITAL_SIGNATURE == 0) {
+        return Err(Error::bad_certificate("the certificate's key may not sign (keyUsage)"));
     }
     if leaf.has_name_constraints {
-        return Err(Error::BadCertificate("name constraints aren't supported".to_string()));
+        return Err(Error::bad_certificate("name constraints aren't supported"));
     }
-    check_time(leaf, time)?;
-    let mut path = vec![leaf];
-    let mut last_error = Error::UnknownIssuer(format!("no trusted issuer for '{}'", leaf.common_name()));
-    if extend(chain, roots, time, purpose, &mut path, &mut last_error) {
-        return Ok(path);
+    check_validity_period(leaf, time)?;
+    let mut search = PathSearch { chain, roots, time, purpose, path: vec![leaf], last_error: Error::UnknownIssuer(format!("no trusted issuer for '{}'", leaf.common_name())) };
+    if search.extend_to_root() {
+        Ok(search.path)
+    } else {
+        Err(search.last_error)
     }
-    Err(last_error)
 }
 
-fn extend<'a>(chain: &'a [Certificate], roots: &'a RootStore, time: i64, purpose: &[u8], path: &mut Vec<&'a Certificate>, error: &mut Error) -> bool {
-    let current = *path.last().unwrap();
-    let cas_below = path.len() - 1;
-    // An anchor first.
-    for root in roots.issuers_of(current) {
-        let checked = check_issuer(root, cas_below).and_then(|_| check_time(root, time)).and_then(|_| signed_by(current, root));
-        match checked {
-            Ok(()) => {
-                path.push(root);
-                return true;
-            }
-            Err(e) => *error = e,
-        }
-    }
-    if path.len() + 1 >= MAX_DEPTH {
-        *error = Error::UnknownIssuer("the chain is too long".to_string());
-        return false;
-    }
-    for candidate in &chain[1..] {
-        if candidate.subject != current.issuer || path.iter().any(|p| p.der == candidate.der) {
-            continue;
-        }
-        let checked = check_issuer(candidate, cas_below)
-            .and_then(|_| check_time(candidate, time))
-            .and_then(|_| signed_by(current, candidate))
-            .and_then(|_| if candidate.allows_eku(purpose) { Ok(()) } else { Err(Error::BadCertificate("an intermediate doesn't allow this purpose".to_string())) });
-        match checked {
-            Ok(()) => {
-                path.push(candidate);
-                if extend(chain, roots, time, purpose, path, error) {
+struct PathSearch<'a, 'p> {
+    chain: &'a [Certificate],
+    roots: &'a RootStore,
+    time: i64,
+    purpose: &'p [u8],
+    path: Vec<&'a Certificate>,
+    last_error: Error,
+}
+
+impl<'a, 'p> PathSearch<'a, 'p> {
+    fn extend_to_root(&mut self) -> bool {
+        let current = *self.path.last().expect("the path starts with the leaf");
+        let certificate_authorities_below = self.path.len() - 1;
+        for root in self.roots.roots_named_as_issuer_of(current) {
+            match check_issued(current, root, certificate_authorities_below, self.time) {
+                Ok(()) => {
+                    self.path.push(root);
                     return true;
                 }
-                path.pop();
+                Err(error) => self.last_error = error,
             }
-            Err(e) => *error = e,
         }
+        if self.path.len() + 1 >= MAX_PATH_LENGTH {
+            self.last_error = Error::UnknownIssuer("the chain is too long".to_string());
+            return false;
+        }
+        for intermediate in &self.chain[1..] {
+            if intermediate.subject != current.issuer || self.path.iter().any(|on_path| on_path.encoding == intermediate.encoding) {
+                continue;
+            }
+            let checked = check_issued(current, intermediate, certificate_authorities_below, self.time).and_then(|_| {
+                if intermediate.allows_purpose(self.purpose) {
+                    Ok(())
+                } else {
+                    Err(Error::bad_certificate("an intermediate doesn't allow this purpose"))
+                }
+            });
+            match checked {
+                Ok(()) => {
+                    self.path.push(intermediate);
+                    if self.extend_to_root() {
+                        return true;
+                    }
+                    self.path.pop();
+                }
+                Err(error) => self.last_error = error,
+            }
+        }
+        false
     }
-    false
 }
 
-/// An IPv4 or IPv6 address in text, as bytes.
-pub fn parse_ip(host: &str) -> Option<Vec<u8>> {
-    if let Ok(v4) = host.parse::<std::net::Ipv4Addr>() {
-        return Some(v4.octets().to_vec());
+pub fn parse_ip_address(host: &str) -> Option<Vec<u8>> {
+    if let Ok(address) = host.parse::<Ipv4Addr>() {
+        return Some(address.octets().to_vec());
     }
-    if let Ok(v6) = host.parse::<std::net::Ipv6Addr>() {
-        return Some(v6.octets().to_vec());
-    }
-    None
+    host.parse::<Ipv6Addr>().ok().map(|address| address.octets().to_vec())
 }
 
-/// Whether a SAN dNSName pattern matches a host (both lowercase ASCII). A wildcard is only a
-/// whole leftmost label `*`, matches exactly one label, and needs two labels after it.
-pub fn dns_matches(pattern: &str, host: &str) -> bool {
+pub fn dns_name_matches(pattern: &str, host: &str) -> bool {
     let pattern = pattern.strip_suffix('.').unwrap_or(pattern);
     let host = host.strip_suffix('.').unwrap_or(host);
     if pattern.is_empty() || host.is_empty() {
         return false;
     }
-    if let Some(rest) = pattern.strip_prefix("*.") {
-        if rest.split('.').count() < 2 || rest.contains('*') {
-            return false;
-        }
-        let Some(dot) = host.find('.') else {
+    if let Some(parent) = pattern.strip_prefix("*.") {
+        let wildcard_covers_a_registrable_domain = parent.split('.').count() >= 2 && !parent.contains('*');
+        let Some((leftmost_label, host_parent)) = host.split_once('.') else {
             return false;
         };
-        let (label, tail) = (&host[..dot], &host[dot + 1..]);
-        return !label.is_empty() && tail.eq_ignore_ascii_case(rest);
+        return wildcard_covers_a_registrable_domain && !leftmost_label.is_empty() && host_parent.eq_ignore_ascii_case(parent);
     }
     !pattern.contains('*') && pattern.eq_ignore_ascii_case(host)
 }
 
-/// Checks the leaf's subjectAltName against `host`, a DNS name or an IP address. There is no
-/// fallback to the common name.
 pub fn verify_name(leaf: &Certificate, host: &str) -> Result<(), Error> {
-    let host_lower = host.to_ascii_lowercase();
-    if let Some(ip) = parse_ip(host.trim_start_matches('[').trim_end_matches(']')) {
-        if leaf.ip_addresses.iter().any(|a| *a == ip) {
+    if let Some(address) = parse_ip_address(host.trim_start_matches('[').trim_end_matches(']')) {
+        if leaf.ip_addresses.contains(&address) {
             return Ok(());
         }
         return Err(Error::WrongName(format!("the certificate has no IP address {host}")));
     }
-    if leaf.dns_names.iter().any(|p| dns_matches(p, &host_lower)) {
+    let host_lowercase = host.to_ascii_lowercase();
+    if leaf.dns_names.iter().any(|pattern| dns_name_matches(pattern, &host_lowercase)) {
         return Ok(());
     }
     Err(Error::WrongName(format!("the certificate is for {:?}, not {host}", leaf.dns_names)))

@@ -77,7 +77,7 @@ impl TlsSettings {
         let path = self.ca_file.as_deref().unwrap_or(DEFAULT_CA_FILE);
         let mut config = ClientConfig::new(Arc::new(RootStore::from_pem_file(path).map_err(|e| e.to_string())?));
         if let Some((chain, key)) = &self.client_cert {
-            config.client_cert = Some(CertifiedKey::from_pem_files(chain, key).map_err(|e| e.to_string())?);
+            config.client_certificate = Some(CertifiedKey::from_pem_files(chain, key).map_err(|e| e.to_string())?);
         }
         config.alpn = if self.alpn.is_empty() { vec![b"http/1.1".to_vec()] } else { self.alpn.clone() };
         Ok(config)

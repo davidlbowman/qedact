@@ -1,100 +1,92 @@
-//! PEM (RFC 7468): base64 blocks between BEGIN and END lines.
-
 use crate::error::Error;
 
-fn sextet(c: u8) -> Option<u32> {
-    match c {
-        b'A'..=b'Z' => Some((c - b'A') as u32),
-        b'a'..=b'z' => Some((c - b'a') as u32 + 26),
-        b'0'..=b'9' => Some((c - b'0') as u32 + 52),
-        b'+' => Some(62),
-        b'/' => Some(63),
-        _ => None,
-    }
+const BASE64_ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const BEGIN_PREFIX: &str = "-----BEGIN ";
+const END_PREFIX: &str = "-----END ";
+const BOUNDARY_SUFFIX: &str = "-----";
+
+fn base64_value(character: u8) -> Option<u32> {
+    BASE64_ALPHABET.iter().position(|&symbol| symbol == character).map(|position| position as u32)
 }
 
-/// Standard base64, ignoring whitespace, with `=` padding.
 pub fn base64_decode(text: &str) -> Option<Vec<u8>> {
-    let mut out = Vec::with_capacity(text.len() * 3 / 4);
-    let mut acc: u32 = 0;
-    let mut bits = 0;
+    let mut decoded = Vec::with_capacity(text.len() * 3 / 4);
+    let mut pending_bits: u32 = 0;
+    let mut pending_count = 0;
     let mut padding = 0;
-    for &c in text.as_bytes() {
-        if c == b' ' || c == b'\n' || c == b'\r' || c == b'\t' {
+    for &character in text.as_bytes() {
+        if matches!(character, b' ' | b'\n' | b'\r' | b'\t') {
             continue;
         }
-        if c == b'=' {
+        if character == b'=' {
             padding += 1;
             continue;
         }
         if padding > 0 {
             return None;
         }
-        acc = (acc << 6) | sextet(c)?;
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push((acc >> bits) as u8);
-            acc &= (1 << bits) - 1;
+        pending_bits = (pending_bits << 6) | base64_value(character)?;
+        pending_count += 6;
+        if pending_count >= 8 {
+            pending_count -= 8;
+            decoded.push((pending_bits >> pending_count) as u8);
+            pending_bits &= (1 << pending_count) - 1;
         }
     }
-    if padding > 2 || acc != 0 {
+    if padding > 2 || pending_bits != 0 {
         return None;
     }
-    Some(out)
+    Some(decoded)
 }
 
-pub fn base64_encode(data: &[u8]) -> String {
-    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut s = String::new();
-    for chunk in data.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
-        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
-        s.push(A[(n >> 18) as usize & 63] as char);
-        s.push(A[(n >> 12) as usize & 63] as char);
-        s.push(if chunk.len() > 1 { A[(n >> 6) as usize & 63] as char } else { '=' });
-        s.push(if chunk.len() > 2 { A[n as usize & 63] as char } else { '=' });
+pub fn base64_encode(bytes: &[u8]) -> String {
+    let mut encoded = String::new();
+    for chunk in bytes.chunks(3) {
+        let group = (chunk[0] as u32) << 16 | (*chunk.get(1).unwrap_or(&0) as u32) << 8 | *chunk.get(2).unwrap_or(&0) as u32;
+        let symbol = |shift: u32| BASE64_ALPHABET[(group >> shift) as usize & 63] as char;
+        encoded.push(symbol(18));
+        encoded.push(symbol(12));
+        encoded.push(if chunk.len() > 1 { symbol(6) } else { '=' });
+        encoded.push(if chunk.len() > 2 { symbol(0) } else { '=' });
     }
-    s
+    encoded
 }
 
-/// Every block in `text`, as (label, contents). Text outside blocks is skipped.
-pub fn parse(text: &str) -> Result<Vec<(String, Vec<u8>)>, Error> {
-    let mut out = Vec::new();
-    let mut current: Option<(String, String)> = None;
+pub fn blocks(text: &str) -> Result<Vec<(String, Vec<u8>)>, Error> {
+    let mut blocks = Vec::new();
+    let mut open_block: Option<(String, String)> = None;
     for line in text.lines() {
         let line = line.trim();
-        if let Some(rest) = line.strip_prefix("-----BEGIN ") {
-            let Some(label) = rest.strip_suffix("-----") else {
-                return Err(Error::Config("bad PEM BEGIN line".to_string()));
+        if let Some(rest) = line.strip_prefix(BEGIN_PREFIX) {
+            let Some(label) = rest.strip_suffix(BOUNDARY_SUFFIX) else {
+                return Err(Error::config("bad PEM BEGIN line"));
             };
-            current = Some((label.to_string(), String::new()));
-        } else if let Some(rest) = line.strip_prefix("-----END ") {
-            let Some((label, body)) = current.take() else {
-                return Err(Error::Config("PEM END without BEGIN".to_string()));
+            open_block = Some((label.to_string(), String::new()));
+        } else if let Some(rest) = line.strip_prefix(END_PREFIX) {
+            let Some((label, base64)) = open_block.take() else {
+                return Err(Error::config("PEM END without BEGIN"));
             };
-            if rest.strip_suffix("-----") != Some(label.as_str()) {
+            if rest.strip_suffix(BOUNDARY_SUFFIX) != Some(label.as_str()) {
                 return Err(Error::Config(format!("PEM END doesn't match BEGIN {label}")));
             }
-            let Some(der) = base64_decode(&body) else {
+            let Some(contents) = base64_decode(&base64) else {
                 return Err(Error::Config(format!("bad base64 in PEM {label}")));
             };
-            out.push((label, der));
-        } else if let Some((_, body)) = current.as_mut() {
-            // Skip RFC 1421 headers, which have a colon.
-            if !line.contains(':') {
-                body.push_str(line);
+            blocks.push((label, contents));
+        } else if let Some((_, base64)) = open_block.as_mut() {
+            let is_rfc1421_header = line.contains(':');
+            if !is_rfc1421_header {
+                base64.push_str(line);
             }
         }
     }
-    Ok(out)
+    Ok(blocks)
 }
 
-/// The DER of each CERTIFICATE block.
 pub fn certificates(text: &str) -> Result<Vec<Vec<u8>>, Error> {
-    Ok(parse(text)?.into_iter().filter(|(l, _)| l == "CERTIFICATE").map(|(_, d)| d).collect())
+    Ok(blocks(text)?.into_iter().filter(|(label, _)| label == "CERTIFICATE").map(|(_, contents)| contents).collect())
 }
 
 pub fn read_file(path: &str) -> Result<String, Error> {
-    std::fs::read_to_string(path).map_err(|e| Error::Config(format!("{path}: {e}")))
+    std::fs::read_to_string(path).map_err(|error| Error::Config(format!("{path}: {error}")))
 }

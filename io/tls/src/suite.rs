@@ -1,205 +1,163 @@
-//! Cipher suites, and TLS 1.3's key schedule (RFC 8446, section 7).
-
 use crypto::aes::AesGcm;
 use crypto::chacha;
-use crypto::hmac::{hkdf_expand, hkdf_extract, Hmac};
-use crypto::sha2::{Digest, Sha256, Sha384};
+use crypto::sha2::Hash;
 
 pub const TLS_AES_128_GCM_SHA256: u16 = 0x1301;
 pub const TLS_AES_256_GCM_SHA384: u16 = 0x1302;
 pub const TLS_CHACHA20_POLY1305_SHA256: u16 = 0x1303;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum HashAlg {
-    Sha256,
-    Sha384,
+pub const DEFAULT_SUITES: [u16; 3] = [TLS_CHACHA20_POLY1305_SHA256, TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384];
+
+const NONCE_LENGTH: usize = 12;
+const TLS13_LABEL_PREFIX: &[u8] = b"tls13 ";
+
+pub fn expand_label(hash: Hash, secret: &[u8], label: &[u8], context: &[u8], length: usize) -> Vec<u8> {
+    let mut info = Vec::with_capacity(4 + TLS13_LABEL_PREFIX.len() + label.len() + context.len());
+    info.extend_from_slice(&(length as u16).to_be_bytes());
+    info.push((TLS13_LABEL_PREFIX.len() + label.len()) as u8);
+    info.extend_from_slice(TLS13_LABEL_PREFIX);
+    info.extend_from_slice(label);
+    info.push(context.len() as u8);
+    info.extend_from_slice(context);
+    hash.hkdf_expand(secret, &info, length)
 }
 
-impl HashAlg {
-    pub fn len(self) -> usize {
-        match self {
-            HashAlg::Sha256 => 32,
-            HashAlg::Sha384 => 48,
-        }
-    }
-    pub fn hash(self, data: &[u8]) -> Vec<u8> {
-        match self {
-            HashAlg::Sha256 => Sha256::digest(data),
-            HashAlg::Sha384 => Sha384::digest(data),
-        }
-    }
-    pub fn hmac(self, key: &[u8], data: &[u8]) -> Vec<u8> {
-        match self {
-            HashAlg::Sha256 => Hmac::<Sha256>::mac(key, data),
-            HashAlg::Sha384 => Hmac::<Sha384>::mac(key, data),
-        }
-    }
-    pub fn extract(self, salt: &[u8], ikm: &[u8]) -> Vec<u8> {
-        match self {
-            HashAlg::Sha256 => hkdf_extract::<Sha256>(salt, ikm),
-            HashAlg::Sha384 => hkdf_extract::<Sha384>(salt, ikm),
-        }
-    }
-    pub fn expand(self, prk: &[u8], info: &[u8], length: usize) -> Vec<u8> {
-        match self {
-            HashAlg::Sha256 => hkdf_expand::<Sha256>(prk, info, length),
-            HashAlg::Sha384 => hkdf_expand::<Sha384>(prk, info, length),
-        }
-    }
-
-    /// HKDF-Expand-Label.
-    pub fn expand_label(self, secret: &[u8], label: &[u8], context: &[u8], length: usize) -> Vec<u8> {
-        let mut info = Vec::with_capacity(10 + label.len() + context.len());
-        info.extend_from_slice(&(length as u16).to_be_bytes());
-        info.push((6 + label.len()) as u8);
-        info.extend_from_slice(b"tls13 ");
-        info.extend_from_slice(label);
-        info.push(context.len() as u8);
-        info.extend_from_slice(context);
-        self.expand(secret, &info, length)
-    }
-
-    /// Derive-Secret, given the transcript's hash.
-    pub fn derive_secret(self, secret: &[u8], label: &[u8], transcript_hash: &[u8]) -> Vec<u8> {
-        self.expand_label(secret, label, transcript_hash, self.len())
-    }
+pub fn derive_secret(hash: Hash, secret: &[u8], label: &[u8], transcript_hash: &[u8]) -> Vec<u8> {
+    expand_label(hash, secret, label, transcript_hash, hash.output_size())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Suite {
     pub id: u16,
-    pub hash: HashAlg,
-    pub key_len: usize,
+    pub name: &'static str,
+    pub hash: Hash,
+    pub key_length: usize,
 }
+
+const SUITES: [Suite; 3] = [
+    Suite { id: TLS_AES_128_GCM_SHA256, name: "TLS_AES_128_GCM_SHA256", hash: Hash::Sha256, key_length: 16 },
+    Suite { id: TLS_AES_256_GCM_SHA384, name: "TLS_AES_256_GCM_SHA384", hash: Hash::Sha384, key_length: 32 },
+    Suite { id: TLS_CHACHA20_POLY1305_SHA256, name: "TLS_CHACHA20_POLY1305_SHA256", hash: Hash::Sha256, key_length: 32 },
+];
 
 impl Suite {
     pub fn from_id(id: u16) -> Option<Suite> {
-        match id {
-            TLS_AES_128_GCM_SHA256 => Some(Suite { id, hash: HashAlg::Sha256, key_len: 16 }),
-            TLS_AES_256_GCM_SHA384 => Some(Suite { id, hash: HashAlg::Sha384, key_len: 32 }),
-            TLS_CHACHA20_POLY1305_SHA256 => Some(Suite { id, hash: HashAlg::Sha256, key_len: 32 }),
-            _ => None,
-        }
-    }
-
-    pub fn name(&self) -> &'static str {
-        match self.id {
-            TLS_AES_128_GCM_SHA256 => "TLS_AES_128_GCM_SHA256",
-            TLS_AES_256_GCM_SHA384 => "TLS_AES_256_GCM_SHA384",
-            _ => "TLS_CHACHA20_POLY1305_SHA256",
-        }
+        SUITES.iter().copied().find(|suite| suite.id == id)
     }
 }
 
-/// An AEAD keyed for one direction.
 #[derive(Clone)]
 pub enum Aead {
-    Gcm(AesGcm),
-    ChaCha([u8; 32]),
+    AesGcm(AesGcm),
+    ChaCha20Poly1305([u8; 32]),
 }
 
 impl Aead {
     pub fn new(suite: &Suite, key: &[u8]) -> Aead {
         if suite.id == TLS_CHACHA20_POLY1305_SHA256 {
-            let mut k = [0u8; 32];
-            k.copy_from_slice(key);
-            Aead::ChaCha(k)
+            Aead::ChaCha20Poly1305(key.try_into().expect("a ChaCha20 key is 32 bytes"))
         } else {
-            Aead::Gcm(AesGcm::new(key))
+            Aead::AesGcm(AesGcm::new(key))
         }
     }
 
-    pub fn seal(&self, nonce: &[u8; 12], aad: &[u8], plaintext: &[u8]) -> Vec<u8> {
+    pub fn seal(&self, nonce: &[u8; NONCE_LENGTH], aad: &[u8], plaintext: &[u8]) -> Vec<u8> {
         match self {
-            Aead::Gcm(g) => g.seal(nonce, aad, plaintext),
-            Aead::ChaCha(k) => chacha::seal(k, nonce, aad, plaintext),
+            Aead::AesGcm(cipher) => cipher.seal(nonce, aad, plaintext),
+            Aead::ChaCha20Poly1305(key) => chacha::seal(key, nonce, aad, plaintext),
         }
     }
 
-    pub fn open(&self, nonce: &[u8; 12], aad: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
+    pub fn open(&self, nonce: &[u8; NONCE_LENGTH], aad: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
         match self {
-            Aead::Gcm(g) => g.open(nonce, aad, sealed),
-            Aead::ChaCha(k) => chacha::open(k, nonce, aad, sealed),
+            Aead::AesGcm(cipher) => cipher.open(nonce, aad, sealed),
+            Aead::ChaCha20Poly1305(key) => chacha::open(key, nonce, aad, sealed),
         }
     }
 }
 
-/// One direction's traffic protection: its secret, AEAD, IV and record sequence number.
 #[derive(Clone)]
 pub struct TrafficKeys {
     pub suite: Suite,
     pub secret: Vec<u8>,
     pub aead: Aead,
-    pub iv: [u8; 12],
+    pub iv: [u8; NONCE_LENGTH],
     pub sequence: u64,
 }
 
 impl TrafficKeys {
     pub fn new(suite: Suite, secret: Vec<u8>) -> TrafficKeys {
-        let key = suite.hash.expand_label(&secret, b"key", b"", suite.key_len);
-        let iv_bytes = suite.hash.expand_label(&secret, b"iv", b"", 12);
-        let mut iv = [0u8; 12];
-        iv.copy_from_slice(&iv_bytes);
+        let key = expand_label(suite.hash, &secret, b"key", b"", suite.key_length);
+        let iv = expand_label(suite.hash, &secret, b"iv", b"", NONCE_LENGTH).try_into().expect("the IV is expanded to its length");
         TrafficKeys { aead: Aead::new(&suite, &key), suite, secret, iv, sequence: 0 }
     }
 
-    /// The next generation, after a KeyUpdate.
-    pub fn updated(&self) -> TrafficKeys {
-        let next = self.suite.hash.expand_label(&self.secret, b"traffic upd", b"", self.suite.hash.len());
-        TrafficKeys::new(self.suite, next)
+    pub fn next_generation(&self) -> TrafficKeys {
+        let next_secret = expand_label(self.suite.hash, &self.secret, b"traffic upd", b"", self.suite.hash.output_size());
+        TrafficKeys::new(self.suite, next_secret)
     }
 
-    /// The per-record nonce: the IV xor the sequence number.
-    pub fn nonce(&self) -> [u8; 12] {
-        let mut n = self.iv;
-        let s = self.sequence.to_be_bytes();
-        for i in 0..8 {
-            n[4 + i] ^= s[i];
+    pub fn nonce(&self) -> [u8; NONCE_LENGTH] {
+        let mut nonce = self.iv;
+        let sequence = self.sequence.to_be_bytes();
+        for i in 0..sequence.len() {
+            nonce[NONCE_LENGTH - sequence.len() + i] ^= sequence[i];
         }
-        n
+        nonce
+    }
+
+    pub fn seal(&mut self, header: &[u8], plaintext: &[u8]) -> Vec<u8> {
+        let sealed = self.aead.seal(&self.nonce(), header, plaintext);
+        self.sequence += 1;
+        sealed
+    }
+
+    pub fn open(&mut self, header: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
+        let plaintext = self.aead.open(&self.nonce(), header, sealed)?;
+        self.sequence += 1;
+        Some(plaintext)
     }
 }
 
-/// The secrets of one handshake.
-pub struct Schedule {
-    pub hash: HashAlg,
+pub struct KeySchedule {
+    pub hash: Hash,
     pub handshake_secret: Vec<u8>,
     pub master_secret: Vec<u8>,
 }
 
-impl Schedule {
-    /// From the (EC)DHE shared secret; there is no PSK, so the early secret is fixed.
-    pub fn new(hash: HashAlg, shared: &[u8]) -> Schedule {
-        let zeros = vec![0u8; hash.len()];
-        let early = hash.extract(&zeros, &zeros);
-        let empty = hash.hash(b"");
-        let derived = hash.derive_secret(&early, b"derived", &empty);
-        let handshake_secret = hash.extract(&derived, shared);
-        let derived = hash.derive_secret(&handshake_secret, b"derived", &empty);
-        let master_secret = hash.extract(&derived, &zeros);
-        Schedule { hash, handshake_secret, master_secret }
+impl KeySchedule {
+    pub fn without_psk(hash: Hash, shared_secret: &[u8]) -> KeySchedule {
+        let zeros = vec![0u8; hash.output_size()];
+        let early_secret = hash.hkdf_extract(&zeros, &zeros);
+        let empty_hash = hash.digest(b"");
+        let derived = derive_secret(hash, &early_secret, b"derived", &empty_hash);
+        let handshake_secret = hash.hkdf_extract(&derived, shared_secret);
+        let derived = derive_secret(hash, &handshake_secret, b"derived", &empty_hash);
+        let master_secret = hash.hkdf_extract(&derived, &zeros);
+        KeySchedule { hash, handshake_secret, master_secret }
     }
 
-    /// (client, server) handshake traffic secrets, over the transcript through ServerHello.
-    pub fn handshake_secrets(&self, transcript_hash: &[u8]) -> (Vec<u8>, Vec<u8>) {
-        (
-            self.hash.derive_secret(&self.handshake_secret, b"c hs traffic", transcript_hash),
-            self.hash.derive_secret(&self.handshake_secret, b"s hs traffic", transcript_hash),
-        )
+    pub fn handshake_traffic_secrets(&self, transcript_hash: &[u8]) -> TrafficSecrets {
+        TrafficSecrets {
+            client: derive_secret(self.hash, &self.handshake_secret, b"c hs traffic", transcript_hash),
+            server: derive_secret(self.hash, &self.handshake_secret, b"s hs traffic", transcript_hash),
+        }
     }
 
-    /// (client, server) application traffic secrets, over the transcript through the server's
-    /// Finished.
-    pub fn application_secrets(&self, transcript_hash: &[u8]) -> (Vec<u8>, Vec<u8>) {
-        (
-            self.hash.derive_secret(&self.master_secret, b"c ap traffic", transcript_hash),
-            self.hash.derive_secret(&self.master_secret, b"s ap traffic", transcript_hash),
-        )
+    pub fn application_traffic_secrets(&self, transcript_hash: &[u8]) -> TrafficSecrets {
+        TrafficSecrets {
+            client: derive_secret(self.hash, &self.master_secret, b"c ap traffic", transcript_hash),
+            server: derive_secret(self.hash, &self.master_secret, b"s ap traffic", transcript_hash),
+        }
     }
 
-    /// A Finished message's verify_data, from the sender's handshake traffic secret.
-    pub fn finished(&self, base_secret: &[u8], transcript_hash: &[u8]) -> Vec<u8> {
-        let key = self.hash.expand_label(base_secret, b"finished", b"", self.hash.len());
-        self.hash.hmac(&key, transcript_hash)
+    pub fn finished_verify_data(&self, sender_handshake_secret: &[u8], transcript_hash: &[u8]) -> Vec<u8> {
+        let finished_key = expand_label(self.hash, sender_handshake_secret, b"finished", b"", self.hash.output_size());
+        self.hash.mac(&finished_key, transcript_hash)
     }
+}
+
+pub struct TrafficSecrets {
+    pub client: Vec<u8>,
+    pub server: Vec<u8>,
 }

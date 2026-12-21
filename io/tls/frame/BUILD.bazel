@@ -1,8 +1,5 @@
 load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 
-# The byte-level readers that TLS and X.509 parsing rest on, proved: a TLS record header, a
-# handshake message's header, a length-prefixed vector, and a DER tag, length and value. Each
-# never panics, and each part it finds lies inside the bytes it was given.
 rattle_library(
     name = "frame",
     visibility = ["//visibility:public"],

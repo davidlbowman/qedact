@@ -1,9 +1,9 @@
-//! The record layer (RFC 8446, section 5), and the stream that carries a connection.
-
-use crate::error::{unexpected, Alert, Error};
+use crate::codec::HANDSHAKE_HEADER_LENGTH;
+use crate::error::{decode_error, unexpected_message, Alert, Error};
+use crate::handshake::{key_update_message, Role, KEY_UPDATE, NEW_SESSION_TICKET};
 use crate::suite::{Suite, TrafficKeys};
 use std::io::{self, Read, Write};
-use std::net::TcpStream;
+use std::net::{Shutdown, TcpStream};
 use std::sync::{Arc, Mutex};
 
 pub const CHANGE_CIPHER_SPEC: u8 = 20;
@@ -11,558 +11,518 @@ pub const ALERT: u8 = 21;
 pub const HANDSHAKE: u8 = 22;
 pub const APPLICATION_DATA: u8 = 23;
 
-/// The most plaintext in one record.
 pub const MAX_PLAINTEXT: usize = 1 << 14;
-/// The longest handshake message we take: room for long certificate chains.
-pub const MAX_HANDSHAKE: usize = 1 << 18;
-/// Records under one key before we update it ourselves, well inside AES-GCM's limits.
-const UPDATE_AFTER: u64 = 1 << 24;
+pub const MAX_HANDSHAKE_MESSAGE: usize = 1 << 18;
+const KEY_UPDATE_AFTER_RECORDS: u64 = 1 << 24;
+const RECORD_HEADER_LENGTH: usize = 5;
+const LEGACY_RECORD_VERSION: [u8; 2] = [3, 3];
+const LEGACY_RECORD_VERSION_MAJOR: u16 = 3;
+const AEAD_TAG_LENGTH: usize = 16;
+const READ_CHUNK_LENGTH: usize = MAX_PLAINTEXT + 512;
+const COMPATIBILITY_CHANGE_CIPHER_SPEC: [u8; 6] = [CHANGE_CIPHER_SPEC, 3, 3, 0, 1, 1];
+const WARNING: u8 = 1;
+const FATAL: u8 = 2;
 
-/// A TLS 1.3 connection over a byte stream, such as a `TcpStream`. It reads and writes
-/// application data once `connect` or `accept` has made the handshake.
 pub struct TlsStream<S> {
-    pub(crate) io: S,
+    pub(crate) transport: S,
     pub(crate) read_keys: Option<TrafficKeys>,
     pub(crate) write_keys: Option<TrafficKeys>,
-    /// Bytes from the peer, not yet made into records.
-    incoming: Vec<u8>,
-    /// Handshake bytes not yet made into messages.
-    pub(crate) handshake: Vec<u8>,
-    /// Application data ready for `read`.
-    plaintext: Vec<u8>,
-    plain_at: usize,
-    /// During the handshake, a peer's change_cipher_spec is ignored.
-    pub(crate) handshaking: bool,
-    /// The peer sent close_notify.
-    pub(crate) read_closed: bool,
-    pub(crate) write_closed: bool,
-    /// A fatal error stops the connection for good.
-    pub(crate) failed: Option<Error>,
-    pub(crate) is_client: bool,
+    received: Vec<u8>,
+    pending_handshake_bytes: Vec<u8>,
+    application_data: Vec<u8>,
+    application_data_read: usize,
+    pub(crate) is_handshaking: bool,
+    is_read_closed: bool,
+    is_write_closed: bool,
+    pub(crate) fatal_error: Option<Error>,
+    role: Role,
     pub(crate) suite: Option<Suite>,
     pub(crate) alpn: Option<Vec<u8>>,
     pub(crate) server_name: Option<String>,
     pub(crate) peer_certificates: Vec<Vec<u8>>,
-    pub(crate) group: u16,
-    /// A change_cipher_spec is still to be sent before the first protected record, for
-    /// middlebox compatibility (RFC 8446, D.4).
-    pub(crate) ccs_pending: bool,
-    /// After `split`, the writer half that this reader half sends alerts and KeyUpdates by.
-    shared: Option<Arc<Mutex<WriteHalf>>>,
+    pub(crate) key_exchange_group: u16,
+    pub(crate) is_change_cipher_spec_pending: bool,
+    split_writer: Option<Arc<Mutex<SplitWriter>>>,
 }
 
-/// The sending side of a split connection.
-struct WriteHalf {
-    io: TcpStream,
+struct SplitWriter {
+    socket: TcpStream,
     keys: Option<TrafficKeys>,
-    closed: bool,
+    is_closed: bool,
 }
 
-/// Records of `kind` holding `data`, appended to `out`: protected if there are keys.
-fn encode_records(out: &mut Vec<u8>, mut keys: Option<&mut TrafficKeys>, kind: u8, data: &[u8]) {
-    let chunks: Vec<&[u8]> = if data.is_empty() { vec![data] } else { data.chunks(MAX_PLAINTEXT).collect() };
-    for chunk in chunks {
+impl SplitWriter {
+    fn send(&mut self, content_type: u8, data: &[u8]) -> Result<(), Error> {
+        if self.is_closed {
+            return Err(Error::Closed);
+        }
+        let mut output = Vec::with_capacity(data.len() + 64);
+        seal_records(&mut output, self.keys.as_mut(), content_type, data);
+        self.socket.write_all(&output)?;
+        Ok(())
+    }
+
+    fn send_key_update(&mut self, request_peer_update: bool) -> Result<(), Error> {
+        self.send(HANDSHAKE, &key_update_message(request_peer_update))?;
+        self.keys = self.keys.as_ref().map(TrafficKeys::next_generation);
+        Ok(())
+    }
+
+    fn is_due_for_key_update(&self) -> bool {
+        is_due_for_key_update(self.keys.as_ref())
+    }
+}
+
+fn is_due_for_key_update(keys: Option<&TrafficKeys>) -> bool {
+    keys.is_some_and(|keys| keys.sequence >= KEY_UPDATE_AFTER_RECORDS)
+}
+
+fn seal_records(output: &mut Vec<u8>, mut keys: Option<&mut TrafficKeys>, content_type: u8, data: &[u8]) {
+    let fragments: Vec<&[u8]> = if data.is_empty() { vec![data] } else { data.chunks(MAX_PLAINTEXT).collect() };
+    for fragment in fragments {
         match keys.as_mut() {
             None => {
-                out.push(kind);
-                out.extend_from_slice(&[3, 3]);
-                out.extend_from_slice(&(chunk.len() as u16).to_be_bytes());
-                out.extend_from_slice(chunk);
+                output.push(content_type);
+                output.extend_from_slice(&LEGACY_RECORD_VERSION);
+                output.extend_from_slice(&(fragment.len() as u16).to_be_bytes());
+                output.extend_from_slice(fragment);
             }
             Some(keys) => {
-                let mut inner = Vec::with_capacity(chunk.len() + 1);
-                inner.extend_from_slice(chunk);
-                inner.push(kind);
-                let length = inner.len() + 16;
-                let header = [APPLICATION_DATA, 3, 3, (length >> 8) as u8, length as u8];
-                let nonce = keys.nonce();
-                let sealed = keys.aead.seal(&nonce, &header, &inner);
-                keys.sequence += 1;
-                out.extend_from_slice(&header);
-                out.extend_from_slice(&sealed);
+                let mut inner_plaintext = Vec::with_capacity(fragment.len() + 1);
+                inner_plaintext.extend_from_slice(fragment);
+                inner_plaintext.push(content_type);
+                let length = (inner_plaintext.len() + AEAD_TAG_LENGTH) as u16;
+                let [length_high, length_low] = length.to_be_bytes();
+                let header = [APPLICATION_DATA, LEGACY_RECORD_VERSION[0], LEGACY_RECORD_VERSION[1], length_high, length_low];
+                let sealed = keys.seal(&header, &inner_plaintext);
+                output.extend_from_slice(&header);
+                output.extend_from_slice(&sealed);
             }
         }
     }
 }
 
+fn alert_record_body(alert: Alert) -> [u8; 2] {
+    [if alert.is_warning() { WARNING } else { FATAL }, alert.byte()]
+}
+
 impl<S: Read + Write> TlsStream<S> {
-    pub(crate) fn new(io: S, is_client: bool) -> TlsStream<S> {
+    pub(crate) fn new(transport: S, role: Role) -> TlsStream<S> {
         TlsStream {
-            io,
+            transport,
             read_keys: None,
             write_keys: None,
-            incoming: Vec::new(),
-            handshake: Vec::new(),
-            plaintext: Vec::new(),
-            plain_at: 0,
-            handshaking: true,
-            read_closed: false,
-            write_closed: false,
-            failed: None,
-            is_client,
+            received: Vec::new(),
+            pending_handshake_bytes: Vec::new(),
+            application_data: Vec::new(),
+            application_data_read: 0,
+            is_handshaking: true,
+            is_read_closed: false,
+            is_write_closed: false,
+            fatal_error: None,
+            role,
             suite: None,
             alpn: None,
             server_name: None,
             peer_certificates: Vec::new(),
-            group: 0,
-            ccs_pending: is_client,
-            shared: None,
+            key_exchange_group: 0,
+            is_change_cipher_spec_pending: role == Role::Client,
+            split_writer: None,
         }
     }
 
-    /// The negotiated application protocol (ALPN), if any.
     pub fn alpn(&self) -> Option<&[u8]> {
         self.alpn.as_deref()
     }
 
-    /// The name the client asked for (SNI), on a server; the name connected to, on a client.
     pub fn server_name(&self) -> Option<&str> {
         self.server_name.as_deref()
     }
 
     pub fn cipher_suite(&self) -> Option<&'static str> {
-        self.suite.as_ref().map(|s| s.name())
+        self.suite.map(|suite| suite.name)
     }
 
-    /// The key exchange group: 0x001d for x25519, 0x0017 for secp256r1.
-    pub fn group(&self) -> u16 {
-        self.group
+    pub fn key_exchange_group(&self) -> u16 {
+        self.key_exchange_group
     }
 
-    /// The peer's certificate chain, DER, leaf first.
     pub fn peer_certificates(&self) -> &[Vec<u8>] {
         &self.peer_certificates
     }
 
     pub fn get_ref(&self) -> &S {
-        &self.io
+        &self.transport
     }
 
-    pub fn get_mut(&mut self) -> &mut S {
-        &mut self.io
-    }
-
-    /// Bytes from the peer that have arrived but aren't yet read as records, for tests.
-    pub fn buffered(&self) -> usize {
-        self.incoming.len()
-    }
-
-    /// Fills `incoming` to at least `n` bytes.
-    fn fill(&mut self, n: usize) -> Result<(), Error> {
-        let mut chunk = [0u8; 16 * 1024 + 512];
-        while self.incoming.len() < n {
-            let got = match self.io.read(&mut chunk) {
-                Ok(got) => got,
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                Err(e) => return Err(e.into()),
+    fn receive_at_least(&mut self, wanted: usize) -> Result<(), Error> {
+        let mut chunk = [0u8; READ_CHUNK_LENGTH];
+        while self.received.len() < wanted {
+            let count = match self.transport.read(&mut chunk) {
+                Ok(count) => count,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(error.into()),
             };
-            if got == 0 {
-                if self.incoming.is_empty() && !self.handshaking && n > 0 {
-                    // EOF between records, without close_notify: a truncation.
-                    return Err(Error::Protocol(Alert::DecodeError, "connection closed without close_notify".to_string()));
+            if count == 0 {
+                let is_truncation_between_records = self.received.is_empty() && !self.is_handshaking && wanted > 0;
+                if is_truncation_between_records {
+                    return Err(decode_error("connection closed without close_notify"));
                 }
-                return Err(Error::Protocol(Alert::DecodeError, "truncated record".to_string()));
+                return Err(decode_error("truncated record"));
             }
-            self.incoming.extend_from_slice(&chunk[..got]);
+            self.received.extend_from_slice(&chunk[..count]);
         }
         Ok(())
     }
 
-    /// The next record's content type and plaintext, decrypted if keys are set.
     pub(crate) fn read_record(&mut self) -> Result<(u8, Vec<u8>), Error> {
         loop {
-            self.fill(5)?;
-            let Some((kind, version, length)) = frame::record_header(&self.incoming) else {
-                return Err(Error::Protocol(Alert::RecordOverflow, "record too long".to_string()));
+            self.receive_at_least(RECORD_HEADER_LENGTH)?;
+            let Some((content_type, version, length)) = frame::record_header(&self.received) else {
+                return Err(Error::protocol(Alert::RecordOverflow, "record too long"));
             };
-            if version >> 8 != 3 {
-                return Err(Error::Protocol(Alert::DecodeError, "bad record version".to_string()));
+            if version >> 8 != LEGACY_RECORD_VERSION_MAJOR {
+                return Err(decode_error("bad record version"));
             }
-            self.fill(5 + length)?;
-            let header: Vec<u8> = self.incoming[..5].to_vec();
-            let body: Vec<u8> = self.incoming[5..5 + length].to_vec();
-            self.incoming.drain(..5 + length);
+            self.receive_at_least(RECORD_HEADER_LENGTH + length)?;
+            let record: Vec<u8> = self.received.drain(..RECORD_HEADER_LENGTH + length).collect();
+            let (header, body) = record.split_at(RECORD_HEADER_LENGTH);
 
-            if kind == CHANGE_CIPHER_SPEC {
-                // Sent for middlebox compatibility; ignored, but only during the handshake.
-                if self.handshaking && body == [1] {
+            if content_type == CHANGE_CIPHER_SPEC {
+                if self.is_handshaking && body == [1] {
                     continue;
                 }
-                return Err(unexpected("change_cipher_spec"));
+                return Err(unexpected_message("change_cipher_spec"));
             }
-            if kind == ALERT && self.handshaking && self.read_keys.is_some() && body.len() == 2 {
-                // A peer that fails before it has our keys may alert in the clear.
-                return Ok((kind, body));
+            let is_plaintext_alert_from_failing_peer = content_type == ALERT && self.is_handshaking && self.read_keys.is_some() && body.len() == 2;
+            if is_plaintext_alert_from_failing_peer {
+                return Ok((content_type, body.to_vec()));
             }
             let Some(keys) = self.read_keys.as_mut() else {
-                if kind == APPLICATION_DATA {
-                    return Err(unexpected("application data before keys"));
-                }
-                if body.len() > MAX_PLAINTEXT {
-                    return Err(Error::Protocol(Alert::RecordOverflow, "plaintext record too long".to_string()));
-                }
-                if body.is_empty() && kind == HANDSHAKE {
-                    return Err(unexpected("empty handshake record"));
-                }
-                return Ok((kind, body));
+                return plaintext_record(content_type, body);
             };
-            if kind != APPLICATION_DATA {
-                return Err(unexpected("unprotected record after keys"));
+            if content_type != APPLICATION_DATA {
+                return Err(unexpected_message("unprotected record after keys"));
             }
-            let nonce = keys.nonce();
-            let Some(mut inner) = keys.aead.open(&nonce, &header, &body) else {
-                return Err(Error::Protocol(Alert::BadRecordMac, "record failed authentication".to_string()));
+            let Some(inner_plaintext) = keys.open(header, body) else {
+                return Err(Error::protocol(Alert::BadRecordMac, "record failed authentication"));
             };
-            keys.sequence += 1;
-            if inner.len() > MAX_PLAINTEXT + 1 {
-                return Err(Error::Protocol(Alert::RecordOverflow, "plaintext record too long".to_string()));
-            }
-            while inner.last() == Some(&0) {
-                inner.pop();
-            }
-            let Some(real) = inner.pop() else {
-                return Err(unexpected("record with no content type"));
-            };
-            if real == HANDSHAKE && inner.is_empty() {
-                return Err(unexpected("empty handshake record"));
-            }
-            if real != HANDSHAKE && real != ALERT && real != APPLICATION_DATA {
-                return Err(unexpected("unknown content type"));
-            }
-            return Ok((real, inner));
+            return unpad_inner_plaintext(inner_plaintext);
         }
     }
 
-    /// Handles an alert record: close_notify marks the end of the peer's data, and anything
-    /// else ends the connection.
-    fn alert(&mut self, body: &[u8]) -> Result<(), Error> {
-        if body.len() != 2 {
-            return Err(Error::Protocol(Alert::DecodeError, "bad alert".to_string()));
+    fn handle_alert(&mut self, body: &[u8]) -> Result<(), Error> {
+        let [_level, description] = body else {
+            return Err(decode_error("bad alert"));
+        };
+        match Alert::from_byte(*description) {
+            Alert::CloseNotify => {
+                self.is_read_closed = true;
+                Ok(())
+            }
+            Alert::UserCanceled => Ok(()),
+            alert => Err(Error::PeerAlert(alert)),
         }
-        let alert = Alert::from_byte(body[1]);
-        if alert == Alert::CloseNotify {
-            self.read_closed = true;
-            return Ok(());
-        }
-        if alert == Alert::UserCanceled {
-            return Ok(());
-        }
-        Err(Error::PeerAlert(alert))
     }
 
-    /// The next whole handshake message, with its header. During the handshake, nothing else
-    /// may come; after it, the caller has seen a handshake record.
-    pub(crate) fn next_handshake(&mut self) -> Result<Vec<u8>, Error> {
+    fn take_handshake_message(&mut self) -> Result<Option<Vec<u8>>, Error> {
+        let Some(header) = self.pending_handshake_bytes.get(..HANDSHAKE_HEADER_LENGTH) else {
+            return Ok(None);
+        };
+        let declared_length = (header[1] as usize) << 16 | (header[2] as usize) << 8 | header[3] as usize;
+        if declared_length > MAX_HANDSHAKE_MESSAGE {
+            return Err(decode_error("handshake message too long"));
+        }
+        let Some((_, end)) = frame::handshake(&self.pending_handshake_bytes) else {
+            return Ok(None);
+        };
+        Ok(Some(self.pending_handshake_bytes.drain(..end).collect()))
+    }
+
+    pub(crate) fn next_handshake_message(&mut self) -> Result<Vec<u8>, Error> {
         loop {
-            if self.handshake.len() >= 4 {
-                let declared = (self.handshake[1] as usize) << 16 | (self.handshake[2] as usize) << 8 | self.handshake[3] as usize;
-                if declared > MAX_HANDSHAKE {
-                    return Err(Error::Protocol(Alert::DecodeError, "handshake message too long".to_string()));
-                }
-                if let Some((_, end)) = frame::handshake(&self.handshake) {
-                    let message: Vec<u8> = self.handshake[..end].to_vec();
-                    self.handshake.drain(..end);
-                    return Ok(message);
-                }
+            if let Some(message) = self.take_handshake_message()? {
+                return Ok(message);
             }
-            let (kind, body) = self.read_record()?;
-            match kind {
-                HANDSHAKE => self.handshake.extend_from_slice(&body),
+            let (content_type, body) = self.read_record()?;
+            match content_type {
+                HANDSHAKE => self.pending_handshake_bytes.extend_from_slice(&body),
                 ALERT => {
-                    self.alert(&body)?;
-                    if self.read_closed {
-                        return Err(Error::Protocol(Alert::UnexpectedMessage, "close_notify during the handshake".to_string()));
+                    self.handle_alert(&body)?;
+                    if self.is_read_closed {
+                        return Err(unexpected_message("close_notify during the handshake"));
                     }
                 }
-                _ => return Err(unexpected("application data during the handshake")),
+                _ => return Err(unexpected_message("application data during the handshake")),
             }
         }
     }
 
-    /// Keys may change only at a record boundary with no handshake bytes left over.
-    pub(crate) fn check_boundary(&self) -> Result<(), Error> {
-        if !self.handshake.is_empty() {
-            return Err(unexpected("handshake data across a key change"));
+    pub(crate) fn peek_handshake_message_type(&mut self) -> Result<u8, Error> {
+        let mut unread = self.next_handshake_message()?;
+        let message_type = unread[0];
+        unread.extend_from_slice(&self.pending_handshake_bytes);
+        self.pending_handshake_bytes = unread;
+        Ok(message_type)
+    }
+
+    pub(crate) fn expect_handshake_message(&mut self, message_type: u8, expected: &str) -> Result<Vec<u8>, Error> {
+        let message = self.next_handshake_message()?;
+        if message[0] != message_type {
+            return Err(unexpected_message(&format!("expected {expected}")));
+        }
+        Ok(message)
+    }
+
+    pub(crate) fn check_key_change_boundary(&self) -> Result<(), Error> {
+        if !self.pending_handshake_bytes.is_empty() {
+            return Err(unexpected_message("handshake data across a key change"));
         }
         Ok(())
     }
 
-    /// Sends `data` as records of `kind`, protected if keys are set.
-    pub(crate) fn write_records(&mut self, kind: u8, data: &[u8]) -> Result<(), Error> {
-        let mut out = Vec::with_capacity(data.len() + 64);
-        if kind == CHANGE_CIPHER_SPEC {
-            self.ccs_pending = false;
-            self.io.write_all(&[CHANGE_CIPHER_SPEC, 3, 3, 0, 1, 1])?;
-            return Ok(());
+    pub(crate) fn send_compatibility_change_cipher_spec(&mut self) -> Result<(), Error> {
+        self.is_change_cipher_spec_pending = false;
+        self.transport.write_all(&COMPATIBILITY_CHANGE_CIPHER_SPEC)?;
+        Ok(())
+    }
+
+    fn send(&mut self, content_type: u8, data: &[u8]) -> Result<(), Error> {
+        if let Some(writer) = &self.split_writer {
+            return writer.lock().unwrap().send(content_type, data);
         }
-        if self.ccs_pending && self.write_keys.is_some() {
-            self.ccs_pending = false;
-            out.extend_from_slice(&[CHANGE_CIPHER_SPEC, 3, 3, 0, 1, 1]);
+        let mut output = Vec::with_capacity(data.len() + 64);
+        if self.is_change_cipher_spec_pending && self.write_keys.is_some() {
+            self.is_change_cipher_spec_pending = false;
+            output.extend_from_slice(&COMPATIBILITY_CHANGE_CIPHER_SPEC);
         }
-        if let Some(shared) = &self.shared {
-            // Split: the writer half holds the keys, and its socket.
-            let mut w = shared.lock().unwrap();
-            if w.closed {
-                return Err(Error::Closed);
-            }
-            let w = &mut *w;
-            encode_records(&mut out, w.keys.as_mut(), kind, data);
-            w.io.write_all(&out)?;
-            w.io.flush()?;
-            return Ok(());
-        }
-        encode_records(&mut out, self.write_keys.as_mut(), kind, data);
-        self.io.write_all(&out)?;
-        self.io.flush()?;
+        seal_records(&mut output, self.write_keys.as_mut(), content_type, data);
+        self.transport.write_all(&output)?;
+        self.transport.flush()?;
         Ok(())
     }
 
     pub(crate) fn send_handshake(&mut self, message: &[u8]) -> Result<(), Error> {
-        self.write_records(HANDSHAKE, message)
+        self.send(HANDSHAKE, message)
     }
 
-    pub(crate) fn send_alert(&mut self, alert: Alert) {
-        let level = if alert == Alert::CloseNotify || alert == Alert::UserCanceled { 1 } else { 2 };
-        let _ = self.write_records(ALERT, &[level, alert.byte()]);
+    fn send_alert(&mut self, alert: Alert) {
+        let _ = self.send(ALERT, &alert_record_body(alert));
     }
 
-    /// Records a fatal error, tells the peer, and returns it.
-    pub(crate) fn fail(&mut self, e: Error) -> Error {
-        if let Some(alert) = e.alert() {
-            if !self.write_closed {
+    pub(crate) fn fail(&mut self, error: Error) -> Error {
+        if let Some(alert) = error.alert_to_send() {
+            if !self.is_write_closed {
                 self.send_alert(alert);
             }
         }
-        self.write_closed = true;
-        if let Some(shared) = &self.shared {
-            shared.lock().unwrap().closed = true;
+        self.is_write_closed = true;
+        if let Some(writer) = &self.split_writer {
+            writer.lock().unwrap().is_closed = true;
         }
-        self.failed = Some(e.clone());
-        e
+        self.fatal_error = Some(error.clone());
+        error
     }
 
-    /// A message after the handshake: KeyUpdate, or a NewSessionTicket (ignored, since there
-    /// is no resumption).
-    fn post_handshake(&mut self, message: &[u8]) -> Result<(), Error> {
+    fn fail_once(&mut self, error: Error) -> io::Error {
+        let error = if self.fatal_error.is_none() { self.fail(error) } else { error };
+        error.into()
+    }
+
+    fn handle_post_handshake_message(&mut self, message: &[u8]) -> Result<(), Error> {
         match message[0] {
-            crate::client::NEW_SESSION_TICKET if self.is_client => Ok(()),
-            crate::client::KEY_UPDATE => {
-                if message.len() != 5 || message[4] > 1 {
-                    return Err(Error::Protocol(Alert::DecodeError, "bad KeyUpdate".to_string()));
+            NEW_SESSION_TICKET if self.role == Role::Client => Ok(()),
+            KEY_UPDATE => {
+                let [_, _, _, _, request] = message else {
+                    return Err(decode_error("bad KeyUpdate"));
+                };
+                if *request > 1 {
+                    return Err(decode_error("bad KeyUpdate"));
                 }
-                self.check_boundary()?;
-                let next = self.read_keys.as_ref().map(|k| k.updated());
-                self.read_keys = next;
-                if message[4] == 1 && !self.write_closed {
+                self.check_key_change_boundary()?;
+                self.read_keys = self.read_keys.as_ref().map(TrafficKeys::next_generation);
+                let is_peer_requesting_update = *request == 1;
+                if is_peer_requesting_update && !self.is_write_closed {
                     self.update_write_keys(false)?;
                 }
                 Ok(())
             }
-            _ => Err(unexpected("handshake message after the handshake")),
+            _ => Err(unexpected_message("handshake message after the handshake")),
         }
     }
 
-    /// Sends a KeyUpdate and moves to the next write keys.
-    pub fn update_write_keys(&mut self, request_peer: bool) -> Result<(), Error> {
-        let message = crate::codec::handshake_message(crate::client::KEY_UPDATE, &[request_peer as u8]);
-        self.send_handshake(&message)?;
-        if let Some(shared) = &self.shared {
-            let mut w = shared.lock().unwrap();
-            let next = w.keys.as_ref().map(|k| k.updated());
-            w.keys = next;
-            return Ok(());
+    pub fn update_write_keys(&mut self, request_peer_update: bool) -> Result<(), Error> {
+        if let Some(writer) = &self.split_writer {
+            return writer.lock().unwrap().send_key_update(request_peer_update);
         }
-        let next = self.write_keys.as_ref().map(|k| k.updated());
-        self.write_keys = next;
+        self.send_handshake(&key_update_message(request_peer_update))?;
+        self.write_keys = self.write_keys.as_ref().map(TrafficKeys::next_generation);
         Ok(())
     }
 
-    /// Reads application data, handling what else comes. 0 means the peer closed.
-    fn read_app(&mut self, buf: &mut [u8]) -> Result<usize, Error> {
-        if let Some(e) = &self.failed {
-            return Err(e.clone());
+    fn take_application_data(&mut self, buffer: &mut [u8]) -> usize {
+        let count = buffer.len().min(self.application_data.len() - self.application_data_read);
+        buffer[..count].copy_from_slice(&self.application_data[self.application_data_read..self.application_data_read + count]);
+        self.application_data_read += count;
+        if self.application_data_read == self.application_data.len() {
+            self.application_data.clear();
+            self.application_data_read = 0;
+        }
+        count
+    }
+
+    fn read_application_data(&mut self, buffer: &mut [u8]) -> Result<usize, Error> {
+        if let Some(error) = &self.fatal_error {
+            return Err(error.clone());
         }
         loop {
-            if self.plain_at < self.plaintext.len() {
-                let n = buf.len().min(self.plaintext.len() - self.plain_at);
-                buf[..n].copy_from_slice(&self.plaintext[self.plain_at..self.plain_at + n]);
-                self.plain_at += n;
-                if self.plain_at == self.plaintext.len() {
-                    self.plaintext.clear();
-                    self.plain_at = 0;
-                }
-                return Ok(n);
+            if self.application_data_read < self.application_data.len() {
+                return Ok(self.take_application_data(buffer));
             }
-            if self.read_closed || buf.is_empty() {
+            if self.is_read_closed || buffer.is_empty() {
                 return Ok(0);
             }
-            let (kind, body) = self.read_record()?;
-            match kind {
+            let (content_type, body) = self.read_record()?;
+            match content_type {
                 APPLICATION_DATA => {
-                    if !self.handshake.is_empty() {
-                        return Err(unexpected("application data inside a handshake message"));
+                    if !self.pending_handshake_bytes.is_empty() {
+                        return Err(unexpected_message("application data inside a handshake message"));
                     }
-                    self.plaintext = body;
-                    self.plain_at = 0;
+                    self.application_data = body;
+                    self.application_data_read = 0;
                 }
-                ALERT => self.alert(&body)?,
+                ALERT => self.handle_alert(&body)?,
                 _ => {
-                    self.handshake.extend_from_slice(&body);
-                    while self.handshake.len() >= 4 {
-                        let Some((_, end)) = frame::handshake(&self.handshake) else {
-                            break;
-                        };
-                        let message: Vec<u8> = self.handshake[..end].to_vec();
-                        self.handshake.drain(..end);
-                        self.post_handshake(&message)?;
-                    }
-                    if self.handshake.len() >= 4 {
-                        let declared = (self.handshake[1] as usize) << 16 | (self.handshake[2] as usize) << 8 | self.handshake[3] as usize;
-                        if declared > MAX_HANDSHAKE {
-                            return Err(Error::Protocol(Alert::DecodeError, "handshake message too long".to_string()));
-                        }
+                    self.pending_handshake_bytes.extend_from_slice(&body);
+                    while let Some(message) = self.take_handshake_message()? {
+                        self.handle_post_handshake_message(&message)?;
                     }
                 }
             }
         }
     }
 
-    fn write_app(&mut self, data: &[u8]) -> Result<usize, Error> {
-        if let Some(e) = &self.failed {
-            return Err(e.clone());
+    fn write_application_data(&mut self, data: &[u8]) -> Result<usize, Error> {
+        if let Some(error) = &self.fatal_error {
+            return Err(error.clone());
         }
-        if self.write_closed {
+        if self.is_write_closed {
             return Err(Error::Closed);
         }
-        if self.write_keys.as_ref().map(|k| k.sequence >= UPDATE_AFTER).unwrap_or(false) {
+        if is_due_for_key_update(self.write_keys.as_ref()) {
             self.update_write_keys(false)?;
         }
-        self.write_records(APPLICATION_DATA, data)?;
+        self.send(APPLICATION_DATA, data)?;
         Ok(data.len())
     }
 
-    /// Sends close_notify. Reading may go on until the peer closes too.
     pub fn close(&mut self) -> io::Result<()> {
-        if !self.write_closed && self.failed.is_none() {
+        if !self.is_write_closed && self.fatal_error.is_none() {
             self.send_alert(Alert::CloseNotify);
-            self.write_closed = true;
+            self.is_write_closed = true;
         }
         Ok(())
     }
-
-    /// Sends raw bytes past the record layer, for tests of a peer's checks.
-    pub fn write_raw(&mut self, bytes: &[u8]) -> io::Result<()> {
-        self.io.write_all(bytes)?;
-        self.io.flush()
-    }
 }
 
-/// The reading half of a split connection: it also answers KeyUpdates through the writer.
+fn plaintext_record(content_type: u8, body: &[u8]) -> Result<(u8, Vec<u8>), Error> {
+    if content_type == APPLICATION_DATA {
+        return Err(unexpected_message("application data before keys"));
+    }
+    if body.len() > MAX_PLAINTEXT {
+        return Err(Error::protocol(Alert::RecordOverflow, "plaintext record too long"));
+    }
+    if body.is_empty() && content_type == HANDSHAKE {
+        return Err(unexpected_message("empty handshake record"));
+    }
+    Ok((content_type, body.to_vec()))
+}
+
+fn unpad_inner_plaintext(mut inner_plaintext: Vec<u8>) -> Result<(u8, Vec<u8>), Error> {
+    if inner_plaintext.len() > MAX_PLAINTEXT + 1 {
+        return Err(Error::protocol(Alert::RecordOverflow, "plaintext record too long"));
+    }
+    while inner_plaintext.last() == Some(&0) {
+        inner_plaintext.pop();
+    }
+    let Some(content_type) = inner_plaintext.pop() else {
+        return Err(unexpected_message("record with no content type"));
+    };
+    if content_type == HANDSHAKE && inner_plaintext.is_empty() {
+        return Err(unexpected_message("empty handshake record"));
+    }
+    if content_type != HANDSHAKE && content_type != ALERT && content_type != APPLICATION_DATA {
+        return Err(unexpected_message("unknown content type"));
+    }
+    Ok((content_type, inner_plaintext))
+}
+
 pub struct TlsReader(TlsStream<TcpStream>);
 
-/// The writing half of a split connection.
 pub struct TlsWriter {
-    half: Arc<Mutex<WriteHalf>>,
+    shared: Arc<Mutex<SplitWriter>>,
 }
 
 impl TlsStream<TcpStream> {
-    /// Splits an established connection into halves that two threads can use at once, one
-    /// reading and one writing, as HTTP/2 does.
     pub fn split(mut self) -> io::Result<(TlsReader, TlsWriter)> {
-        if self.handshaking || self.shared.is_some() {
+        if self.is_handshaking || self.split_writer.is_some() {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "split before the handshake ended, or twice".to_string()));
         }
-        let io = self.io.try_clone()?;
-        let half = Arc::new(Mutex::new(WriteHalf { io, keys: self.write_keys.take(), closed: self.write_closed }));
-        self.shared = Some(half.clone());
-        Ok((TlsReader(self), TlsWriter { half }))
-    }
-}
-
-impl TlsReader {
-    pub fn stream(&self) -> &TlsStream<TcpStream> {
-        &self.0
+        let socket = self.transport.try_clone()?;
+        let shared = Arc::new(Mutex::new(SplitWriter { socket, keys: self.write_keys.take(), is_closed: self.is_write_closed }));
+        self.split_writer = Some(shared.clone());
+        Ok((TlsReader(self), TlsWriter { shared }))
     }
 }
 
 impl Read for TlsReader {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.0.read(buf)
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.0.read(buffer)
     }
 }
 
 impl TlsWriter {
-    /// Sends close_notify, then shuts the socket both ways, so that a read on the other half
-    /// returns.
     pub fn close(&mut self) {
-        let mut w = self.half.lock().unwrap();
-        if !w.closed {
-            let mut out = Vec::new();
-            encode_records(&mut out, w.keys.as_mut(), ALERT, &[1, Alert::CloseNotify.byte()]);
-            let _ = w.io.write_all(&out);
-            w.closed = true;
+        let mut writer = self.shared.lock().unwrap();
+        if !writer.is_closed {
+            let _ = writer.send(ALERT, &alert_record_body(Alert::CloseNotify));
+            writer.is_closed = true;
         }
-        let _ = w.io.shutdown(std::net::Shutdown::Both);
+        let _ = writer.socket.shutdown(Shutdown::Both);
     }
 
-    /// Sends a KeyUpdate (asking the peer to update too, if `request_peer`), and moves on to
-    /// the next keys.
-    pub fn update_keys(&mut self, request_peer: bool) -> io::Result<()> {
-        let mut w = self.half.lock().unwrap();
-        let mut out = Vec::new();
-        let message = crate::codec::handshake_message(crate::client::KEY_UPDATE, &[request_peer as u8]);
-        encode_records(&mut out, w.keys.as_mut(), HANDSHAKE, &message);
-        w.io.write_all(&out)?;
-        let next = w.keys.as_ref().map(|k| k.updated());
-        w.keys = next;
-        Ok(())
+    pub fn update_keys(&mut self, request_peer_update: bool) -> io::Result<()> {
+        Ok(self.shared.lock().unwrap().send_key_update(request_peer_update)?)
     }
 }
 
 impl Write for TlsWriter {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
-        if self.half.lock().unwrap().keys.as_ref().map(|k| k.sequence >= UPDATE_AFTER).unwrap_or(false) {
-            self.update_keys(false)?;
+        let mut writer = self.shared.lock().unwrap();
+        if writer.is_due_for_key_update() {
+            writer.send_key_update(false)?;
         }
-        let mut w = self.half.lock().unwrap();
-        if w.closed {
-            return Err(Error::Closed.into());
-        }
-        let mut out = Vec::with_capacity(data.len() + 64);
-        encode_records(&mut out, w.keys.as_mut(), APPLICATION_DATA, data);
-        w.io.write_all(&out)?;
+        writer.send(APPLICATION_DATA, data)?;
         Ok(data.len())
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.half.lock().unwrap().io.flush()
+        self.shared.lock().unwrap().socket.flush()
     }
 }
 
 impl<S: Read + Write> Read for TlsStream<S> {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        match self.read_app(buf) {
-            Ok(n) => Ok(n),
-            Err(e) => {
-                let e = if self.failed.is_none() { self.fail(e) } else { e };
-                Err(e.into())
-            }
-        }
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.read_application_data(buffer).map_err(|error| self.fail_once(error))
     }
 }
 
 impl<S: Read + Write> Write for TlsStream<S> {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
-        match self.write_app(data) {
-            Ok(n) => Ok(n),
-            Err(e) => {
-                let e = if self.failed.is_none() { self.fail(e) } else { e };
-                Err(e.into())
-            }
-        }
+        self.write_application_data(data).map_err(|error| self.fail_once(error))
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.io.flush()
+        self.transport.flush()
     }
 }
