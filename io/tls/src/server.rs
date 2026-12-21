@@ -226,8 +226,8 @@ impl<S: Read + Write> TlsStream<S> {
             return Err(Error::protocol(Alert::DecryptError, "the client's Finished is wrong"));
         }
         self.check_key_change_boundary()?;
-        self.read_keys = Some(TrafficKeys::new(suite, application_secrets.client));
-        self.write_keys = Some(TrafficKeys::new(suite, application_secrets.server));
+        self.read_keys = Some(TrafficKeys::new(suite, application_secrets.client.clone()));
+        self.write_keys = Some(TrafficKeys::new(suite, application_secrets.server.clone()));
         self.is_handshaking = false;
         Ok(())
     }

@@ -1,5 +1,6 @@
 use crypto::aes::AesGcm;
 use crypto::chacha;
+use crypto::secret::wipe;
 use crypto::sha2::Hash;
 
 pub const TLS_AES_128_GCM_SHA256: u16 = 0x1301;
@@ -52,6 +53,14 @@ pub enum Aead {
     ChaCha20Poly1305([u8; 32]),
 }
 
+impl Drop for Aead {
+    fn drop(&mut self) {
+        if let Aead::ChaCha20Poly1305(key) = self {
+            wipe(key);
+        }
+    }
+}
+
 impl Aead {
     pub fn new(suite: &Suite, key: &[u8]) -> Aead {
         if suite.id == TLS_CHACHA20_POLY1305_SHA256 {
@@ -83,6 +92,13 @@ pub struct TrafficKeys {
     pub aead: Aead,
     pub iv: [u8; NONCE_LENGTH],
     pub sequence: u64,
+}
+
+impl Drop for TrafficKeys {
+    fn drop(&mut self) {
+        wipe(&mut self.secret);
+        wipe(&mut self.iv);
+    }
 }
 
 impl TrafficKeys {
@@ -125,6 +141,13 @@ pub struct KeySchedule {
     pub master_secret: Vec<u8>,
 }
 
+impl Drop for KeySchedule {
+    fn drop(&mut self) {
+        wipe(&mut self.handshake_secret);
+        wipe(&mut self.master_secret);
+    }
+}
+
 impl KeySchedule {
     pub fn without_psk(hash: Hash, shared_secret: &[u8]) -> KeySchedule {
         let zeros = vec![0u8; hash.output_size()];
@@ -160,4 +183,11 @@ impl KeySchedule {
 pub struct TrafficSecrets {
     pub client: Vec<u8>,
     pub server: Vec<u8>,
+}
+
+impl Drop for TrafficSecrets {
+    fn drop(&mut self) {
+        wipe(&mut self.client);
+        wipe(&mut self.server);
+    }
 }

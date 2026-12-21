@@ -1,6 +1,7 @@
 use crate::bignum::{self, Modulus};
 use crate::constant_time;
 use crate::hmac::Hmac;
+use crate::secret::wipe;
 use crate::sha2::{Digest, Sha256};
 
 pub use crate::sha2::Hash;
@@ -449,6 +450,12 @@ pub fn ecdsa_verify_der(curve: &Curve, hash: Hash, public: &[u8], message: &[u8]
 pub struct P256Key {
     secret: Vec<u8>,
     pub public: Vec<u8>,
+}
+
+impl Drop for P256Key {
+    fn drop(&mut self) {
+        wipe(&mut self.secret);
+    }
 }
 
 impl P256Key {

@@ -3,6 +3,7 @@ use crate::error::{decode_error, illegal_parameter, Error};
 use crypto::sha2::Hash;
 use crypto::curve25519::{x25519, x25519_base};
 use crypto::ec::Curve;
+use crypto::secret::wipe;
 
 pub const CLIENT_HELLO: u8 = 1;
 pub const SERVER_HELLO: u8 = 2;
@@ -79,6 +80,15 @@ impl Transcript {
 pub enum EphemeralSecret {
     X25519([u8; 32]),
     P256(Vec<u8>),
+}
+
+impl Drop for EphemeralSecret {
+    fn drop(&mut self) {
+        match self {
+            EphemeralSecret::X25519(secret) => wipe(secret),
+            EphemeralSecret::P256(secret) => wipe(secret),
+        }
+    }
 }
 
 impl EphemeralSecret {

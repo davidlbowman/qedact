@@ -1,4 +1,5 @@
 use crate::constant_time;
+use crate::secret::wipe;
 use crate::words::{load_u32_le, load_u64_be};
 
 const BLOCK_SIZE: usize = 16;
@@ -376,6 +377,12 @@ fn reverse_bits(mut x: u64) -> u64 {
     x.rotate_left(32)
 }
 
+impl Drop for Aes {
+    fn drop(&mut self) {
+        wipe(&mut self.round_keys);
+    }
+}
+
 #[derive(Clone)]
 struct Ghash {
     h0: u64,
@@ -455,6 +462,20 @@ fn counter_block(nonce: &[u8; 12], counter: u32) -> Block {
 pub struct AesGcm {
     aes: Aes,
     hash_key: Block,
+}
+
+impl Drop for AesGcm {
+    fn drop(&mut self) {
+        wipe(&mut self.hash_key);
+    }
+}
+
+impl Drop for Ghash {
+    fn drop(&mut self) {
+        self.h0 = 0;
+        self.h1 = 0;
+        std::hint::black_box(&*self);
+    }
 }
 
 impl AesGcm {

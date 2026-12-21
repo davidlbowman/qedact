@@ -1,4 +1,4 @@
-load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_library", "rattle_test")
 
 rattle_library(
     name = "crypto",
@@ -8,3 +8,11 @@ rattle_library(
 )
 
 rattle_test(name = "tests", crate = ":crypto")
+
+rattle_binary(
+    name = "timing",
+    srcs = ["timing/main.rs"],
+    o3 = True,
+    root = "timing/main.rs",
+    deps = [":crypto", "@rattle//library/std"],
+)

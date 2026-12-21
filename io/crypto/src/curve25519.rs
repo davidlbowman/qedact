@@ -1,5 +1,6 @@
 use crate::bignum::{self, Modulus};
 use crate::constant_time;
+use crate::secret::wipe;
 use crate::sha2::{Digest, Sha512};
 use crate::words::load_u64_le;
 
@@ -427,6 +428,13 @@ pub struct Ed25519Key {
     secret_scalar: Scalar,
     nonce_prefix: [u8; 32],
     pub public: [u8; 32],
+}
+
+impl Drop for Ed25519Key {
+    fn drop(&mut self) {
+        wipe(&mut self.secret_scalar);
+        wipe(&mut self.nonce_prefix);
+    }
 }
 
 impl Ed25519Key {

@@ -8,6 +8,7 @@ pub mod ec;
 pub mod hmac;
 pub mod rng;
 pub mod rsa;
+pub mod secret;
 pub mod sha2;
 mod words;
 

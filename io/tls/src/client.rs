@@ -191,8 +191,8 @@ impl<S: Read + Write> TlsStream<S> {
         let verify_data = schedule.finished_verify_data(&handshake_secrets.client, &transcript.hash(hash));
         self.send_handshake(&handshake_message(FINISHED, &verify_data))?;
         self.check_key_change_boundary()?;
-        self.read_keys = Some(TrafficKeys::new(suite, application_secrets.server));
-        self.write_keys = Some(TrafficKeys::new(suite, application_secrets.client));
+        self.read_keys = Some(TrafficKeys::new(suite, application_secrets.server.clone()));
+        self.write_keys = Some(TrafficKeys::new(suite, application_secrets.client.clone()));
         self.is_handshaking = false;
         Ok(())
     }
