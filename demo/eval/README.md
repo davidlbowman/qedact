@@ -72,7 +72,7 @@ Some decisions behind the labels:
 {"id":"test-printf-0007","category":"printf","text":"…","spans":[{"start":3,"end":11,"entity":"PERSON","origin":"hispanic"}]}
 ```
 
-Offsets are bytes. A span may also have `"optional":true`.
+Offsets are bytes. A span may also have `"optional":true`. An item may also say which `"field"` of the telemetry it came from, and `"reviewed":false` marks labels that no one has checked yet. Eval leaves those items out.
 
 `bazel run //demo/eval:make_corpus` writes both files from fixed seeds. `--check` verifies that the committed files are what the seeds give.
 - The generator is `src/corpus.rs`, with templates in `src/templates.rs` and the lists in `src/names.rs`.
@@ -112,6 +112,40 @@ About a third of each split is negatives. The names are drawn from these origins
 - anglo, hispanic, south_asian and arabic;
 - chinese, japanese, korean and vietnamese;
 - african (West, East and Southern), slavic, and other European, Turkish, Persian, Irish, Nordic, Pacific and Hebrew names.
+
+## Measure on your own telemetry
+
+The corpus above is synthetic, so it says how detection does on the shapes it was written with. Your telemetry has its own. `label` turns a sample of it into a corpus of the same format: it samples the texts qedact would scan, pre-labels them with the detector, and lets you correct the labels.
+
+```sh
+bazel build //demo/eval:label //demo/eval:eval
+./bazel-bin/demo/eval/label capture --out ~/qedact-capture --requests 500
+./bazel-bin/demo/eval/label build --out ~/mine.jsonl ~/qedact-capture
+./bazel-bin/demo/eval/label review ~/mine.jsonl
+./bazel-bin/demo/eval/eval --policy qedact/qedact.toml --models models --corpus ~/mine.jsonl
+```
+
+1. **Get some telemetry.** Either way works:
+   - `label capture` listens for OTLP/HTTP on `127.0.0.1:4319` and saves each request in a folder. Point an SDK's exporter or a Collector's `otlphttp` exporter at it, alongside the real one. It takes protobuf or JSON, gzipped or not. `--requests N` stops after N.
+   - The OTel Collector's `file` exporter, with `format: json`. It writes one export request per line, and `label build` reads those files as they are, gzipped or not. Saved request bodies work too: JSON, or protobuf with `traces`, `logs` or `metrics` in the file name.
+2. **Build the corpus.** `label build --out FILE INPUT...` reads every request and collects the texts qedact would scan. That includes keys, code locations and the strings inside JSON, and leaves out what the policy skips or redacts whole.
+   - Texts are grouped by service, field and shape: numbers become `#` and capitalized words `A`. So a million log lines from one `logger.info` make one group, and a line seen once makes its own.
+   - It keeps `--per-group` texts of each group (3), and stops at `--max-texts` (2000). Groups are visited in an order drawn from `--seed`, one text from each before a second from any.
+   - The detector labels each text, with the models unless `--patterns-only`. Each item's category is its service.
+   - Every item is written `"reviewed":false`.
+3. **Review the labels.** `label review FILE` shows each unreviewed text with its labels marked `⟦…⟧1` and numbered. Enter accepts the text as it now stands. The other commands:
+   - `r N` rejects label N;
+   - `t N ENTITY` retypes it;
+   - `+ ENTITY text` labels the first unlabeled occurrence of `text`;
+   - `s` skips the text, `d` drops it from the corpus, `q` quits.
+
+   The file is saved after every decision, so review can stop and pick up again. `--all` goes over reviewed texts too. You can also edit the file by hand: set `"reviewed":true` on items whose spans you've checked.
+4. **Score it.** `eval --corpus FILE` scores the reviewed items only, and says how many it left out. Until a person checks them, the labels are the detector's own guesses, so scoring them would measure nothing.
+
+**Keep it on this machine.** The capture folder and the corpus hold your telemetry as it is, PHI included.
+- Nothing in `label` or `eval` sends anything anywhere. Capture listens on loopback unless you give it another address.
+- Folders are created `0700` and files `0600`. `build` refuses to overwrite a file unless you pass `--force`.
+- Don't commit these files, don't paste them into tickets, and delete them when you're done.
 
 ## Baseline
 

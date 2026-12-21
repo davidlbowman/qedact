@@ -34,3 +34,24 @@ rattle_binary(
         "@rattle//library/std",
     ],
 )
+
+rattle_binary(
+    name = "label",
+    srcs = glob(["label/*.rs"]),
+    const_eval = True,
+    o3 = True,
+    root = "label/main.rs",
+    deps = [
+        ":evaluation",
+        "//demo/cli",
+        "//demo/random",
+        "//detect/engine",
+        "//io/gzip",
+        "//io/http",
+        "//io/otlp",
+        "//qedact/redaction",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(name = "label_tests", crate = ":label")

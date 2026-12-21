@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use cli::{fail, read_file, workspace_path, Flags};
 use engine::{Detector, Hit, Policy};
-use evaluation::corpus::{from_json, Item};
+use evaluation::corpus::{parse_items, Item};
 use evaluation::score::{Counts, Score};
 use json::Value;
 
@@ -136,14 +136,7 @@ fn main() {
 }
 
 fn read_corpus(path: &str) -> Vec<Item> {
-    let mut items = Vec::new();
-    for (line_index, line) in read_file(path).lines().enumerate() {
-        if line.trim().is_empty() {
-            continue;
-        }
-        items.push(from_json(line).unwrap_or_else(|error| fail(&format!("{path} line {}: {error}", line_index + 1))));
-    }
-    items
+    parse_items(&read_file(path)).unwrap_or_else(|error| fail(&format!("{path} {error}")))
 }
 
 fn load_policy(options: &Options) -> Policy {

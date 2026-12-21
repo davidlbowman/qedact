@@ -14,7 +14,7 @@ pub struct Span {
     pub optional: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Item {
     pub id: String,
     pub category: String,
@@ -1080,6 +1080,16 @@ pub fn from_json(line: &str) -> Result<Item, String> {
     let field = item.get("field").and_then(|value| value.as_str()).unwrap_or("").to_string();
     let reviewed = item.get("reviewed").and_then(|value| value.as_bool()).unwrap_or(true);
     Ok(Item { id: string("id")?, category: string("category")?, text, spans, field, reviewed })
+}
+
+pub fn parse_items(lines: &str) -> Result<Vec<Item>, String> {
+    let mut items = Vec::new();
+    for (line_index, line) in lines.lines().enumerate() {
+        if !line.trim().is_empty() {
+            items.push(from_json(line).map_err(|error| format!("line {}: {error}", line_index + 1))?);
+        }
+    }
+    Ok(items)
 }
 
 #[cfg(test)]
