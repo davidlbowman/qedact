@@ -219,6 +219,7 @@ detect/          what finds PHI
   ner/             BERT inference for the two models
   regex/           the regex engine the patterns and the policy use
   splice/          the proved merge and redaction step
+  engine/          detection as the service runs it: policy, recognizers, models, merge
 io/              reading and writing
   otlp/            OTLP's schema, walked and rewritten on the wire
   wire/            the proved protobuf wire format

@@ -1,0 +1,19 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+# Detection as qedact runs it: the policy, the recognizers and models over a batch of texts,
+# filtered, merged and redacted. The service and the evaluation share it.
+rattle_library(
+    name = "engine",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//detect/ner",
+        "//detect/patterns",
+        "//detect/regex",
+        "//detect/splice",
+        "//io/json",
+        "//io/toml",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(name = "tests", crate = ":engine")

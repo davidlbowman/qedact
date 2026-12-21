@@ -6,19 +6,18 @@
 //! upstream. Detection runs in the process: Presidio's pattern recognizers, ported, and two
 //! BERT name models. Findings go upstream as logs of the service `qedact`.
 
-mod detect;
 mod findings;
 mod log;
-mod policy;
+mod shipped;
 mod redact;
 
 use std::time::Duration;
 
-use detect::Detector;
+use engine::Detector;
 use http::{Client, Headers, Limits, Request, Response, Url};
 use log::V;
 use otlp::Signal;
-use policy::Policy;
+use engine::Policy;
 
 const USAGE: &str = "qedact: finds, redacts and reports PHI and PII in OTLP/HTTP telemetry.
 

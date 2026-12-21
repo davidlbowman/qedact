@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use crate::policy::{Model, Policy};
+use crate::REDACTED;
 
 /// One detection, in byte offsets of its text.
 #[derive(Clone, Debug, PartialEq)]
@@ -51,6 +52,11 @@ impl Detector {
             models.push(Loaded { config: config.clone(), model });
         }
         Ok(Detector { patterns: patterns::Recognizers::new(), models, cache: Mutex::new(Cache::new(cache)) })
+    }
+
+    /// A detector with the pattern recognizers and no models, for tests.
+    pub fn patterns_only(cache: usize) -> Detector {
+        Detector { patterns: patterns::Recognizers::new(), models: Vec::new(), cache: Mutex::new(Cache::new(cache)) }
     }
 
     /// The names of the models it runs.
@@ -161,9 +167,9 @@ pub fn redact(text: &str, hits: &[Hit]) -> String {
     let pieces: Vec<(usize, usize, Vec<u8>)> = hits.iter().map(|h| (h.start, h.end, format!("<{}>", h.entity).into_bytes())).collect();
     let bytes = text.as_bytes();
     if !splice::fits(&pieces, bytes.len()) {
-        return crate::redact::REDACTED.to_string();
+        return REDACTED.to_string();
     }
-    String::from_utf8(splice::splice(bytes, &pieces)).unwrap_or_else(|_| crate::redact::REDACTED.to_string())
+    String::from_utf8(splice::splice(bytes, &pieces)).unwrap_or_else(|_| REDACTED.to_string())
 }
 
 /// A cache that forgets the least recently used half when it is full.
@@ -236,19 +242,5 @@ mod tests {
         c.put("e", vec![]);
         assert!(c.get("a").is_some() && c.get("e").is_some());
         assert!(c.get("b").is_none());
-    }
-
-    #[test]
-    fn patterns_alone_find_shapes() {
-        let policy = Policy::parse(crate::policy::SHIPPED).unwrap();
-        let detector = Detector { patterns: patterns::Recognizers::new(), models: Vec::new(), cache: Mutex::new(Cache::new(10)) };
-        let texts = vec!["ssn 536-22-8814 and jane@example.org".to_string(), "ok".to_string()];
-        let (hits, stats) = detector.analyze(&texts, &policy);
-        let entities: Vec<&str> = hits[0].iter().map(|h| h.entity.as_str()).collect();
-        assert!(entities.contains(&"US_SSN") && entities.contains(&"EMAIL_ADDRESS"), "{entities:?}");
-        assert!(hits[1].is_empty());
-        assert_eq!(stats.analyzed, 1);
-        let (_, stats) = detector.analyze(&texts, &policy);
-        assert_eq!(stats.cached, 1);
     }
 }

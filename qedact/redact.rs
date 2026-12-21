@@ -16,11 +16,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use json::Value;
 use otlp::{Ctx, KeyRule, Visitor};
 
-use crate::detect::{self, Hit};
-use crate::policy::Policy;
+use engine::{self as detect, Hit};
+use engine::Policy;
 
 /// What a value under a sensitive key becomes.
-pub const REDACTED: &str = "<REDACTED>";
+pub use engine::REDACTED;
 
 /// The text before the JSON, and the JSON, when the text from its first `{` or `[` on is JSON.
 pub fn split(text: &str) -> Option<(&str, Value)> {
@@ -279,7 +279,7 @@ mod tests {
     }
 
     fn run(body: &str, hits_for: &dyn Fn(&str) -> Vec<Hit>, redact: bool) -> (String, BTreeMap<Where, Finding>) {
-        let policy = Policy::parse(crate::policy::SHIPPED).unwrap();
+        let policy = Policy::parse(crate::shipped::SHIPPED).unwrap();
         let bytes = request(body);
         let mut collect = Collect::new(&policy);
         otlp::rewrite(Signal::Logs, &bytes, &mut collect).unwrap();
