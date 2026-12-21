@@ -1,5 +1,7 @@
-use otlp::build::{logs_request, Attributes, LogRecord, Resource, Scope, Severity};
+use otlp::build::{logs_request, Attributes, LogRecord, Severity};
 use redaction::{Finding, FindingKey, Findings, Mode};
+
+use crate::identity;
 
 pub fn summary(key: &FindingKey, finding: &Finding, mode: Mode) -> String {
     let verb = match mode {
@@ -47,7 +49,5 @@ pub fn export_request(findings: &Findings, instance: &str, now: u64, mode: Mode)
             record
         })
         .collect();
-    let mut resource = Resource::new();
-    resource.string_attribute("service.name", "qedact").string_attribute("service.instance.id", instance);
-    logs_request(&resource, &Scope::named("qedact", env!("QEDACT_VERSION")), &records)
+    logs_request(&identity::resource(instance), &identity::scope(), &records)
 }

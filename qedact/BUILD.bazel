@@ -9,6 +9,7 @@ rattle_binary(
     root = "main.rs",
     deps = [
         "//detect/engine",
+        "//io/crypto",
         "//io/grpc",
         "//io/gzip",
         "//io/hex",
@@ -16,6 +17,7 @@ rattle_binary(
         "//io/http2",
         "//io/json",
         "//io/otlp",
+        "//io/settings",
         "//io/tls",
         "//qedact/redaction",
         "@rattle//library/std",

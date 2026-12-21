@@ -88,6 +88,39 @@ pub mod list {
     pub const VALUES: u64 = 1;
 }
 
+pub mod metric {
+    pub const NAME: u64 = 1;
+    pub const DESCRIPTION: u64 = 2;
+    pub const UNIT: u64 = 3;
+    pub const GAUGE: u64 = 5;
+    pub const SUM: u64 = 7;
+    pub const HISTOGRAM: u64 = 9;
+}
+
+pub mod metric_data {
+    pub const DATA_POINTS: u64 = 1;
+    pub const AGGREGATION_TEMPORALITY: u64 = 2;
+    pub const IS_MONOTONIC: u64 = 3;
+    pub const CUMULATIVE: u64 = 2;
+}
+
+pub mod number_point {
+    pub const START_TIME: u64 = 2;
+    pub const TIME: u64 = 3;
+    pub const AS_DOUBLE: u64 = 4;
+    pub const ATTRIBUTES: u64 = 7;
+}
+
+pub mod histogram_point {
+    pub const START_TIME: u64 = 2;
+    pub const TIME: u64 = 3;
+    pub const COUNT: u64 = 4;
+    pub const SUM: u64 = 5;
+    pub const BUCKET_COUNTS: u64 = 6;
+    pub const EXPLICIT_BOUNDS: u64 = 7;
+    pub const ATTRIBUTES: u64 = 9;
+}
+
 pub(crate) mod partial_success {
     pub const IN_RESPONSE: u64 = 1;
     pub const REJECTED_COUNT: u64 = 1;
