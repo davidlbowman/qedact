@@ -217,6 +217,7 @@ fn report(app: &App, found: &std::collections::BTreeMap<redact::Where, redact::F
                 ("field", V::S(&at.field)),
                 ("detector", V::S(&at.detector)),
                 ("service", V::S(&at.service)),
+                ("code", V::S(&at.code)),
                 ("count", V::N(f.count)),
                 ("trace_id", V::S(&f.trace_id)),
             ],

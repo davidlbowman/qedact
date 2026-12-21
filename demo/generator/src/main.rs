@@ -250,7 +250,8 @@ fn build_batch(run: &str, run_bits: u32, batch: u64, patients: u32) -> (Vec<u8>,
             .message(15, &failed_status);
         spans.push(render);
 
-        let log = |at: u64, severity: u64, text: &str, span: &[u8], body: &str| {
+        // Each record says where in the code it was logged, as OTel's logging bridges do.
+        let log = |at: u64, severity: u64, text: &str, span: &[u8], body: &str, code: (&str, i64, &str)| {
             let mut r = Message::new();
             r.fixed64(1, start + at)
                 .varint(2, severity)
@@ -258,18 +259,21 @@ fn build_batch(run: &str, run_bits: u32, batch: u64, patients: u32) -> (Vec<u8>,
                 .message(5, &s(body))
                 .bytes(9, &trace_id)
                 .bytes(10, span)
-                .fixed64(11, start + at);
+                .fixed64(11, start + at)
+                .string_attribute(6, "code.file.path", code.0)
+                .int_attribute(6, "code.line.number", code.1)
+                .string_attribute(6, "code.function.name", code.2);
             r
         };
         // A message with PHI interpolated, as a developer debugging something would write it.
-        let mut ready = log(175_000_000, 9, "INFO", &server_id, &format!("lab results ready for {name} (MRN {}), phone {}", p.mrn, p.phone));
+        let mut ready = log(175_000_000, 9, "INFO", &server_id, &format!("lab results ready for {name} (MRN {}), phone {}", p.mrn, p.phone), ("clinic/labs/notify.py", 42, "notify_results_ready"));
         ready
             .string(12, "lab.results.ready")
             .string_attribute(6, "patient.mrn", &p.mrn)
             .string_attribute(6, "patient.email", &p.email)
             .string_attribute(6, "lab.panel", "CMP");
         records.push(ready);
-        let mut failed = log(165_000_000, 17, "ERROR", &render_id, &error);
+        let mut failed = log(165_000_000, 17, "ERROR", &render_id, &error, ("clinic/labs/render.py", 118, "render_report"));
         failed.string_attribute(6, "exception.type", "ConsentError");
         records.push(failed);
         // A whole object dumped as JSON, a common accident.
@@ -286,6 +290,7 @@ fn build_batch(run: &str, run_bits: u32, batch: u64, patients: u32) -> (Vec<u8>,
                 p.city,
                 p.member_id
             ),
+            ("clinic/patients/repository.py", 77, "load_patient"),
         ));
         records.push(log(
             178_000_000,
@@ -293,6 +298,7 @@ fn build_batch(run: &str, run_bits: u32, batch: u64, patients: u32) -> (Vec<u8>,
             "WARN",
             &server_id,
             &format!("eligibility check failed for member {} ({name}); reminder sent to {} at {}", p.member_id, p.email, p.phone),
+            ("clinic/billing/eligibility.py", 203, "check_eligibility"),
         ));
     }
 

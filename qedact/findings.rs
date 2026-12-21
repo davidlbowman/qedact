@@ -25,7 +25,8 @@ fn unhex(text: &str) -> Vec<u8> {
 /// What a finding's log line says, as `redacted 2 PERSON in log.body of clinic-api`.
 pub fn summary(at: &Where, f: &Finding, redacted: bool) -> String {
     let service = if at.service.is_empty() { "an unnamed service" } else { at.service.as_str() };
-    format!("{} {} {} in {} of {service}", if redacted { "redacted" } else { "found" }, f.count, at.entity, at.field)
+    let code = if at.code.is_empty() { String::new() } else { format!(", logged at {}", at.code) };
+    format!("{} {} {} in {} of {service}{code}", if redacted { "redacted" } else { "found" }, f.count, at.entity, at.field)
 }
 
 /// An `ExportLogsServiceRequest` with a record for each finding, linked to the trace it was
@@ -51,6 +52,7 @@ pub fn request(findings: &BTreeMap<Where, Finding>, instance: &str, now: u64, re
             .string_attribute(6, "qedact.action", if redacted { "redacted" } else { "flagged" })
             .string_attribute(6, "qedact.source.service", &at.service)
             .string_attribute(6, "qedact.source.instance", &at.instance)
+            .string_attribute(6, "qedact.source.code", &at.code)
             .int_attribute(6, "qedact.count", f.count as i64)
             .double_attribute(6, "qedact.score", (f.score * 100.0).round() / 100.0);
         if !f.trace_id.is_empty() {

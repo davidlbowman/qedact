@@ -86,6 +86,55 @@ mod tests {
         assert!(text.contains("<REDACTED>") && !text.contains("123-45-6789"));
     }
 
+    /// Records where each text says it came from.
+    struct Where {
+        seen: Vec<String>,
+    }
+
+    impl Visitor for Where {
+        fn rule(&self, _: &str) -> KeyRule {
+            KeyRule::Scan
+        }
+        fn text(&mut self, ctx: &Ctx, field: &str, _: &str) -> Option<String> {
+            self.seen.push(format!("{field} @ {}", ctx.code));
+            None
+        }
+        fn key(&mut self, _: &Ctx, _: &str, _: &str) -> Option<String> {
+            None
+        }
+        fn redact(&mut self, _: &Ctx, _: &str) -> Option<String> {
+            None
+        }
+    }
+
+    #[test]
+    fn reads_where_in_the_code_a_record_came_from() {
+        let mut body = Message::new();
+        body.string(1, "x");
+        let mut record = Message::new();
+        record
+            .message(5, &body)
+            .string_attribute(6, "code.file.path", "billing/claims.py")
+            .int_attribute(6, "code.line.number", 214)
+            .string_attribute(6, "code.function.name", "submit_claim");
+        let mut old = Message::new();
+        old.message(5, &body).string_attribute(6, "code.function", "send").string_attribute(6, "code.namespace", "com.clinic.Mailer");
+        let mut plain = Message::new();
+        plain.message(5, &body);
+        let mut scope_logs = Message::new();
+        scope_logs.message(2, &record).message(2, &old).message(2, &plain);
+        let mut rl = Message::new();
+        rl.message(1, &resource("api")).message(2, &scope_logs);
+        let mut req = Message::new();
+        req.message(1, &rl);
+        let mut v = Where { seen: Vec::new() };
+        rewrite(Signal::Logs, &req.into_bytes(), &mut v).unwrap();
+        assert!(v.seen.contains(&"log.body @ billing/claims.py:214 (submit_claim)".to_string()), "{:?}", v.seen);
+        assert!(v.seen.contains(&"log.body @ com.clinic.Mailer.send".to_string()), "{:?}", v.seen);
+        assert!(v.seen.contains(&"log.body @ ".to_string()), "{:?}", v.seen);
+        assert!(v.seen.contains(&"resource.attributes[service.name] @ ".to_string()), "{:?}", v.seen);
+    }
+
     #[test]
     fn drops_unknown_fields_and_keeps_the_last_scalar() {
         let mut record = Message::new();

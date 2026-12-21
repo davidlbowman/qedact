@@ -83,7 +83,9 @@ impl<'a> Visitor for Collect<'a> {
         rule(self.policy, key)
     }
 
-    fn text(&mut self, _: &Ctx, _: &str, text: &str) -> Option<String> {
+    fn text(&mut self, ctx: &Ctx, _: &str, text: &str) -> Option<String> {
+        // Where in the code it came from goes into findings, so it is scanned too.
+        self.add(&ctx.code);
         match split(text) {
             Some((prefix, value)) => {
                 self.add(prefix);
@@ -94,12 +96,14 @@ impl<'a> Visitor for Collect<'a> {
         None
     }
 
-    fn key(&mut self, _: &Ctx, _: &str, key: &str) -> Option<String> {
+    fn key(&mut self, ctx: &Ctx, _: &str, key: &str) -> Option<String> {
+        self.add(&ctx.code);
         self.add(key);
         None
     }
 
-    fn redact(&mut self, _: &Ctx, _: &str) -> Option<String> {
+    fn redact(&mut self, ctx: &Ctx, _: &str) -> Option<String> {
+        self.add(&ctx.code);
         None
     }
 }
@@ -111,6 +115,9 @@ pub struct Where {
     pub service: String,
     pub instance: String,
     pub field: String,
+    /// Where in the app's code it was logged, as the record's `code.*` attributes say, with
+    /// anything detected in it redacted; empty if it doesn't say.
+    pub code: String,
     pub entity: String,
     pub detector: String,
 }
@@ -144,6 +151,7 @@ impl<'a> Apply<'a> {
             service: ctx.service.clone(),
             instance: ctx.instance.clone(),
             field: field.to_string(),
+            code: self.location(&ctx.code),
             entity: entity.to_string(),
             detector: detector.to_string(),
         };
@@ -151,6 +159,15 @@ impl<'a> Apply<'a> {
         f.count += n;
         if score > f.score {
             f.score = score;
+        }
+    }
+
+    /// A code location as a finding may carry it: with its detections redacted, in flag mode
+    /// too, since a finding never holds a value. A path can hold a user's name.
+    fn location(&self, code: &str) -> String {
+        match self.hits.get(code) {
+            Some(hits) if !hits.is_empty() => detect::redact(code, hits),
+            _ => code.to_string(),
         }
     }
 
@@ -300,6 +317,41 @@ mod tests {
         assert!(fields.contains(&"log.body.json[ssn]"));
         assert!(fields.contains(&"log.attributes[patient.mrn]"));
         assert!(findings.keys().all(|w| w.service == "api"));
+    }
+
+    #[test]
+    fn findings_say_where_in_the_code_with_names_redacted() {
+        let mut any = Message::new();
+        any.string(1, "results for Ada Okafor");
+        let mut record = Message::new();
+        record.message(5, &any).string_attribute(6, "code.file.path", "/home/aokafor/app/labs.py").int_attribute(6, "code.line.number", 88);
+        let mut scope = Message::new();
+        scope.message(2, &record);
+        let mut rl = Message::new();
+        rl.message(2, &scope);
+        let mut req = Message::new();
+        req.message(1, &rl);
+        let bytes = req.into_bytes();
+        let policy = Policy::parse(crate::shipped::SHIPPED).unwrap();
+        let mut collect = Collect::new(&policy);
+        otlp::rewrite(Signal::Logs, &bytes, &mut collect).unwrap();
+        let location = "/home/aokafor/app/labs.py:88";
+        assert!(collect.texts.iter().any(|t| t == location), "{:?}", collect.texts);
+        let hits: Vec<Vec<Hit>> = collect
+            .texts
+            .iter()
+            .map(|t| match t.as_str() {
+                "results for Ada Okafor" => vec![person(12, 22)],
+                t if t == location => vec![person(6, 13)],
+                _ => vec![],
+            })
+            .collect();
+        // Flag mode, which changes nothing in the data, still keeps the name out of findings.
+        let mut apply = Apply::new(&policy, collect.texts, hits, false);
+        otlp::rewrite(Signal::Logs, &bytes, &mut apply).unwrap();
+        let codes: Vec<&str> = apply.findings.keys().map(|w| w.code.as_str()).collect();
+        assert!(codes.contains(&"/home/<PERSON>/app/labs.py:88"), "{codes:?}");
+        assert!(!codes.iter().any(|c| c.contains("aokafor")));
     }
 
     #[test]

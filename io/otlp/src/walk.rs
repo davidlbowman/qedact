@@ -16,6 +16,9 @@ pub struct Ctx {
     /// The span or log record's ids, in hex, if it has them.
     pub trace_id: String,
     pub span_id: String,
+    /// Where in the app's code the span or log record came from, from its `code.*`
+    /// attributes, as `billing/claims.py:214 (submit_claim)`; empty if it doesn't say.
+    pub code: String,
 }
 
 /// What a visitor does with an attribute, by its key.
@@ -56,7 +59,7 @@ pub fn rewrite(signal: Signal, input: &[u8], v: &mut dyn Visitor) -> Result<Vec<
         Signal::Logs => Ty::LogsRequest,
         Signal::Metrics => Ty::MetricsRequest,
     };
-    let mut ctx = Ctx { signal, service: String::new(), instance: String::new(), trace_id: String::new(), span_id: String::new() };
+    let mut ctx = Ctx { signal, service: String::new(), instance: String::new(), trace_id: String::new(), span_id: String::new(), code: String::new() };
     let mut walk = Walk { v };
     Ok(walk.message(ty, input, &mut ctx)?.into_bytes())
 }
@@ -118,17 +121,20 @@ fn joined(input: &[u8], raws: &[Raw], number: u64) -> Vec<u8> {
     all
 }
 
-/// The last string value of the attribute `name` among a resource's attributes.
-fn resource_string(resource: &[u8], name: &str) -> Option<String> {
+/// The last value of the attribute `name` among the attributes in field `field`, if it is a
+/// string or an integer.
+fn attribute(input: &[u8], raws: &[Raw], field: u64, name: &str) -> Option<String> {
     let mut found = None;
-    for r in parse(resource).ok()? {
-        if r.number != 1 || r.wire != 2 {
+    for r in raws {
+        if r.number != field || r.wire != 2 {
             continue;
         }
-        let kv = &resource[r.start..r.end];
-        let raws = parse(kv).ok()?;
+        let kv = &input[r.start..r.end];
+        let Ok(parts) = parse(kv) else {
+            continue;
+        };
         let mut key = None;
-        for k in &raws {
+        for k in &parts {
             if k.number == 1 && k.wire == 2 {
                 key = Some(&kv[k.start..k.end]);
             }
@@ -136,16 +142,55 @@ fn resource_string(resource: &[u8], name: &str) -> Option<String> {
         if key != Some(name.as_bytes()) {
             continue;
         }
-        let value = joined(kv, &raws, 2);
-        let mut string = None;
-        for a in parse(&value).ok()? {
-            if (1..=8).contains(&a.number) {
-                string = if a.number == 1 && a.wire == 2 { core::str::from_utf8(&value[a.start..a.end]).ok().map(|s| s.to_string()) } else { None };
+        let value = joined(kv, &parts, 2);
+        let mut scalar = None;
+        if let Ok(fields) = parse(&value) {
+            for a in &fields {
+                if (1..=8).contains(&a.number) {
+                    scalar = match (a.number, a.wire) {
+                        (1, 2) => core::str::from_utf8(&value[a.start..a.end]).ok().map(|s| s.to_string()),
+                        (3, 0) => Some((a.value as i64).to_string()),
+                        _ => None,
+                    };
+                }
             }
         }
-        found = string;
+        found = scalar;
     }
     found
+}
+
+/// The last string value of the attribute `name` among a resource's attributes.
+fn resource_string(resource: &[u8], name: &str) -> Option<String> {
+    attribute(resource, &parse(resource).ok()?, 1, name)
+}
+
+/// Where a span or log record says it came from, by OTel's `code.*` attributes, current names
+/// first: `path:line (function)`, any part left out that it lacks.
+fn code_location(input: &[u8], raws: &[Raw], field: u64) -> String {
+    let first = |names: &[&str]| names.iter().find_map(|n| attribute(input, raws, field, n)).filter(|v| !v.is_empty());
+    let path = first(&["code.file.path", "code.filepath"]);
+    let line = first(&["code.line.number", "code.lineno"]);
+    let function = first(&["code.function.name", "code.function"]).map(|f| match first(&["code.namespace"]) {
+        Some(ns) if !f.contains(ns.as_str()) => format!("{ns}.{f}"),
+        _ => f,
+    });
+    let mut out = String::new();
+    if let Some(p) = path {
+        out.push_str(&p);
+        if let Some(l) = line {
+            out.push(':');
+            out.push_str(&l);
+        }
+    }
+    if let Some(f) = function {
+        if out.is_empty() {
+            out = f;
+        } else {
+            out = format!("{out} ({f})");
+        }
+    }
+    out
 }
 
 struct Walk<'v> {
@@ -174,6 +219,7 @@ impl<'v> Walk<'v> {
                         ctx.span_id = hex(&input[r.start..r.end]);
                     }
                 }
+                ctx.code = code_location(input, &raws, if ty == Ty::Span { 9 } else { 6 });
             }
             _ => {}
         }

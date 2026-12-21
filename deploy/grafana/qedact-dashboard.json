@@ -222,7 +222,7 @@
         "type": "loki",
         "uid": "loki"
       },
-      "description": "Each row is a field of a service that carried PHI or PII. Redaction is the safety net; the fix is to stop logging it.",
+      "description": "Each row is a field of a service that carried PHI or PII, and the line of code that logged it when the app reports its code.* attributes. Redaction is the safety net; the fix is to stop logging it.",
       "targets": [
         {
           "refId": "A",
@@ -230,7 +230,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sort_desc(sum by (qedact_source_service, qedact_signal, qedact_field, qedact_entity) (sum_over_time({service_name=\"qedact\"} | unwrap qedact_count [$__range])))",
+          "expr": "sort_desc(sum by (qedact_source_service, qedact_source_code, qedact_signal, qedact_field, qedact_entity) (sum_over_time({service_name=\"qedact\"} | unwrap qedact_count [$__range])))",
           "legendFormat": "",
           "queryType": "instant",
           "instant": true,
@@ -252,6 +252,7 @@
             },
             "renameByName": {
               "qedact_source_service": "Service",
+              "qedact_source_code": "Logged at",
               "qedact_signal": "Signal",
               "qedact_field": "Field",
               "qedact_entity": "Kind",
@@ -259,10 +260,11 @@
             },
             "indexByName": {
               "qedact_source_service": 0,
-              "qedact_signal": 1,
-              "qedact_field": 2,
-              "qedact_entity": 3,
-              "Value": 4
+              "qedact_source_code": 1,
+              "qedact_signal": 2,
+              "qedact_field": 3,
+              "qedact_entity": 4,
+              "Value": 5
             }
           }
         }
