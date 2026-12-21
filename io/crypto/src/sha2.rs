@@ -1,9 +1,6 @@
-//! SHA-256 and SHA-384 (with SHA-512's compression), as in FIPS 180-4.
-//!
-//! Message lengths and the data's own bytes never pick a branch or an index, so hashing a key
-//! (as HMAC does) takes the same time for any key of a given length.
+use crate::block_buffer::BlockBuffer;
 
-const K256: [u32; 64] = [
+const SHA256_ROUND_CONSTANTS: [u32; 64] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
     0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
     0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
@@ -14,7 +11,7 @@ const K256: [u32; 64] = [
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
 
-const K512: [u64; 80] = [
+const SHA512_ROUND_CONSTANTS: [u64; 80] = [
     0x428a2f98d728ae22, 0x7137449123ef65cd, 0xb5c0fbcfec4d3b2f, 0xe9b5dba58189dbbc, 0x3956c25bf348b538,
     0x59f111f1b605d019, 0x923f82a4af194f9b, 0xab1c5ed5da6d8118, 0xd807aa98a3030242, 0x12835b0145706fbe,
     0x243185be4ee4b28c, 0x550c7dc3d5ffb4e2, 0x72be5d74f27b896f, 0x80deb1fe3b1696b1, 0x9bdc06a725c71235,
@@ -33,29 +30,74 @@ const K512: [u64; 80] = [
     0x431d67c49c100d4c, 0x4cc5d4becb3e42b6, 0x597f299cfc657e2a, 0x5fcb6fab3ad6faec, 0x6c44198c4a475817,
 ];
 
-/// A hash function that TLS and the signatures use: SHA-256, SHA-384 or SHA-512.
+const SHA256_INITIAL_STATE: [u32; 8] = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+
+const SHA384_INITIAL_STATE: [u64; 8] = [
+    0xcbbb9d5dc1059ed8, 0x629a292a367cd507, 0x9159015a3070dd17, 0x152fecd8f70e5939, 0x67332667ffc00b31,
+    0x8eb44a8768581511, 0xdb0c2e0d64f98fa7, 0x47b5481dbefa4fa4,
+];
+
+const SHA512_INITIAL_STATE: [u64; 8] = [
+    0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1, 0x510e527fade682d1,
+    0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179,
+];
+
 pub trait Digest: Clone {
-    const OUTPUT: usize;
-    const BLOCK: usize;
+    const OUTPUT_SIZE: usize;
+    const BLOCK_SIZE: usize;
     fn new() -> Self;
     fn update(&mut self, data: &[u8]);
     fn finish(self) -> Vec<u8>;
     fn digest(data: &[u8]) -> Vec<u8> {
-        let mut h = Self::new();
-        h.update(data);
-        h.finish()
+        let mut hasher = Self::new();
+        hasher.update(data);
+        hasher.finish()
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Hash {
+    Sha256,
+    Sha384,
+    Sha512,
+}
+
+impl Hash {
+    pub fn digest(self, data: &[u8]) -> Vec<u8> {
+        match self {
+            Hash::Sha256 => Sha256::digest(data),
+            Hash::Sha384 => Sha384::digest(data),
+            Hash::Sha512 => Sha512::digest(data),
+        }
+    }
+
+    pub fn output_size(self) -> usize {
+        match self {
+            Hash::Sha256 => Sha256::OUTPUT_SIZE,
+            Hash::Sha384 => Sha384::OUTPUT_SIZE,
+            Hash::Sha512 => Sha512::OUTPUT_SIZE,
+        }
+    }
+}
+
+fn padding(message_length: u64, block_size: usize, length_field_size: usize) -> Vec<u8> {
+    let filled = (message_length % block_size as u64) as usize;
+    let zeros = (2 * block_size - length_field_size - (filled + 1) % block_size) % block_size;
+    let bit_length = (message_length as u128).wrapping_mul(8).to_be_bytes();
+    let mut padding = vec![0x80u8];
+    padding.extend(std::iter::repeat(0u8).take(zeros));
+    padding.extend_from_slice(&bit_length[16 - length_field_size..]);
+    padding
 }
 
 #[derive(Clone)]
 pub struct Sha256 {
     state: [u32; 8],
-    buffer: [u8; 64],
-    filled: usize,
+    buffer: BlockBuffer<64>,
     length: u64,
 }
 
-fn compress256(state: &mut [u32; 8], block: &[u8]) {
+fn compress_sha256(state: &mut [u32; 8], block: &[u8]) {
     let mut w = [0u32; 64];
     for i in 0..16 {
         w[i] = u32::from_be_bytes([block[4 * i], block[4 * i + 1], block[4 * i + 2], block[4 * i + 3]]);
@@ -69,7 +111,7 @@ fn compress256(state: &mut [u32; 8], block: &[u8]) {
     for i in 0..64 {
         let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
         let ch = (e & f) ^ (!e & g);
-        let t1 = h.wrapping_add(s1).wrapping_add(ch).wrapping_add(K256[i]).wrapping_add(w[i]);
+        let t1 = h.wrapping_add(s1).wrapping_add(ch).wrapping_add(SHA256_ROUND_CONSTANTS[i]).wrapping_add(w[i]);
         let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
         let maj = (a & b) ^ (a & c) ^ (b & c);
         let t2 = s0.wrapping_add(maj);
@@ -82,75 +124,45 @@ fn compress256(state: &mut [u32; 8], block: &[u8]) {
         b = a;
         a = t1.wrapping_add(t2);
     }
-    let out = [a, b, c, d, e, f, g, h];
+    let compressed = [a, b, c, d, e, f, g, h];
     for i in 0..8 {
-        state[i] = state[i].wrapping_add(out[i]);
+        state[i] = state[i].wrapping_add(compressed[i]);
     }
 }
 
 impl Digest for Sha256 {
-    const OUTPUT: usize = 32;
-    const BLOCK: usize = 64;
+    const OUTPUT_SIZE: usize = 32;
+    const BLOCK_SIZE: usize = 64;
 
     fn new() -> Sha256 {
-        Sha256 {
-            state: [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19],
-            buffer: [0; 64],
-            filled: 0,
-            length: 0,
-        }
+        Sha256 { state: SHA256_INITIAL_STATE, buffer: BlockBuffer::new(), length: 0 }
     }
 
     fn update(&mut self, data: &[u8]) {
         self.length = self.length.wrapping_add(data.len() as u64);
-        let mut rest = data;
-        if self.filled > 0 {
-            let take = (64 - self.filled).min(rest.len());
-            self.buffer[self.filled..self.filled + take].copy_from_slice(&rest[..take]);
-            self.filled += take;
-            rest = &rest[take..];
-            if self.filled < 64 {
-                return;
-            }
-            let block = self.buffer;
-            compress256(&mut self.state, &block);
-            self.filled = 0;
-        }
-        while rest.len() >= 64 {
-            compress256(&mut self.state, &rest[..64]);
-            rest = &rest[64..];
-        }
-        self.buffer[..rest.len()].copy_from_slice(rest);
-        self.filled = rest.len();
+        let state = &mut self.state;
+        self.buffer.absorb(data, |block| compress_sha256(state, block));
     }
 
     fn finish(mut self) -> Vec<u8> {
-        let bits = self.length.wrapping_mul(8);
-        let mut pad = vec![0x80u8];
-        let zeros = (64 + 56 - (self.filled + 1) % 64) % 64;
-        pad.extend(std::iter::repeat(0u8).take(zeros));
-        pad.extend_from_slice(&bits.to_be_bytes());
-        let length = self.length;
-        self.update(&pad);
-        self.length = length;
-        let mut out = Vec::with_capacity(32);
+        let padding = padding(self.length, Self::BLOCK_SIZE, 8);
+        self.update(&padding);
+        let mut output = Vec::with_capacity(Self::OUTPUT_SIZE);
         for word in self.state {
-            out.extend_from_slice(&word.to_be_bytes());
+            output.extend_from_slice(&word.to_be_bytes());
         }
-        out
+        output
     }
 }
 
-/// SHA-512's state, which SHA-384 shares with other initial values and a shorter output.
 #[derive(Clone)]
-struct Sha512Core {
+struct Sha512State {
     state: [u64; 8],
-    buffer: [u8; 128],
-    filled: usize,
+    buffer: BlockBuffer<128>,
     length: u64,
 }
 
-fn compress512(state: &mut [u64; 8], block: &[u8]) {
+fn compress_sha512(state: &mut [u64; 8], block: &[u8]) {
     let mut w = [0u64; 80];
     for i in 0..16 {
         let mut word = [0u8; 8];
@@ -166,7 +178,7 @@ fn compress512(state: &mut [u64; 8], block: &[u8]) {
     for i in 0..80 {
         let s1 = e.rotate_right(14) ^ e.rotate_right(18) ^ e.rotate_right(41);
         let ch = (e & f) ^ (!e & g);
-        let t1 = h.wrapping_add(s1).wrapping_add(ch).wrapping_add(K512[i]).wrapping_add(w[i]);
+        let t1 = h.wrapping_add(s1).wrapping_add(ch).wrapping_add(SHA512_ROUND_CONSTANTS[i]).wrapping_add(w[i]);
         let s0 = a.rotate_right(28) ^ a.rotate_right(34) ^ a.rotate_right(39);
         let maj = (a & b) ^ (a & c) ^ (b & c);
         let t2 = s0.wrapping_add(maj);
@@ -179,103 +191,70 @@ fn compress512(state: &mut [u64; 8], block: &[u8]) {
         b = a;
         a = t1.wrapping_add(t2);
     }
-    let out = [a, b, c, d, e, f, g, h];
+    let compressed = [a, b, c, d, e, f, g, h];
     for i in 0..8 {
-        state[i] = state[i].wrapping_add(out[i]);
+        state[i] = state[i].wrapping_add(compressed[i]);
     }
 }
 
-impl Sha512Core {
-    fn new(state: [u64; 8]) -> Sha512Core {
-        Sha512Core { state, buffer: [0; 128], filled: 0, length: 0 }
+impl Sha512State {
+    fn new(state: [u64; 8]) -> Sha512State {
+        Sha512State { state, buffer: BlockBuffer::new(), length: 0 }
     }
 
     fn update(&mut self, data: &[u8]) {
         self.length = self.length.wrapping_add(data.len() as u64);
-        let mut rest = data;
-        if self.filled > 0 {
-            let take = (128 - self.filled).min(rest.len());
-            self.buffer[self.filled..self.filled + take].copy_from_slice(&rest[..take]);
-            self.filled += take;
-            rest = &rest[take..];
-            if self.filled < 128 {
-                return;
-            }
-            let block = self.buffer;
-            compress512(&mut self.state, &block);
-            self.filled = 0;
-        }
-        while rest.len() >= 128 {
-            compress512(&mut self.state, &rest[..128]);
-            rest = &rest[128..];
-        }
-        self.buffer[..rest.len()].copy_from_slice(rest);
-        self.filled = rest.len();
+        let state = &mut self.state;
+        self.buffer.absorb(data, |block| compress_sha512(state, block));
     }
 
-    fn finish(mut self, words: usize) -> Vec<u8> {
-        let bits = (self.length as u128).wrapping_mul(8);
-        let mut pad = vec![0x80u8];
-        let zeros = (128 + 112 - (self.filled + 1) % 128) % 128;
-        pad.extend(std::iter::repeat(0u8).take(zeros));
-        pad.extend_from_slice(&bits.to_be_bytes());
-        self.update(&pad);
-        let mut out = Vec::with_capacity(words * 8);
-        for i in 0..words {
-            out.extend_from_slice(&self.state[i].to_be_bytes());
+    fn finish(mut self, output_words: usize) -> Vec<u8> {
+        let padding = padding(self.length, 128, 16);
+        self.update(&padding);
+        let mut output = Vec::with_capacity(output_words * 8);
+        for word in &self.state[..output_words] {
+            output.extend_from_slice(&word.to_be_bytes());
         }
-        out
+        output
     }
 }
 
 #[derive(Clone)]
-pub struct Sha384(Sha512Core);
+pub struct Sha384(Sha512State);
 
 impl Digest for Sha384 {
-    const OUTPUT: usize = 48;
-    const BLOCK: usize = 128;
+    const OUTPUT_SIZE: usize = 48;
+    const BLOCK_SIZE: usize = 128;
+
     fn new() -> Sha384 {
-        Sha384(Sha512Core::new([
-            0xcbbb9d5dc1059ed8, 0x629a292a367cd507, 0x9159015a3070dd17, 0x152fecd8f70e5939, 0x67332667ffc00b31,
-            0x8eb44a8768581511, 0xdb0c2e0d64f98fa7, 0x47b5481dbefa4fa4,
-        ]))
+        Sha384(Sha512State::new(SHA384_INITIAL_STATE))
     }
+
     fn update(&mut self, data: &[u8]) {
         self.0.update(data)
     }
+
     fn finish(self) -> Vec<u8> {
-        self.0.finish(6)
+        self.0.finish(Self::OUTPUT_SIZE / 8)
     }
 }
 
 #[derive(Clone)]
-pub struct Sha512(Sha512Core);
+pub struct Sha512(Sha512State);
 
 impl Digest for Sha512 {
-    const OUTPUT: usize = 64;
-    const BLOCK: usize = 128;
+    const OUTPUT_SIZE: usize = 64;
+    const BLOCK_SIZE: usize = 128;
+
     fn new() -> Sha512 {
-        Sha512(Sha512Core::new([
-            0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1, 0x510e527fade682d1,
-            0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179,
-        ]))
+        Sha512(Sha512State::new(SHA512_INITIAL_STATE))
     }
+
     fn update(&mut self, data: &[u8]) {
         self.0.update(data)
     }
+
     fn finish(self) -> Vec<u8> {
-        self.0.finish(8)
+        self.0.finish(Self::OUTPUT_SIZE / 8)
     }
-}
-
-pub fn sha256(data: &[u8]) -> Vec<u8> {
-    Sha256::digest(data)
-}
-
-pub fn sha384(data: &[u8]) -> Vec<u8> {
-    Sha384::digest(data)
-}
-
-pub fn sha512(data: &[u8]) -> Vec<u8> {
-    Sha512::digest(data)
 }

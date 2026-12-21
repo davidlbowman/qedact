@@ -1,27 +1,24 @@
-//! Randomness: the kernel's `getrandom`, stretched by a ChaCha20 generator.
-//!
-//! Each thread's generator is seeded with 32 bytes from `getrandom` (which blocks only until the
-//! kernel's pool is first ready) and rekeys itself after every request, so a later compromise of
-//! its state doesn't reveal what it gave before. It reseeds from the kernel every 1 MiB.
-
-use crate::chacha::chacha20_block;
+use crate::chacha::keystream_block;
 use std::cell::RefCell;
 
-/// 32 bytes from the kernel. Panics if the kernel refuses, since nothing secure can go on.
-pub fn os_seed() -> [u8; 32] {
-    let mut seed = [0u8; 32];
+const SEED_SIZE: usize = 32;
+const RESEED_AFTER_BYTES: usize = 1 << 20;
+const MAX_KERNEL_REFUSALS: usize = 1000;
+
+fn kernel_seed() -> [u8; SEED_SIZE] {
+    let mut seed = [0u8; SEED_SIZE];
     let mut filled = 0;
-    let mut tries = 0;
-    while filled < 32 {
-        let mut chunk = [0u8; 32];
-        let got = std::os::linux::getrandom(&mut chunk, 0);
-        if got > 0 {
-            let n = (got as usize).min(32 - filled);
-            seed[filled..filled + n].copy_from_slice(&chunk[..n]);
-            filled += n;
+    let mut refusals = 0;
+    while filled < SEED_SIZE {
+        let mut chunk = [0u8; SEED_SIZE];
+        let received = std::os::linux::getrandom(&mut chunk, 0);
+        if received > 0 {
+            let take = (received as usize).min(SEED_SIZE - filled);
+            seed[filled..filled + take].copy_from_slice(&chunk[..take]);
+            filled += take;
         } else {
-            tries += 1;
-            if tries > 1000 {
+            refusals += 1;
+            if refusals > MAX_KERNEL_REFUSALS {
                 panic!("getrandom failed");
             }
         }
@@ -29,58 +26,50 @@ pub fn os_seed() -> [u8; 32] {
     seed
 }
 
-/// A ChaCha20 generator: the key stream of a key that is replaced after each request.
-pub struct Drbg {
-    key: [u8; 32],
-    since_seed: usize,
+struct ForwardSecureGenerator {
+    key: [u8; SEED_SIZE],
+    bytes_since_seed: usize,
 }
 
-impl Drbg {
-    pub fn new(seed: [u8; 32]) -> Drbg {
-        Drbg { key: seed, since_seed: 0 }
+impl ForwardSecureGenerator {
+    fn new(seed: [u8; SEED_SIZE]) -> ForwardSecureGenerator {
+        ForwardSecureGenerator { key: seed, bytes_since_seed: 0 }
     }
 
-    pub fn fill(&mut self, out: &mut [u8]) {
-        if self.since_seed > (1 << 20) {
-            let fresh = os_seed();
-            for i in 0..32 {
+    fn fill(&mut self, output: &mut [u8]) {
+        if self.bytes_since_seed > RESEED_AFTER_BYTES {
+            let fresh = kernel_seed();
+            for i in 0..SEED_SIZE {
                 self.key[i] ^= fresh[i];
             }
-            self.since_seed = 0;
+            self.bytes_since_seed = 0;
         }
         let nonce = [0u8; 12];
-        let first = chacha20_block(&self.key, 0, &nonce);
+        let next_key = keystream_block(&self.key, 0, &nonce);
         let mut counter = 1u32;
-        let mut i = 0;
-        while i < out.len() {
-            let block = chacha20_block(&self.key, counter, &nonce);
-            let n = (out.len() - i).min(64);
-            out[i..i + n].copy_from_slice(&block[..n]);
-            i += n;
+        for chunk in output.chunks_mut(64) {
+            let block = keystream_block(&self.key, counter, &nonce);
+            chunk.copy_from_slice(&block[..chunk.len()]);
             counter = counter.wrapping_add(1);
         }
-        self.key.copy_from_slice(&first[..32]);
-        self.since_seed += out.len();
+        self.key.copy_from_slice(&next_key[..SEED_SIZE]);
+        self.bytes_since_seed += output.len();
     }
 }
 
 thread_local! {
-    static RNG: RefCell<Option<Drbg>> = RefCell::new(None);
+    static GENERATOR: RefCell<Option<ForwardSecureGenerator>> = RefCell::new(None);
 }
 
-/// Fills `out` with random bytes.
-pub fn fill(out: &mut [u8]) {
-    RNG.with(|cell| {
+pub fn fill(output: &mut [u8]) {
+    GENERATOR.with(|cell| {
         let mut slot = cell.borrow_mut();
-        if slot.is_none() {
-            *slot = Some(Drbg::new(os_seed()));
-        }
-        slot.as_mut().unwrap().fill(out);
+        slot.get_or_insert_with(|| ForwardSecureGenerator::new(kernel_seed())).fill(output);
     });
 }
 
-pub fn random_bytes(n: usize) -> Vec<u8> {
-    let mut v = vec![0u8; n];
-    fill(&mut v);
-    v
+pub fn random_bytes(length: usize) -> Vec<u8> {
+    let mut bytes = vec![0u8; length];
+    fill(&mut bytes);
+    bytes
 }

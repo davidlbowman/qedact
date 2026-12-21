@@ -1,326 +1,283 @@
-//! Arithmetic modulo an odd number, on 64-bit limbs, least significant first.
-//!
-//! Constant time: every operation takes a time that depends only on the number of limbs, which
-//! is public. Carries and borrows are computed with 128-bit additions, and every choice is a
-//! mask (`select`), never a branch. A modular reduction ends by subtracting the modulus and
-//! keeping the result by mask. So these serve secret values: ECDH and ECDSA scalars, and
-//! Ed25519's scalars mod L. Only `pow`'s exponent is assumed public; it serves inversion by
-//! Fermat's theorem (exponent p - 2) and RSA's public exponent.
+use crate::constant_time::nonzero_bit;
 
-/// The most limbs any modulus has: 8192 bits.
 pub const MAX_LIMBS: usize = 128;
+const SMALL_LIMBS: usize = 8;
 
-/// a + b + carry, as (low limb, carry out).
 #[inline]
-fn adc(a: u64, b: u64, carry: u64) -> (u64, u64) {
-    let s = (a as u128).wrapping_add(b as u128).wrapping_add(carry as u128);
-    (s as u64, (s >> 64) as u64)
+fn add_with_carry(a: u64, b: u64, carry: u64) -> (u64, u64) {
+    let sum = (a as u128).wrapping_add(b as u128).wrapping_add(carry as u128);
+    (sum as u64, (sum >> 64) as u64)
 }
 
-/// a - b - borrow, as (low limb, borrow out of 0 or 1).
 #[inline]
-fn sbb(a: u64, b: u64, borrow: u64) -> (u64, u64) {
-    let d = (a as u128).wrapping_sub(b as u128).wrapping_sub(borrow as u128);
-    (d as u64, ((d >> 64) as u64) & 1)
+fn subtract_with_borrow(a: u64, b: u64, borrow: u64) -> (u64, u64) {
+    let difference = (a as u128).wrapping_sub(b as u128).wrapping_sub(borrow as u128);
+    (difference as u64, ((difference >> 64) as u64) & 1)
 }
 
-/// a * b + c + d, as (low, high). Never overflows 128 bits.
 #[inline]
-fn mac(a: u64, b: u64, c: u64, d: u64) -> (u64, u64) {
-    let t = (a as u128).wrapping_mul(b as u128).wrapping_add(c as u128).wrapping_add(d as u128);
-    (t as u64, (t >> 64) as u64)
+fn multiply_add(a: u64, b: u64, c: u64, d: u64) -> (u64, u64) {
+    let product = (a as u128).wrapping_mul(b as u128).wrapping_add(c as u128).wrapping_add(d as u128);
+    (product as u64, (product >> 64) as u64)
 }
 
-/// out = a + b; returns the carry.
-pub fn add(out: &mut [u64], a: &[u64], b: &[u64]) -> u64 {
-    let mut c = 0;
-    for i in 0..out.len() {
-        let (s, k) = adc(a[i], b[i], c);
-        out[i] = s;
-        c = k;
+fn all_ones_if(bit: u64) -> u64 {
+    0u64.wrapping_sub(bit)
+}
+
+pub fn add(output: &mut [u64], a: &[u64], b: &[u64]) -> u64 {
+    let mut carry = 0;
+    for i in 0..output.len() {
+        (output[i], carry) = add_with_carry(a[i], b[i], carry);
     }
-    c
+    carry
 }
 
-/// out = a - b; returns the borrow.
-pub fn sub(out: &mut [u64], a: &[u64], b: &[u64]) -> u64 {
-    let mut c = 0;
-    for i in 0..out.len() {
-        let (s, k) = sbb(a[i], b[i], c);
-        out[i] = s;
-        c = k;
+pub fn subtract(output: &mut [u64], a: &[u64], b: &[u64]) -> u64 {
+    let mut borrow = 0;
+    for i in 0..output.len() {
+        (output[i], borrow) = subtract_with_borrow(a[i], b[i], borrow);
     }
-    c
+    borrow
 }
 
-/// out = a where `mask` is all ones, b where it is zero.
-pub fn select(out: &mut [u64], mask: u64, a: &[u64], b: &[u64]) {
-    for i in 0..out.len() {
-        out[i] = (a[i] & mask) | (b[i] & !mask);
+pub fn select(output: &mut [u64], mask: u64, a: &[u64], b: &[u64]) {
+    for i in 0..output.len() {
+        output[i] = (a[i] & mask) | (b[i] & !mask);
     }
 }
 
-/// All ones if a < b, else zero.
-pub fn lt_mask(a: &[u64], b: &[u64]) -> u64 {
-    let mut c = 0;
+pub fn less_than_mask(a: &[u64], b: &[u64]) -> u64 {
+    let mut borrow = 0;
     for i in 0..a.len() {
-        let (_, k) = sbb(a[i], b[i], c);
-        c = k;
+        (_, borrow) = subtract_with_borrow(a[i], b[i], borrow);
     }
-    0u64.wrapping_sub(c)
+    all_ones_if(borrow)
 }
 
-/// All ones if every limb is zero, else zero.
 pub fn zero_mask(a: &[u64]) -> u64 {
-    let mut acc = 0;
-    for &x in a {
-        acc |= x;
+    let mut any = 0;
+    for &limb in a {
+        any |= limb;
     }
-    ((acc | acc.wrapping_neg()) >> 63).wrapping_sub(1)
+    nonzero_bit(any).wrapping_sub(1)
 }
 
-/// All ones if a == b.
-pub fn eq_mask(a: &[u64], b: &[u64]) -> u64 {
-    let mut acc = 0;
+pub fn equal_mask(a: &[u64], b: &[u64]) -> u64 {
+    let mut difference = 0;
     for i in 0..a.len() {
-        acc |= a[i] ^ b[i];
+        difference |= a[i] ^ b[i];
     }
-    ((acc | acc.wrapping_neg()) >> 63).wrapping_sub(1)
+    nonzero_bit(difference).wrapping_sub(1)
 }
 
-/// Big-endian bytes to `limbs` limbs; bytes beyond the limbs' room must be zero, or this gives
-/// `None`. The branch is on the length only.
-pub fn from_be(bytes: &[u8], limbs: usize) -> Option<Vec<u64>> {
-    let mut out = vec![0u64; limbs];
-    let n = bytes.len();
-    for (k, &b) in bytes.iter().enumerate() {
-        let pos = n - 1 - k; // byte position from the least significant end
-        if pos / 8 >= limbs {
-            if b != 0 {
+pub fn from_big_endian(bytes: &[u8], limbs: usize) -> Option<Vec<u64>> {
+    let mut value = vec![0u64; limbs];
+    for (index, &byte) in bytes.iter().enumerate() {
+        let position_from_least = bytes.len() - 1 - index;
+        if position_from_least / 8 >= limbs {
+            if byte != 0 {
                 return None;
             }
             continue;
         }
-        out[pos / 8] |= (b as u64) << (8 * (pos % 8));
+        value[position_from_least / 8] |= (byte as u64) << (8 * (position_from_least % 8));
     }
-    Some(out)
+    Some(value)
 }
 
-/// The value as exactly `length` big-endian bytes, dropping higher ones.
-pub fn to_be(a: &[u64], length: usize) -> Vec<u8> {
-    let mut out = vec![0u8; length];
-    for k in 0..length {
-        let pos = length - 1 - k;
-        if pos / 8 < a.len() {
-            out[k] = (a[pos / 8] >> (8 * (pos % 8))) as u8;
+pub fn to_big_endian(value: &[u64], length: usize) -> Vec<u8> {
+    let mut bytes = vec![0u8; length];
+    for index in 0..length {
+        let position_from_least = length - 1 - index;
+        if position_from_least / 8 < value.len() {
+            bytes[index] = (value[position_from_least / 8] >> (8 * (position_from_least % 8))) as u8;
         }
     }
-    out
+    bytes
 }
 
-/// The number of significant bits (variable time; for public values).
-pub fn bits(a: &[u64]) -> usize {
-    for i in (0..a.len()).rev() {
-        if a[i] != 0 {
-            return 64 * i + 64 - a[i].leading_zeros() as usize;
+pub fn from_little_endian(bytes: &[u8], limbs: usize) -> Option<Vec<u64>> {
+    let mut reversed = bytes.to_vec();
+    reversed.reverse();
+    from_big_endian(&reversed, limbs)
+}
+
+pub fn to_little_endian(value: &[u64], length: usize) -> Vec<u8> {
+    let mut bytes = to_big_endian(value, length);
+    bytes.reverse();
+    bytes
+}
+
+pub fn bit_length_of_public(value: &[u64]) -> usize {
+    for i in (0..value.len()).rev() {
+        if value[i] != 0 {
+            return 64 * i + 64 - value[i].leading_zeros() as usize;
         }
     }
     0
 }
 
-/// An odd modulus, with what Montgomery multiplication needs.
+fn negated_inverse_mod_word(odd: u64) -> u64 {
+    let mut inverse: u64 = 1;
+    for _ in 0..6 {
+        inverse = inverse.wrapping_mul(2u64.wrapping_sub(odd.wrapping_mul(inverse)));
+    }
+    inverse.wrapping_neg()
+}
+
 #[derive(Clone, Debug)]
 pub struct Modulus {
-    pub m: Vec<u64>,
-    /// -m⁻¹ mod 2⁶⁴.
-    n0: u64,
-    /// R² mod m, where R = 2^(64·limbs).
-    r2: Vec<u64>,
-    /// R mod m: one, in Montgomery form.
-    pub one: Vec<u64>,
+    pub value: Vec<u64>,
+    negated_inverse: u64,
+    montgomery_r_squared: Vec<u64>,
+    pub montgomery_one: Vec<u64>,
 }
 
 impl Modulus {
-    /// `m` must be odd and above 1.
-    pub fn new(m: &[u64]) -> Modulus {
-        let n = m.len();
-        assert!(n >= 1 && n <= MAX_LIMBS && m[0] & 1 == 1);
-        let mut inv: u64 = 1;
-        for _ in 0..6 {
-            inv = inv.wrapping_mul(2u64.wrapping_sub(m[0].wrapping_mul(inv)));
+    pub fn new(value: &[u64]) -> Modulus {
+        let limbs = value.len();
+        assert!(limbs >= 1 && limbs <= MAX_LIMBS && value[0] & 1 == 1);
+        let mut modulus = Modulus {
+            value: value.to_vec(),
+            negated_inverse: negated_inverse_mod_word(value[0]),
+            montgomery_r_squared: vec![0; limbs],
+            montgomery_one: vec![0; limbs],
+        };
+        let mut one = vec![0u64; limbs];
+        one[0] = 1;
+        modulus.montgomery_one = modulus.double_repeatedly(&one, 64 * limbs);
+        modulus.montgomery_r_squared = modulus.double_repeatedly(&modulus.montgomery_one, 64 * limbs);
+        modulus
+    }
+
+    fn double_repeatedly(&self, start: &[u64], times: usize) -> Vec<u64> {
+        let mut value = start.to_vec();
+        for _ in 0..times {
+            let previous = value.clone();
+            self.add(&mut value, &previous, &previous);
         }
-        let n0 = inv.wrapping_neg();
-        let mut md = Modulus { m: m.to_vec(), n0, r2: vec![0; n], one: vec![0; n] };
-        // R mod m: start from 2^(64n - 1) mod m... simpler: from 1, double 64n times.
-        let mut x = vec![0u64; n];
-        x[0] = 1;
-        // 1 < m since m is odd and above 1, unless m == 1.
-        for _ in 0..64 * n {
-            let y = x.clone();
-            md.add(&mut x, &y, &y);
-        }
-        md.one = x.clone();
-        for _ in 0..64 * n {
-            let y = x.clone();
-            md.add(&mut x, &y, &y);
-        }
-        md.r2 = x;
-        md
+        value
     }
 
     pub fn limbs(&self) -> usize {
-        self.m.len()
+        self.value.len()
     }
 
-    /// out = a + b mod m, for a, b < m.
-    pub fn add(&self, out: &mut [u64], a: &[u64], b: &[u64]) {
-        if self.m.len() <= 8 {
-            let mut s = [0u64; 8];
-            let mut t = [0u64; 8];
-            self.add_in(out, a, b, &mut s, &mut t);
+    fn with_scratch(&self, operation: impl FnOnce(&mut [u64], &mut [u64])) {
+        if self.limbs() <= SMALL_LIMBS {
+            let mut first = [0u64; SMALL_LIMBS + 2];
+            let mut second = [0u64; SMALL_LIMBS + 2];
+            operation(&mut first, &mut second);
         } else {
-            let mut s = [0u64; MAX_LIMBS];
-            let mut t = [0u64; MAX_LIMBS];
-            self.add_in(out, a, b, &mut s, &mut t);
+            let mut first = [0u64; MAX_LIMBS + 2];
+            let mut second = [0u64; MAX_LIMBS + 2];
+            operation(&mut first, &mut second);
         }
     }
 
-    fn add_in(&self, out: &mut [u64], a: &[u64], b: &[u64], s: &mut [u64], t: &mut [u64]) {
-        let n = self.m.len();
-        let carry = add(&mut s[..n], a, b);
-        let borrow = sub(&mut t[..n], &s[..n], &self.m);
-        // Keep t unless the subtraction went below zero with no carry to cover it.
-        let keep_s = 0u64.wrapping_sub(borrow & (carry ^ 1));
-        select(out, keep_s, &s[..n], &t[..n]);
+    pub fn add(&self, output: &mut [u64], a: &[u64], b: &[u64]) {
+        let limbs = self.limbs();
+        self.with_scratch(|sum, reduced| {
+            let carry = add(&mut sum[..limbs], a, b);
+            let borrow = subtract(&mut reduced[..limbs], &sum[..limbs], &self.value);
+            let sum_is_below_modulus = all_ones_if(borrow & (carry ^ 1));
+            select(output, sum_is_below_modulus, &sum[..limbs], &reduced[..limbs]);
+        });
     }
 
-    /// out = a - b mod m, for a, b < m.
-    pub fn sub(&self, out: &mut [u64], a: &[u64], b: &[u64]) {
-        if self.m.len() <= 8 {
-            let mut d = [0u64; 8];
-            let mut masked = [0u64; 8];
-            self.sub_in(out, a, b, &mut d, &mut masked);
-        } else {
-            let mut d = [0u64; MAX_LIMBS];
-            let mut masked = [0u64; MAX_LIMBS];
-            self.sub_in(out, a, b, &mut d, &mut masked);
-        }
+    pub fn subtract(&self, output: &mut [u64], a: &[u64], b: &[u64]) {
+        let limbs = self.limbs();
+        self.with_scratch(|difference, correction| {
+            let borrow = subtract(&mut difference[..limbs], a, b);
+            let went_negative = all_ones_if(borrow);
+            for i in 0..limbs {
+                correction[i] = self.value[i] & went_negative;
+            }
+            add(output, &difference[..limbs], &correction[..limbs]);
+        });
     }
 
-    fn sub_in(&self, out: &mut [u64], a: &[u64], b: &[u64], d: &mut [u64], masked: &mut [u64]) {
-        let n = self.m.len();
-        let borrow = sub(&mut d[..n], a, b);
-        let mask = 0u64.wrapping_sub(borrow);
+    pub fn montgomery_multiply(&self, output: &mut [u64], a: &[u64], b: &[u64]) {
+        let limbs = self.limbs();
+        self.with_scratch(|product, reduced| {
+            self.montgomery_multiply_into(a, b, product);
+            let borrow = subtract(&mut reduced[..limbs], &product[..limbs], &self.value);
+            let product_is_below_modulus = all_ones_if(borrow & (product[limbs] ^ 1));
+            select(output, product_is_below_modulus, &product[..limbs], &reduced[..limbs]);
+        });
+    }
+
+    fn montgomery_multiply_into(&self, a: &[u64], b: &[u64], t: &mut [u64]) {
+        let n = self.limbs();
+        let m = &self.value;
         for i in 0..n {
-            masked[i] = self.m[i] & mask;
-        }
-        add(out, &d[..n], &masked[..n]);
-    }
-
-    /// out = a · b · R⁻¹ mod m, for a, b < m (CIOS Montgomery multiplication).
-    pub fn mul(&self, out: &mut [u64], a: &[u64], b: &[u64]) {
-        if self.m.len() <= 8 {
-            let mut t = [0u64; 10];
-            let mut r = [0u64; 8];
-            self.mul_in(out, a, b, &mut t, &mut r);
-        } else {
-            let mut t = [0u64; MAX_LIMBS + 2];
-            let mut r = [0u64; MAX_LIMBS];
-            self.mul_in(out, a, b, &mut t, &mut r);
-        }
-    }
-
-    fn mul_in(&self, out: &mut [u64], a: &[u64], b: &[u64], t: &mut [u64], r: &mut [u64]) {
-        let n = self.m.len();
-        let m = &self.m;
-        for i in 0..n {
-            let mut c = 0;
+            let mut carry = 0;
             for j in 0..n {
-                let (lo, hi) = mac(a[j], b[i], t[j], c);
-                t[j] = lo;
-                c = hi;
+                (t[j], carry) = multiply_add(a[j], b[i], t[j], carry);
             }
-            let (s, k) = adc(t[n], c, 0);
-            t[n] = s;
-            t[n + 1] = k;
-            let q = t[0].wrapping_mul(self.n0);
-            let (_, mut c) = mac(q, m[0], t[0], 0);
+            (t[n], t[n + 1]) = add_with_carry(t[n], carry, 0);
+            let q = t[0].wrapping_mul(self.negated_inverse);
+            let (_, mut carry) = multiply_add(q, m[0], t[0], 0);
             for j in 1..n {
-                let (lo, hi) = mac(q, m[j], t[j], c);
-                t[j - 1] = lo;
-                c = hi;
+                (t[j - 1], carry) = multiply_add(q, m[j], t[j], carry);
             }
-            let (s, k) = adc(t[n], c, 0);
-            t[n - 1] = s;
-            t[n] = t[n + 1].wrapping_add(k);
+            let (sum, top_carry) = add_with_carry(t[n], carry, 0);
+            t[n - 1] = sum;
+            t[n] = t[n + 1].wrapping_add(top_carry);
         }
-        let borrow = sub(&mut r[..n], &t[..n], m);
-        // Keep t only if t < m: it borrowed and has no top limb.
-        let keep_t = 0u64.wrapping_sub(borrow & (t[n] ^ 1));
-        select(out, keep_t, &t[..n], &r[..n]);
     }
 
-    pub fn to_mont(&self, a: &[u64]) -> Vec<u64> {
-        let mut out = vec![0; self.m.len()];
-        self.mul(&mut out, a, &self.r2);
-        out
+    pub fn to_montgomery(&self, a: &[u64]) -> Vec<u64> {
+        let mut result = vec![0; self.limbs()];
+        self.montgomery_multiply(&mut result, a, &self.montgomery_r_squared);
+        result
     }
 
-    pub fn from_mont(&self, a: &[u64]) -> Vec<u64> {
-        let mut one = vec![0; self.m.len()];
+    pub fn from_montgomery(&self, a: &[u64]) -> Vec<u64> {
+        let mut one = vec![0; self.limbs()];
         one[0] = 1;
-        let mut out = vec![0; self.m.len()];
-        self.mul(&mut out, a, &one);
-        out
+        let mut result = vec![0; self.limbs()];
+        self.montgomery_multiply(&mut result, a, &one);
+        result
     }
 
-    /// base^exp, both in and out in Montgomery form. `exp` is big-endian and public: its bits
-    /// pick the multiplications, so its time depends on it, but not on `base`.
-    pub fn pow(&self, base: &[u64], exp: &[u8]) -> Vec<u64> {
-        let n = self.m.len();
-        let mut acc = self.one.clone();
-        let mut tmp = vec![0u64; n];
-        for &byte in exp {
+    pub fn power_by_public_exponent(&self, base: &[u64], exponent: &[u8]) -> Vec<u64> {
+        let mut result = self.montgomery_one.clone();
+        let mut squared = vec![0u64; self.limbs()];
+        for &byte in exponent {
             for bit in (0..8).rev() {
-                self.mul(&mut tmp, &acc, &acc);
+                self.montgomery_multiply(&mut squared, &result, &result);
                 if (byte >> bit) & 1 == 1 {
-                    self.mul(&mut acc, &tmp, base);
+                    self.montgomery_multiply(&mut result, &squared, base);
                 } else {
-                    acc.copy_from_slice(&tmp);
+                    result.copy_from_slice(&squared);
                 }
             }
         }
-        acc
+        result
     }
 
-    /// The inverse of a nonzero `a` (Montgomery form) modulo a prime m: a^(m - 2).
-    pub fn invert_prime(&self, a: &[u64]) -> Vec<u64> {
-        let mut e = self.m.clone();
-        let two = {
-            let mut t = vec![0u64; e.len()];
-            t[0] = 2;
-            t
-        };
-        let mut d = vec![0u64; e.len()];
-        sub(&mut d, &e, &two);
-        e = d;
-        self.pow(a, &to_be(&e, e.len() * 8))
+    pub fn invert_modulo_prime(&self, a: &[u64]) -> Vec<u64> {
+        let mut two = vec![0u64; self.limbs()];
+        two[0] = 2;
+        let mut exponent = vec![0u64; self.limbs()];
+        subtract(&mut exponent, &self.value, &two);
+        self.power_by_public_exponent(a, &to_big_endian(&exponent, self.limbs() * 8))
     }
 
-    /// Big-endian bytes of any length, reduced modulo m, in constant time: a bit at a time,
-    /// doubling and adding.
-    pub fn reduce(&self, bytes: &[u8]) -> Vec<u64> {
-        let n = self.m.len();
-        let mut r = vec![0u64; n];
-        let mut bit = vec![0u64; n];
-        let mut tmp = vec![0u64; n];
+    pub fn reduce_big_endian(&self, bytes: &[u8]) -> Vec<u64> {
+        let limbs = self.limbs();
+        let mut result = vec![0u64; limbs];
+        let mut bit = vec![0u64; limbs];
+        let mut doubled = vec![0u64; limbs];
         for &byte in bytes {
-            for k in (0..8).rev() {
-                self.add(&mut tmp, &r, &r);
-                bit[0] = ((byte >> k) & 1) as u64;
-                self.add(&mut r, &tmp, &bit);
+            for position in (0..8).rev() {
+                self.add(&mut doubled, &result, &result);
+                bit[0] = ((byte >> position) & 1) as u64;
+                self.add(&mut result, &doubled, &bit);
             }
         }
-        r
+        result
     }
 }
