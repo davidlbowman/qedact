@@ -42,7 +42,7 @@ qedact is one static binary. Its image is 4 MB, built `FROM scratch`; the models
 7. **Replaces each detection with its type**, as in `lab results ready for <PERSON> (<MEDICAL_RECORD_NUMBER>)`, and forwards the request as protobuf, over TLS if the upstream is `https://`.
 8. **Reports a finding for each kind of identifier in each field and line of code.** A finding is a log record of the service `qedact`, linked to the trace it came from. It never contains the value.
 
-It **fails closed**. A request it can't read gets a 400, or INVALID_ARGUMENT over gRPC. If the upstream is down, it answers 503 with `Retry-After`, or UNAVAILABLE, which SDKs retry. Either way, nothing unscanned is forwarded.
+It **fails closed**. A request it can't read gets a 400, or INVALID_ARGUMENT over gRPC. Once a request is redacted, it waits in a bounded queue for the upstream, which is retried with backoff while it's down; when the queue is full, qedact answers 503 with `Retry-After`, or UNAVAILABLE, which SDKs retry. Either way, nothing unscanned is forwarded.
 
 ### Detection
 
@@ -160,6 +160,7 @@ Each is also linked to the trace and span it came from.
   Fix the table's rows at the source. Redaction is the safety net.
 - **The alert** *PHI or PII found in telemetry* fires when anything is redacted. Add a contact point to send it somewhere.
 - **qedact's own stderr** gets a JSON line for each request.
+- **qedact's own health** is on the dashboard's *qedact itself* row: requests by outcome, detection time, the queue, the upstream, and policy reloads. See [watching qedact](#watching-qedact).
 
 **Flag mode** (`QEDACT_MODE=flag`) reports findings and forwards the data unchanged. Use it to try a policy on a service before turning redaction on.
 
@@ -220,7 +221,7 @@ The canonical rewrite catches all five. Nesting is bounded without recursion, so
 
 ## Running it for real
 
-- **Point apps at qedact directly, or at a Collector in front of it.** qedact takes gRPC and HTTP, protobuf or JSON, so SDKs need no Collector. A Collector in front helps with batching and retries.
+- **Point apps at qedact directly, or at a Collector in front of it.** qedact takes gRPC and HTTP, protobuf or JSON, and queues and retries toward the upstream itself, so SDKs need no Collector. A Collector in front helps with batching.
 - **Turn on TLS.**
   - **Listeners:** `QEDACT_TLS_CERT` (a PEM chain, leaf first) and `QEDACT_TLS_KEY` (EC P-256 or Ed25519; RSA keys aren't supported for serving) put both listeners on TLS 1.3. ALPN is `h2` for gRPC and `http/1.1` for HTTP.
   - **Upstream:** an `https://` `QEDACT_UPSTREAM` is checked against `QEDACT_CA_FILE` (default: the image's bundled roots). `QEDACT_UPSTREAM_CERT` and `QEDACT_UPSTREAM_KEY` present a client certificate, if the upstream needs mTLS.
@@ -235,10 +236,82 @@ The canonical rewrite catches all five. Nesting is bounded without recursion, so
 - **Start in flag mode,** check the findings for false positives, adjust `qedact.toml` and the MRN recognizer, then switch to `redact`.
 - **Keep the backend under a BAA** and treat it as a PHI system anyway. Redaction reduces exposure, but it isn't a guarantee.
 
+### When the upstream is down
+
+qedact sends upstream the way the OTel Collector's exporters do by default.
+- **A queue:** a redacted request waits in a bounded in-memory queue (`QEDACT_QUEUE_SIZE`, 1000 requests), and the client gets its success as soon as it's queued. `QEDACT_QUEUE_CONSUMERS` (10) send from it at once.
+- **Retries:** a connection error, 429, 502, 503 or 504 is retried with exponential backoff and jitter: first after about `QEDACT_RETRY_INITIAL` (5 s), growing by half each time up to `QEDACT_RETRY_MAX_INTERVAL` (30 s), and never sooner than the upstream's `Retry-After`. After `QEDACT_RETRY_MAX_ELAPSED` (300 s; `off` for no limit) the request is dropped, with a log line and `qedact_exports_dropped_total{reason="retries_exhausted"}`.
+- **No retry for refusals:** any other 4xx from the upstream is dropped at once, as `reason="rejected"`.
+- **Back-pressure when full:** a full queue answers new requests 503 with `Retry-After`, or UNAVAILABLE over gRPC, so the SDK keeps the data and retries. Findings and qedact's own metrics that find the queue full are dropped and counted (`reason="queue_full"`).
+- **The tradeoff:** the queue is in memory, so whatever it holds is lost if qedact crashes or is killed. `QEDACT_QUEUE=off` sends each request upstream before answering, and passes the upstream's answer back, so the SDK holds the data until the backend has it. That is slower and ties the SDK to the upstream's latency, but loses nothing on a crash.
+
+### Watching qedact
+
+- **Metrics:** `GET /metrics` on the health listener serves Prometheus text. The same metrics are pushed upstream as OTLP every `QEDACT_METRICS_INTERVAL` (15 s; `off` to stop), as the service `qedact`, so the backend has them with no scrape config. The dashboard's *qedact itself* row draws them.
+
+| OTel name | Prometheus name | What it counts |
+|---|---|---|
+| `qedact.requests` | `qedact_requests_total` | export requests, by `signal`, `protocol` and `outcome`: `accepted`, `invalid`, `too_large`, `queue_full`, `draining`, `upstream_rejected`, `upstream_unavailable`, `failed` |
+| `qedact.request.size` | `qedact_request_size_bytes_total` | protobuf bytes received, after decompression |
+| `qedact.findings` | `qedact_findings_total` | values found, by `entity` and `service` |
+| `qedact.redactions` | `qedact_redactions_total` | values replaced; none in flag mode |
+| `qedact.detection.duration` | `qedact_detection_duration_seconds` | detection time per request, a histogram |
+| `qedact.detector.texts`, `.cache.hits`, `.model.reads`, `.template.reuses`, `.gate.skips` | `qedact_detector_*_total` | texts given to the detector, and how each was answered |
+| `qedact.upstream.duration` | `qedact_upstream_duration_seconds` | time per send upstream, a histogram |
+| `qedact.upstream.errors` | `qedact_upstream_errors_total` | failed sends, by `status`: an HTTP status or `connection` |
+| `qedact.exports.sent`, `.retried`, `.dropped` | `qedact_exports_*_total` | sends delivered, retried, and given up on, by `reason` |
+| `qedact.queue.size`, `.capacity` | `qedact_queue_size`, `qedact_queue_capacity` | requests waiting or being sent, and the most the queue holds |
+| `qedact.policy.reloads` | `qedact_policy_reloads_total` | policy changes, by `outcome`: `applied` or `refused` |
+
+- **Logs:** a JSON line on stderr for each request, finding, retry given up on, and policy reload.
+
+### Changing the policy
+
+qedact reads the policy file again every `QEDACT_POLICY_RELOAD` seconds (10; `off` to stop), and at once on SIGHUP. A changed policy is checked in full before it's used: one that doesn't parse, or whose models don't load, is refused with a log line and `qedact_policy_reloads_total{outcome="refused"}`, and the running policy stays. A good one replaces it between requests, and cached detections are dropped so every text is read under the new rules.
+
+Changing a model's path or settings, or `template_cache` or `gate`, loads the models again. For a few seconds both sets are in memory, so leave room for twice the models' size.
+
+With Docker, mount the policy's folder rather than the file itself: most editors save by replacing the file, and a container that mounts a single file keeps seeing the old one. The demo's `compose.yaml` mounts the one file, so there, restart qedact after an edit, or write the file in place.
+
+### Stopping
+
+On SIGTERM or SIGINT, as Docker and Kubernetes send, qedact stops taking requests (503 with `Connection: close`, or UNAVAILABLE, and `/readyz` fails), finishes those in flight, pushes its metrics once more, and sends what's in the queue. It exits 0 once that's done or `QEDACT_SHUTDOWN_TIMEOUT` (10 s) passes, logging what was left. A second signal exits at once. Give the orchestrator a longer grace period than the timeout; `compose.yaml` gives 15 s.
+
+### Settings
+
+| Variable | Default | What it sets |
+|---|---|---|
+| `QEDACT_UPSTREAM` | required | where redacted telemetry goes, as `http(s)://host:4318` |
+| `QEDACT_UPSTREAM_HEADERS` | none | headers for the upstream, as `k=v,k=v` |
+| `QEDACT_CA_FILE` | the image's bundle | PEM roots for an `https://` upstream |
+| `QEDACT_UPSTREAM_CERT`, `QEDACT_UPSTREAM_KEY` | none | a client certificate for an upstream that asks (mTLS) |
+| `QEDACT_TIMEOUT` | 30 | seconds to wait for the upstream |
+| `QEDACT_TLS_CERT`, `QEDACT_TLS_KEY` | none | serve both listeners over TLS 1.3 |
+| `QEDACT_LISTEN` | `0.0.0.0:4318` | OTLP/HTTP |
+| `QEDACT_GRPC_LISTEN` | `0.0.0.0:4317` | OTLP/gRPC, or `off` |
+| `QEDACT_HEALTH_LISTEN` | `127.0.0.1:13133` | plain HTTP for `/healthz`, `/readyz` and `/metrics` |
+| `QEDACT_THREADS`, `QEDACT_GRPC_CONNECTIONS` | 16, 64 | connections served at once |
+| `QEDACT_MAX_BODY_MIB` | 64 | the largest request, after decompression |
+| `QEDACT_POLICY` | `/etc/qedact/qedact.toml` | the policy file |
+| `QEDACT_POLICY_RELOAD` | 10 | seconds between checks of the policy file, or `off` |
+| `QEDACT_MODELS` | `/models` | the folder the policy's model paths are in |
+| `QEDACT_CACHE` | 100000 | texts whose detections are kept |
+| `QEDACT_MODE` | `redact` | `redact`, or `flag` to report and forward unchanged |
+| `QEDACT_NO_FINDING_LOGS` | unset | set to send no findings upstream |
+| `QEDACT_QUEUE` | `on` | `off` to wait for the upstream before answering |
+| `QEDACT_QUEUE_SIZE`, `QEDACT_QUEUE_CONSUMERS` | 1000, 10 | the queue's size, and sends from it at once |
+| `QEDACT_RETRY_INITIAL`, `QEDACT_RETRY_MAX_INTERVAL` | 5, 30 | seconds before the first retry, and the longest wait between retries |
+| `QEDACT_RETRY_MAX_ELAPSED` | 300 | seconds after which a request is dropped, or `off` |
+| `QEDACT_METRICS_INTERVAL` | 15 | seconds between metric pushes upstream, or `off` |
+| `QEDACT_SHUTDOWN_TIMEOUT` | 10 | seconds to drain on SIGTERM |
+
+Seconds may be fractional, as `0.5`.
+
 ## What it doesn't do
 
 - **It misses PHI.** On the evaluation's held-out set, 11.9% of labeled values aren't wholly redacted; see [how much it catches](#how-much-it-catches). NER models miss some names, especially in non-Latin scripts, lone surnames and lowercase fragments. Patterns miss identifiers with unexpected shapes. Measure it on your own data: label samples of your telemetry the way `demo/eval` does.
 - **It can redact things that aren't PHI.** Examples are a product named after a person, or a number that looks like an MRN. Flag mode exists to find these before enforcing.
+- **Its queue is in memory.** What it holds when qedact crashes or is killed is lost; see [when the upstream is down](#when-the-upstream-is-down).
 - **It doesn't scan everything.**
   - Numbers aren't scanned. An MRN logged as an integer is caught only by key rules.
   - Bytes that aren't UTF-8 text aren't scanned.
@@ -279,7 +352,8 @@ io/              reading and writing
   http2/ grpc/     HTTP/2 (h2c or TLS) and unary gRPC, for OTLP/gRPC
   tls/             TLS 1.3 client and server, X.509; tls/frame is its proved framing
   crypto/          SHA-2, HMAC/HKDF, AES-GCM, ChaCha20-Poly1305, X25519, Ed25519, P-256/384, RSA
-  gzip/ json/ toml/
+  gzip/ json/ toml/ hex/ base64/
+  settings/        environment settings, shared by qedact and the tools
 demo/            the test harness
   generator/       sends a clinic's telemetry with synthetic PHI
   leakcheck/       searches the backend for anything that leaked
