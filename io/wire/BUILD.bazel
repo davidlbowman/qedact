@@ -1,6 +1,5 @@
 load("@rattle//bazel:rules.bzl", "rattle_library")
 
-# The protobuf wire format: varints, tags and fields, read totally and written back exactly.
 rattle_library(
     name = "wire",
     visibility = ["//visibility:public"],

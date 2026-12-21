@@ -1,6 +1,3 @@
--- What the writers write reads back. These are about the spec, which the code's contracts tie to
--- the executable.
-
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, eqb, false, length, ltb, refl, true, ℕ, ◌%◌, ◌&&◌,
@@ -11,13 +8,10 @@ from native.List use drop, drop_left, lengths
 from std.List use append_assoc, ◌++◌
 from std.Path use ap, sym, ◌∙◌
 
--- Below `top f`, a value takes at most `f` bytes beyond the first, and its last is 0 or 1 if it
--- is the tenth.
 abbrev pub top : ℕ → ℕ
 top zero = 2
 top (suc fuel) = 128 * top fuel
 
--- Reading the bytes for `m` from byte `i` on adds `m` at the weight `s`.
 pub read-written : (fuel i v s m : ℕ) (rest : List ℕ) → i + fuel ≡ 9 → m < top fuel
     → varint_from i v s (varint_bytes fuel m ++ rest) ≡ Some (v + m * s, i + length (varint_bytes fuel m))
 unfolding ◌++◌
@@ -39,14 +33,10 @@ read-written (suc fuel) i v s m rest sum small =
         rw (bytes) (step ∙ next ∙ grind (weight))
   ]
 
--- A written varint reads back, whatever follows it.
 pub varint-round_trip : (n : ℕ) (rest : List ℕ) → n < 2 ^ 64
     → varint (encode_varint n ++ rest) ≡ Some (n, length (encode_varint n))
 varint-round_trip n rest small = read-written 9 0 0 1 n rest refl (omega small) ∙ grind
 
--- ---- Fields
-
--- When a key reads.
 pub field-when : (bytes : List ℕ) (key k : ℕ) (r : Option Field) → varint bytes ≡ Some (key, k)
     → 1 ≤ key / 8 → key / 8 ≤ max_field → payload (key / 8) (key % 8) k (drop k bytes) ≡ r
     → field bytes ≡ r
@@ -57,7 +47,6 @@ pub key-reads : (number wire c : ℕ) (rest : List ℕ) → c ≡ number * 8 + w
     → (varint (encode_varint c ++ rest) ≡ Some (c, length (encode_varint c))) × (c / 8 ≡ number) × (c % 8 ≡ wire)
 key-reads number wire c rest is low high small = (varint-round_trip c rest omega, omega, omega)
 
--- A written varint field reads back, whatever follows it.
 pub varint_field-round_trip : (number value : ℕ) (rest : List ℕ)
     → 1 ≤ number → number ≤ max_field → value < 2 ^ 64
     → field (varint_field number value ++ rest)
@@ -75,7 +64,6 @@ varint_field-round_trip number value rest low high small =
     ∙ field-when (key ++ after) (number * 8) (length key) _ k.0 (omega k.1) (omega k.1)
         (rw (k.1, k.2, drop_left key after) read)
 
--- A written length-delimited field reads back, whatever follows it.
 pub bytes_field-round_trip : (number : ℕ) (bytes rest : List ℕ)
     → 1 ≤ number → number ≤ max_field → length bytes < 2 ^ 64
     → field (bytes_field number bytes ++ rest)

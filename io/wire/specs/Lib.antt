@@ -1,17 +1,8 @@
--- What the code of `wire` has to compute. Bytes and numbers are natural numbers here.
-
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, drop, eqb, leb, length, ltb, true, false, ℕ,
     ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌||◌, ◌∷◌
 from Prim.Native.Nat use suc, zero
 
--- ---- Varints
---
--- A varint is a number in groups of 7 bits, lowest first, one group to a byte, with each byte's
--- top bit set when another byte follows. It takes at most 10 bytes, and its value fits in 64
--- bits, so a tenth byte is 0 or 1.
-
--- Reading from byte `i` on, where `v` is the value so far and `s` the weight of the next group.
 abbrev pub varint_from : ℕ → ℕ → ℕ → List ℕ → Option (ℕ × ℕ)
 varint_from i v s [] = None
 varint_from i v s (b ∷ rest) =
@@ -19,39 +10,26 @@ varint_from i v s (b ∷ rest) =
     (cond (ltb b 128) (Some (v + b % 128 * s, i + 1))
       (varint_from (i + 1) (v + b % 128 * s) (s * 128) rest))
 
--- The value of the varint at the start of some bytes, and how many bytes it takes.
 abbrev pub varint : List ℕ → Option (ℕ × ℕ)
 varint bytes = varint_from 0 0 1 bytes
 
--- The varint for `n`, in as few bytes as it takes, given `fuel` bytes beyond the first.
 abbrev pub varint_bytes : ℕ → ℕ → List ℕ
 varint_bytes zero n = [ n ]
 varint_bytes (suc fuel) n = cond (ltb n 128) [ n ] ((n % 128 + 128) ∷ varint_bytes fuel (n / 128))
 
--- Ten bytes are enough for any 64-bit value.
 abbrev pub encode_varint : ℕ → List ℕ
 encode_varint n = varint_bytes 9 n
 
--- Below `cap f`, `f` bytes beyond the first are enough.
 abbrev pub cap : ℕ → ℕ
 cap zero = 128
 cap (suc fuel) = 128 * cap fuel
 
--- ---- Fields
---
--- A field is a key, the varint `number * 8 + wire`, and then a payload of its wire type: 0 a
--- varint, 1 eight bytes, 2 a varint length and that many bytes, 5 four bytes. Types 3 and 4
--- are groups, which are deprecated, and 6 and 7 are unused: all are refused. Numbers run from
--- 1 to 2^29 - 1.
-
 abbrev pub max_field : ℕ
 max_field = 536870911
 
--- Number, wire type, value, where the payload starts and where the field ends.
 abbrev pub Field : Type 0
 Field = ℕ × ℕ × ℕ × ℕ × ℕ
 
--- The payload of a field whose key took `k` bytes, with `rest` after the key.
 abbrev pub payload : (number wire k : ℕ) → List ℕ → Option Field
 payload number wire k rest =
   cond (eqb wire 0)

@@ -1,13 +1,6 @@
-//! The protobuf wire format, as in <https://protobuf.dev/programming-guides/encoding/>.
-//!
-//! Every reader returns exactly what its spec in `specs/Lib.antt` gives, for any bytes, and never
-//! panics or loops. `proofs/RoundTrip.antt` proves that what the writers write reads back.
-
 #![targets("x86_64-linux")]
 #![total]
 
-/// The varint at the start of `input`: its value, and how many bytes it takes. `None` if the
-/// input ends first, if it runs past 10 bytes, or if its value doesn't fit in 64 bits.
 pub fn read_varint(input: &[u8]) -> Option<(u64, usize)>
     ensures { result ≡ specs.varint input.now }
     ensures used { (v n : ℕ) → result ≡ Some (v, n) → (1 ≤ n) × (n ≤ length input.now) }
@@ -16,13 +9,13 @@ pub fn read_varint(input: &[u8]) -> Option<(u64, usize)>
     let mut scale: u64 = 1;
     let mut i: usize = 0;
     let mut rest = input;
-    while let [b, tail @ ..] = rest {
-        let b = *b;
-        if i == 9 && b > 1 {
+    while let [byte, tail @ ..] = rest {
+        let byte = *byte;
+        if i == 9 && byte > 1 {
             return None;
         }
-        value += (b % 128) as u64 * scale;
-        if b < 128 {
+        value += (byte % 128) as u64 * scale;
+        if byte < 128 {
             return Some((value, i + 1));
         }
         scale *= 128;
@@ -32,7 +25,6 @@ pub fn read_varint(input: &[u8]) -> Option<(u64, usize)>
     None
 }
 
-/// Appends the varint for `value`, in as few bytes as it takes.
 pub fn write_varint(out: &mut Vec<u8>, value: u64)
     ensures { out.new ≡ out.old ++ specs.encode_varint value }
 {
@@ -44,13 +36,8 @@ pub fn write_varint(out: &mut Vec<u8>, value: u64)
     out.push(v as u8);
 }
 
-/// The largest field number.
 pub const MAX_FIELD: u64 = 536870911;
 
-/// The field at the start of `input`: its number, wire type, value, and the offsets where its
-/// payload starts and where the field ends. The value is the number for a varint field and the
-/// payload's length for a length-delimited one, and 0 for fixed-width fields. `None` if the input
-/// ends first, if the number is 0 or too large, or if the wire type is a group or unknown.
 pub fn read_field(input: &[u8]) -> Option<(u64, u8, u64, usize, usize)>
     ensures { result ≡ specs.field input.now }
     ensures within {
@@ -58,7 +45,7 @@ pub fn read_field(input: &[u8]) -> Option<(u64, u8, u64, usize, usize)>
         → (start ≤ end) × (end ≤ length input.now)
     }
 {
-    let Some((key, k)) = read_varint(input) else {
+    let Some((key, key_length)) = read_varint(input) else {
         return None;
     };
     let number = key / 8;
@@ -66,36 +53,36 @@ pub fn read_field(input: &[u8]) -> Option<(u64, u8, u64, usize, usize)>
     if number == 0 || number > MAX_FIELD {
         return None;
     }
-    let rest = &input[k..];
+    let rest = &input[key_length..];
     if wire == 0 {
-        let Some((value, n)) = read_varint(rest) else {
+        let Some((value, value_length)) = read_varint(rest) else {
             return None;
         };
-        Some((number, 0, value, k, k + n))
+        Some((number, 0, value, key_length, key_length + value_length))
     } else if wire == 1 {
         if rest.len() < 8 {
             return None;
         }
-        Some((number, 1, 0, k, k + 8))
+        Some((number, 1, 0, key_length, key_length + 8))
     } else if wire == 2 {
-        let Some((len, n)) = read_varint(rest) else {
+        let Some((payload_length, prefix_length)) = read_varint(rest) else {
             return None;
         };
-        if len > (rest.len() - n) as u64 {
+        if payload_length > (rest.len() - prefix_length) as u64 {
             return None;
         }
-        Some((number, 2, len, k + n, k + n + len as usize))
+        let payload_start = key_length + prefix_length;
+        Some((number, 2, payload_length, payload_start, payload_start + payload_length as usize))
     } else if wire == 5 {
         if rest.len() < 4 {
             return None;
         }
-        Some((number, 5, 0, k, k + 4))
+        Some((number, 5, 0, key_length, key_length + 4))
     } else {
         None
     }
 }
 
-/// Appends a field's key.
 pub fn write_key(out: &mut Vec<u8>, number: u64, wire: u8)
     requires number { 1 ≤ number × number ≤ types.MAX_FIELD }
     requires wire { wire < 8 }
@@ -104,7 +91,6 @@ pub fn write_key(out: &mut Vec<u8>, number: u64, wire: u8)
     write_varint(out, number * 8 + wire as u64);
 }
 
-/// Appends a varint field.
 pub fn write_varint_field(out: &mut Vec<u8>, number: u64, value: u64)
     requires { 1 ≤ number × number ≤ types.MAX_FIELD }
     ensures { out.new ≡ out.old ++ specs.varint_field number value }
@@ -113,7 +99,6 @@ pub fn write_varint_field(out: &mut Vec<u8>, number: u64, value: u64)
     write_varint(out, value);
 }
 
-/// Appends a length-delimited field.
 pub fn write_bytes_field(out: &mut Vec<u8>, number: u64, payload: &[u8])
     requires { 1 ≤ number × number ≤ types.MAX_FIELD }
     ensures { out.new ≡ out.old ++ specs.bytes_field number payload.now }

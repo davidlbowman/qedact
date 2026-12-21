@@ -16,7 +16,6 @@ pub mod RoundTrip
 
 pub ruleset default_tactic = (with_powers, append-nil, append_assoc, elements, lengths)
 
--- One byte of a varint that has more to come.
 pub bytes-step : (fuel v : ℕ) (out whole : List ℕ) → 128 ≤ v → v < cap fuel
     → out ++ varint_bytes fuel v ≡ whole
     → (rest : ℕ) × (v / 128 < cap rest) × ((out ++ [ v % 128 + 128 ]) ++ varint_bytes rest (v / 128) ≡ whole)
