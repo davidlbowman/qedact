@@ -112,7 +112,10 @@ impl RsaPublicKey {
             &full_encoded[..]
         };
         let hash_length = hash.output_size();
-        if encoded_length < hash_length + salt_length + 2 || encoded[encoded_length - 1] != PSS_TRAILER {
+        let Some(shortest_encoding) = hash_length.checked_add(salt_length).and_then(|length| length.checked_add(2)) else {
+            return false;
+        };
+        if encoded_length < shortest_encoding || encoded[encoded_length - 1] != PSS_TRAILER {
             return false;
         }
         let data_block_length = encoded_length - hash_length - 1;

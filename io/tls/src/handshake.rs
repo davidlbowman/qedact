@@ -168,6 +168,17 @@ pub fn read_protocol_names(data: &[u8]) -> Result<Vec<Vec<u8>>, Error> {
     })
 }
 
+const MAX_ALPN_LIST_LENGTH: usize = 1 << 12;
+
+pub fn check_alpn_protocols(protocols: &[Vec<u8>]) -> Result<(), Error> {
+    let each_fits = protocols.iter().all(|protocol| !protocol.is_empty() && protocol.len() <= u8::MAX as usize);
+    let list_length: usize = protocols.iter().map(|protocol| protocol.len() + 1).sum();
+    if !each_fits || list_length > MAX_ALPN_LIST_LENGTH {
+        return Err(Error::config("ALPN protocols must be 1 to 255 bytes, and 4 KiB in all"));
+    }
+    Ok(())
+}
+
 pub fn write_alpn_extension(writer: &mut Writer, protocols: &[Vec<u8>]) {
     writer.u16(EXTENSION_ALPN).begin_vector(2).begin_vector(2);
     for protocol in protocols {

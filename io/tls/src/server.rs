@@ -123,12 +123,12 @@ fn read_client_hello(body: &[u8]) -> Result<ClientOffer, Error> {
     Ok(ClientOffer { session_id, suites, groups, key_shares, signature_schemes, alpn, server_name })
 }
 
-enum ServerHelloKeyShare<'a> {
+pub(crate) enum ServerHelloKeyShare<'a> {
     Chosen(u16, &'a [u8]),
     RetryWith(u16),
 }
 
-fn server_hello(random: &[u8; RANDOM_LENGTH], session_id: &[u8], suite: u16, key_share: ServerHelloKeyShare) -> Vec<u8> {
+pub(crate) fn server_hello(random: &[u8; RANDOM_LENGTH], session_id: &[u8], suite: u16, key_share: ServerHelloKeyShare) -> Vec<u8> {
     let mut writer = Writer::new();
     writer.u16(LEGACY_VERSION).bytes(random).vector(1, session_id).u16(suite).u8(0);
     writer.begin_vector(2);
@@ -143,7 +143,7 @@ fn server_hello(random: &[u8; RANDOM_LENGTH], session_id: &[u8], suite: u16, key
     handshake_message(SERVER_HELLO, &writer.finish())
 }
 
-fn encrypted_extensions(alpn: Option<&[u8]>) -> Vec<u8> {
+pub(crate) fn encrypted_extensions(alpn: Option<&[u8]>) -> Vec<u8> {
     let mut writer = Writer::new();
     writer.begin_vector(2);
     if let Some(protocol) = alpn {
@@ -164,12 +164,14 @@ impl<S: Read + Write> TlsStream<S> {
 
     fn receive_client_hello(&mut self, expected: &str) -> Result<(Vec<u8>, ClientOffer), Error> {
         let message = self.expect_handshake_message(CLIENT_HELLO, expected)?;
+        self.may_receive_change_cipher_spec = true;
         self.check_key_change_boundary()?;
         let offer = read_client_hello(handshake_body(&message))?;
         Ok((message, offer))
     }
 
     fn server_handshake(&mut self, config: &ServerConfig) -> Result<(), Error> {
+        check_alpn_protocols(&config.alpn)?;
         let (first_hello, offer) = self.receive_client_hello("ClientHello")?;
         let Some(suite) = config.suites.iter().copied().find(|suite| offer.suites.contains(suite)).and_then(Suite::from_id) else {
             return Err(Error::protocol(Alert::HandshakeFailure, "no cipher suite in common"));

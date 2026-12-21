@@ -42,6 +42,7 @@ pub struct TlsStream<S> {
     pub(crate) peer_certificates: Vec<Vec<u8>>,
     pub(crate) key_exchange_group: u16,
     pub(crate) is_change_cipher_spec_pending: bool,
+    pub(crate) may_receive_change_cipher_spec: bool,
     split_writer: Option<Arc<Mutex<SplitWriter>>>,
 }
 
@@ -127,6 +128,7 @@ impl<S: Read + Write> TlsStream<S> {
             peer_certificates: Vec::new(),
             key_exchange_group: 0,
             is_change_cipher_spec_pending: role == Role::Client,
+            may_receive_change_cipher_spec: role == Role::Client,
             split_writer: None,
         }
     }
@@ -189,7 +191,7 @@ impl<S: Read + Write> TlsStream<S> {
             let (header, body) = record.split_at(RECORD_HEADER_LENGTH);
 
             if content_type == CHANGE_CIPHER_SPEC {
-                if self.is_handshaking && body == [1] {
+                if self.is_handshaking && self.may_receive_change_cipher_spec && body == [1] {
                     continue;
                 }
                 return Err(unexpected_message("change_cipher_spec"));

@@ -2,14 +2,16 @@ use crate::codec::{handshake_body, handshake_message, Writer};
 use crate::der::{self, DerReader};
 use crate::error::{Alert, Error};
 use crate::handshake::*;
-use crate::keys::{CertifiedKey, SigningKey, RSA_PSS_RSAE_SHA256};
+use crate::keys::{CertifiedKey, PublicKey, SigningKey, RSA_PSS_RSAE_SHA256};
 use crate::pem;
+use crate::scripted_server::{first_client_hello, honest_server_response, plaintext_records, FlightEdits, ReactivePeer};
 use crate::record::{TlsStream, HANDSHAKE};
 use crate::server::ServerConfig;
 use crate::suite::*;
 use crate::verify::{self, dns_name_matches, RootStore};
 use crate::x509::{self, Certificate};
 use crate::ClientConfig;
+use crypto::curve25519::Ed25519Key;
 use crypto::sha2::Hash;
 use std::io::{Cursor, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -495,4 +497,163 @@ fn split_halves_read_and_write_from_two_threads_and_answer_key_updates() {
     assert!(after_close_notify.is_empty());
     let _ = client.close();
     server_thread.join().unwrap();
+}
+
+fn connect_to_scripted_server(respond: impl FnMut(&[u8]) -> Vec<u8>) -> Result<TlsStream<ReactivePeer<impl FnMut(&[u8]) -> Vec<u8>>>, Error> {
+    TlsStream::connect(ReactivePeer::new(respond), "localhost", &ClientConfig::new(roots(&[ROOT])))
+}
+
+fn leave_unchanged(_: &mut Vec<Vec<u8>>) {}
+
+fn with_flight_edited_before_signing(edit: impl Fn(&mut Vec<Vec<u8>>)) -> impl FnMut(&[u8]) -> Vec<u8> {
+    move |from_client| {
+        let mut before_signing = |messages: &mut Vec<Vec<u8>>| edit(messages);
+        honest_server_response(from_client, FlightEdits { before_signing: &mut before_signing, after_signing: &mut leave_unchanged })
+    }
+}
+
+fn encrypted_extensions_with(extension_type: u16, data: &[u8]) -> Vec<u8> {
+    let mut writer = Writer::new();
+    writer.begin_vector(2).u16(extension_type).vector(2, data).end_vector();
+    handshake_message(ENCRYPTED_EXTENSIONS, &writer.finish())
+}
+
+#[test]
+fn the_scripted_server_completes_a_handshake_when_it_changes_nothing() {
+    connect_to_scripted_server(with_flight_edited_before_signing(leave_unchanged)).unwrap();
+}
+
+#[test]
+fn clients_refuse_extensions_they_did_not_offer_in_encrypted_extensions() {
+    const MAX_FRAGMENT_LENGTH: u16 = 1;
+    let error = connect_to_scripted_server(with_flight_edited_before_signing(|messages| messages[0] = encrypted_extensions_with(MAX_FRAGMENT_LENGTH, &[2]))).err().unwrap();
+    assert!(matches!(error, Error::Protocol(Alert::UnsupportedExtension, _)), "{error}");
+    let error = connect_to_scripted_server(with_flight_edited_before_signing(|messages| messages[0] = encrypted_extensions_with(EXTENSION_EARLY_DATA, &[]))).err().unwrap();
+    assert!(matches!(error, Error::Protocol(Alert::UnsupportedExtension, _)), "{error}");
+    connect_to_scripted_server(with_flight_edited_before_signing(|messages| messages[0] = encrypted_extensions_with(EXTENSION_SERVER_NAME, &[]))).unwrap();
+}
+
+fn hello_retry_request_with_cookie(from_client: &[u8], cookie_extension_data: &[u8]) -> Vec<u8> {
+    let client_hello = first_client_hello(from_client);
+    let mut writer = Writer::new();
+    writer.u16(LEGACY_VERSION).bytes(&HELLO_RETRY_REQUEST_RANDOM).vector(1, &client_hello.session_id).u16(TLS_AES_128_GCM_SHA256).u8(0);
+    writer.begin_vector(2);
+    writer.u16(EXTENSION_SUPPORTED_VERSIONS).begin_vector(2).u16(TLS13).end_vector();
+    writer.u16(EXTENSION_KEY_SHARE).begin_vector(2).u16(SECP256R1).end_vector();
+    writer.u16(EXTENSION_COOKIE).vector(2, cookie_extension_data);
+    writer.end_vector();
+    plaintext_records(HANDSHAKE, &handshake_message(SERVER_HELLO, &writer.finish()))
+}
+
+fn cookie_extension_data(cookie: &[u8]) -> Vec<u8> {
+    let mut writer = Writer::new();
+    writer.vector(2, cookie);
+    writer.finish()
+}
+
+#[test]
+fn an_oversized_hello_retry_cookie_is_refused_instead_of_aborting_the_client() {
+    const OTHER_RETRY_EXTENSIONS_LENGTH: usize = 12;
+    const COOKIE_EXTENSION_OVERHEAD: usize = 6;
+    let largest_cookie = vec![7u8; u16::MAX as usize - OTHER_RETRY_EXTENSIONS_LENGTH - COOKIE_EXTENSION_OVERHEAD];
+    let error = connect_to_scripted_server(|from_client| hello_retry_request_with_cookie(from_client, &cookie_extension_data(&largest_cookie))).err().unwrap();
+    assert!(matches!(error, Error::Protocol(Alert::IllegalParameter, _)), "{error}");
+}
+
+#[test]
+fn a_malformed_hello_retry_cookie_is_a_decode_error() {
+    let mut trailing_byte = cookie_extension_data(b"cookie");
+    trailing_byte.push(0);
+    let error = connect_to_scripted_server(|from_client| hello_retry_request_with_cookie(from_client, &trailing_byte)).err().unwrap();
+    assert!(matches!(error, Error::Protocol(Alert::DecodeError, _)), "{error}");
+    let error = connect_to_scripted_server(|from_client| hello_retry_request_with_cookie(from_client, &cookie_extension_data(b""))).err().unwrap();
+    assert!(matches!(error, Error::Protocol(Alert::DecodeError, _)), "{error}");
+}
+
+fn der(tag: u8, contents: &[u8]) -> Vec<u8> {
+    let mut writer = Writer::new();
+    writer.u8(tag);
+    if contents.len() < 128 {
+        writer.u8(contents.len() as u8);
+    } else {
+        writer.u8(0x82).u16(contents.len() as u16);
+    }
+    writer.bytes(contents);
+    writer.finish()
+}
+
+fn rsa_pss_sha256_identifier(salt_length_integer: &[u8]) -> Vec<u8> {
+    let sha256 = der(der::SEQUENCE, &[der(der::OBJECT_IDENTIFIER, crate::keys::OID_SHA256), der(der::NULL, &[])].concat());
+    let mask = der(der::SEQUENCE, &[der(der::OBJECT_IDENTIFIER, crate::keys::OID_MGF1), sha256.clone()].concat());
+    let parameters = [
+        der(der::context_specific_constructed(0), &sha256),
+        der(der::context_specific_constructed(1), &mask),
+        der(der::context_specific_constructed(2), &der(der::INTEGER, salt_length_integer)),
+    ]
+    .concat();
+    [der(der::OBJECT_IDENTIFIER, crate::keys::OID_RSA_PSS), der(der::SEQUENCE, &parameters)].concat()
+}
+
+#[test]
+fn an_rsa_pss_salt_length_near_two_to_the_64_is_refused_instead_of_overflowing() {
+    let rsa_root = &parsed_chain(RSA_ROOT)[0];
+    let modulus_size = 256;
+    let signature = vec![0u8; modulus_size];
+    let largest_salt = [0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff];
+    let error = rsa_root.public_key.verify_certificate_signature(&rsa_pss_sha256_identifier(&largest_salt), b"to be signed", &signature).err().unwrap();
+    assert!(matches!(error, Error::BadCertificate(_)), "{error}");
+    let error = rsa_root.public_key.verify_certificate_signature(&rsa_pss_sha256_identifier(&[32]), b"to be signed", &signature).err().unwrap();
+    assert!(matches!(error, Error::BadCertificate(_)), "{error}");
+}
+
+fn self_signed_style_certificate(signer: &Ed25519Key, subject: &[u8], issuer: &[u8], serial: u8, is_certificate_authority: bool) -> Certificate {
+    let to_be_signed = [subject, issuer, &[serial]].concat();
+    Certificate {
+        encoding: to_be_signed.clone(),
+        signature: signer.sign(&to_be_signed).to_vec(),
+        to_be_signed,
+        signature_algorithm: der(der::OBJECT_IDENTIFIER, crate::keys::OID_ED25519),
+        issuer: issuer.to_vec(),
+        subject: subject.to_vec(),
+        not_before: 0,
+        not_after: i64::MAX,
+        public_key: PublicKey::Ed25519(signer.public.to_vec()),
+        is_certificate_authority,
+        path_length_limit: None,
+        key_usage: None,
+        extended_key_usage: None,
+        dns_names: Vec::new(),
+        ip_addresses: Vec::new(),
+        has_name_constraints: false,
+    }
+}
+
+#[test]
+fn path_building_gives_up_after_a_bounded_number_of_signature_checks() {
+    let attacker_key = Ed25519Key::from_seed(&[9; 32]);
+    let mut chain = vec![self_signed_style_certificate(&attacker_key, b"leaf", b"loop", 0, false)];
+    for serial in 1..=16 {
+        chain.push(self_signed_style_certificate(&attacker_key, b"loop", b"loop", serial, true));
+    }
+    let started = std::time::Instant::now();
+    let error = verify_for_server(&chain, &RootStore::new(), UNIX_TIME_2026_12_21).err().unwrap();
+    assert!(matches!(error, Error::UnknownIssuer(_)), "{error}");
+    assert!(started.elapsed() < Duration::from_secs(10), "took {:?}", started.elapsed());
+}
+
+#[test]
+fn servers_refuse_change_cipher_spec_before_the_client_hello() {
+    let change_cipher_spec_first = vec![20, 3, 3, 0, 1, 1];
+    let error = TlsStream::accept(ScriptedPeer::sending(change_cipher_spec_first), &server_config(CHAIN, LEAF_KEY)).err().unwrap();
+    assert!(matches!(error, Error::Protocol(Alert::UnexpectedMessage, _)), "{error}");
+}
+
+#[test]
+fn clients_refuse_host_names_and_alpn_protocols_that_cannot_be_encoded() {
+    let config = ClientConfig::new(roots(&[ROOT]));
+    let long_host = "a".repeat(256);
+    assert!(matches!(TlsStream::connect(ScriptedPeer::sending(Vec::new()), &long_host, &config), Err(Error::Config(_))));
+    let mut empty_protocol = ClientConfig::new(roots(&[ROOT]));
+    empty_protocol.alpn = vec![Vec::new()];
+    assert!(matches!(TlsStream::connect(ScriptedPeer::sending(Vec::new()), "localhost", &empty_protocol), Err(Error::Config(_))));
 }

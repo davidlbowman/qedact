@@ -49,6 +49,7 @@ pub const OFFERED_SIGNATURE_SCHEMES: &[u16] = &[
 
 const MINIMUM_RSA_BITS: usize = 2048;
 const DEFAULT_PSS_SALT_LENGTH: usize = 20;
+const MAX_PSS_SALT_LENGTH: u64 = 1024;
 const ED25519_KEY_LENGTH: usize = 32;
 const P256_SCALAR_LENGTH: usize = 32;
 
@@ -56,10 +57,6 @@ const DIGESTS: [(&[u8], Hash); 3] = [(OID_SHA256, Hash::Sha256), (OID_SHA384, Ha
 
 fn digest_of_oid(oid: &[u8]) -> Option<Hash> {
     DIGESTS.iter().find(|(digest_oid, _)| *digest_oid == oid).map(|(_, hash)| *hash)
-}
-
-fn oid_of_digest(hash: Hash) -> &'static [u8] {
-    DIGESTS.iter().find(|(_, digest)| *digest == hash).map(|(oid, _)| *oid).expect("every hash has an OID")
 }
 
 enum CertificateSignatureAlgorithm {
@@ -101,6 +98,8 @@ impl PublicKey {
             return PublicKey::ec_point(curve_oid, key);
         }
         if oid == OID_RSA {
+            algorithm.optional(der::NULL)?;
+            algorithm.finish()?;
             return PublicKey::rsa(key);
         }
         if oid == OID_ED25519 {
@@ -197,31 +196,38 @@ impl PublicKey {
 
 fn pss_parameters(contents: &[u8]) -> Result<(Hash, usize), Error> {
     let mut parameters = DerReader::new(contents);
-    let hash = {
-        let mut hash_algorithm = DerReader::new(parameters.expect(der::context_specific_constructed(0))?).sequence()?;
-        let oid = hash_algorithm.expect(der::OBJECT_IDENTIFIER)?;
-        hash_algorithm.optional(der::NULL)?;
-        digest_of_oid(oid).ok_or_else(|| Error::bad_certificate("unsupported PSS hash"))?
-    };
-    let mut mask_generation = DerReader::new(parameters.expect(der::context_specific_constructed(1))?).sequence()?;
+    let hash = digest_of_algorithm_identifier(der::only_element(parameters.expect(der::context_specific_constructed(0))?, der::SEQUENCE)?)?;
+    let mut mask_generation = DerReader::new(der::only_element(parameters.expect(der::context_specific_constructed(1))?, der::SEQUENCE)?);
     if mask_generation.expect(der::OBJECT_IDENTIFIER)? != OID_MGF1 {
         return Err(Error::bad_certificate("unsupported PSS mask"));
     }
-    let mask_hash_oid = mask_generation.sequence()?.expect(der::OBJECT_IDENTIFIER)?;
-    if mask_hash_oid != oid_of_digest(hash) {
+    let mask_hash = digest_of_algorithm_identifier(mask_generation.expect(der::SEQUENCE)?)?;
+    mask_generation.finish()?;
+    if mask_hash != hash {
         return Err(Error::bad_certificate("PSS mask hash differs"));
     }
     let salt_length = match parameters.optional(der::context_specific_constructed(2))? {
-        Some(salt) => der::small_unsigned(der::only_element(salt, der::INTEGER)?)? as usize,
-        None => DEFAULT_PSS_SALT_LENGTH,
+        Some(salt) => der::small_unsigned(der::only_element(salt, der::INTEGER)?)?,
+        None => DEFAULT_PSS_SALT_LENGTH as u64,
     };
+    if salt_length > MAX_PSS_SALT_LENGTH {
+        return Err(Error::bad_certificate("PSS salt longer than any key allows"));
+    }
     if let Some(trailer) = parameters.optional(der::context_specific_constructed(3))? {
         if der::small_unsigned(der::only_element(trailer, der::INTEGER)?)? != 1 {
             return Err(Error::bad_certificate("bad PSS trailer"));
         }
     }
     parameters.finish()?;
-    Ok((hash, salt_length))
+    Ok((hash, salt_length as usize))
+}
+
+fn digest_of_algorithm_identifier(contents: &[u8]) -> Result<Hash, Error> {
+    let mut identifier = DerReader::new(contents);
+    let oid = identifier.expect(der::OBJECT_IDENTIFIER)?;
+    identifier.optional(der::NULL)?;
+    identifier.finish()?;
+    digest_of_oid(oid).ok_or_else(|| Error::bad_certificate("unsupported PSS hash"))
 }
 
 #[derive(Clone)]

@@ -22,4 +22,6 @@ pub use verify::RootStore;
 pub use x509::Certificate;
 
 #[cfg(test)]
+mod scripted_server;
+#[cfg(test)]
 mod tests;

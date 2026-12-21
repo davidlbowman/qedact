@@ -5,6 +5,9 @@ use crate::keys::{CertifiedKey, CERTIFICATE_VERIFY_SCHEMES, OFFERED_SIGNATURE_SC
 use crate::record::TlsStream;
 use crate::suite::{KeySchedule, Suite, TrafficKeys, TrafficSecrets, DEFAULT_SUITES};
 use crate::verify::{self, RootStore};
+
+const MAX_HOST_NAME_LENGTH: usize = 255;
+const MAX_COOKIE_LENGTH: usize = 1 << 14;
 use crate::x509::{self, Certificate};
 use crypto::constant_time;
 use crypto::sha2::Hash;
@@ -42,7 +45,11 @@ struct ClientHello {
 }
 
 impl ClientHello {
-    fn new(config: &ClientConfig) -> Result<ClientHello, Error> {
+    fn new(config: &ClientConfig, host: &str) -> Result<ClientHello, Error> {
+        if host.len() > MAX_HOST_NAME_LENGTH {
+            return Err(Error::config("host name longer than 255 bytes"));
+        }
+        check_alpn_protocols(&config.alpn)?;
         let mut key_shares = Vec::new();
         for &group in &config.key_share_groups {
             let (secret, public) = EphemeralSecret::generate(group).ok_or_else(|| Error::config("unknown group"))?;
@@ -61,7 +68,7 @@ impl ClientHello {
         writer.end_vector();
         writer.vector(1, &[0]);
         writer.begin_vector(2);
-        if !host.is_empty() && verify::parse_ip_address(host).is_none() {
+        if sends_server_name(host) {
             writer.u16(EXTENSION_SERVER_NAME).begin_vector(2).begin_vector(2).u8(HOST_NAME).vector(2, host.as_bytes()).end_vector().end_vector();
         }
         writer.u16(EXTENSION_SUPPORTED_VERSIONS).begin_vector(2).begin_vector(1).u16(TLS13).end_vector().end_vector();
@@ -89,6 +96,21 @@ impl ClientHello {
         writer.end_vector();
         handshake_message(CLIENT_HELLO, &writer.finish())
     }
+}
+
+fn sends_server_name(host: &str) -> bool {
+    !host.is_empty() && verify::parse_ip_address(host).is_none()
+}
+
+fn read_cookie(data: &[u8]) -> Result<Vec<u8>, Error> {
+    let cookie = read_whole(data, |reader| reader.vector(2))?;
+    if cookie.is_empty() {
+        return Err(decode_error("empty cookie"));
+    }
+    if cookie.len() > MAX_COOKIE_LENGTH {
+        return Err(illegal_parameter("cookie too long to send back"));
+    }
+    Ok(cookie.to_vec())
 }
 
 struct ServerHello {
@@ -156,7 +178,7 @@ impl<S: Read + Write> TlsStream<S> {
         self.read_keys = Some(TrafficKeys::new(suite, handshake_secrets.server.clone()));
         self.write_keys = Some(TrafficKeys::new(suite, handshake_secrets.client.clone()));
 
-        self.receive_encrypted_extensions(config, &mut transcript)?;
+        self.receive_encrypted_extensions(host, config, &mut transcript)?;
         let certificate_request = self.receive_certificate_request(&mut transcript)?;
         let leaf = self.receive_server_certificate(host, config, &mut transcript)?;
         self.receive_server_certificate_verify(&leaf, hash, &mut transcript)?;
@@ -176,7 +198,7 @@ impl<S: Read + Write> TlsStream<S> {
     }
 
     fn negotiate_key_exchange(&mut self, host: &str, config: &ClientConfig) -> Result<(Suite, Vec<u8>, Transcript), Error> {
-        let mut hello = ClientHello::new(config)?;
+        let mut hello = ClientHello::new(config, host)?;
         let first_hello = hello.encode(config, host);
         self.send_handshake(&first_hello)?;
         let mut transcript = Transcript::starting_with(&first_hello);
@@ -197,7 +219,7 @@ impl<S: Read + Write> TlsStream<S> {
                 suite_before_retry = Some(server_hello.suite);
                 let (secret, public) = EphemeralSecret::generate(group).expect("supported groups can be generated");
                 hello.key_shares = vec![(group, secret, public)];
-                hello.cookie = server_hello.extensions.get(EXTENSION_COOKIE).map(|cookie| Reader::new(cookie).vector(2).map(<[u8]>::to_vec).unwrap_or_default());
+                hello.cookie = server_hello.extensions.get(EXTENSION_COOKIE).map(read_cookie).transpose()?;
                 transcript.replace_first_client_hello(server_hello.suite.hash);
                 transcript.add(&message);
                 self.send_compatibility_change_cipher_spec()?;
@@ -222,11 +244,19 @@ impl<S: Read + Write> TlsStream<S> {
         }
     }
 
-    fn receive_encrypted_extensions(&mut self, config: &ClientConfig, transcript: &mut Transcript) -> Result<(), Error> {
+    fn receive_encrypted_extensions(&mut self, host: &str, config: &ClientConfig, transcript: &mut Transcript) -> Result<(), Error> {
         let message = self.expect_handshake_message(ENCRYPTED_EXTENSIONS, "EncryptedExtensions")?;
         let extensions = read_whole(handshake_body(&message), Extensions::read)?;
         for (extension_type, data) in extensions.iter() {
             match extension_type {
+                EXTENSION_SERVER_NAME if sends_server_name(host) => {
+                    if !data.is_empty() {
+                        return Err(decode_error("server_name acknowledgement with contents"));
+                    }
+                }
+                EXTENSION_SUPPORTED_GROUPS => {
+                    read_u16_list(data, 2)?;
+                }
                 EXTENSION_ALPN => {
                     let mut chosen = read_protocol_names(data)?;
                     if chosen.len() != 1 {
@@ -241,8 +271,7 @@ impl<S: Read + Write> TlsStream<S> {
                 EXTENSION_KEY_SHARE | EXTENSION_SUPPORTED_VERSIONS | EXTENSION_PRE_SHARED_KEY | EXTENSION_COOKIE | EXTENSION_SIGNATURE_ALGORITHMS => {
                     return Err(illegal_parameter("extension not allowed in EncryptedExtensions"));
                 }
-                EXTENSION_EARLY_DATA => return Err(Error::protocol(Alert::UnsupportedExtension, "early_data not offered")),
-                _ => {}
+                _ => return Err(Error::protocol(Alert::UnsupportedExtension, "extension not offered in EncryptedExtensions")),
             }
         }
         transcript.add(&message);

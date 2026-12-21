@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 const MAX_PATH_LENGTH: usize = 10;
+const MAX_SIGNATURE_CHECKS: usize = 100;
 
 #[derive(Clone, Default)]
 pub struct RootStore {
@@ -88,11 +89,6 @@ fn check_may_issue(issuer: &Certificate, certificate_authorities_below: usize) -
     Ok(())
 }
 
-fn check_issued(certificate: &Certificate, issuer: &Certificate, certificate_authorities_below: usize, time: i64) -> Result<(), Error> {
-    check_may_issue(issuer, certificate_authorities_below)?;
-    check_validity_period(issuer, time)?;
-    issuer.public_key.verify_certificate_signature(&certificate.signature_algorithm, &certificate.to_be_signed, &certificate.signature)
-}
 
 pub fn verify_chain<'a>(chain: &'a [Certificate], roots: &'a RootStore, time: i64, purpose: &[u8]) -> Result<Vec<&'a Certificate>, Error> {
     let Some(leaf) = chain.first() else {
@@ -108,7 +104,15 @@ pub fn verify_chain<'a>(chain: &'a [Certificate], roots: &'a RootStore, time: i6
         return Err(Error::bad_certificate("name constraints aren't supported"));
     }
     check_validity_period(leaf, time)?;
-    let mut search = PathSearch { chain, roots, time, purpose, path: vec![leaf], last_error: Error::UnknownIssuer(format!("no trusted issuer for '{}'", leaf.common_name())) };
+    let mut search = PathSearch {
+        chain,
+        roots,
+        time,
+        purpose,
+        path: vec![leaf],
+        signature_checks_left: MAX_SIGNATURE_CHECKS,
+        last_error: Error::UnknownIssuer(format!("no trusted issuer for '{}'", leaf.common_name())),
+    };
     if search.extend_to_root() {
         Ok(search.path)
     } else {
@@ -122,15 +126,31 @@ struct PathSearch<'a, 'p> {
     time: i64,
     purpose: &'p [u8],
     path: Vec<&'a Certificate>,
+    signature_checks_left: usize,
     last_error: Error,
 }
 
 impl<'a, 'p> PathSearch<'a, 'p> {
+    fn check_issued(&mut self, certificate: &Certificate, issuer: &Certificate, certificate_authorities_below: usize) -> Result<(), Error> {
+        check_may_issue(issuer, certificate_authorities_below)?;
+        check_validity_period(issuer, self.time)?;
+        if self.is_out_of_signature_checks() {
+            return Err(Error::UnknownIssuer("too many candidate issuers to check".to_string()));
+        }
+        self.signature_checks_left -= 1;
+        issuer.public_key.verify_certificate_signature(&certificate.signature_algorithm, &certificate.to_be_signed, &certificate.signature)
+    }
+
+    fn is_out_of_signature_checks(&self) -> bool {
+        self.signature_checks_left == 0
+    }
+
     fn extend_to_root(&mut self) -> bool {
         let current = *self.path.last().expect("the path starts with the leaf");
         let certificate_authorities_below = self.path.len() - 1;
-        for root in self.roots.roots_named_as_issuer_of(current) {
-            match check_issued(current, root, certificate_authorities_below, self.time) {
+        let roots = self.roots;
+        for root in roots.roots_named_as_issuer_of(current) {
+            match self.check_issued(current, root, certificate_authorities_below) {
                 Ok(()) => {
                     self.path.push(root);
                     return true;
@@ -142,11 +162,15 @@ impl<'a, 'p> PathSearch<'a, 'p> {
             self.last_error = Error::UnknownIssuer("the chain is too long".to_string());
             return false;
         }
-        for intermediate in &self.chain[1..] {
+        let chain = self.chain;
+        for intermediate in &chain[1..] {
+            if self.is_out_of_signature_checks() {
+                return false;
+            }
             if intermediate.subject != current.issuer || self.path.iter().any(|on_path| on_path.encoding == intermediate.encoding) {
                 continue;
             }
-            let checked = check_issued(current, intermediate, certificate_authorities_below, self.time).and_then(|_| {
+            let checked = self.check_issued(current, intermediate, certificate_authorities_below).and_then(|_| {
                 if intermediate.allows_purpose(self.purpose) {
                     Ok(())
                 } else {
