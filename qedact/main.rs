@@ -147,7 +147,7 @@ fn main() {
         &[("listen", V::S(&listen)), ("grpc", V::S(&grpc_listen)), ("tls", V::B(http_tls.is_some())), ("health", V::S(&health)), ("upstream", V::S(&upstream))],
     );
     // Compressed bodies are read whole and then inflated, up to the same limit.
-    let limits = Limits { head: 64 * 1024, body: app.max_body };
+    let limits = Limits { max_head: 64 * 1024, max_body: app.max_body };
     let app = &app;
     let idle = Duration::from_secs(120);
     std::thread::scope(|s| {
@@ -156,7 +156,7 @@ fn main() {
                 "/healthz" | "/readyz" => Response::text(200, "ok"),
                 _ => Response::text(404, "health checks only"),
             };
-            if let Err(e) = http::serve(&health, 2, Limits { head: 8 * 1024, body: 0 }, Duration::from_secs(10), ok) {
+            if let Err(e) = http::serve(&health, 2, Limits { max_head: 8 * 1024, max_body: 0 }, Duration::from_secs(10), ok) {
                 fail(&format!("listen on {health}: {e}"));
             }
         });
