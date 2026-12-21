@@ -1,113 +1,53 @@
-//! Synthetic telemetry of a busy clinic's backend, as its services' OpenTelemetry SDKs export it.
-//!
-//! Most of it is what real services log: templated messages with ids, timestamps and durations
-//! in them, HTTP routes and concrete paths, SQL, cache keys, queue names, user agents, pod names,
-//! stack traces, and structured JSON log lines. So most texts are unique, while their words come
-//! from a small vocabulary. A few percent carry PHI, logged by accident: names, dates of birth,
-//! phone numbers, emails and addresses, interpolated into messages, SQL, span names and JSON.
-//!
-//! Everything is fictional and generated here, from lists of its own, by a seeded generator.
-
 use otlp::{Message, Signal};
+use random::SplitMix64;
+use synth::telemetry::{array_value, key_value, severity, span_kind, status_code, string_value};
 
-/// splitmix64: small, fast, and good enough for test data.
-pub struct Rng(u64);
+const TIMESTAMPS_START_NANOS: u64 = 1_766_000_000_000_000_000;
+const PODS_PER_SERVICE: u64 = 6;
 
-impl Rng {
-    pub fn new(seed: u64) -> Rng {
-        Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(0x2545_F491_4F6C_DD1D))
-    }
+pub fn seeded_random(seed: u64) -> SplitMix64 {
+    SplitMix64::new(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(0x2545_F491_4F6C_DD1D))
+}
 
-    pub fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
-    }
+fn uuid(random: &mut SplitMix64) -> String {
+    format!(
+        "{}-{}-4{}-{}{}-{}",
+        random.hex_digits(8),
+        random.hex_digits(4),
+        random.hex_digits(3),
+        random.pick(&["8", "9", "a", "b"]),
+        random.hex_digits(3),
+        random.hex_digits(12)
+    )
+}
 
-    pub fn below(&mut self, n: u64) -> u64 {
-        if n == 0 { 0 } else { self.next() % n }
-    }
-
-    pub fn range(&mut self, low: u64, high: u64) -> u64 {
-        low + self.below(high - low + 1)
-    }
-
-    pub fn pick<'a>(&mut self, items: &[&'a str]) -> &'a str {
-        items[self.below(items.len() as u64) as usize]
-    }
-
-    pub fn chance(&mut self, p: f64) -> bool {
-        ((self.next() >> 11) as f64) / ((1u64 << 53) as f64) < p
-    }
-
-    pub fn hex(&mut self, n: usize) -> String {
-        let digits = b"0123456789abcdef";
-        let mut s = String::with_capacity(n);
-        for _ in 0..n {
-            s.push(digits[self.below(16) as usize] as char);
-        }
-        s
-    }
-
-    pub fn digits(&mut self, n: usize) -> String {
-        let mut s = String::with_capacity(n);
-        s.push((b'1' + self.below(9) as u8) as char);
-        for _ in 1..n {
-            s.push((b'0' + self.below(10) as u8) as char);
-        }
-        s
-    }
-
-    pub fn alnum(&mut self, n: usize) -> String {
-        let chars = b"abcdefghijklmnopqrstuvwxyz0123456789";
-        let mut s = String::with_capacity(n);
-        for _ in 0..n {
-            s.push(chars[self.below(chars.len() as u64) as usize] as char);
-        }
-        s
-    }
-
-    pub fn uuid(&mut self) -> String {
-        format!("{}-{}-4{}-{}{}-{}", self.hex(8), self.hex(4), self.hex(3), self.pick(&["8", "9", "a", "b"]), self.hex(3), self.hex(12))
-    }
-
-    pub fn bytes(&mut self, n: usize) -> Vec<u8> {
-        (0..n).map(|_| self.next() as u8).collect()
-    }
-
-    /// A duration as services print it.
-    pub fn duration(&mut self) -> String {
-        match self.below(5) {
-            0 => format!("{}ms", self.range(1, 900)),
-            1 => format!("{}.{}ms", self.range(0, 300), self.below(10)),
-            2 => format!("{}.{:03}s", self.range(0, 12), self.below(1000)),
-            3 => format!("{}µs", self.range(80, 9999)),
-            _ => format!("{}ms", self.range(1, 60)),
-        }
-    }
-
-    /// A timestamp from a few days in late 2026.
-    pub fn timestamp(&mut self) -> String {
-        format!(
-            "2026-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
-            self.range(11, 12),
-            self.range(1, 28),
-            self.below(24),
-            self.below(60),
-            self.below(60),
-            self.below(1000)
-        )
-    }
-
-    pub fn internal_ip(&mut self) -> String {
-        format!("10.{}.{}.{}", self.below(8), self.below(256), self.range(2, 254))
+fn duration(random: &mut SplitMix64) -> String {
+    match random.below(5) {
+        0 => format!("{}ms", random.between(1, 900)),
+        1 => format!("{}.{}ms", random.between(0, 300), random.below(10)),
+        2 => format!("{}.{:03}s", random.between(0, 12), random.below(1000)),
+        3 => format!("{}µs", random.between(80, 9999)),
+        _ => format!("{}ms", random.between(1, 60)),
     }
 }
 
-// Fictional people, places and contacts, with lists of this crate's own.
-const FIRST: &[&str] = &[
+fn late_2026_timestamp(random: &mut SplitMix64) -> String {
+    format!(
+        "2026-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
+        random.between(11, 12),
+        random.between(1, 28),
+        random.below(24),
+        random.below(60),
+        random.below(60),
+        random.below(1000)
+    )
+}
+
+fn internal_ip(random: &mut SplitMix64) -> String {
+    format!("10.{}.{}.{}", random.below(8), random.below(256), random.between(2, 254))
+}
+
+const FIRST_NAMES: &[&str] = &[
     "Elena", "Marcus", "Fatima", "Wei", "Olga", "Rahul", "Siobhan", "Tobias", "Aaliyah", "Diego", "Hana", "Kofi", "Margarethe",
     "Ibrahim", "Lucia", "Bjorn", "Ngozi", "Pavel", "Rosalind", "Tariq", "Ximena", "Dmitri", "Esther", "Joaquin", "Keiko",
     "Lorenzo", "Mireille", "Obinna", "Saoirse", "Thanh", "Gwendolyn", "Hamza", "Ines", "Jasper", "Lakshmi", "Malik", "Noor",
@@ -115,7 +55,7 @@ const FIRST: &[&str] = &[
     "Clementine", "Desmond", "Eilidh", "Florian", "Grace", "Harold", "Isabel", "James", "Kathleen", "Linda", "Michael", "Nancy",
     "Patricia", "Robert", "Susan", "Thomas", "Victor", "William",
 ];
-const LAST: &[&str] = &[
+const LAST_NAMES: &[&str] = &[
     "Gutierrez", "Okonkwo", "Lindgren", "Chowdhury", "Fontaine", "Kaczmarek", "Mwangi", "Nguyen", "Oyelowo", "Rasmussen",
     "Takahashi", "Vasquez", "Whitfield", "Yilmaz", "Zhang", "Bianchi", "Delgado", "Eriksen", "Haddock", "Ivanova", "Jablonski",
     "Kapoor", "Lefebvre", "Moreno", "Nakashima", "O'Connell", "Petrakis", "Quintero", "Rinaldi", "Sato", "Thornbury", "Ulloa",
@@ -127,108 +67,10 @@ const STREETS: &[&str] = &["Larkspur Ln", "Old Mill Rd", "Cedar Hollow Dr", "Qua
 const CITIES: &[&str] = &["Millbrook", "Ashford", "Port Calder", "Riverton", "Glenhaven", "Easton Falls", "Marlow", "Sutter Creek"];
 const MONTHS: &[&str] = &["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
-/// A fictional person and their contacts.
-pub struct Person {
-    pub first: &'static str,
-    pub last: &'static str,
-    pub year: u64,
-    pub month: u64,
-    pub day: u64,
-    pub phone: String,
-    pub email: String,
-    pub street: String,
-    pub city: &'static str,
-    pub mrn: String,
-}
-
-impl Person {
-    pub fn new(r: &mut Rng) -> Person {
-        let first = r.pick(FIRST);
-        let last = r.pick(LAST);
-        let email = format!("{}.{}{}@{}", first.to_lowercase(), last.to_lowercase().replace('\'', ""), r.below(100), r.pick(&["example.com", "example.net", "example.org"]));
-        Person {
-            first,
-            last,
-            year: r.range(1938, 2019),
-            month: r.range(1, 12),
-            day: r.range(1, 28),
-            phone: format!("({}) 555-01{:02}", r.range(201, 989), r.below(100)),
-            email,
-            street: format!("{} {}", r.range(10, 9899), r.pick(STREETS)),
-            city: r.pick(CITIES),
-            mrn: r.digits(8),
-        }
-    }
-
-    pub fn name(&self) -> String {
-        format!("{} {}", self.first, self.last)
-    }
-
-    pub fn dob(&self, r: &mut Rng) -> String {
-        match r.below(3) {
-            0 => format!("{}-{:02}-{:02}", self.year, self.month, self.day),
-            1 => format!("{:02}/{:02}/{}", self.month, self.day, self.year),
-            _ => format!("{} {}, {}", MONTHS[(self.month - 1) as usize], self.day, self.year),
-        }
-    }
-}
-
-/// How often things carry PHI.
-#[derive(Clone, Copy)]
-pub struct Rates {
-    /// A log message that interpolates a patient's or a clinician's details.
-    pub log_phi: f64,
-    /// A span that does: in its name, SQL, path or an attribute.
-    pub span_phi: f64,
-}
-
-pub const DEFAULT_RATES: Rates = Rates { log_phi: 0.03, span_phi: 0.01 };
-
-struct Service {
-    name: &'static str,
-    pods: Vec<String>,
-}
-
-pub struct Traffic {
-    r: Rng,
-    rates: Rates,
-    services: Vec<Service>,
-}
-
 const SERVICES: &[&str] = &[
     "api-gateway", "scheduling-svc", "ehr-core", "billing-svc", "lab-integration", "pharmacy-svc", "notify-svc", "auth-svc", "fhir-adapter",
     "imaging-svc",
 ];
-
-// Span kinds and status codes, from opentelemetry/proto.
-const INTERNAL: u64 = 1;
-const SERVER: u64 = 2;
-const CLIENT: u64 = 3;
-const PRODUCER: u64 = 4;
-const STATUS_ERROR: u64 = 2;
-
-/// A string `AnyValue`.
-fn s(text: &str) -> Message {
-    let mut v = Message::new();
-    v.string(1, text);
-    v
-}
-
-fn kv(key: &str, value: &Message) -> Message {
-    let mut m = Message::new();
-    m.string(1, key).message(2, value);
-    m
-}
-
-fn array(items: &[Message]) -> Message {
-    let mut list = Message::new();
-    for i in items {
-        list.message(1, i);
-    }
-    let mut v = Message::new();
-    v.message(5, &list);
-    v
-}
 
 const ROUTES: &[(&str, &str)] = &[
     ("GET", "/api/v2/patients/{id}"),
@@ -253,7 +95,7 @@ const ROUTES: &[(&str, &str)] = &[
     ("POST", "/api/v2/messages/send"),
 ];
 
-const AGENTS: &[&str] = &[
+const USER_AGENTS: &[&str] = &[
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_6) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15",
     "ClinicPortal/5.3.1 (iPhone; iOS 18.1; Scale/3.00)",
@@ -269,7 +111,7 @@ const TABLES: &[&str] = &["appointments", "patients", "encounters", "lab_orders"
 
 const QUEUES: &[&str] = &["appointment-events", "lab-results", "claim-status", "notifications.outbound", "hl7.inbound", "audit.events", "rx-refills"];
 
-const ERRORS: &[(&str, &str)] = &[
+const EXCEPTIONS: &[(&str, &str)] = &[
     ("java.net.SocketTimeoutException", "Read timed out after {ms} ms"),
     ("org.postgresql.util.PSQLException", "ERROR: duplicate key value violates unique constraint \"appointments_pkey\" Detail: Key (id)=({id}) already exists."),
     ("io.grpc.StatusRuntimeException", "DEADLINE_EXCEEDED: deadline exceeded after {s}s. [closed=[], open=[[remote_addr={ip}:50051]]]"),
@@ -284,7 +126,7 @@ const ERRORS: &[(&str, &str)] = &[
 
 const PAYERS: &[&str] = &["AETNA", "BCBS-TX", "CIGNA", "HUMANA", "UHC", "MEDICARE-B", "MEDICAID-CA", "KAISER"];
 
-const STACK: &str = "\tat java.base/sun.nio.ch.NioSocketImpl.timedRead(NioSocketImpl.java:288)
+const JAVA_STACK_TRACE_PREFIX: &str = "\tat java.base/sun.nio.ch.NioSocketImpl.timedRead(NioSocketImpl.java:288)
 \tat java.base/sun.nio.ch.NioSocketImpl.implRead(NioSocketImpl.java:314)
 \tat java.base/java.net.Socket$SocketInputStream.read(Socket.java:1099)
 \tat org.postgresql.core.VisibleBufferedInputStream.readMore(VisibleBufferedInputStream.java:161)
@@ -293,96 +135,172 @@ const STACK: &str = "\tat java.base/sun.nio.ch.NioSocketImpl.timedRead(NioSocket
 \tat com.zaxxer.hikari.pool.ProxyPreparedStatement.executeQuery(ProxyPreparedStatement.java:52)
 \tat com.clinic.scheduling.repo.SlotRepository.findOpenSlots(SlotRepository.java:";
 
-impl Traffic {
-    pub fn new(seed: u64, rates: Rates) -> Traffic {
-        let mut r = Rng::new(seed);
-        let services = SERVICES
-            .iter()
-            .map(|name| Service { name, pods: (0..6).map(|_| format!("{name}-{}-{}", r.hex(9).replace('0', "7"), r.alnum(5))).collect() })
-            .collect();
-        Traffic { r, rates, services }
+pub struct Person {
+    pub first: &'static str,
+    pub last: &'static str,
+    pub year: u64,
+    pub month: u64,
+    pub day: u64,
+    pub phone: String,
+    pub email: String,
+    pub street: String,
+    pub city: &'static str,
+    pub medical_record_number: String,
+}
+
+impl Person {
+    pub fn new(random: &mut SplitMix64) -> Person {
+        let first = *random.pick(FIRST_NAMES);
+        let last = *random.pick(LAST_NAMES);
+        let email = format!(
+            "{}.{}{}@{}",
+            first.to_lowercase(),
+            last.to_lowercase().replace('\'', ""),
+            random.below(100),
+            random.pick(&["example.com", "example.net", "example.org"])
+        );
+        Person {
+            first,
+            last,
+            year: random.between(1938, 2019),
+            month: random.between(1, 12),
+            day: random.between(1, 28),
+            phone: format!("({}) 555-01{:02}", random.between(201, 989), random.below(100)),
+            email,
+            street: format!("{} {}", random.between(10, 9899), random.pick(STREETS)),
+            city: *random.pick(CITIES),
+            medical_record_number: random.number(8),
+        }
     }
 
-    /// One export request: a batch of `items` spans or log records from one service, with its
-    /// signal.
+    pub fn full_name(&self) -> String {
+        format!("{} {}", self.first, self.last)
+    }
+
+    pub fn birth_date_in_some_format(&self, random: &mut SplitMix64) -> String {
+        match random.below(3) {
+            0 => format!("{}-{:02}-{:02}", self.year, self.month, self.day),
+            1 => format!("{:02}/{:02}/{}", self.month, self.day, self.year),
+            _ => format!("{} {}, {}", MONTHS[(self.month - 1) as usize], self.day, self.year),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct PhiRates {
+    pub log_message_share: f64,
+    pub trace_share: f64,
+}
+
+pub const DEFAULT_PHI_RATES: PhiRates = PhiRates { log_message_share: 0.03, trace_share: 0.01 };
+
+struct Service {
+    name: &'static str,
+    pods: Vec<String>,
+}
+
+pub struct Traffic {
+    random: SplitMix64,
+    phi_rates: PhiRates,
+    services: Vec<Service>,
+}
+
+impl Traffic {
+    pub fn new(seed: u64, phi_rates: PhiRates) -> Traffic {
+        let mut random = seeded_random(seed);
+        let services = SERVICES
+            .iter()
+            .map(|name| Service {
+                name,
+                pods: (0..PODS_PER_SERVICE)
+                    .map(|_| format!("{name}-{}-{}", random.hex_digits(9).replace('0', "7"), random.lowercase_alphanumerics(5)))
+                    .collect(),
+            })
+            .collect();
+        Traffic { random, phi_rates, services }
+    }
+
     pub fn request(&mut self, items: usize) -> (Signal, Vec<u8>) {
-        let which = self.r.below(self.services.len() as u64) as usize;
-        let pod = self.services[which].pods[self.r.below(6) as usize].clone();
-        let service = self.services[which].name;
+        let service_index = self.random.below(self.services.len() as u64) as usize;
+        let pod = self.services[service_index].pods[self.random.below(PODS_PER_SERVICE) as usize].clone();
+        let service = self.services[service_index].name;
         let mut resource = Message::new();
         resource
             .string_attribute(1, "service.name", service)
-            .string_attribute(1, "service.version", &format!("2.{}.{}", self.r.range(3, 4), self.r.below(3)))
+            .string_attribute(1, "service.version", &format!("2.{}.{}", self.random.between(3, 4), self.random.below(3)))
             .string_attribute(1, "service.instance.id", &pod)
             .string_attribute(1, "k8s.pod.name", &pod)
             .string_attribute(1, "k8s.namespace.name", "clinic-prod")
-            .string_attribute(1, "host.name", &format!("ip-{}.ec2.internal", self.r.internal_ip().replace('.', "-")))
+            .string_attribute(1, "host.name", &format!("ip-{}.ec2.internal", internal_ip(&mut self.random).replace('.', "-")))
             .string_attribute(1, "deployment.environment.name", "production");
         let mut scope = Message::new();
         scope.string(1, &format!("com.clinic.{}", service.replace('-', "."))).string(2, "1.4.0");
-        if self.r.below(2) == 0 {
-            let mut scope_spans = Message::new();
-            scope_spans.message(1, &scope);
-            let mut n = 0;
-            while n < items {
+        let sends_traces = self.random.below(2) == 0;
+        let mut scoped_items = Message::new();
+        scoped_items.message(1, &scope);
+        if sends_traces {
+            let mut spans = 0;
+            while spans < items {
                 for span in self.trace(service) {
-                    scope_spans.message(2, &span);
-                    n += 1;
+                    scoped_items.message(2, &span);
+                    spans += 1;
                 }
             }
-            let mut rs = Message::new();
-            rs.message(1, &resource).message(2, &scope_spans);
-            let mut req = Message::new();
-            req.message(1, &rs);
-            (Signal::Traces, req.into_bytes())
         } else {
-            let mut scope_logs = Message::new();
-            scope_logs.message(1, &scope);
             for _ in 0..items {
-                let record = self.log(service);
-                scope_logs.message(2, &record);
+                let record = self.log_record(service);
+                scoped_items.message(2, &record);
             }
-            let mut rl = Message::new();
-            rl.message(1, &resource).message(2, &scope_logs);
-            let mut req = Message::new();
-            req.message(1, &rl);
-            (Signal::Logs, req.into_bytes())
         }
+        let mut resource_items = Message::new();
+        resource_items.message(1, &resource).message(2, &scoped_items);
+        let mut request = Message::new();
+        request.message(1, &resource_items);
+        (if sends_traces { Signal::Traces } else { Signal::Logs }, request.into_bytes())
     }
 
     fn id(&mut self) -> String {
-        let n = self.r.range(5, 9) as usize;
-        self.r.digits(n)
+        let digit_count = self.random.between(5, 9) as usize;
+        self.random.number(digit_count)
     }
 
-    fn path(&mut self, route: &str, phi: Option<&Person>) -> String {
-        let mut out = route.to_string();
-        while let Some(at) = out.find("{id}") {
-            let id = if self.r.chance(0.2) { self.r.uuid() } else { self.id() };
-            out.replace_range(at..at + 4, &id);
+    fn concrete_path(&mut self, route: &str, person_in_path: Option<&Person>) -> String {
+        let mut path = route.to_string();
+        while let Some(at) = path.find("{id}") {
+            let id = if self.random.chance(0.2) { uuid(&mut self.random) } else { self.id() };
+            path.replace_range(at..at + "{id}".len(), &id);
         }
-        if let Some(p) = phi {
-            out = format!("/api/v2/patients/search/{}-{}", p.first.to_lowercase(), p.last.to_lowercase());
+        if let Some(person) = person_in_path {
+            path = format!("/api/v2/patients/search/{}-{}", person.first.to_lowercase(), person.last.to_lowercase());
         }
-        out
+        path
     }
 
-    /// The spans of one trace through the service.
     fn trace(&mut self, service: &str) -> Vec<Message> {
-        let trace_id = self.r.bytes(16);
-        let root_id = self.r.bytes(8);
-        let start = 1_766_000_000_000_000_000u64 + self.r.below(1u64 << 40);
-        let phi = if self.r.chance(self.rates.span_phi) { Some(Person::new(&mut self.r)) } else { None };
-        let (method, route) = ROUTES[self.r.below(ROUTES.len() as u64) as usize];
-        let failed = self.r.chance(0.04);
-        let mut out = Vec::new();
+        let trace_id = self.random.bytes(16);
+        let root_id = self.random.bytes(8);
+        let start = TIMESTAMPS_START_NANOS + self.random.below(1u64 << 40);
+        let person = if self.random.chance(self.phi_rates.trace_share) { Some(Person::new(&mut self.random)) } else { None };
+        let (method, route) = *self.random.pick(ROUTES);
+        let failed = self.random.chance(0.04);
+        let mut spans = vec![self.server_span(&trace_id, &root_id, start, method, route, person.as_ref(), failed)];
+        for _ in 0..self.random.between(1, 5) {
+            spans.push(self.child_span(&trace_id, &root_id, start, service, person.as_ref()));
+        }
+        spans
+    }
 
-        // The server span.
-        let in_path = self.r.chance(0.3);
-        let path = self.path(route, phi.as_ref().filter(|_| in_path));
-        let status: i64 = if failed { 500 } else { [200, 200, 200, 201, 204, 304, 404][self.r.below(7) as usize] };
+    fn server_span(&mut self, trace_id: &[u8], root_id: &[u8], start: u64, method: &str, route: &str, person: Option<&Person>, failed: bool) -> Message {
+        let person_in_path = self.random.chance(0.3);
+        let path = self.concrete_path(route, person.filter(|_| person_in_path));
+        let status: i64 = if failed { 500 } else { *self.random.pick(&[200, 200, 200, 201, 204, 304, 404]) };
         let mut root = Message::new();
-        root.bytes(1, &trace_id).bytes(2, &root_id).string(5, &format!("{method} {route}")).varint(6, SERVER).fixed64(7, start).fixed64(8, start + self.r.range(1, 900) * 1_000_000);
+        root.bytes(1, trace_id)
+            .bytes(2, root_id)
+            .string(5, &format!("{method} {route}"))
+            .varint(6, span_kind::SERVER)
+            .fixed64(7, start)
+            .fixed64(8, start + self.random.between(1, 900) * 1_000_000);
         root.string_attribute(9, "http.request.method", method)
             .string_attribute(9, "http.route", route)
             .string_attribute(9, "url.path", &path)
@@ -390,253 +308,360 @@ impl Traffic {
             .int_attribute(9, "http.response.status_code", status)
             .string_attribute(9, "server.address", "api.clinic.example.com")
             .string_attribute(9, "network.protocol.version", "1.1")
-            .string_attribute(9, "user_agent.original", self.r.pick(AGENTS))
-            .string_attribute(9, "client.address", &self.r.internal_ip())
-            .string_attribute(9, "http.request.header.x-request-id", &self.r.uuid());
-        if self.r.chance(0.3) {
-            let q = match self.r.below(4) {
-                0 => format!("page={}&limit={}", self.r.range(1, 40), [20, 50, 100][self.r.below(3) as usize]),
-                1 => format!("from=2026-12-{:02}&to=2026-12-{:02}", self.r.range(1, 14), self.r.range(15, 28)),
-                2 => format!("status={}&sort=-updated_at", self.r.pick(&["booked", "cancelled", "pending", "final"])),
-                _ => format!("provider_id={}&include=slots", self.id()),
-            };
-            let q = match &phi {
-                Some(p) if self.r.chance(0.5) => format!("last_name={}&dob={}", p.last, p.dob(&mut self.r)),
-                _ => q,
-            };
-            root.string_attribute(9, "url.query", &q);
+            .string_attribute(9, "user_agent.original", self.random.pick(USER_AGENTS))
+            .string_attribute(9, "client.address", &internal_ip(&mut self.random))
+            .string_attribute(9, "http.request.header.x-request-id", &uuid(&mut self.random));
+        if self.random.chance(0.3) {
+            let query = self.url_query(person);
+            root.string_attribute(9, "url.query", &query);
         }
-        if self.r.chance(0.5) {
-            root.string_attribute(9, "clinic.tenant", &format!("clinic-{:03}", self.r.below(120)));
+        if self.random.chance(0.5) {
+            root.string_attribute(9, "clinic.tenant", &format!("clinic-{:03}", self.random.below(120)));
         }
         if failed {
-            let (kind, template) = ERRORS[self.r.below(ERRORS.len() as u64) as usize];
-            let message = self.fill(template);
+            let (kind, template) = *self.random.pick(EXCEPTIONS);
+            let message = self.fill_template(template);
+            let stack_trace = format!("{kind}: {message}\n{JAVA_STACK_TRACE_PREFIX}{})\n", self.random.between(80, 240));
             let mut event = Message::new();
             event
                 .fixed64(1, start + 5_000_000)
                 .string(2, "exception")
                 .string_attribute(3, "exception.type", kind)
                 .string_attribute(3, "exception.message", &message)
-                .string_attribute(3, "exception.stacktrace", &format!("{kind}: {message}\n{STACK}{})\n", self.r.range(80, 240)));
+                .string_attribute(3, "exception.stacktrace", &stack_trace);
             root.message(11, &event);
-            let mut st = Message::new();
-            st.string(2, &message).varint(3, STATUS_ERROR);
-            root.message(15, &st);
+            let mut status = Message::new();
+            status.string(2, &message).varint(3, status_code::ERROR);
+            root.message(15, &status);
         }
-        out.push(root);
-
-        // Its children.
-        for _ in 0..self.r.range(1, 5) {
-            let mut span = Message::new();
-            let child_start = start + self.r.below(50_000_000);
-            span.bytes(1, &trace_id).bytes(2, &self.r.bytes(8)).bytes(4, &root_id).fixed64(7, child_start).fixed64(8, child_start + self.r.range(1, 80) * 1_000_000);
-            match self.r.below(6) {
-                0 | 1 => self.db_span(&mut span, phi.as_ref()),
-                2 => {
-                    let key = format!("{}:{}:{}", self.r.pick(&["appt", "slots", "session", "elig", "chart"]), self.id(), self.r.pick(&["v2", "summary", "2026-12-21", "lock"]));
-                    span.string(5, self.r.pick(&["GET", "SET", "DEL", "EXPIRE"])).varint(6, CLIENT);
-                    span.string_attribute(9, "db.system.name", "redis").string_attribute(9, "db.query.text", &format!("GET {key}")).string_attribute(9, "server.address", "redis-cache.clinic.svc");
-                }
-                3 => {
-                    let queue = self.r.pick(QUEUES);
-                    span.string(5, &format!("publish {queue}")).varint(6, PRODUCER);
-                    span.string_attribute(9, "messaging.system", "kafka")
-                        .string_attribute(9, "messaging.destination.name", queue)
-                        .string_attribute(9, "messaging.message.id", &self.r.uuid())
-                        .int_attribute(9, "messaging.kafka.offset", self.r.below(1 << 30) as i64);
-                }
-                4 => {
-                    let (svc, m) = *[("ehr.v1.ChartService", "GetChart"), ("billing.v1.Eligibility", "Check"), ("lab.v1.Orders", "Submit"), ("grpc.health.v1.Health", "Check"), ("notify.v1.Sender", "Send")]
-                        .get(self.r.below(5) as usize)
-                        .unwrap_or(&("x", "y"));
-                    span.string(5, &format!("{svc}/{m}")).varint(6, CLIENT);
-                    span.string_attribute(9, "rpc.system", "grpc").string_attribute(9, "rpc.service", svc).string_attribute(9, "rpc.method", m).string_attribute(9, "server.address", &format!("{}.clinic.svc", service));
-                }
-                _ => {
-                    let task = self.r.pick(&["render_template", "validate_eligibility", "hl7.parse", "build_fhir_bundle", "compute_slots", "apply_rules", "serialize_response"]);
-                    let name = match &phi {
-                        Some(p) if self.r.chance(0.3) => format!("{task} for {}", p.name()),
-                        _ => task.to_string(),
-                    };
-                    span.string(5, &name).varint(6, INTERNAL);
-                    span.string_attribute(9, "code.function.name", task)
-                        .string_attribute(9, "code.file.path", &format!("/app/src/{}/{}.py", service.replace('-', "_"), task))
-                        .int_attribute(9, "code.line.number", self.r.range(20, 600) as i64);
-                    if self.r.chance(0.3) {
-                        span.string_attribute(9, "template.name", self.r.pick(&["discharge_summary.html", "visit_reminder.txt", "lab_report.html", "invoice.pdf"]));
-                    }
-                }
-            }
-            out.push(span);
-        }
-        out
+        root
     }
 
-    fn db_span(&mut self, span: &mut Message, phi: Option<&Person>) {
-        let table = self.r.pick(TABLES);
-        let (op, sql) = match self.r.below(8) {
+    fn url_query(&mut self, person: Option<&Person>) -> String {
+        let query = match self.random.below(4) {
+            0 => format!("page={}&limit={}", self.random.between(1, 40), self.random.pick(&[20, 50, 100])),
+            1 => format!("from=2026-12-{:02}&to=2026-12-{:02}", self.random.between(1, 14), self.random.between(15, 28)),
+            2 => format!("status={}&sort=-updated_at", self.random.pick(&["booked", "cancelled", "pending", "final"])),
+            _ => format!("provider_id={}&include=slots", self.id()),
+        };
+        match person {
+            Some(person) if self.random.chance(0.5) => format!("last_name={}&dob={}", person.last, person.birth_date_in_some_format(&mut self.random)),
+            _ => query,
+        }
+    }
+
+    fn child_span(&mut self, trace_id: &[u8], root_id: &[u8], root_start: u64, service: &str, person: Option<&Person>) -> Message {
+        let mut span = Message::new();
+        let start = root_start + self.random.below(50_000_000);
+        span.bytes(1, trace_id)
+            .bytes(2, &self.random.bytes(8))
+            .bytes(4, root_id)
+            .fixed64(7, start)
+            .fixed64(8, start + self.random.between(1, 80) * 1_000_000);
+        match self.random.below(6) {
+            0 | 1 => self.describe_database_span(&mut span, person),
+            2 => self.describe_cache_span(&mut span),
+            3 => self.describe_queue_span(&mut span),
+            4 => self.describe_rpc_span(&mut span, service),
+            _ => self.describe_internal_span(&mut span, service, person),
+        }
+        span
+    }
+
+    fn describe_cache_span(&mut self, span: &mut Message) {
+        let key = format!(
+            "{}:{}:{}",
+            self.random.pick(&["appt", "slots", "session", "elig", "chart"]),
+            self.id(),
+            self.random.pick(&["v2", "summary", "2026-12-21", "lock"])
+        );
+        span.string(5, self.random.pick(&["GET", "SET", "DEL", "EXPIRE"])).varint(6, span_kind::CLIENT);
+        span.string_attribute(9, "db.system.name", "redis")
+            .string_attribute(9, "db.query.text", &format!("GET {key}"))
+            .string_attribute(9, "server.address", "redis-cache.clinic.svc");
+    }
+
+    fn describe_queue_span(&mut self, span: &mut Message) {
+        let queue = *self.random.pick(QUEUES);
+        span.string(5, &format!("publish {queue}")).varint(6, span_kind::PRODUCER);
+        span.string_attribute(9, "messaging.system", "kafka")
+            .string_attribute(9, "messaging.destination.name", queue)
+            .string_attribute(9, "messaging.message.id", &uuid(&mut self.random))
+            .int_attribute(9, "messaging.kafka.offset", self.random.below(1 << 30) as i64);
+    }
+
+    fn describe_rpc_span(&mut self, span: &mut Message, service: &str) {
+        let (rpc_service, rpc_method) = *self.random.pick(&[
+            ("ehr.v1.ChartService", "GetChart"),
+            ("billing.v1.Eligibility", "Check"),
+            ("lab.v1.Orders", "Submit"),
+            ("grpc.health.v1.Health", "Check"),
+            ("notify.v1.Sender", "Send"),
+        ]);
+        span.string(5, &format!("{rpc_service}/{rpc_method}")).varint(6, span_kind::CLIENT);
+        span.string_attribute(9, "rpc.system", "grpc")
+            .string_attribute(9, "rpc.service", rpc_service)
+            .string_attribute(9, "rpc.method", rpc_method)
+            .string_attribute(9, "server.address", &format!("{service}.clinic.svc"));
+    }
+
+    fn describe_internal_span(&mut self, span: &mut Message, service: &str, person: Option<&Person>) {
+        let task = *self.random.pick(&[
+            "render_template",
+            "validate_eligibility",
+            "hl7.parse",
+            "build_fhir_bundle",
+            "compute_slots",
+            "apply_rules",
+            "serialize_response",
+        ]);
+        let name = match person {
+            Some(person) if self.random.chance(0.3) => format!("{task} for {}", person.full_name()),
+            _ => task.to_string(),
+        };
+        span.string(5, &name).varint(6, span_kind::INTERNAL);
+        span.string_attribute(9, "code.function.name", task)
+            .string_attribute(9, "code.file.path", &format!("/app/src/{}/{}.py", service.replace('-', "_"), task))
+            .int_attribute(9, "code.line.number", self.random.between(20, 600) as i64);
+        if self.random.chance(0.3) {
+            span.string_attribute(
+                9,
+                "template.name",
+                self.random.pick(&["discharge_summary.html", "visit_reminder.txt", "lab_report.html", "invoice.pdf"]),
+            );
+        }
+    }
+
+    fn describe_database_span(&mut self, span: &mut Message, person: Option<&Person>) {
+        let table = *self.random.pick(TABLES);
+        let (operation, query) = match self.random.below(8) {
             0 => ("SELECT", format!("SELECT id, status, starts_at FROM {table} WHERE clinic_id = $1 AND starts_at >= $2 ORDER BY starts_at LIMIT 50")),
             1 => ("SELECT", format!("SELECT * FROM {table} WHERE id = $1")),
             2 => ("UPDATE", format!("UPDATE {table} SET status = $1, updated_at = now() WHERE id = $2")),
             3 => ("INSERT", format!("INSERT INTO {table} (id, payload, created_at) VALUES ($1, $2, now())")),
-            4 => ("SELECT", format!("SELECT count(*) FROM {table} WHERE provider_id = {} AND starts_at::date = '2026-12-{:02}'", self.id(), self.r.range(1, 28))),
+            4 => (
+                "SELECT",
+                format!("SELECT count(*) FROM {table} WHERE provider_id = {} AND starts_at::date = '2026-12-{:02}'", self.id(), self.random.between(1, 28)),
+            ),
             5 => ("SELECT", format!("SELECT * FROM {table} WHERE id IN ({}, {}, {})", self.id(), self.id(), self.id())),
-            6 => ("DELETE", format!("DELETE FROM {table} WHERE expires_at < '{}'", self.r.timestamp())),
+            6 => ("DELETE", format!("DELETE FROM {table} WHERE expires_at < '{}'", late_2026_timestamp(&mut self.random))),
             _ => ("SELECT", format!("SELECT p.id, p.mrn FROM patients p JOIN {table} t ON t.patient_id = p.id WHERE t.id = {}", self.id())),
         };
-        let sql = match phi {
-            Some(p) if self.r.chance(0.4) => match self.r.below(3) {
-                0 => format!("SELECT id FROM patients WHERE last_name = '{}' AND first_name = '{}'", p.last.replace('\'', "''"), p.first),
-                1 => format!("SELECT * FROM patients WHERE dob = '{}-{:02}-{:02}' AND last_name ILIKE '{}%'", p.year, p.month, p.day, p.last.get(..3).unwrap_or(p.last)),
-                _ => format!("UPDATE patients SET phone = '{}', street = '{}' WHERE id = {}", p.phone, p.street, self.id()),
+        let query = match person {
+            Some(person) if self.random.chance(0.4) => match self.random.below(3) {
+                0 => format!("SELECT id FROM patients WHERE last_name = '{}' AND first_name = '{}'", person.last.replace('\'', "''"), person.first),
+                1 => format!(
+                    "SELECT * FROM patients WHERE dob = '{}-{:02}-{:02}' AND last_name ILIKE '{}%'",
+                    person.year,
+                    person.month,
+                    person.day,
+                    person.last.get(..3).unwrap_or(person.last)
+                ),
+                _ => format!("UPDATE patients SET phone = '{}', street = '{}' WHERE id = {}", person.phone, person.street, self.id()),
             },
-            _ => sql,
+            _ => query,
         };
-        span.string(5, &format!("{op} {table}")).varint(6, CLIENT);
+        span.string(5, &format!("{operation} {table}")).varint(6, span_kind::CLIENT);
         span.string_attribute(9, "db.system.name", "postgresql")
             .string_attribute(9, "db.namespace", "clinic")
-            .string_attribute(9, "db.operation.name", op)
+            .string_attribute(9, "db.operation.name", operation)
             .string_attribute(9, "db.collection.name", table)
-            .string_attribute(9, "db.query.text", &sql)
+            .string_attribute(9, "db.query.text", &query)
             .string_attribute(9, "server.address", "pg-primary.clinic.svc")
-            .int_attribute(9, "db.response.returned_rows", self.r.below(60) as i64);
+            .int_attribute(9, "db.response.returned_rows", self.random.below(60) as i64);
     }
 
-    /// Fills a message template's holes.
-    fn fill(&mut self, template: &str) -> String {
-        let mut out = template.to_string();
-        let holes: &[&str] = &["{ms}", "{s}", "{id}", "{id2}", "{ip}", "{hex}", "{payer}", "{msgid}"];
-        for hole in holes {
-            while let Some(at) = out.find(hole) {
-                let value = match *hole {
-                    "{ms}" => self.r.range(1000, 30000).to_string(),
-                    "{s}" => format!("{}.{:09}", self.r.range(1, 29), self.r.below(1_000_000_000)),
-                    "{ip}" => self.r.internal_ip(),
-                    "{hex}" => self.r.hex(12),
-                    "{payer}" => self.r.pick(PAYERS).to_string(),
-                    "{msgid}" => format!("MSG{}", self.r.digits(10)),
+    fn fill_template(&mut self, template: &str) -> String {
+        const HOLES: [&str; 8] = ["{ms}", "{s}", "{id}", "{id2}", "{ip}", "{hex}", "{payer}", "{msgid}"];
+        let mut filled = template.to_string();
+        for hole in HOLES {
+            while let Some(at) = filled.find(hole) {
+                let value = match hole {
+                    "{ms}" => self.random.between(1000, 30000).to_string(),
+                    "{s}" => format!("{}.{:09}", self.random.between(1, 29), self.random.below(1_000_000_000)),
+                    "{ip}" => internal_ip(&mut self.random),
+                    "{hex}" => self.random.hex_digits(12),
+                    "{payer}" => self.random.pick(PAYERS).to_string(),
+                    "{msgid}" => format!("MSG{}", self.random.number(10)),
                     _ => self.id(),
                 };
-                out.replace_range(at..at + hole.len(), &value);
+                filled.replace_range(at..at + hole.len(), &value);
             }
         }
-        out
+        filled
     }
 
-    /// A message with nothing private in it, as `service` logs it.
-    fn plain_message(&mut self, service: &str) -> String {
-        let r = &mut self.r;
-        match r.below(40) {
-            0 => format!("request completed status={} duration={} path=/api/v2/appointments/{}", [200, 200, 201, 404][r.below(4) as usize], r.duration(), r.digits(6)),
-            1 => format!("GET /api/v2/patients/{}/appointments 200 {}", r.digits(7), r.duration()),
-            2 => format!("cache miss for key slots:{}:2026-12-{:02}", r.digits(5), r.range(1, 28)),
-            3 => format!("scheduled job reminder-dispatch finished: sent={} failed={} skipped={} duration={}", r.below(400), r.below(5), r.below(30), r.duration()),
-            4 => format!("user {} authenticated via oidc in {}", r.hex(24), r.duration()),
-            5 => format!("retrying HL7 message MSG{} (attempt {}/5) after {}", r.digits(10), r.range(1, 4), r.duration()),
-            6 => format!("slow query took {}ms on table {}", r.range(500, 9000), r.pick(TABLES)),
-            7 => format!("Processing claim CLM-2026-{:08} for payer {}", r.below(100_000_000), r.pick(PAYERS)),
-            8 => format!("claim CLM-2026-{:08} accepted by clearinghouse, control number {}", r.below(100_000_000), r.digits(9)),
-            9 => format!("consumer group {} lag={} partition={} offset={}", r.pick(QUEUES), r.below(5000), r.below(12), r.below(1 << 30)),
-            10 => format!("appointment {} rescheduled from 2026-12-{:02} 09:{:02} to 2026-12-{:02} 14:{:02}", r.digits(7), r.range(1, 28), r.below(60), r.range(1, 28), r.below(60)),
-            11 => format!("lab order ACC26-{} status changed: pending -> resulted ({} analytes)", r.digits(6), r.range(1, 40)),
-            12 => format!("connection pool stats: active={} idle={} waiting={} max=50", r.below(50), r.below(20), r.below(10)),
-            13 => format!("Refreshed JWKS from https://auth.clinic.example.com/.well-known/jwks.json ({} keys) in {}", r.range(2, 5), r.duration()),
-            14 => format!("rate limit exceeded for client {} on /api/v2/claims (limit 600/min)", r.hex(16)),
-            15 => format!("upstream fhir-adapter responded 503, circuit breaker half-open, next attempt in {}s", r.range(1, 30)),
-            16 => format!("prescription RX{} refill request queued for pharmacy NCPDP {}", r.digits(9), r.digits(7)),
-            17 => format!("eligibility check for member {} with payer {} returned active coverage", r.alnum(11).to_uppercase(), r.pick(PAYERS)),
-            18 => format!("websocket session {} closed by client, code=1001 after {}", r.uuid(), r.duration()),
-            19 => format!("GC pause young generation {} heap {}MB -> {}MB", r.duration(), r.range(800, 3000), r.range(200, 800)),
-            20 => format!("feature flag new-scheduling-ui evaluated to {} for tenant clinic-{:03}", r.pick(&["true", "false"]), r.below(120)),
-            21 => format!("sent {} reminder SMS via provider twilio-{}, {} delivered, {} queued", r.range(1, 300), r.pick(&["us1", "us2"]), r.below(300), r.below(20)),
-            22 => format!("token refresh for session {} succeeded, expires at {}", r.hex(32), r.timestamp()),
-            23 => format!("imported {} observations from interface engine batch {}", r.range(1, 5000), r.uuid()),
-            24 => format!("Started {} in {} seconds (process running for {})", service, r.range(3, 40), r.range(4, 60)),
-            25 => format!("health check ok: db={} redis={} kafka={}", r.duration(), r.duration(), r.duration()),
-            26 => format!("validation failed for appointment {}: field 'reason_code' must be one of [routine, followup, urgent]", r.digits(7)),
-            27 => format!("ERROR could not acquire lock on encounter {} within {}", r.digits(8), r.duration()),
-            28 => format!("exported {} rows to s3://clinic-exports/{}/part-{:05}.parquet", r.range(10, 100000), r.timestamp().get(..10).unwrap_or(""), r.below(100)),
-            29 => format!("certificate for api.clinic.example.com expires in {} days", r.range(5, 90)),
-            30 => format!("FHIR search Observation?patient={}&code=4548-4 returned {} entries", r.digits(7), r.below(40)),
-            31 => format!("Provider {} schedule regenerated: {} open slots for week 2026-W{}", r.digits(10), r.range(0, 80), r.range(45, 52)),
-            32 => format!("insurance card OCR confidence {}.{:02} below threshold 0.85, routing to manual review queue", r.below(1), r.below(100)),
-            33 => format!("{} {} {} {} - {}", r.internal_ip(), r.pick(&["GET", "POST"]), r.pick(&["/healthz", "/readyz", "/metrics"]), 200, r.duration()),
-            34 => format!("message {} delivered to notifications.outbound in {}", r.uuid(), r.duration()),
-            35 => format!("batch {} committed: {} inserted, {} updated, {} unchanged", r.digits(6), r.below(500), r.below(500), r.below(5000)),
-            36 => format!("worker pool-{}-thread-{} picked up task {}", r.range(1, 8), r.range(1, 32), r.uuid()),
-            37 => format!("denied access to encounter {} for role front_desk: missing scope encounters:read", r.digits(8)),
-            38 => format!("DICOM study {}.{}.{} stored, {} instances, {} MB", r.digits(4), r.digits(6), r.digits(8), r.range(1, 900), r.range(1, 2000)),
-            _ => format!("translated {} codes from ICD-10 to SNOMED CT in {}", r.range(1, 80), r.duration()),
+    fn message_without_phi(&mut self, service: &str) -> String {
+        let random = &mut self.random;
+        match random.below(40) {
+            0 => format!("request completed status={} duration={} path=/api/v2/appointments/{}", random.pick(&[200, 200, 201, 404]), duration(random), random.number(6)),
+            1 => format!("GET /api/v2/patients/{}/appointments 200 {}", random.number(7), duration(random)),
+            2 => format!("cache miss for key slots:{}:2026-12-{:02}", random.number(5), random.between(1, 28)),
+            3 => format!(
+                "scheduled job reminder-dispatch finished: sent={} failed={} skipped={} duration={}",
+                random.below(400),
+                random.below(5),
+                random.below(30),
+                duration(random)
+            ),
+            4 => format!("user {} authenticated via oidc in {}", random.hex_digits(24), duration(random)),
+            5 => format!("retrying HL7 message MSG{} (attempt {}/5) after {}", random.number(10), random.between(1, 4), duration(random)),
+            6 => format!("slow query took {}ms on table {}", random.between(500, 9000), random.pick(TABLES)),
+            7 => format!("Processing claim CLM-2026-{:08} for payer {}", random.below(100_000_000), random.pick(PAYERS)),
+            8 => format!("claim CLM-2026-{:08} accepted by clearinghouse, control number {}", random.below(100_000_000), random.number(9)),
+            9 => format!("consumer group {} lag={} partition={} offset={}", random.pick(QUEUES), random.below(5000), random.below(12), random.below(1 << 30)),
+            10 => format!(
+                "appointment {} rescheduled from 2026-12-{:02} 09:{:02} to 2026-12-{:02} 14:{:02}",
+                random.number(7),
+                random.between(1, 28),
+                random.below(60),
+                random.between(1, 28),
+                random.below(60)
+            ),
+            11 => format!("lab order ACC26-{} status changed: pending -> resulted ({} analytes)", random.number(6), random.between(1, 40)),
+            12 => format!("connection pool stats: active={} idle={} waiting={} max=50", random.below(50), random.below(20), random.below(10)),
+            13 => format!("Refreshed JWKS from https://auth.clinic.example.com/.well-known/jwks.json ({} keys) in {}", random.between(2, 5), duration(random)),
+            14 => format!("rate limit exceeded for client {} on /api/v2/claims (limit 600/min)", random.hex_digits(16)),
+            15 => format!("upstream fhir-adapter responded 503, circuit breaker half-open, next attempt in {}s", random.between(1, 30)),
+            16 => format!("prescription RX{} refill request queued for pharmacy NCPDP {}", random.number(9), random.number(7)),
+            17 => format!("eligibility check for member {} with payer {} returned active coverage", random.lowercase_alphanumerics(11).to_uppercase(), random.pick(PAYERS)),
+            18 => format!("websocket session {} closed by client, code=1001 after {}", uuid(random), duration(random)),
+            19 => format!("GC pause young generation {} heap {}MB -> {}MB", duration(random), random.between(800, 3000), random.between(200, 800)),
+            20 => format!("feature flag new-scheduling-ui evaluated to {} for tenant clinic-{:03}", random.pick(&["true", "false"]), random.below(120)),
+            21 => format!(
+                "sent {} reminder SMS via provider twilio-{}, {} delivered, {} queued",
+                random.between(1, 300),
+                random.pick(&["us1", "us2"]),
+                random.below(300),
+                random.below(20)
+            ),
+            22 => format!("token refresh for session {} succeeded, expires at {}", random.hex_digits(32), late_2026_timestamp(random)),
+            23 => format!("imported {} observations from interface engine batch {}", random.between(1, 5000), uuid(random)),
+            24 => format!("Started {} in {} seconds (process running for {})", service, random.between(3, 40), random.between(4, 60)),
+            25 => format!("health check ok: db={} redis={} kafka={}", duration(random), duration(random), duration(random)),
+            26 => format!("validation failed for appointment {}: field 'reason_code' must be one of [routine, followup, urgent]", random.number(7)),
+            27 => format!("ERROR could not acquire lock on encounter {} within {}", random.number(8), duration(random)),
+            28 => format!(
+                "exported {} rows to s3://clinic-exports/{}/part-{:05}.parquet",
+                random.between(10, 100000),
+                late_2026_timestamp(random).get(..10).unwrap_or(""),
+                random.below(100)
+            ),
+            29 => format!("certificate for api.clinic.example.com expires in {} days", random.between(5, 90)),
+            30 => format!("FHIR search Observation?patient={}&code=4548-4 returned {} entries", random.number(7), random.below(40)),
+            31 => format!("Provider {} schedule regenerated: {} open slots for week 2026-W{}", random.number(10), random.between(0, 80), random.between(45, 52)),
+            32 => format!("insurance card OCR confidence {}.{:02} below threshold 0.85, routing to manual review queue", random.below(1), random.below(100)),
+            33 => format!(
+                "{} {} {} {} - {}",
+                internal_ip(random),
+                random.pick(&["GET", "POST"]),
+                random.pick(&["/healthz", "/readyz", "/metrics"]),
+                200,
+                duration(random)
+            ),
+            34 => format!("message {} delivered to notifications.outbound in {}", uuid(random), duration(random)),
+            35 => format!("batch {} committed: {} inserted, {} updated, {} unchanged", random.number(6), random.below(500), random.below(500), random.below(5000)),
+            36 => format!("worker pool-{}-thread-{} picked up task {}", random.between(1, 8), random.between(1, 32), uuid(random)),
+            37 => format!("denied access to encounter {} for role front_desk: missing scope encounters:read", random.number(8)),
+            38 => format!(
+                "DICOM study {}.{}.{} stored, {} instances, {} MB",
+                random.number(4),
+                random.number(6),
+                random.number(8),
+                random.between(1, 900),
+                random.between(1, 2000)
+            ),
+            _ => format!("translated {} codes from ICD-10 to SNOMED CT in {}", random.between(1, 80), duration(random)),
         }
     }
 
-    /// A message with a person's details in it, logged by accident.
-    fn phi_message(&mut self) -> String {
-        let p = Person::new(&mut self.r);
-        let dob = p.dob(&mut self.r);
-        let r = &mut self.r;
-        match r.below(16) {
-            0 => format!("appointment reminder sent to {} at {}", p.name(), p.phone),
-            1 => format!("patient {} checked in at front desk {} for {}", p.name(), r.range(1, 6), r.pick(&["annual physical", "follow-up", "lab draw", "telehealth"])),
-            2 => format!("chart opened for {}, {} (DOB {}) by user {}", p.last, p.first, dob, r.hex(8)),
-            3 => format!("failed to match insurance for {} {}: member id {} not found", p.first, p.last, r.alnum(11).to_uppercase()),
-            4 => format!("sending portal invite to {}", p.email),
-            5 => format!("Dr. {} signed order ORD-{} for patient {}", p.last, r.hex(6).to_uppercase(), r.digits(7)),
-            6 => format!("address updated for patient {}: {}, {}", r.digits(7), p.street, p.city),
-            7 => format!("duplicate patient suspected: {} born {} matches MRN {}", p.name(), dob, p.mrn),
-            8 => format!("SMS to {} failed: carrier rejected", p.phone),
-            9 => format!("{} missed appointment {} on 2026-12-{:02}, no-show fee applied", p.name(), r.digits(7), r.range(1, 28)),
-            10 => format!("refill approved by {} {} for {}", p.first, p.last, r.pick(&["lisinopril 10 mg", "metformin 500 mg", "atorvastatin 20 mg"])),
-            11 => format!("emergency contact for {}: {} {}, phone {}", r.digits(7), p.first, p.last, p.phone),
-            12 => format!("lab result critical for {} (DOB {}): potassium 6.8 mmol/L, notify provider", p.name(), dob),
-            13 => format!("new patient registration: {} {}, {}, {}", p.first, p.last, p.street, p.city),
-            14 => format!("Hi {}, your visit on December {} is confirmed. Reply STOP to opt out.", p.first, r.range(1, 28)),
-            _ => format!("user {} changed password", p.email),
+    fn message_with_phi(&mut self) -> String {
+        let person = Person::new(&mut self.random);
+        let birth_date = person.birth_date_in_some_format(&mut self.random);
+        let name = person.full_name();
+        let random = &mut self.random;
+        match random.below(16) {
+            0 => format!("appointment reminder sent to {name} at {}", person.phone),
+            1 => format!(
+                "patient {name} checked in at front desk {} for {}",
+                random.between(1, 6),
+                random.pick(&["annual physical", "follow-up", "lab draw", "telehealth"])
+            ),
+            2 => format!("chart opened for {}, {} (DOB {birth_date}) by user {}", person.last, person.first, random.hex_digits(8)),
+            3 => format!("failed to match insurance for {} {}: member id {} not found", person.first, person.last, random.lowercase_alphanumerics(11).to_uppercase()),
+            4 => format!("sending portal invite to {}", person.email),
+            5 => format!("Dr. {} signed order ORD-{} for patient {}", person.last, random.hex_digits(6).to_uppercase(), random.number(7)),
+            6 => format!("address updated for patient {}: {}, {}", random.number(7), person.street, person.city),
+            7 => format!("duplicate patient suspected: {name} born {birth_date} matches MRN {}", person.medical_record_number),
+            8 => format!("SMS to {} failed: carrier rejected", person.phone),
+            9 => format!("{name} missed appointment {} on 2026-12-{:02}, no-show fee applied", random.number(7), random.between(1, 28)),
+            10 => format!(
+                "refill approved by {} {} for {}",
+                person.first,
+                person.last,
+                random.pick(&["lisinopril 10 mg", "metformin 500 mg", "atorvastatin 20 mg"])
+            ),
+            11 => format!("emergency contact for {}: {} {}, phone {}", random.number(7), person.first, person.last, person.phone),
+            12 => format!("lab result critical for {name} (DOB {birth_date}): potassium 6.8 mmol/L, notify provider"),
+            13 => format!("new patient registration: {} {}, {}, {}", person.first, person.last, person.street, person.city),
+            14 => format!("Hi {}, your visit on December {} is confirmed. Reply STOP to opt out.", person.first, random.between(1, 28)),
+            _ => format!("user {} changed password", person.email),
         }
     }
 
-    /// One log record.
-    fn log(&mut self, service: &str) -> Message {
-        let phi = self.r.chance(self.rates.log_phi);
-        let message = if phi { self.phi_message() } else { self.plain_message(service) };
-        let level = if phi { "INFO" } else { self.r.pick(&["INFO", "INFO", "INFO", "INFO", "DEBUG", "WARN", "ERROR"]) };
-        let severity = match level {
-            "DEBUG" => 5,
-            "INFO" => 9,
-            "WARN" => 13,
-            _ => 17,
+    fn structured_json_body(&mut self, level: &str, message: &str, service: &str) -> String {
+        let mut body = String::from("{\"level\":\"");
+        body.push_str(&level.to_lowercase());
+        body.push_str("\",\"ts\":\"");
+        body.push_str(&late_2026_timestamp(&mut self.random));
+        body.push_str("\",\"msg\":");
+        json::write_string(&mut body, message);
+        body.push_str(&format!(
+            ",\"request_id\":\"{}\",\"caller\":\"{}/handler.go:{}\"}}",
+            uuid(&mut self.random),
+            service,
+            self.random.between(30, 400)
+        ));
+        body
+    }
+
+    fn log_record(&mut self, service: &str) -> Message {
+        let has_phi = self.random.chance(self.phi_rates.log_message_share);
+        let message = if has_phi { self.message_with_phi() } else { self.message_without_phi(service) };
+        let level = if has_phi { "INFO" } else { *self.random.pick(&["INFO", "INFO", "INFO", "INFO", "DEBUG", "WARN", "ERROR"]) };
+        let severity_number = match level {
+            "DEBUG" => severity::DEBUG,
+            "INFO" => severity::INFO,
+            "WARN" => severity::WARN,
+            _ => severity::ERROR,
         };
-        let at = 1_766_000_000_000_000_000u64 + self.r.below(1u64 << 40);
+        let observed = TIMESTAMPS_START_NANOS + self.random.below(1u64 << 40);
         let mut record = Message::new();
-        record.fixed64(1, at).varint(2, severity).string(3, level);
-        // A third of services log structured JSON, which qedact takes apart.
-        if self.r.chance(0.3) {
-            let mut body = String::from("{\"level\":\"");
-            body.push_str(&level.to_lowercase());
-            body.push_str("\",\"ts\":\"");
-            body.push_str(&self.r.timestamp());
-            body.push_str("\",\"msg\":");
-            json::write_string(&mut body, &message);
-            body.push_str(&format!(",\"request_id\":\"{}\",\"caller\":\"{}/handler.go:{}\"}}", self.r.uuid(), service, self.r.range(30, 400)));
-            record.message(5, &s(&body));
-        } else {
-            record.message(5, &s(&message));
+        record.fixed64(1, observed).varint(2, severity_number).string(3, level);
+        let logs_structured_json = self.random.chance(0.3);
+        let body = if logs_structured_json { self.structured_json_body(level, &message, service) } else { message };
+        record.message(5, &string_value(&body));
+        if self.random.chance(0.6) {
+            record.bytes(9, &self.random.bytes(16)).bytes(10, &self.random.bytes(8));
         }
-        if self.r.chance(0.6) {
-            record.bytes(9, &self.r.bytes(16)).bytes(10, &self.r.bytes(8));
+        record.string_attribute(6, "thread.name", &format!("pool-{}-thread-{}", self.random.between(1, 8), self.random.between(1, 32)));
+        record.string_attribute(
+            6,
+            "code.namespace",
+            &format!("com.clinic.{}.{}", service.replace('-', "."), self.random.pick(&["Handler", "Worker", "Repository", "Client", "Job"])),
+        );
+        if self.random.chance(0.5) {
+            record.string_attribute(6, "request.id", &uuid(&mut self.random));
         }
-        record.string_attribute(6, "thread.name", &format!("pool-{}-thread-{}", self.r.range(1, 8), self.r.range(1, 32)));
-        record.string_attribute(6, "code.namespace", &format!("com.clinic.{}.{}", service.replace('-', "."), self.r.pick(&["Handler", "Worker", "Repository", "Client", "Job"])));
-        if self.r.chance(0.5) {
-            record.string_attribute(6, "request.id", &self.r.uuid());
+        if self.random.chance(0.3) {
+            record.string_attribute(6, "tenant.id", &format!("clinic-{:03}", self.random.below(120)));
         }
-        if self.r.chance(0.3) {
-            record.string_attribute(6, "tenant.id", &format!("clinic-{:03}", self.r.below(120)));
-        }
-        if self.r.chance(0.1) {
-            let tags = [s(self.r.pick(&["scheduling", "billing", "labs"])), s(self.r.pick(&["v2", "beta"]))];
-            record.message(6, &kv("tags", &array(&tags)));
+        if self.random.chance(0.1) {
+            let tags = [
+                string_value(self.random.pick(&["scheduling", "billing", "labs"])),
+                string_value(self.random.pick(&["v2", "beta"])),
+            ];
+            record.message(6, &key_value("tags", &array_value(&tags)));
         }
         record
     }
@@ -648,17 +673,19 @@ mod tests {
 
     #[test]
     fn requests_are_otlp() {
-        let mut t = Traffic::new(1, DEFAULT_RATES);
+        let mut traffic = Traffic::new(1, DEFAULT_PHI_RATES);
         for _ in 0..20 {
-            let (_, body) = t.request(20);
+            let (_, body) = traffic.request(20);
             assert!(body.len() > 100);
         }
     }
 
     #[test]
-    fn the_generator_is_seeded() {
-        let a: Vec<u64> = { let mut r = Rng::new(7); (0..4).map(|_| r.next()).collect() };
-        let b: Vec<u64> = { let mut r = Rng::new(7); (0..4).map(|_| r.next()).collect() };
-        assert_eq!(a, b);
+    fn the_same_seed_gives_the_same_traffic() {
+        let requests = |seed| {
+            let mut traffic = Traffic::new(seed, DEFAULT_PHI_RATES);
+            (0..4).map(|_| traffic.request(10).1).collect::<Vec<_>>()
+        };
+        assert_eq!(requests(7), requests(7));
     }
 }

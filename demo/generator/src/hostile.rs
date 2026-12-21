@@ -1,85 +1,77 @@
-//! Hand-made protobuf that hides PHI from a proxy that reads OTLP naively.
-//!
-//! Each trick is a well-formed message that an OTLP decoder accepts. Each plants PHI of its own
-//! synthetic patient, `synth::HOSTILE_BASE` plus the trick's place in `synth::TRICKS`, so a leak
-//! report says which one got through.
-//!
-//! - `unknown`: a field number that OTLP doesn't define, holding PHI. A decoder keeps or skips
-//!   it, and a proxy that forwards bytes forwards it.
-//! - `dup-value`: an attribute whose `value` appears twice. Protobuf takes the last, so an
-//!   allowed key's `GET` becomes an SSN.
-//! - `dup-key`: an attribute whose `key` appears twice. The first is allowed, and the last,
-//!   which a decoder takes, is `patient.mrn`.
-//! - `nested`: PHI 32 maps deep under an allowed key.
-//! - `in-value`: PHI in the value of an allowed key, as sloppy instrumentation writes it.
-//!
-//! The messages are appended to an encoded request. Protobuf concatenation appends to repeated
-//! fields, so this adds one more `ResourceSpans`.
-
 use otlp::Message;
-use synth::{Patient, HOSTILE_BASE, TRICKS};
+use synth::telemetry::{key_value, map_value, span_kind, string_value};
+use synth::HostileTrick;
 
-use crate::{kv, map, now_nanos, resource, s};
+use crate::{now_nanos, resource};
 
-/// A field number that OTLP's `Span` doesn't define.
-const UNKNOWN: u64 = 4242;
+const FIELD_NUMBER_OTLP_SPANS_DO_NOT_DEFINE: u64 = 4242;
+const NESTING_DEPTH_FOR_THE_NESTED_TRICK: usize = 32;
 
-fn patient(run: u32, batch: u64, trick: &str) -> Patient {
-    let mut at = 0;
-    for (i, t) in TRICKS.iter().enumerate() {
-        if *t == trick {
-            at = i as u32;
-        }
-    }
-    Patient::new(run, batch, HOSTILE_BASE + at)
+struct HostileTrace {
+    trace_id: Vec<u8>,
+    batch: u64,
+    now: u64,
 }
 
-/// Bytes to append to an `ExportTraceServiceRequest`: one `ResourceSpans` with a span per trick.
-pub fn resource_spans(run: u32, batch: u64) -> Vec<u8> {
-    let now = now_nanos();
-    // A trace of its own for each run and batch.
-    let run_bytes = run.to_be_bytes();
-    let trace_id: Vec<u8> = (0..16u8).map(|i| run_bytes[(i % 4) as usize] ^ (batch as u8) ^ i ^ 0x5a).collect();
-    let span = |index: u8, attributes: &[Message], extra: &[u8]| {
-        let mut m = Message::new();
-        m.bytes(1, &trace_id)
-            .bytes(2, &[0x11, 0x22, 0x33, 0x44, 0x55, 0x66, batch as u8, index + 1])
+impl HostileTrace {
+    fn span(&self, trick: HostileTrick, attributes: &[Message], whole_fields_appended: &[u8]) -> Message {
+        let position = HostileTrick::ALL.iter().position(|each| *each == trick).unwrap_or(0) as u8;
+        let mut span = Message::new();
+        span.bytes(1, &self.trace_id)
+            .bytes(2, &[0x11, 0x22, 0x33, 0x44, 0x55, 0x66, self.batch as u8, position + 1])
             .string(5, "GET /patients/{id}/labs")
-            .varint(6, 2)
-            .fixed64(7, now - 50_000_000)
-            .fixed64(8, now);
-        for a in attributes {
-            m.message(9, a);
+            .varint(6, span_kind::SERVER)
+            .fixed64(7, self.now - 50_000_000)
+            .fixed64(8, self.now);
+        for attribute in attributes {
+            span.message(9, attribute);
         }
-        m.raw(extra);
-        m
-    };
+        span.raw(whole_fields_appended);
+        span
+    }
+}
+
+fn trace_id_of_run_and_batch(run: u32, batch: u64) -> Vec<u8> {
+    let run_bytes = run.to_be_bytes();
+    (0..16u8).map(|index| run_bytes[(index % 4) as usize] ^ (batch as u8) ^ index ^ 0x5a).collect()
+}
+
+pub fn resource_spans(run: u32, batch: u64) -> Vec<u8> {
+    let trace = HostileTrace { trace_id: trace_id_of_run_and_batch(run, batch), batch, now: now_nanos() };
+    let patient = |trick: HostileTrick| trick.patient(run, batch);
+    let allowed_method = || key_value("http.request.method", &string_value("GET"));
     let mut scope_spans = Message::new();
 
-    let mut unknown = Message::new();
-    unknown.string(UNKNOWN, &patient(run, batch, "unknown").name());
-    scope_spans.message(2, &span(0, &[kv("http.request.method", &s("GET"))], &unknown.into_bytes()));
+    let mut unknown_field = Message::new();
+    unknown_field.string(FIELD_NUMBER_OTLP_SPANS_DO_NOT_DEFINE, &patient(HostileTrick::UnknownField).full_name());
+    scope_spans.message(2, &trace.span(HostileTrick::UnknownField, &[allowed_method()], &unknown_field.into_bytes()));
 
-    let mut pair = Message::new();
-    pair.string(1, "http.request.method").message(2, &s("GET")).message(2, &s(&patient(run, batch, "dup-value").ssn));
-    scope_spans.message(2, &span(1, &[pair], &[]));
+    let mut value_twice = Message::new();
+    value_twice
+        .string(1, "http.request.method")
+        .message(2, &string_value("GET"))
+        .message(2, &string_value(&patient(HostileTrick::DuplicateValue).social_security_number));
+    scope_spans.message(2, &trace.span(HostileTrick::DuplicateValue, &[value_twice], &[]));
 
-    let mut pair = Message::new();
-    pair.string(1, "http.request.method").string(1, "patient.mrn").message(2, &s(&patient(run, batch, "dup-key").mrn));
-    scope_spans.message(2, &span(2, &[pair], &[]));
+    let mut key_twice = Message::new();
+    key_twice
+        .string(1, "http.request.method")
+        .string(1, "patient.mrn")
+        .message(2, &string_value(&patient(HostileTrick::DuplicateKey).medical_record_number));
+    scope_spans.message(2, &trace.span(HostileTrick::DuplicateKey, &[key_twice], &[]));
 
-    let mut deep = s(&patient(run, batch, "nested").name());
-    for _ in 0..32 {
-        deep = map(&[kv("mrn", &deep)]);
+    let mut deeply_nested = string_value(&patient(HostileTrick::DeeplyNested).full_name());
+    for _ in 0..NESTING_DEPTH_FOR_THE_NESTED_TRICK {
+        deeply_nested = map_value(&[key_value("mrn", &deeply_nested)]);
     }
-    scope_spans.message(2, &span(3, &[kv("lab.panel", &deep)], &[]));
+    scope_spans.message(2, &trace.span(HostileTrick::DeeplyNested, &[key_value("lab.panel", &deeply_nested)], &[]));
 
-    let route = format!("/patients/{}/labs", patient(run, batch, "in-value").mrn);
-    scope_spans.message(2, &span(4, &[kv("http.route", &s(&route))], &[]));
+    let route = format!("/patients/{}/labs", patient(HostileTrick::InAllowedValue).medical_record_number);
+    scope_spans.message(2, &trace.span(HostileTrick::InAllowedValue, &[key_value("http.route", &string_value(&route))], &[]));
 
-    let mut one = Message::new();
-    one.message(1, &resource(&format!("{run:08x}"))).message(2, &scope_spans);
+    let mut resource_spans = Message::new();
+    resource_spans.message(1, &resource(&format!("{run:08x}"))).message(2, &scope_spans);
     let mut request = Message::new();
-    request.message(1, &one);
+    request.message(1, &resource_spans);
     request.into_bytes()
 }

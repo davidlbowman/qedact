@@ -1,27 +1,14 @@
-# qedact's policy. Every string in every trace, log and metric is scanned for PHI and PII,
-# except where this file says otherwise.
-
 [keys]
-# Attributes whose whole value is redacted, whatever it holds: their names say they carry
-# identifiers, so qedact doesn't rely on detection for them. Each pattern must match the whole
-# key. Nested keys are matched alone: in `patient = {mrn = ...}`, both `patient` and `mrn` match.
 redact = [
-    # A key with one of these words as a dotted, dashed or underscored part of it. Plain
-    # `address` isn't one: `server.address` is a host name.
     '(?i)(.*[._-])?(patient|mrn|ssn|sin|dob|birth_?date|date_of_birth|email|e-?mail|phone|mobile|fax|(home|mailing|street|postal|billing|shipping)_?address|street|postal_?code|zip|first_?name|last_?name|full_?name|surname|member_?id|insurance|password|passwd|secret|token|api_?key|credentials?)([._-].*)?',
-    # A key that is just `address`, as in a JSON dump or a nested map.
     '(?i)address',
-    # OpenTelemetry's attributes for the user and their client.
     'enduser\..*',
     'user\.(id|name|full_name|email|hash)',
     'client\.(address|port)',
     'source\.address',
     'network\.peer\.address',
-    # Request and response headers that carry credentials or identities.
     '(?i)http\.(request|response)\.header\.(authorization|cookie|set-cookie|proxy-authorization|x-.*)',
 ]
-# Attributes left as they are. Only identity the deployment sets, never something the app writes:
-# an app can put PHI under any key it uses.
 skip = [
     'service\.(name|namespace|version|instance\.id)',
     'deployment\.environment(\.name)?',
@@ -29,47 +16,23 @@ skip = [
 ]
 
 [detect]
-# The lowest score that counts as a detection.
 score_threshold = 0.4
-# Text shorter than this isn't scanned.
 min_length = 3
-# Found but not redacted. Organizations aren't among HIPAA's identifiers, and they're the name
-# models' most frequent false positive: a clinic's own name, a vendor, a lab panel like `CMP`.
-# MISC is the general model's catch-all.
 ignore_entities = ["ORGANIZATION", "MISC"]
-# Speed. Most telemetry repeats a few hundred log lines and span names with different ids, so
-# the models read a line once per shape: a text whose digit runs, hex ids and UUIDs are swapped
-# for a mark is a template, and a text whose template was read reuses that reading, its hits
-# moved to where its own runs fall. `template_cache` templates are kept; 0 reads every text.
-# The gate, off unless `known_after` is set, passes by a text whose words all appeared in at
-# least `known_after` texts the models read, none of them inside an entity; it remembers
-# `words` words. The defaults, which this file leaves as they are:
-#   template_cache = 100000
-#   gate = { known_after = 0, words = 200000 }
 
 [detect.entity_thresholds]
-# A dotted name like `clinic.lab_results` scores 0.5 as a URL; a URL with a scheme scores 0.6.
 URL = 0.6
 
 [detect.keys]
-# Attribute keys are scanned too, but only for these: kinds with an unambiguous shape. A name
-# model's guess would rename the attribute, and keys rarely hold PHI.
 entities = ["EMAIL_ADDRESS", "US_SSN", "PHONE_NUMBER", "CREDIT_CARD", "IP_ADDRESS", "MEDICAL_RECORD_NUMBER", "US_HEALTH_INSURANCE_MEMBER_ID"]
 
-# Name models, which find what has no fixed shape: names, places, and dates and ids written
-# loosely. Each catches names the other misses. Paths are inside QEDACT_MODELS. A model's
-# `precision` is "int16", the default, which rounds its dense layers to 16-bit integers and is
-# faster, or "f32", exactly as trained.
 [[detect.models]]
-# Stanford's clinical de-identification model, trained on radiology reports. Presidio's
-# mapping, with its ids scaled down: the model calls many numbers ids.
 name = "stanford-deidentifier-base"
 path = "stanford-deidentifier-base"
 labels = { PATIENT = "PERSON", HCW = "PERSON", HOSPITAL = "LOCATION", VENDOR = "ORGANIZATION", DATE = "DATE_TIME", ID = "ID", PHONE = "PHONE_NUMBER" }
 low_scores = { ID = 0.4 }
 
 [[detect.models]]
-# A general model, trained on news, for names in prose that isn't clinical.
 name = "bert-base-NER"
 path = "dslim-bert-base-ner"
 labels = { PER = "PERSON", LOC = "LOCATION", ORG = "ORGANIZATION", MISC = "MISC" }

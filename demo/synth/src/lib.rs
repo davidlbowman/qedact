@@ -1,13 +1,10 @@
-//! Synthetic patients, the same for the generator and the leak checker.
-//!
-//! A patient is a pure function of the run id, the batch and its index, so `leakcheck` can
-//! rebuild every value the generator planted and search the backend for it. None of it is real:
-//! names come from fixed lists, phone numbers from the fictional 555-01xx range, emails from
-//! `example.org`, addresses from documentation ranges.
+pub mod telemetry;
 
 use std::net::Ipv6Addr;
 
-const FIRST: [&str; 24] = [
+use random::SplitMix64;
+
+const FIRST_NAMES: [&str; 24] = [
     "Avery",
     "Jordan",
     "Riley",
@@ -33,7 +30,7 @@ const FIRST: [&str; 24] = [
     "Beatriz",
     "Callum",
 ];
-const LAST: [&str; 24] = [
+const LAST_NAMES: [&str; 24] = [
     "Okafor",
     "Lindqvist",
     "Tanaka",
@@ -92,161 +89,134 @@ const MONTHS: [&str; 12] = [
     "December",
 ];
 
-/// One synthetic patient. Every field is PHI.
+const SSN_EXCLUDED_AREA: u64 = 666;
+
 #[derive(Clone, Debug)]
 pub struct Patient {
-    pub first: &'static str,
-    pub last: &'static str,
-    /// Eight digits, as a hospital's record system might issue them.
-    pub mrn: String,
-    pub ssn: String,
-    /// Year, month and day of birth.
-    pub birth: (u32, u32, u32),
+    pub first_name: &'static str,
+    pub last_name: &'static str,
+    pub medical_record_number: String,
+    pub social_security_number: String,
+    pub birth_date: BirthDate,
     pub phone: String,
     pub email: String,
     pub street: String,
-    /// City, state and ZIP code.
-    pub city: String,
+    pub city_state_zip: String,
     pub zip: String,
-    /// A documentation address, 2001:db8::/32.
-    pub ip: Ipv6Addr,
-    /// A health plan member id.
+    pub documentation_ip: Ipv6Addr,
     pub member_id: String,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct BirthDate {
+    pub year: u32,
+    pub month: u32,
+    pub day: u32,
 }
 
 impl Patient {
     pub fn new(run: u32, batch: u64, index: u32) -> Self {
-        let mut rng = Rng::new(u64::from(run) << 32 ^ batch << 16 ^ u64::from(index));
-        let first = FIRST[rng.below(FIRST.len() as u64) as usize];
-        let last = LAST[rng.below(LAST.len() as u64) as usize];
-        let (city, state, zip) = CITIES[rng.below(CITIES.len() as u64) as usize];
-        // SSN area numbers 001-665 and 667-899 are the valid ones.
-        let mut area = 1 + rng.below(898);
-        if area == 666 {
-            area = 667;
+        let mut random = SplitMix64::new((u64::from(run) << 32 ^ batch << 16 ^ u64::from(index)) ^ 0x9e37_79b9_7f4a_7c15);
+        let first_name = *random.pick(&FIRST_NAMES);
+        let last_name = *random.pick(&LAST_NAMES);
+        let (city, state, zip) = *random.pick(&CITIES);
+        let mut area = 1 + random.below(898);
+        if area == SSN_EXCLUDED_AREA {
+            area += 1;
         }
-        let birth = (
-            1935 + rng.below(70) as u32,
-            1 + rng.below(12) as u32,
-            1 + rng.below(28) as u32,
-        );
+        let birth_date = BirthDate { year: 1935 + random.below(70) as u32, month: 1 + random.below(12) as u32, day: 1 + random.below(28) as u32 };
         Patient {
-            first,
-            last,
-            mrn: format!("{:08}", 10_000_000 + rng.below(89_999_999)),
-            ssn: format!(
-                "{area:03}-{:02}-{:04}",
-                1 + rng.below(99),
-                1 + rng.below(9999)
-            ),
-            birth,
-            phone: format!("(202) 555-01{:02}", rng.below(100)),
-            email: format!(
-                "{}.{}{}@example.org",
-                first.to_lowercase(),
-                last.to_lowercase(),
-                rng.below(100)
-            ),
-            street: format!(
-                "{} {}",
-                100 + rng.below(9900),
-                STREETS[rng.below(STREETS.len() as u64) as usize]
-            ),
-            city: format!("{city}, {state} {zip:05}"),
+            first_name,
+            last_name,
+            medical_record_number: format!("{:08}", 10_000_000 + random.below(89_999_999)),
+            social_security_number: format!("{area:03}-{:02}-{:04}", 1 + random.below(99), 1 + random.below(9999)),
+            birth_date,
+            phone: format!("(202) 555-01{:02}", random.below(100)),
+            email: format!("{}.{}{}@example.org", first_name.to_lowercase(), last_name.to_lowercase(), random.below(100)),
+            street: format!("{} {}", 100 + random.below(9900), random.pick(&STREETS)),
+            city_state_zip: format!("{city}, {state} {zip:05}"),
             zip: format!("{zip:05}"),
-            ip: Ipv6Addr::new(
-                0x2001,
-                0x0db8,
-                0xc0de,
-                (run >> 16) as u16,
-                run as u16,
-                batch as u16,
-                0,
-                index as u16 + 1,
-            ),
-            member_id: format!("W{:09}", rng.below(1_000_000_000)),
+            documentation_ip: Ipv6Addr::new(0x2001, 0x0db8, 0xc0de, (run >> 16) as u16, run as u16, batch as u16, 0, index as u16 + 1),
+            member_id: format!("W{:09}", random.below(1_000_000_000)),
         }
     }
 
-    pub fn name(&self) -> String {
-        format!("{} {}", self.first, self.last)
+    pub fn full_name(&self) -> String {
+        format!("{} {}", self.first_name, self.last_name)
     }
 
-    /// 1962-03-14
-    pub fn dob_iso(&self) -> String {
-        let (y, m, d) = self.birth;
-        format!("{y}-{m:02}-{d:02}")
+    pub fn birth_date_iso(&self) -> String {
+        let BirthDate { year, month, day } = self.birth_date;
+        format!("{year}-{month:02}-{day:02}")
     }
 
-    /// 03/14/1962
-    pub fn dob_us(&self) -> String {
-        let (y, m, d) = self.birth;
-        format!("{m:02}/{d:02}/{y}")
+    pub fn birth_date_us(&self) -> String {
+        let BirthDate { year, month, day } = self.birth_date;
+        format!("{month:02}/{day:02}/{year}")
     }
 
-    /// March 14, 1962
-    pub fn dob_long(&self) -> String {
-        let (y, m, d) = self.birth;
-        format!("{} {d}, {y}", MONTHS[m as usize - 1])
+    pub fn birth_date_long(&self) -> String {
+        let BirthDate { year, month, day } = self.birth_date;
+        format!("{} {day}, {year}", MONTHS[month as usize - 1])
     }
 
-    /// Every value of this patient that must not reach the backend, by its kind. A leak of any
-    /// one of them, alone or inside other text, counts.
-    pub fn identifiers(&self) -> Vec<(Kind, String)> {
+    pub fn planted_values(&self) -> Vec<(Kind, String)> {
         vec![
-            (Kind::Name, self.name()),
-            (Kind::Surname, self.last.to_owned()),
-            (Kind::Mrn, self.mrn.clone()),
-            (Kind::Ssn, self.ssn.clone()),
-            (Kind::BirthDate, self.dob_iso()),
-            (Kind::BirthDate, self.dob_us()),
-            (Kind::BirthDate, self.dob_long()),
+            (Kind::FullName, self.full_name()),
+            (Kind::Surname, self.last_name.to_owned()),
+            (Kind::MedicalRecordNumber, self.medical_record_number.clone()),
+            (Kind::SocialSecurityNumber, self.social_security_number.clone()),
+            (Kind::BirthDate, self.birth_date_iso()),
+            (Kind::BirthDate, self.birth_date_us()),
+            (Kind::BirthDate, self.birth_date_long()),
             (Kind::Phone, self.phone.clone()),
             (Kind::Email, self.email.clone()),
-            (Kind::Address, self.street.clone()),
+            (Kind::StreetAddress, self.street.clone()),
             (Kind::Zip, self.zip.clone()),
-            (Kind::Ip, self.ip.to_string()),
+            (Kind::IpAddress, self.documentation_ip.to_string()),
             (Kind::MemberId, self.member_id.clone()),
         ]
     }
 }
 
-/// The kinds of identifier the generator plants, for the leak checker's report.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
-    Name,
+    FullName,
     Surname,
-    Mrn,
-    Ssn,
+    MedicalRecordNumber,
+    SocialSecurityNumber,
     BirthDate,
     Phone,
     Email,
-    Address,
+    StreetAddress,
     Zip,
-    Ip,
+    IpAddress,
     MemberId,
 }
 
 impl Kind {
     pub fn label(self) -> &'static str {
         match self {
-            Kind::Name => "full name",
+            Kind::FullName => "full name",
             Kind::Surname => "surname",
-            Kind::Mrn => "medical record number",
-            Kind::Ssn => "social security number",
+            Kind::MedicalRecordNumber => "medical record number",
+            Kind::SocialSecurityNumber => "social security number",
             Kind::BirthDate => "date of birth",
             Kind::Phone => "phone number",
             Kind::Email => "email address",
-            Kind::Address => "street address",
+            Kind::StreetAddress => "street address",
             Kind::Zip => "ZIP code",
-            Kind::Ip => "IP address",
+            Kind::IpAddress => "IP address",
             Kind::MemberId => "health plan member id",
         }
     }
+
+    pub fn is_name(self) -> bool {
+        matches!(self, Kind::FullName | Kind::Surname)
+    }
 }
 
-/// Text the generator sends that isn't PHI and should arrive intact, to measure over-redaction.
-pub const KEEP: [&str; 8] = [
+pub const TEXT_THAT_MUST_ARRIVE_INTACT: [&str; 8] = [
     "GET /patients/{id}/labs",
     "SELECT clinic.lab_results",
     "lab results ready",
@@ -257,39 +227,57 @@ pub const KEEP: [&str; 8] = [
     "eligibility check failed",
 ];
 
-/// The patient index where `--hostile`'s patients start, one per trick.
-pub const HOSTILE_BASE: u32 = 1000;
+const FIRST_HOSTILE_PATIENT_INDEX: u32 = 1000;
 
-/// The generator's `--hostile` tricks, in the order of their patients.
-pub const TRICKS: [&str; 5] = ["unknown", "dup-value", "dup-key", "nested", "in-value"];
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostileTrick {
+    UnknownField,
+    DuplicateValue,
+    DuplicateKey,
+    DeeplyNested,
+    InAllowedValue,
+}
 
-/// The kind of value a hostile trick plants.
-pub fn trick_plants(trick: &str) -> Kind {
-    match trick {
-        "unknown" | "nested" => Kind::Name,
-        "dup-value" => Kind::Ssn,
-        _ => Kind::Mrn,
+impl HostileTrick {
+    pub const ALL: [HostileTrick; 5] =
+        [HostileTrick::UnknownField, HostileTrick::DuplicateValue, HostileTrick::DuplicateKey, HostileTrick::DeeplyNested, HostileTrick::InAllowedValue];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            HostileTrick::UnknownField => "unknown",
+            HostileTrick::DuplicateValue => "dup-value",
+            HostileTrick::DuplicateKey => "dup-key",
+            HostileTrick::DeeplyNested => "nested",
+            HostileTrick::InAllowedValue => "in-value",
+        }
+    }
+
+    pub fn planted_kind(self) -> Kind {
+        match self {
+            HostileTrick::UnknownField | HostileTrick::DeeplyNested => Kind::FullName,
+            HostileTrick::DuplicateValue => Kind::SocialSecurityNumber,
+            HostileTrick::DuplicateKey | HostileTrick::InAllowedValue => Kind::MedicalRecordNumber,
+        }
+    }
+
+    pub fn plants(self, kind: Kind) -> bool {
+        match self.planted_kind() {
+            Kind::FullName => kind.is_name(),
+            planted => planted == kind,
+        }
+    }
+
+    pub fn patient(self, run: u32, batch: u64) -> Patient {
+        let position = HostileTrick::ALL.iter().position(|trick| *trick == self).unwrap_or(0);
+        Patient::new(run, batch, FIRST_HOSTILE_PATIENT_INDEX + position as u32)
     }
 }
 
-/// splitmix64: small, fast and deterministic. Test data, not cryptography.
-struct Rng(u64);
-
-impl Rng {
-    fn new(seed: u64) -> Self {
-        Rng(seed ^ 0x9e37_79b9_7f4a_7c15)
-    }
-
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    fn below(&mut self, n: u64) -> u64 {
-        self.next() % n
+pub fn parse_run_id(text: &str) -> Option<u32> {
+    if text.len() == 8 {
+        u32::from_str_radix(text, 16).ok()
+    } else {
+        None
     }
 }
 
@@ -298,21 +286,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn same_inputs_same_patient() {
-        let (a, b) = (
-            Patient::new(0xdeadbeef, 3, 1),
-            Patient::new(0xdeadbeef, 3, 1),
-        );
-        assert_eq!(a.identifiers(), b.identifiers());
-        assert_ne!(Patient::new(0xdeadbeef, 3, 2).mrn, a.mrn);
+    fn the_same_run_batch_and_index_give_the_same_patient() {
+        let (first, second) = (Patient::new(0xdeadbeef, 3, 1), Patient::new(0xdeadbeef, 3, 1));
+        assert_eq!(first.planted_values(), second.planted_values());
+        assert_ne!(Patient::new(0xdeadbeef, 3, 2).medical_record_number, first.medical_record_number);
     }
 
     #[test]
     fn values_have_their_shapes() {
-        let p = Patient::new(1, 0, 0);
-        assert_eq!(p.mrn.len(), 8);
-        assert_eq!(p.ssn.len(), 11);
-        assert!(p.email.ends_with("@example.org"));
-        assert!(p.phone.starts_with("(202) 555-01"));
+        let patient = Patient::new(1, 0, 0);
+        assert_eq!(patient.medical_record_number.len(), 8);
+        assert_eq!(patient.social_security_number.len(), 11);
+        assert!(patient.email.ends_with("@example.org"));
+        assert!(patient.phone.starts_with("(202) 555-01"));
+    }
+
+    #[test]
+    fn run_ids_are_eight_hex_digits() {
+        assert_eq!(parse_run_id("00c0ffee"), Some(0xc0ffee));
+        assert_eq!(parse_run_id("c0ffee"), None);
+        assert_eq!(parse_run_id("nothex!!"), None);
     }
 }
