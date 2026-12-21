@@ -1,9 +1,9 @@
 mod hostile;
 
-use std::io::Read;
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crypto::rng::random_bytes;
 use cli::{environment, environment_number, environment_switch, fail, Flags};
 use http::{Client, Headers, Url};
 use otlp::build::{logs_request, traces_request, Attributes, Event, LogRecord, Resource, Scope, Severity, Span, SpanKind, StatusCode, Value};
@@ -54,7 +54,7 @@ fn parse_options() -> Options {
 
 fn main() {
     let options = parse_options();
-    let run = options.run_id.clone().unwrap_or_else(|| format!("{:08x}", random_u64() as u32));
+    let run = options.run_id.clone().unwrap_or_else(|| format!("{:08x}", random_u32()));
     let Some(run_number) = synth::parse_run_id(&run) else { fail("the run id must be eight hex digits") };
     let url = Url::parse(&options.endpoint).unwrap_or_else(|error| fail(&error));
     let client = Client::new(&url, Duration::from_secs(30));
@@ -301,22 +301,8 @@ pub(crate) fn resource(run: &str) -> Resource {
     resource
 }
 
-fn random_bytes(count: usize) -> Vec<u8> {
-    let mut bytes = vec![0u8; count];
-    let read = std::fs::File::open("/dev/urandom").and_then(|mut file| file.read_exact(&mut bytes));
-    if read.is_err() {
-        let mut xorshift = now_nanos() | 1;
-        for byte in bytes.iter_mut() {
-            xorshift ^= xorshift << 13;
-            xorshift ^= xorshift >> 7;
-            xorshift ^= xorshift << 17;
-            *byte = xorshift as u8;
-        }
-    }
-    bytes
-}
-
-fn random_u64() -> u64 {
-    let bytes = random_bytes(8);
-    u64::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7]])
+fn random_u32() -> u32 {
+    let mut bytes = [0u8; 4];
+    crypto::rng::fill(&mut bytes);
+    u32::from_le_bytes(bytes)
 }

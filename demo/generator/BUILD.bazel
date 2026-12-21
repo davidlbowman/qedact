@@ -4,5 +4,5 @@ rattle_binary(
     name = "generator",
     srcs = glob(["src/*.rs"]),
     o3 = True,
-    deps = ["//demo/cli", "//demo/synth", "//io/http", "//io/otlp", "@rattle//library/std"],
+    deps = ["//demo/cli", "//demo/synth", "//io/crypto", "//io/http", "//io/otlp", "@rattle//library/std"],
 )
