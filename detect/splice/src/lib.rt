@@ -1,6 +1,6 @@
 #![targets("x86_64-linux")]
 
-ghost { from native.List use get_elem? };
+ghost { from native.List use get_elem?, get_or };
 #![total]
 
 pub fn fits(pieces: &[(usize, usize, Vec<u8>)], text_length: usize) -> bool
@@ -19,6 +19,11 @@ pub fn fits(pieces: &[(usize, usize, Vec<u8>)], text_length: usize) -> bool
 pub fn splice(text: &[u8], pieces: &[(usize, usize, Vec<u8>)]) -> Vec<u8>
     requires { specs.fits 0 (length text.now) pieces.now ≡ true }
     ensures { result ≡ specs.splice_from text.now 0 pieces.now }
+    ensures hides_every_byte_it_replaces {
+        (other : List ℕ) → length other ≡ length text.now
+        → ((position : ℕ) → specs.outside position pieces.now ≡ true → get_or other position 0 ≡ get_or text.now position 0)
+        → result ≡ specs.splice_from other 0 pieces.now
+    }
 {
     let mut spliced = Vec::new();
     let mut position = 0;

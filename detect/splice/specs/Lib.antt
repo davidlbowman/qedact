@@ -32,3 +32,7 @@ merge (span ∷ rest) = merge_into span rest
 abbrev pub covered : ℕ → ℕ → List (ℕ × ℕ) → Bool
 covered start end [] = false
 covered start end (span ∷ rest) = (leb span.0 start && leb end span.1) || covered start end rest
+
+abbrev pub outside : ℕ → List Piece → Bool
+outside position [] = true
+outside position (piece ∷ rest) = (ltb position piece.0 || leb piece.1 position) && outside position rest
