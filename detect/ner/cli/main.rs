@@ -1,12 +1,12 @@
 //! Finds entities in text with a model directory, for checks against Hugging Face and timing.
 //!
-//! `cli --model DIR [--aggregation simple|max] [--tokens | --bench]` reads JSON strings from
+//! `cli --model DIR [--aggregation simple|max] [--precision f32|int16] [--tokens | --bench]` reads JSON strings from
 //! stdin, one per line, and prints one JSON object per line: `{"entities": [{"start", "end",
 //! "label", "score"}, ...]}`, with byte offsets. `--tokens` adds each token's id, offsets and
 //! logits. `--bench` prints timings instead: loading, then the best of three rounds of each text alone,
-//! and of batches of 32.
+//! and of batches of 4 and 32.
 
-use ner::{Aggregation, Entity, Model};
+use ner::{Aggregation, Entity, Model, Precision};
 use std::io::{BufRead, Write};
 use std::time::Instant;
 
@@ -15,15 +15,23 @@ fn main() {
     let flag = |name: &str| args.iter().any(|a| a == name);
     let value = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
     let Some(dir) = value("--model") else {
-        eprintln!("usage: cli --model DIR [--aggregation simple|max] [--tokens | --bench] < lines of JSON strings");
+        eprintln!("usage: cli --model DIR [--aggregation simple|max] [--precision f32|int16] [--tokens | --bench] < lines of JSON strings");
         std::process::exit(2);
     };
     let started = Instant::now();
+    let precision = match value("--precision").as_deref() {
+        None | Some("f32") => Precision::F32,
+        Some("int16") => Precision::Int16,
+        Some(other) => {
+            eprintln!("unknown precision {other}: f32 or int16");
+            std::process::exit(2);
+        }
+    };
     let loaded = match value("--aggregation").as_deref() {
-        Some("simple") => Model::load_with(&dir, Aggregation::Simple),
-        Some("max") => Model::load_with(&dir, Aggregation::Max),
+        Some("simple") => Model::open(&dir, Some(Aggregation::Simple), precision),
+        Some("max") => Model::open(&dir, Some(Aggregation::Max), precision),
         Some(other) => Err(format!("unknown aggregation {other}")),
-        None => Model::load(&dir),
+        None => Model::open(&dir, None, precision),
     };
     let model = match loaded {
         Ok(model) => model,
@@ -98,6 +106,8 @@ fn bench(model: &Model, texts: &[String], load_seconds: f64) {
     };
     let alone = best(&|| refs.iter().for_each(|text| drop(model.entities(text))));
     println!("one at a time: {alone:.1} ms per text, over {} texts", texts.len());
+    let small = best(&|| refs.chunks(4).for_each(|batch| drop(model.entities_batch(batch))));
+    println!("in batches of 4: {small:.2} ms per text");
     let batched = best(&|| refs.chunks(32).for_each(|batch| drop(model.entities_batch(batch))));
-    println!("in batches of 32: {batched:.1} ms per text");
+    println!("in batches of 32: {batched:.2} ms per text");
 }

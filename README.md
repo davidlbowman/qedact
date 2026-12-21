@@ -51,8 +51,15 @@ It **fails closed**. A request it can't read gets a 400, or INVALID_ARGUMENT ove
 - [`dslim/bert-base-NER`](https://huggingface.co/dslim/bert-base-NER) is a general model, trained on news.
 
 `detect/ner` runs them. It has the WordPiece tokenizer, the encoder on AVX2, Hugging Face's aggregation, and the spaCy token boundaries Presidio uses.
-- On 394 test texts, its tokens match transformers exactly, and its scores are within 1e-5.
-- A 40-word log line takes about 17 ms in a batch.
+- On 394 test texts its tokens match transformers exactly. At full precision (`f32`), its scores are within 1e-5.
+- By default its dense layers use 16-bit integers, which is faster. Entities still match transformers on 98.7% of the texts, and the evaluation's leak rate is unchanged.
+- A log line takes about 3 ms of model time in a batch of 32.
+
+**The models read each kind of line once.** Telemetry repeats a few hundred log lines and span names with different ids in them. So qedact swaps each text's digit runs, hex ids and UUIDs for a mark, which gives its *template*. A template the models have read reuses that reading, with its hits moved to where the text's own ids fall. The pattern recognizers still read every text in full.
+- On realistic synthetic traffic, about 1 lettered text in 50 reaches the models.
+- Concurrent requests share one model batch.
+- Throughput end to end rose 28–43×: from about 270 to 7,600–12,700 texts a second on 32 cores. Median latency fell from 1.3 s to 47 ms.
+- `demo/loadtest` measures this, against the engine or a running qedact.
 
 **Presidio's recognizers** are ported to `detect/patterns`:
 - emails, checked against the Public Suffix List;
@@ -79,6 +86,27 @@ Context words raise scores, as Presidio's enhancer does. The port was compared w
 - the score thresholds;
 - the models and how their labels map to entities;
 - which detections are ignored. By default these are organizations, which aren't among HIPAA's identifiers and are the models' most common false positive.
+
+### How much it catches
+
+`demo/eval` holds 3,000 labeled synthetic texts written apart from the demo's generator, a third of them telemetry with no PHI. On its held-out test set:
+
+| | |
+|---|---|
+| Labeled values that leak (not wholly redacted) | **11.9%**: 7.0% missed, 4.9% partly covered |
+| Of names | 9.8% |
+| Of phone numbers, emails, SSNs, IPs, ZIP codes, cards | under 1% |
+| Of locations | 24%, all partial: a street number or suite left behind |
+| Of MRNs and member ids in unusual shapes | 25–45% |
+| False alarms | 555 per 1,000 texts, 206 of them event timestamps |
+
+The weak spots are:
+- names in non-Latin scripts;
+- identifiers whose shape the recognizers don't know, even after a key like `mrn=`;
+- usernames in paths;
+- street numbers.
+
+Run `bazel run //demo/eval:eval -- --policy … --compare demo/eval/baseline-test.json` to see what a change does.
 
 ### What is proved
 
@@ -186,7 +214,7 @@ The canonical rewrite catches all five. Nesting is bounded without recursion, so
 - **Narrow the network paths.** Apps reach only qedact, and only qedact reaches the egress. `compose.yaml` does this with two networks.
 - **No fallback route.** Give apps no route around qedact. If it's down, telemetry queues and then drops rather than leaking.
 - **Size it for your volume.**
-  - Detection takes about 17 ms of CPU per new text, spread over every core.
+  - Templates make repeated lines nearly free. A line of a new shape takes a few ms of model time, spread over every core.
   - `QEDACT_THREADS` sets how many connections are served at once, and `NER_THREADS` how many threads the models use.
   - The cache absorbs repeated text, such as span names and templated messages.
 - **Start in flag mode,** check the findings for false positives, adjust `qedact.toml` and the MRN recognizer, then switch to `redact`.
@@ -194,7 +222,7 @@ The canonical rewrite catches all five. Nesting is bounded without recursion, so
 
 ## What it doesn't do
 
-- **It can miss PHI.** NER models miss some names, especially unusual ones, names in short fragments, and names in languages other than English. Patterns miss identifiers with unexpected shapes. Measure it on your own data: point the leak checker's approach at samples of your telemetry.
+- **It misses PHI.** On the evaluation's held-out set, 11.9% of labeled values aren't wholly redacted; see [how much it catches](#how-much-it-catches). NER models miss some names, especially in non-Latin scripts, lone surnames and lowercase fragments. Patterns miss identifiers with unexpected shapes. Measure it on your own data: label samples of your telemetry the way `demo/eval` does.
 - **It can redact things that aren't PHI.** Examples are a product named after a person, or a number that looks like an MRN. Flag mode exists to find these before enforcing.
 - **It doesn't scan everything.**
   - Numbers aren't scanned. An MRN logged as an integer is caught only by key rules.
@@ -241,6 +269,7 @@ demo/            the test harness
   leakcheck/       searches the backend for anything that leaked
   synth/           the synthetic patients both of those share
   eval/            a labeled, held-out corpus and scorer: leak rate, false alarms
+  loadtest/        realistic traffic, against the engine or a running qedact
 deploy/grafana/  the dashboard and alert
 scripts/         build, fetch the models, run the leak check, build Rattle
 compose.yaml     the demo stack

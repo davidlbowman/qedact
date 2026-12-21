@@ -1,0 +1,16 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+# Load tests for qedact on synthetic clinic telemetry: the detector in process, or a running
+# qedact over HTTP, and a sink to stand in for its upstream. See src/main.rs.
+rattle_binary(
+    name = "loadtest",
+    srcs = glob(["src/*.rs"]),
+    o3 = True,
+    deps = [
+        "//detect/engine",
+        "//io/http",
+        "//io/json",
+        "//io/otlp",
+        "@rattle//library/std",
+    ],
+)

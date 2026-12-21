@@ -15,6 +15,7 @@ mod tables;
 mod tokenizer;
 
 use bert::{Bert, Config};
+pub use linear::Precision;
 use tokenizer::{Piece, Tokenizer};
 
 /// Tokens that windows of a long text share with their neighbours.
@@ -68,15 +69,22 @@ impl Model {
     /// Loads the model in `dir`. Labels with `B-` and `I-` prefixes get `Aggregation::Simple`,
     /// and plain labels `Aggregation::Max`, as the two models that Presidio ran were set up.
     pub fn load(dir: &str) -> Result<Model, String> {
-        Model::open(dir, None)
+        Model::open(dir, None, Precision::F32)
     }
 
     /// Loads the model in `dir`, to aggregate its predictions as `aggregation` says.
     pub fn load_with(dir: &str, aggregation: Aggregation) -> Result<Model, String> {
-        Model::open(dir, Some(aggregation))
+        Model::open(dir, Some(aggregation), Precision::F32)
     }
 
-    fn open(dir: &str, aggregation: Option<Aggregation>) -> Result<Model, String> {
+    /// Loads the model in `dir`, with its dense layers' weights in `precision`, and its
+    /// aggregation as `load` chooses it.
+    pub fn load_in(dir: &str, precision: Precision) -> Result<Model, String> {
+        Model::open(dir, None, precision)
+    }
+
+    /// The same, with the aggregation given, if it is.
+    pub fn open(dir: &str, aggregation: Option<Aggregation>, precision: Precision) -> Result<Model, String> {
         let read = |name: &str| std::fs::read_to_string(format!("{dir}/{name}")).map_err(|e| format!("{dir}/{name}: {e}"));
         let config = Config::parse(&read("config.json")?).map_err(|e| format!("{dir}/config.json: {e}"))?;
         let tokenizer = Tokenizer::new(&read("vocab.txt")?).map_err(|e| format!("{dir}/vocab.txt: {e}"))?;
@@ -84,7 +92,7 @@ impl Model {
         let aggregation = aggregation.unwrap_or(if prefixed { Aggregation::Simple } else { Aggregation::Max });
         let threads = parallel::threads();
         let tensors = safetensors::Tensors::read(&format!("{dir}/model.safetensors"))?;
-        let bert = Bert::load(&tensors, config, threads).map_err(|e| format!("{dir}/model.safetensors: {e}"))?;
+        let bert = Bert::load(&tensors, config, threads, precision).map_err(|e| format!("{dir}/model.safetensors: {e}"))?;
         let words = if aggregation == Aggregation::Max { Some(spacy::Tokenizer::new()) } else { None };
         Ok(Model { bert, tokenizer, aggregation, words, threads })
     }
@@ -237,16 +245,19 @@ mod tests {
             ),
         ];
         for (name, ids, expected) in cases {
-            let model = Model::load(&format!("{models}/{name}")).unwrap();
-            let found: Vec<u32> = model.tokens(text).iter().map(|t| t.id).collect();
-            assert_eq!(found, ids, "{name}");
-            let entities = model.entities(text);
-            assert_eq!(entities.len(), expected.len(), "{name}: {entities:?}");
-            for (e, x) in entities.iter().zip(&expected) {
-                assert_eq!((e.start, e.end, &e.label), (x.start, x.end, &x.label), "{name}");
-                assert!((e.score - x.score).abs() < 1e-3, "{name}: {e:?}");
+            // In 16-bit integers, the same entities, with scores a little off.
+            for (precision, tolerance) in [(Precision::F32, 1e-3), (Precision::Int16, 1e-2)] {
+                let model = Model::load_in(&format!("{models}/{name}"), precision).unwrap();
+                let found: Vec<u32> = model.tokens(text).iter().map(|t| t.id).collect();
+                assert_eq!(found, ids, "{name}");
+                let entities = model.entities(text);
+                assert_eq!(entities.len(), expected.len(), "{name} {precision:?}: {entities:?}");
+                for (e, x) in entities.iter().zip(&expected) {
+                    assert_eq!((e.start, e.end, &e.label), (x.start, x.end, &x.label), "{name} {precision:?}");
+                    assert!((e.score - x.score).abs() < tolerance, "{name} {precision:?}: {e:?}");
+                }
+                assert_eq!(model.entities_batch(&[text, "", text]), vec![entities.clone(), Vec::new(), entities], "{name} {precision:?}");
             }
-            assert_eq!(model.entities_batch(&[text, "", text]), vec![entities.clone(), Vec::new(), entities], "{name}");
         }
     }
 }

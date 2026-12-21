@@ -13,6 +13,9 @@ pub struct Model {
     pub labels: Vec<(String, String)>,
     /// Labels whose scores are scaled down, by how much.
     pub low_scores: Vec<(String, f64)>,
+    /// Its dense layers' arithmetic: `int16`, rounded to 16-bit integers, faster and half the
+    /// size; or `f32`, exactly as trained.
+    pub precision: ner::Precision,
 }
 
 pub struct Policy {
@@ -24,6 +27,14 @@ pub struct Policy {
     key_entities: Vec<String>,
     pub min_length: usize,
     pub models: Vec<Model>,
+    /// Templates whose name-model detections are kept; 0 turns templates off.
+    pub template_cache: usize,
+    /// The gate: how many texts the models must have read a word in, without finding an entity
+    /// there, before it is known; 0, the default, turns the gate off. On dev it let one more
+    /// medical record number through, and on the load test it saved no reads over templates.
+    pub known_after: usize,
+    /// The words the gate remembers.
+    pub gate_words: usize,
 }
 
 fn strings(v: Option<&Value>, what: &str) -> Result<Vec<String>, String> {
@@ -79,7 +90,7 @@ impl Policy {
         let keys = file.get("keys");
         known(keys, "[keys]", &["redact", "skip"])?;
         let detect = file.get("detect");
-        known(detect, "[detect]", &["score_threshold", "min_length", "ignore_entities", "entity_thresholds", "keys", "models"])?;
+        known(detect, "[detect]", &["score_threshold", "min_length", "ignore_entities", "entity_thresholds", "keys", "models", "template_cache", "gate"])?;
         let get = |name: &str| detect.and_then(|d| d.get(name));
 
         let mut entity_thresholds = Vec::new();
@@ -87,11 +98,19 @@ impl Policy {
             entity_thresholds.push((entity.clone(), number(v, entity)?));
         }
         known(get("keys"), "[detect.keys]", &["entities"])?;
+        known(get("gate"), "[detect.gate]", &["known_after", "words"])?;
+        let whole = |v: Option<&Value>, what: &str, default: usize| -> Result<usize, String> {
+            match v {
+                Some(v) => v.as_u64().map(|n| n as usize).ok_or_else(|| format!("{what} must be a whole number")),
+                None => Ok(default),
+            }
+        };
+        let gate = get("gate");
         let mut models = Vec::new();
         if let Some(list) = get("models") {
             let Some(list) = list.as_array() else { return Err("[[detect.models]] must be an array of tables".to_string()) };
             for m in list {
-                known(Some(m), "[[detect.models]]", &["name", "path", "labels", "low_scores"])?;
+                known(Some(m), "[[detect.models]]", &["name", "path", "labels", "low_scores", "precision"])?;
                 let text = |k: &str| m.get(k).and_then(|v| v.as_str()).map(|s| s.to_string()).ok_or_else(|| format!("[[detect.models]] needs {k}"));
                 let mut labels = Vec::new();
                 for (label, entity) in table(m.get("labels"), "labels")? {
@@ -102,7 +121,12 @@ impl Policy {
                 for (label, factor) in table(m.get("low_scores"), "low_scores")? {
                     low_scores.push((label.clone(), number(factor, label)?));
                 }
-                models.push(Model { name: text("name")?, path: text("path")?, labels, low_scores });
+                let precision = match m.get("precision").map(|v| v.as_str()) {
+                    None | Some(Some("int16")) => ner::Precision::Int16,
+                    Some(Some("f32")) => ner::Precision::F32,
+                    _ => return Err("[[detect.models]] precision must be \"int16\" or \"f32\"".to_string()),
+                };
+                models.push(Model { name: text("name")?, path: text("path")?, labels, low_scores, precision });
             }
         }
         Ok(Policy {
@@ -120,7 +144,15 @@ impl Policy {
                 None => 0,
             },
             models,
+            template_cache: whole(get("template_cache"), "template_cache", 100_000)?,
+            known_after: whole(gate.and_then(|g| g.get("known_after")), "gate.known_after", 0)?,
+            gate_words: whole(gate.and_then(|g| g.get("words")), "gate.words", 200_000)?,
         })
+    }
+
+    /// Whether detections of this entity are dropped whatever their score.
+    pub fn ignores(&self, entity: &str) -> bool {
+        self.ignore_entities.iter().any(|e| e == entity)
     }
 
     /// The value under this key is redacted whole, whatever it holds.
@@ -162,5 +194,18 @@ mod tests {
         assert!(Policy::parse("[keys]\nredact = ['(']").is_err());
         assert!(Policy::parse("[detect]\nlanguage = 'en'").is_err());
         assert!(Policy::parse("[nope]").is_err());
+        assert!(Policy::parse("[detect.gate]\nknown_after = -1").is_err());
+        assert!(Policy::parse("[detect.gate]\nsize = 1").is_err());
+        assert!(Policy::parse("[[detect.models]]\nname = 'a'\npath = 'b'\nprecision = 'int4'").is_err());
+        let p = Policy::parse("[[detect.models]]\nname = 'a'\npath = 'b'\nprecision = 'f32'").unwrap();
+        assert_eq!(p.models[0].precision, ner::Precision::F32);
+    }
+
+    #[test]
+    fn speed_settings_have_defaults() {
+        let p = Policy::parse("").unwrap();
+        assert_eq!((p.template_cache, p.known_after, p.gate_words), (100_000, 0, 200_000));
+        let p = Policy::parse("[detect]\ntemplate_cache = 0\n[detect.gate]\nknown_after = 0\nwords = 10").unwrap();
+        assert_eq!((p.template_cache, p.known_after, p.gate_words), (0, 0, 10));
     }
 }

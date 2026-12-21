@@ -37,6 +37,15 @@ min_length = 3
 # models' most frequent false positive: a clinic's own name, a vendor, a lab panel like `CMP`.
 # MISC is the general model's catch-all.
 ignore_entities = ["ORGANIZATION", "MISC"]
+# Speed. Most telemetry repeats a few hundred log lines and span names with different ids, so
+# the models read a line once per shape: a text whose digit runs, hex ids and UUIDs are swapped
+# for a mark is a template, and a text whose template was read reuses that reading, its hits
+# moved to where its own runs fall. `template_cache` templates are kept; 0 reads every text.
+# The gate, off unless `known_after` is set, passes by a text whose words all appeared in at
+# least `known_after` texts the models read, none of them inside an entity; it remembers
+# `words` words. The defaults, which this file leaves as they are:
+#   template_cache = 100000
+#   gate = { known_after = 0, words = 200000 }
 
 [detect.entity_thresholds]
 # A dotted name like `clinic.lab_results` scores 0.5 as a URL; a URL with a scheme scores 0.6.
@@ -48,7 +57,9 @@ URL = 0.6
 entities = ["EMAIL_ADDRESS", "US_SSN", "PHONE_NUMBER", "CREDIT_CARD", "IP_ADDRESS", "MEDICAL_RECORD_NUMBER", "US_HEALTH_INSURANCE_MEMBER_ID"]
 
 # Name models, which find what has no fixed shape: names, places, and dates and ids written
-# loosely. Each catches names the other misses. Paths are inside QEDACT_MODELS.
+# loosely. Each catches names the other misses. Paths are inside QEDACT_MODELS. A model's
+# `precision` is "int16", the default, which rounds its dense layers to 16-bit integers and is
+# faster, or "f32", exactly as trained.
 [[detect.models]]
 # Stanford's clinical de-identification model, trained on radiology reports. Presidio's
 # mapping, with its ids scaled down: the model calls many numbers ids.

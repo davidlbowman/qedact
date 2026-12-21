@@ -3,7 +3,9 @@
 //! merged by the proved `splice::merge`, and redacted by the proved `splice::splice`.
 
 pub mod detect;
+pub mod gate;
 pub mod policy;
+pub mod template;
 
 pub use detect::{merge, redact, Detector, Hit, Stats};
 pub use policy::{Model, Policy};

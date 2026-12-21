@@ -2,15 +2,30 @@
 //! computes it in f32: embeddings, then layers of self-attention and a GELU feed-forward block,
 //! each followed by a residual sum and layer norm, then one linear layer to the labels' logits.
 
-use crate::linear::Linear;
+use crate::linear::{Linear, Precision};
 use crate::parallel::{self, Team};
 use crate::safetensors::Tensors;
-use std::simd::{f32x8, num::SimdFloat, StdFloat};
+use std::simd::{cmp::SimdPartialOrd, f32x8, num::SimdFloat, Select, StdFloat};
 
-/// The most threads that share one pass through the model; more wait on each other too long.
-const TEAM: usize = 8;
-/// The most rows one thread takes through the model at once, so that its activations stay in cache.
+/// The tokens of a group of sequences that share one team of threads, unless `NER_GROUP_ROWS`
+/// says otherwise. Small, so that a big batch runs as many teams of one thread, which never
+/// wait for each other: a batch of 32 texts was 1.6 times as fast with 16 as with 128.
+const GROUP_ROWS: usize = 16;
+/// The most rows a team takes through the model at once, so that its activations stay in cache.
 const PASS_ROWS: usize = 512;
+
+/// The most threads in one team, unless `NER_TEAM` says otherwise: past this, waiting at
+/// each step costs more than the threads add. Four teams of four were faster than four of
+/// eight, on a batch of four texts.
+const TEAM: usize = 4;
+
+fn team_limit() -> usize {
+    std::env::var("NER_TEAM").ok().and_then(|v| v.trim().parse::<usize>().ok()).filter(|&n| n > 0).unwrap_or(TEAM)
+}
+
+fn group_rows() -> usize {
+    std::env::var("NER_GROUP_ROWS").ok().and_then(|v| v.trim().parse::<usize>().ok()).filter(|&n| n > 0).unwrap_or(GROUP_ROWS)
+}
 
 /// The model's shape and labels, from `config.json`.
 pub struct Config {
@@ -88,7 +103,7 @@ struct Norm {
 }
 
 impl Bert {
-    pub fn load(tensors: &Tensors, config: Config, threads: usize) -> Result<Bert, String> {
+    pub fn load(tensors: &Tensors, config: Config, threads: usize, precision: Precision) -> Result<Bert, String> {
         let (h, inner) = (config.hidden, config.intermediate);
         let get = |name: &str, shape: &[usize]| tensors.floats(name, shape);
         let norm = |prefix: &str| -> Result<Norm, String> {
@@ -96,7 +111,7 @@ impl Bert {
         };
         let linear = |prefix: &str, outputs: usize, inputs: usize| -> Result<Linear, String> {
             let weight = get(&format!("{prefix}.weight"), &[outputs, inputs])?;
-            Ok(Linear::new(&weight, &get(&format!("{prefix}.bias"), &[outputs])?, outputs, inputs))
+            Ok(Linear::with_precision(&weight, &get(&format!("{prefix}.bias"), &[outputs])?, outputs, inputs, precision))
         };
         let layers = parallel::map(config.layers, threads, &|n| -> Result<Layer, String> {
             let at = format!("bert.encoder.layer.{n}");
@@ -114,7 +129,7 @@ impl Bert {
                 }
             }
             Ok(Layer {
-                qkv: Linear::new(&weight, &bias, 3 * h, h),
+                qkv: Linear::with_precision(&weight, &bias, 3 * h, h, precision),
                 attention_out: linear(&format!("{at}.attention.output.dense"), h, h)?,
                 attention_norm: norm(&format!("{at}.attention.output.LayerNorm"))?,
                 up: linear(&format!("{at}.intermediate.dense"), inner, h)?,
@@ -130,7 +145,7 @@ impl Bert {
             kind: kinds[..h].to_vec(),
             norm: norm("bert.embeddings.LayerNorm")?,
             layers: layers.into_iter().collect::<Result<_, _>>()?,
-            classifier: linear("classifier", config.labels.len(), h)?,
+            classifier: Linear::new(&get("classifier.weight", &[config.labels.len(), h])?, &get("classifier.bias", &[config.labels.len()])?, config.labels.len(), h),
             gelu: Gelu::new(),
             config,
         })
@@ -146,35 +161,34 @@ impl Bert {
     }
 
     /// For each sequence of ids, its tokens' logits: `labels` values per token. Each sequence
-    /// is computed as if it ran alone. With at least as many sequences as threads, each thread
-    /// takes a share of them; fewer share a team of threads, which splits each step.
+    /// is computed as if it ran alone. The sequences are split into groups of about
+    /// `GROUP_ROWS` tokens, as many as there are threads at most, and each group's team of
+    /// threads splits each step: every weight is read once per group.
     pub fn logits(&self, sequences: &[Vec<u32>], threads: usize) -> Vec<Vec<f32>> {
-        if sequences.len() < threads {
-            // Members split the heads, so each takes as many.
-            let heads = self.config.heads;
-            let size = (1..=threads.min(TEAM)).filter(|n| heads % n == 0).max().unwrap_or(1);
-            return self.together(sequences, size);
-        }
-        // Longest first, each to the thread with the fewest tokens so far.
+        let threads = threads.max(1);
+        let total: usize = sequences.iter().map(|s| s.len()).sum();
+        let count = (total / group_rows()).max(threads.div_ceil(team_limit())).clamp(1, threads).min(sequences.len().max(1));
+        // Longest first, each to the group with the fewest tokens so far.
         let mut order: Vec<usize> = (0..sequences.len()).collect();
         order.sort_by_key(|&i| std::cmp::Reverse(sequences[i].len()));
-        let mut groups = vec![(0, Vec::new()); threads];
+        let mut groups = vec![(0, Vec::new()); count];
         for i in order {
-            let lightest = (0..threads).min_by_key(|&g| groups[g].0).unwrap_or(0);
+            let lightest = (0..count).min_by_key(|&g| groups[g].0).unwrap_or(0);
             groups[lightest].0 += sequences[i].len();
             groups[lightest].1.push(i);
         }
-        let done = parallel::map(threads, threads, &|g| {
+        let done = parallel::map(count, count, &|g| {
+            let size = (threads / count + if g < threads % count { 1 } else { 0 }).clamp(1, team_limit());
             let mut logits = Vec::new();
             let mut pass: Vec<Vec<u32>> = Vec::new();
             for &i in &groups[g].1 {
                 if pass.iter().map(|s| s.len()).sum::<usize>() + sequences[i].len() > PASS_ROWS && !pass.is_empty() {
-                    logits.extend(self.together(&pass, 1));
+                    logits.extend(self.together(&pass, size));
                     pass.clear();
                 }
                 pass.push(sequences[i].clone());
             }
-            logits.extend(self.together(&pass, 1));
+            logits.extend(self.together(&pass, size));
             logits
         });
         let mut out = vec![Vec::new(); sequences.len()];
@@ -198,6 +212,8 @@ impl Bert {
         }
         let total = rows.len();
         let h = self.config.hidden;
+        // No more members than there are tiles of rows times panels of the narrowest layer.
+        let size = size.min((total.div_ceil(6) * (h / 16)).max(1));
         let x = parallel::team(size, &|team: &Team| {
             // Each member embeds every row, which costs less than waiting for the others.
             let mut x = Vec::with_capacity(total * h);
@@ -220,7 +236,8 @@ impl Bert {
 
     fn layer(&self, layer: &Layer, x: &[f32], spans: &[(usize, usize)], team: &Team) -> Vec<f32> {
         let total = x.len() / self.config.hidden;
-        let context = team.gather(|me, n| self.attention(layer, x, spans, me, n), |parts| self.context(parts, spans, total));
+        let qkv = team.gather(|me, n| layer.qkv.part(x, total, me, n, &|_| {}), |parts| layer.qkv.join(parts, total));
+        let context = team.gather(|me, n| self.attention(&qkv, spans, me, n), |parts| self.context(parts, spans, total));
         let a = self.dense_add_norm(team, &layer.attention_out, &context, x, &layer.attention_norm);
         let inner = team.gather(|me, n| layer.up.part(&a, total, me, n, &|part| self.gelu.apply(part)), |parts| layer.up.join(parts, total));
         self.dense_add_norm(team, &layer.down, &inner, &a, &layer.norm)
@@ -240,17 +257,18 @@ impl Bert {
         y
     }
 
-    /// Member `me` of `n`'s part of self-attention: its share of the heads, for each sequence.
-    fn attention(&self, layer: &Layer, x: &[f32], spans: &[(usize, usize)], me: usize, n: usize) -> Vec<f32> {
+    /// Member `me` of `n`'s part of self-attention: its share of the pairs of a head and a
+    /// sequence, which go by head and then by sequence.
+    fn attention(&self, qkv: &[f32], spans: &[(usize, usize)], me: usize, n: usize) -> Vec<f32> {
         let d = self.config.hidden / self.config.heads;
-        let heads = parallel::share(self.config.heads, me, n);
-        let width = heads.len() * 3 * d;
-        let qkv = layer.qkv.columns_of(x, x.len() / self.config.hidden, heads.start * 3 * d..heads.end * 3 * d);
+        let width = 3 * self.config.hidden;
         let mut part = Vec::new();
-        for head in 0..heads.len() {
-            for &span in spans {
-                part.extend(head_attention(&qkv, width, head * 3 * d, d, span));
-            }
+        if spans.is_empty() {
+            return part;
+        }
+        for item in parallel::share(self.config.heads * spans.len(), me, n) {
+            let (head, span) = (item / spans.len(), spans[item % spans.len()]);
+            part.extend(head_attention(qkv, width, head * 3 * d, d, span));
         }
         part
     }
@@ -259,15 +277,17 @@ impl Bert {
     fn context(&self, parts: &[&[f32]], spans: &[(usize, usize)], total: usize) -> Vec<f32> {
         let (h, d) = (self.config.hidden, self.config.hidden / self.config.heads);
         let mut context = vec![0.0f32; total * h];
+        if spans.is_empty() {
+            return context;
+        }
         for (me, part) in parts.iter().enumerate() {
             let mut at = 0;
-            for head in parallel::share(self.config.heads, me, parts.len()) {
-                for &(start, len) in spans {
-                    for i in 0..len {
-                        let row = (start + i) * h + head * d;
-                        context[row..row + d].copy_from_slice(&part[at..at + d]);
-                        at += d;
-                    }
+            for item in parallel::share(self.config.heads * spans.len(), me, parts.len()) {
+                let (head, (start, len)) = (item / spans.len(), spans[item % spans.len()]);
+                for i in 0..len {
+                    let row = (start + i) * h + head * d;
+                    context[row..row + d].copy_from_slice(&part[at..at + d]);
+                    at += d;
                 }
             }
         }
@@ -338,51 +358,51 @@ impl Norm {
     }
 }
 
-/// GELU with the exact error function, `x/2 (1 + erf(x/√2))`. The error function comes from a
-/// table of its values and slopes, by cubic Hermite interpolation, within 1e-8 of the truth.
-struct Gelu {
-    /// `erf` and its derivative at `-LIMIT + k / STEPS`.
-    values: Vec<f64>,
-    slopes: Vec<f64>,
-}
+/// GELU with the exact error function, `x Φ(x)`, where `Φ(x) = erfc(-x/√2) / 2`. The
+/// complementary error function comes from Numerical Recipes' Chebyshev fit,
+/// `t exp(-z² + P(t))` with `t = 1 / (1 + z/2)`, whose relative error is below 1.2e-7 for every
+/// `z ≥ 0`, computed eight lanes at a time.
+struct Gelu;
 
-const LIMIT: f64 = 6.0;
-const STEPS: f64 = 64.0;
+/// The fit's coefficients, from the constant term up.
+const ERFC: [f32; 10] = [-1.26551223, 1.00002368, 0.37409196, 0.09678418, -0.18628806, 0.27886807, -1.13520398, 1.48851587, -0.82215223, 0.17087277];
 
 impl Gelu {
     fn new() -> Gelu {
-        let count = (2.0 * LIMIT * STEPS) as usize + 1;
-        let at = |k: usize| -LIMIT + k as f64 / STEPS;
-        Gelu {
-            values: (0..count).map(|k| erf(at(k))).collect(),
-            slopes: (0..count).map(|k| std::f64::consts::FRAC_2_SQRT_PI * (-at(k) * at(k)).exp()).collect(),
-        }
+        Gelu
     }
 
     fn apply(&self, values: &mut [f32]) {
-        for v in values.iter_mut() {
-            let x = *v as f64;
-            *v = (0.5 * x * (1.0 + self.erf(x * std::f64::consts::FRAC_1_SQRT_2))) as f32;
+        let whole = values.len() / 8 * 8;
+        let mut i = 0;
+        while i < whole {
+            gelu8(f32x8::from_slice(&values[i..i + 8])).copy_to_slice(&mut values[i..i + 8]);
+            i += 8;
+        }
+        if whole < values.len() {
+            let mut rest = [0.0f32; 8];
+            let n = values.len() - whole;
+            rest[..n].copy_from_slice(&values[whole..]);
+            let mut out = [0.0f32; 8];
+            gelu8(f32x8::from_array(rest)).copy_to_slice(&mut out);
+            values[whole..].copy_from_slice(&out[..n]);
         }
     }
+}
 
-    fn erf(&self, u: f64) -> f64 {
-        if !(u > -LIMIT) {
-            return if u.is_nan() { u } else { -1.0 };
-        }
-        if u >= LIMIT {
-            return 1.0;
-        }
-        let place = (u + LIMIT) * STEPS;
-        let k = place as usize;
-        let t = place - k as f64;
-        let (t2, t3) = (t * t, t * t * t);
-        let step = 1.0 / STEPS;
-        (2.0 * t3 - 3.0 * t2 + 1.0) * self.values[k]
-            + (t3 - 2.0 * t2 + t) * step * self.slopes[k]
-            + (3.0 * t2 - 2.0 * t3) * self.values[k + 1]
-            + (t3 - t2) * step * self.slopes[k + 1]
+fn gelu8(x: f32x8) -> f32x8 {
+    let z = x.abs() * f32x8::splat(std::f32::consts::FRAC_1_SQRT_2);
+    let one = f32x8::splat(1.0);
+    let t = one / (one + f32x8::splat(0.5) * z);
+    let mut p = f32x8::splat(ERFC[9]);
+    for k in (0..9).rev() {
+        p = p.mul_add(t, f32x8::splat(ERFC[k]));
     }
+    // erfc(|x|/√2), and Φ(x) from it: half of it below zero, and one less half above.
+    let e = t * (p - z * z).exp();
+    let half = f32x8::splat(0.5) * e;
+    let phi = x.simd_ge(f32x8::splat(0.0)).select(one - half, half);
+    x * phi
 }
 
 /// The error function, from its series `2/√π e^(-x²) Σ 2ⁿ x^(2n+1) / (1·3·…·(2n+1))`, whose
@@ -410,10 +430,14 @@ mod tests {
         assert!((erf(-1.0) + 0.842700792949715).abs() < 1e-15);
         assert!((erf(2.0) - 0.995322265018953).abs() < 1e-15);
         let gelu = Gelu::new();
-        for k in 0..2000 {
-            let u = -7.0 + k as f64 * 0.007;
-            let exact = if u.abs() >= LIMIT { u.signum() } else { erf(u) };
-            assert!((gelu.erf(u) - exact).abs() < 1e-8, "{u}");
+        for k in 0..4000 {
+            let x = -14.0 + k as f64 * 0.007;
+            let exact = 0.5 * x * (1.0 + erf(x * std::f64::consts::FRAC_1_SQRT_2).clamp(-1.0, 1.0));
+            // The series is exact for |x/√2| ≤ 6; past 8, GELU is x or 0 to f32's precision.
+            let exact = if x < -8.0 { 0.0 } else if x > 8.0 { x } else { exact };
+            let mut v = [x as f32; 3];
+            gelu.apply(&mut v);
+            assert!((v[2] as f64 - exact).abs() < 3e-7 * x.abs().max(1.0), "{x}: {} vs {exact}", v[2]);
         }
         let mut values = [0.0f32, 1.0, -1.0, 3.0, -10.0];
         gelu.apply(&mut values);
