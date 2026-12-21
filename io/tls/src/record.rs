@@ -428,8 +428,10 @@ impl<S: Read + Write> TlsStream<S> {
 }
 
 fn plaintext_record(content_type: u8, body: &[u8]) -> Result<(u8, Vec<u8>), Error> {
-    if content_type == APPLICATION_DATA {
-        return Err(unexpected_message("application data before keys"));
+    match content_type {
+        HANDSHAKE | ALERT => {}
+        APPLICATION_DATA => return Err(unexpected_message("application data before keys")),
+        _ => return Err(unexpected_message("unknown content type")),
     }
     if body.len() > MAX_PLAINTEXT {
         return Err(Error::protocol(Alert::RecordOverflow, "plaintext record too long"));

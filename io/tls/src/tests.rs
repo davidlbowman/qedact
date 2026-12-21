@@ -642,6 +642,13 @@ fn path_building_gives_up_after_a_bounded_number_of_signature_checks() {
 }
 
 #[test]
+fn servers_name_an_unknown_plaintext_content_type_as_such() {
+    let unknown_content_type = vec![99, 3, 3, 0, 1, 0];
+    let error = TlsStream::accept(ScriptedPeer::sending(unknown_content_type), &server_config(CHAIN, LEAF_KEY)).err().unwrap();
+    assert!(matches!(&error, Error::Protocol(Alert::UnexpectedMessage, reason) if reason == "unknown content type"), "{error}");
+}
+
+#[test]
 fn servers_refuse_change_cipher_spec_before_the_client_hello() {
     let change_cipher_spec_first = vec![20, 3, 3, 0, 1, 1];
     let error = TlsStream::accept(ScriptedPeer::sending(change_cipher_spec_first), &server_config(CHAIN, LEAF_KEY)).err().unwrap();
