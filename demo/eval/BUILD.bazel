@@ -1,0 +1,37 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_library", "rattle_test")
+
+# The detection benchmark: a labeled corpus of synthetic telemetry, and its scoring.
+rattle_library(
+    name = "evaluation",
+    const_eval = True,
+    deps = [
+        "//detect/engine",
+        "//io/json",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(name = "tests", crate = ":evaluation")
+
+# Writes corpus/dev.jsonl and corpus/test.jsonl from their seeds, or checks them with --check.
+rattle_binary(
+    name = "make_corpus",
+    srcs = ["cli/make_corpus.rs"],
+    o3 = True,
+    root = "cli/make_corpus.rs",
+    deps = [":evaluation", "@rattle//library/std"],
+)
+
+# Scores detection on a corpus: leaks, false alarms and throughput.
+rattle_binary(
+    name = "eval",
+    srcs = ["cli/eval.rs"],
+    o3 = True,
+    root = "cli/eval.rs",
+    deps = [
+        ":evaluation",
+        "//detect/engine",
+        "//io/json",
+        "@rattle//library/std",
+    ],
+)

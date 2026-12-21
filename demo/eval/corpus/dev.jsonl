@@ -1,0 +1,1000 @@
+{"id":"dev-printf-0000","category":"printf","text":"cache miss for patient 487652644, fetching from EHR","spans":[{"start":23,"end":32,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-printf-0001","category":"printf","text":"Jan 12 00:54:43 worker-7 ehr-sync[62808]: booked slot ece2d288-7831-410e-80d8-42d914230cf9 for patient Yuxuan Xu-Lin (MRN 9124-7449) with Dr. Thompson","spans":[{"start":103,"end":116,"entity":"PERSON","origin":"chinese"},{"start":122,"end":131,"entity":"MEDICAL_RECORD_NUMBER"},{"start":142,"end":150,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-printf-0002","category":"printf","text":"INFO\t2025-12-03T03:22:32Z\tbilling-gateway\tprocessing claim CLM-4752604433 for Cho Hyunwoo, amount $1441.23","spans":[{"start":59,"end":73,"entity":"US_CLAIM_NUMBER"},{"start":78,"end":89,"entity":"PERSON","origin":"korean"}]}
+{"id":"dev-printf-0003","category":"printf","text":"Payment declined for card 5111371134876580 (cardholder YOLANDA DEL RÍO)","spans":[{"start":26,"end":42,"entity":"CREDIT_CARD"},{"start":55,"end":71,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-printf-0004","category":"printf","text":"processing claim CLM088764579 for Guadalupe Lozano, amount $33.55","spans":[{"start":17,"end":29,"entity":"US_CLAIM_NUMBER"},{"start":34,"end":50,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-printf-0005","category":"printf","text":"notify: SMS queued to 404 555 0107 for Nandini","spans":[{"start":22,"end":34,"entity":"PHONE_NUMBER"},{"start":39,"end":46,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-printf-0006","category":"printf","text":"Transport requested for Wendy Brown from 7788 Bluebonnet Ct at 18:38","spans":[{"start":24,"end":35,"entity":"PERSON","origin":"anglo"},{"start":41,"end":59,"entity":"LOCATION"}]}
+{"id":"dev-printf-0007","category":"printf","text":"notify: SMS queued to +44 20 7946 0061 for Shiori","spans":[{"start":22,"end":38,"entity":"PHONE_NUMBER"},{"start":43,"end":49,"entity":"PERSON","origin":"japanese"}]}
+{"id":"dev-printf-0008","category":"printf","text":"insurance verification failed for Hunter Dawson: member id H5091595783 not found","spans":[{"start":34,"end":47,"entity":"PERSON","origin":"anglo"},{"start":59,"end":70,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-printf-0009","category":"printf","text":"cache miss for patient 328890718, fetching from EHR","spans":[{"start":23,"end":32,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-printf-0010","category":"printf","text":"reminder: Sanjay, your visit with Dr. Haugen is on 2023-12-14T08:30:00","spans":[{"start":10,"end":16,"entity":"PERSON","origin":"south_asian"},{"start":38,"end":44,"entity":"PERSON","origin":"other"},{"start":51,"end":61,"entity":"DATE_TIME"},{"start":62,"end":70,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-printf-0011","category":"printf","text":"INFO\t2026-05-06T08:00:57.417Z\tpharmacy-bridge\tprocessing claim 85255453483 for Frank Talbot, amount $2133.21","spans":[{"start":63,"end":74,"entity":"US_CLAIM_NUMBER"},{"start":79,"end":91,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-printf-0012","category":"printf","text":"Nov  5 06:24:55 vault.service.consul document-store[47062]: notify: SMS queued to 312.555.0197 for Akosua","spans":[{"start":82,"end":94,"entity":"PHONE_NUMBER"},{"start":99,"end":105,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-printf-0013","category":"printf","text":"Sending appointment reminder to Leen El-Amin at +19195550171","spans":[{"start":32,"end":44,"entity":"PERSON","origin":"arabic"},{"start":48,"end":60,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-printf-0014","category":"printf","text":"ERROR\t2026-08-09T17:36:40Z\tehr-sync\tMailing statement to Julio Alvarado, 8354 SE Shady Grove Pkwy, Dearborn, Michigan 48123","spans":[{"start":57,"end":71,"entity":"PERSON","origin":"hispanic"},{"start":73,"end":97,"entity":"LOCATION"},{"start":99,"end":107,"entity":"LOCATION"},{"start":109,"end":117,"entity":"LOCATION","optional":true},{"start":118,"end":123,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-printf-0015","category":"printf","text":"Patient Tamar Lefèvre-Rahimi checked in at 19:37","spans":[{"start":8,"end":13,"entity":"PERSON","origin":"other"},{"start":14,"end":29,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-printf-0016","category":"printf","text":"2026-08-27 16:45:14,729 ERROR insurance verification failed for Malia Mizrahi: member id H0166562851 not found","spans":[{"start":64,"end":77,"entity":"PERSON","origin":"other"},{"start":89,"end":100,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-printf-0017","category":"printf","text":"1717538547808 INFO Merged duplicate records E2507764 and 09762386 for Frank Barker","spans":[{"start":44,"end":52,"entity":"MEDICAL_RECORD_NUMBER"},{"start":57,"end":65,"entity":"MEDICAL_RECORD_NUMBER"},{"start":70,"end":82,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-printf-0018","category":"printf","text":"Generated discharge summary for Nguyen-Tran, Phuong DOB Sep 05, 2017","spans":[{"start":32,"end":51,"entity":"PERSON","origin":"vietnamese"},{"start":56,"end":68,"entity":"DATE_TIME"}]}
+{"id":"dev-printf-0019","category":"printf","text":"1722044428789 INFO Transport requested for Tariq Ayoub from 9077 Elmhurst Pkwy at 13:48","spans":[{"start":43,"end":54,"entity":"PERSON","origin":"arabic"},{"start":60,"end":78,"entity":"LOCATION"}]}
+{"id":"dev-printf-0020","category":"printf","text":"2025-10-09 14:52:18,352 INFO processing claim 58599440807 for Francesca Hosseini, amount $808.72","spans":[{"start":46,"end":57,"entity":"US_CLAIM_NUMBER"},{"start":62,"end":80,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-printf-0021","category":"printf","text":"insurance verification failed for Daiki Matsumoto: member id H4328409365 not found","spans":[{"start":34,"end":49,"entity":"PERSON","origin":"japanese"},{"start":61,"end":72,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-printf-0022","category":"printf","text":"[2025-07-09T20:29:41.187352+00:00] [INFO] Generated discharge summary for Mansour, Layla DOB Aug 7 1962","spans":[{"start":74,"end":88,"entity":"PERSON","origin":"arabic"},{"start":93,"end":103,"entity":"DATE_TIME"}]}
+{"id":"dev-printf-0023","category":"printf","text":"ERROR\t2025-02-13T00:14:59Z\tportal-web\tprocessing claim CLM-9431774543 for Santiago Cervantes, amount $665.17","spans":[{"start":55,"end":69,"entity":"US_CLAIM_NUMBER"},{"start":74,"end":92,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-printf-0024","category":"printf","text":"1766587547923 INFO Welcome email sent to rkaur@patients.example.org","spans":[{"start":41,"end":67,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-printf-0025","category":"printf","text":"Merged duplicate records H17906444 and 397284113 for Haoran Lin","spans":[{"start":25,"end":34,"entity":"MEDICAL_RECORD_NUMBER"},{"start":39,"end":48,"entity":"MEDICAL_RECORD_NUMBER"},{"start":53,"end":63,"entity":"PERSON","origin":"chinese"}]}
+{"id":"dev-printf-0026","category":"printf","text":"[2026-02-17T11:30:49Z] [DEBUG] Payment declined for card 4000-3857-4910-0175 (cardholder JUAN CARLOS DE LA CRUZ)","spans":[{"start":57,"end":76,"entity":"CREDIT_CARD"},{"start":89,"end":111,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-printf-0027","category":"printf","text":"booked slot b6e98a3a-d503-49fc-b84a-33fb32f11c81 for patient Shreya Subramanian (MRN 7263098) with Dr. Núñez Villaseñor","spans":[{"start":61,"end":79,"entity":"PERSON","origin":"south_asian"},{"start":85,"end":92,"entity":"MEDICAL_RECORD_NUMBER"},{"start":103,"end":122,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-printf-0028","category":"printf","text":"refill request for Rx RX4596105 submitted by Vu Tuan","spans":[{"start":22,"end":31,"entity":"US_PRESCRIPTION_NUMBER"},{"start":45,"end":52,"entity":"PERSON","origin":"vietnamese"}]}
+{"id":"dev-printf-0029","category":"printf","text":"Generated discharge summary for El-Sayed, Mariam DOB 2017-02-01 00:00:00","spans":[{"start":32,"end":48,"entity":"PERSON","origin":"arabic"},{"start":53,"end":63,"entity":"DATE_TIME"},{"start":64,"end":72,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-printf-0030","category":"printf","text":"Mailing statement to Zhiwei Gao, 11670 Tamarack Drive, Coeur d'Alene ID 83805","spans":[{"start":21,"end":31,"entity":"PERSON","origin":"chinese"},{"start":33,"end":53,"entity":"LOCATION"},{"start":55,"end":68,"entity":"LOCATION"},{"start":69,"end":71,"entity":"LOCATION","optional":true},{"start":72,"end":77,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-printf-0031","category":"printf","text":"Merged duplicate records 4233-8097 and 28563155 for Fatoumata Uchenna","spans":[{"start":25,"end":34,"entity":"MEDICAL_RECORD_NUMBER"},{"start":39,"end":47,"entity":"MEDICAL_RECORD_NUMBER"},{"start":52,"end":69,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-printf-0032","category":"printf","text":"DEBUG\t2026-05-03T08:48:35.818Z\tnotify-dispatcher\tcopay of $834.05 charged to Rohan Krishnan-Thapa's card ending in 5505-9531-7678-2505","spans":[{"start":77,"end":97,"entity":"PERSON","origin":"south_asian"},{"start":115,"end":134,"entity":"CREDIT_CARD"}]}
+{"id":"dev-printf-0033","category":"printf","text":"reminder: Agnieszka, your visit with Dr. Khoury is on 2023-06-20T13:15:00","spans":[{"start":10,"end":19,"entity":"PERSON","origin":"slavic"},{"start":41,"end":47,"entity":"PERSON","origin":"arabic"},{"start":54,"end":64,"entity":"DATE_TIME"},{"start":65,"end":73,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-printf-0034","category":"printf","text":"Merged duplicate records PT3473923 and MR968298 for Carol Stone","spans":[{"start":25,"end":34,"entity":"MEDICAL_RECORD_NUMBER"},{"start":39,"end":47,"entity":"MEDICAL_RECORD_NUMBER"},{"start":52,"end":63,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-printf-0035","category":"printf","text":"1726788706411 ERROR Merged duplicate records A61-76039 and PT4327788 for Harpreet Sharma","spans":[{"start":45,"end":54,"entity":"MEDICAL_RECORD_NUMBER"},{"start":59,"end":68,"entity":"MEDICAL_RECORD_NUMBER"},{"start":73,"end":88,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-printf-0036","category":"printf","text":"2026-08-04T14:11:27.005Z INFO  no consent form on file for Brandon Shepherd; blocking release of records","spans":[{"start":59,"end":66,"entity":"PERSON","origin":"anglo"},{"start":67,"end":75,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-printf-0037","category":"printf","text":"Oct 20 00:20:21 vault.service.consul portal-web[51210]: refill request for Rx RX-73004000 submitted by Margaux Murphy","spans":[{"start":78,"end":89,"entity":"US_PRESCRIPTION_NUMBER"},{"start":103,"end":117,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-printf-0038","category":"printf","text":"Sending appointment reminder to Garrett White at +13035550107","spans":[{"start":32,"end":45,"entity":"PERSON","origin":"anglo"},{"start":49,"end":61,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-printf-0039","category":"printf","text":"Generated discharge summary for Fairbanks, Wade DOB 05/05/1993","spans":[{"start":32,"end":47,"entity":"PERSON","origin":"anglo"},{"start":52,"end":62,"entity":"DATE_TIME"}]}
+{"id":"dev-printf-0040","category":"printf","text":"refill request for Rx RX4452983 submitted by Kristen Harmon","spans":[{"start":22,"end":31,"entity":"US_PRESCRIPTION_NUMBER"},{"start":45,"end":59,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-printf-0041","category":"printf","text":"reminder: Omar, your visit with Dr. Harmon is on 2025-09-26 18:45","spans":[{"start":10,"end":14,"entity":"PERSON","origin":"arabic"},{"start":36,"end":42,"entity":"PERSON","origin":"anglo"},{"start":49,"end":59,"entity":"DATE_TIME"},{"start":60,"end":65,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-printf-0042","category":"printf","text":"refill request for Rx RX1969980 submitted by Tanvi Perera","spans":[{"start":22,"end":31,"entity":"US_PRESCRIPTION_NUMBER"},{"start":45,"end":57,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-printf-0043","category":"printf","text":"no consent form on file for Noa Kahananui; blocking release of records","spans":[{"start":28,"end":31,"entity":"PERSON","origin":"other"},{"start":32,"end":41,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-printf-0044","category":"printf","text":"1792976507681 DEBUG booked slot 280affef-9e4d-42a3-9c1f-bc5c7f3e95b9 for patient Margaux Guðmundsdóttir (MRN 486479466) with Dr. Rosales","spans":[{"start":81,"end":105,"entity":"PERSON","origin":"other"},{"start":111,"end":120,"entity":"MEDICAL_RECORD_NUMBER"},{"start":131,"end":138,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-printf-0045","category":"printf","text":"processing claim CLM-2043763362 for Ifeoma Dlamini, amount $1961.59","spans":[{"start":17,"end":31,"entity":"US_CLAIM_NUMBER"},{"start":36,"end":50,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-printf-0046","category":"printf","text":"insurance verification failed for Faisal Abboud: member id H1722924770 not found","spans":[{"start":34,"end":47,"entity":"PERSON","origin":"arabic"},{"start":59,"end":70,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-printf-0047","category":"printf","text":"Sending appointment reminder to Imran Chatterjee at 303 555 0132","spans":[{"start":32,"end":48,"entity":"PERSON","origin":"south_asian"},{"start":52,"end":64,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-printf-0048","category":"printf","text":"INFO\t2026-08-08T08:51:59Z\tnotify-dispatcher\tTransport requested for Folake Odhiambo from 10686 Elmhurst Ter Suite 502 at 08:43","spans":[{"start":68,"end":83,"entity":"PERSON","origin":"african"},{"start":89,"end":117,"entity":"LOCATION"}]}
+{"id":"dev-printf-0049","category":"printf","text":"booked slot 15e51a10-8e44-4e5b-bd0b-788ca6286358 for patient Grace Caldwell (MRN 4039-8530) with Dr. Xu","spans":[{"start":61,"end":75,"entity":"PERSON","origin":"anglo"},{"start":81,"end":90,"entity":"MEDICAL_RECORD_NUMBER"},{"start":101,"end":103,"entity":"PERSON","origin":"chinese"}]}
+{"id":"dev-printf-0050","category":"printf","text":"Mailing statement to Folake Oyelowo, 5009 Whispering Pines Road, Provo, UT 84608","spans":[{"start":21,"end":35,"entity":"PERSON","origin":"african"},{"start":37,"end":63,"entity":"LOCATION"},{"start":65,"end":70,"entity":"LOCATION"},{"start":72,"end":74,"entity":"LOCATION","optional":true},{"start":75,"end":80,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-printf-0051","category":"printf","text":"Sending appointment reminder to Mitchell Jennings at 3035550165","spans":[{"start":32,"end":49,"entity":"PERSON","origin":"anglo"},{"start":53,"end":63,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-printf-0052","category":"printf","text":"copay of $290.49 charged to Arash van der Meer's card ending in 6011 7948 0149 7050","spans":[{"start":28,"end":46,"entity":"PERSON","origin":"other"},{"start":64,"end":83,"entity":"CREDIT_CARD"}]}
+{"id":"dev-printf-0053","category":"printf","text":"2026-06-20T18:21:07.868Z INFO  pharmacy callback: Ibrahim Najjar requests transfer of Rx 79442781 to Grand Rapids","spans":[{"start":50,"end":64,"entity":"PERSON","origin":"arabic"},{"start":89,"end":97,"entity":"US_PRESCRIPTION_NUMBER"},{"start":101,"end":113,"entity":"LOCATION"}]}
+{"id":"dev-printf-0054","category":"printf","text":"copay of $1557.09 charged to Yasmin Najjar's card ending in 5353 4403 4288 0143","spans":[{"start":29,"end":42,"entity":"PERSON","origin":"arabic"},{"start":60,"end":79,"entity":"CREDIT_CARD"}]}
+{"id":"dev-printf-0055","category":"printf","text":"2026-03-12 19:30:58,176 INFO insurance verification failed for Aoife Esposito: member id H9124839854 not found","spans":[{"start":63,"end":77,"entity":"PERSON","origin":"other"},{"start":89,"end":100,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-printf-0056","category":"printf","text":"processing claim CLM-3422687109 for Mauricio Cisneros, amount $1290.27","spans":[{"start":17,"end":31,"entity":"US_CLAIM_NUMBER"},{"start":36,"end":53,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-printf-0057","category":"printf","text":"WARNING: patient Anh Bui has two active coverages (HF-29333037)","spans":[{"start":17,"end":24,"entity":"PERSON","origin":"vietnamese"},{"start":51,"end":62,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-printf-0058","category":"printf","text":"Patient Raúl Alvarado checked in at 19:36","spans":[{"start":8,"end":13,"entity":"PERSON","origin":"hispanic"},{"start":14,"end":22,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-printf-0059","category":"printf","text":"reminder: Katarzyna, your visit with Dr. Yoon is on April 16, 2024 at 11:30 AM","spans":[{"start":10,"end":19,"entity":"PERSON","origin":"slavic"},{"start":41,"end":45,"entity":"PERSON","origin":"korean"},{"start":52,"end":66,"entity":"DATE_TIME"},{"start":70,"end":78,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-printf-0060","category":"printf","text":"WARNING: patient Vu Linh has two active coverages (U90757228701)","spans":[{"start":17,"end":24,"entity":"PERSON","origin":"vietnamese"},{"start":51,"end":63,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-printf-0061","category":"printf","text":"INFO\t2025-01-24T13:58:42Z\tscheduling-api\tinsurance verification failed for Nolan Gibbs: member id MBR11391728 not found","spans":[{"start":75,"end":86,"entity":"PERSON","origin":"anglo"},{"start":98,"end":109,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-printf-0062","category":"printf","text":"Patient Kristen Hughes checked in at 09:13","spans":[{"start":8,"end":15,"entity":"PERSON","origin":"anglo"},{"start":16,"end":22,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-printf-0063","category":"printf","text":"Jul 17 17:44:59 pg-replica-2 fhir-adapter[23244]: notify: SMS queued to +1-406-555-0142 for Yejin","spans":[{"start":72,"end":87,"entity":"PHONE_NUMBER"},{"start":92,"end":97,"entity":"PERSON","origin":"korean"}]}
+{"id":"dev-printf-0064","category":"printf","text":"2026-11-16 20:22:09,872 INFO Patient Tanvi Perera checked in at 13:25","spans":[{"start":37,"end":42,"entity":"PERSON","origin":"south_asian"},{"start":43,"end":49,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-logfmt-0000","category":"logfmt","text":"patient.id=O01-02379 patient.first=Ashley patient.last=Caldwell-Barker encounter=c03d2e43-1584-4e76-8186-a3d0c903e527","spans":[{"start":11,"end":20,"entity":"MEDICAL_RECORD_NUMBER"},{"start":35,"end":41,"entity":"PERSON","origin":"anglo"},{"start":55,"end":70,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-logfmt-0001","category":"logfmt","text":"rx=RX-04209462 drug=\"omeprazole 20 mg\" qty=30 patient_dob=07.12.2015","spans":[{"start":3,"end":14,"entity":"US_PRESCRIPTION_NUMBER"},{"start":58,"end":68,"entity":"DATE_TIME"}]}
+{"id":"dev-logfmt-0002","category":"logfmt","text":"ts=2025-10-03T13:58:55Z level=warn caller=eligibility.go:473 member_id=H5934404671 subscriber=\"Owen Mercer\" err=\"coverage terminated\"","spans":[{"start":71,"end":82,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"},{"start":95,"end":106,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-logfmt-0003","category":"logfmt","text":"name: Seojun Cho | dob: 8/24/2007 | phone: (205) 555-0152","spans":[{"start":6,"end":16,"entity":"PERSON","origin":"korean"},{"start":24,"end":33,"entity":"DATE_TIME"},{"start":43,"end":57,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-logfmt-0004","category":"logfmt","text":"request_id=08ff4d46-2729-4363-98c4-3d1d82239479 user_email=gail.cook@example.org amount=2142.46 currency=USD","spans":[{"start":59,"end":80,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-logfmt-0005","category":"logfmt","text":"level=info msg=\"appointment created\" patient_name=\"Agnieszka Kovalenko\" dob=1976-01-03 provider=Núñez","spans":[{"start":51,"end":70,"entity":"PERSON","origin":"slavic"},{"start":76,"end":86,"entity":"DATE_TIME"},{"start":96,"end":103,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-logfmt-0006","category":"logfmt","text":"kind=referral from=\"Dr. Kofi Eze\" to=cardiology patient=\"Haugen, Sven\" ref=REF728636444","spans":[{"start":24,"end":32,"entity":"PERSON","origin":"african"},{"start":57,"end":69,"entity":"PERSON","origin":"other"},{"start":75,"end":87,"entity":"US_REFERRAL_NUMBER"}]}
+{"id":"dev-logfmt-0007","category":"logfmt","text":"msg=\"sending reminder\" to=valeria.garcia12@example.org channel=email template=appt_24h","spans":[{"start":26,"end":54,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-logfmt-0008","category":"logfmt","text":"msg=\"sending reminder\" to=sven-celik@example.com channel=email template=appt_24h","spans":[{"start":26,"end":48,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-logfmt-0009","category":"logfmt","text":"op=charge card=5157 6856 2396 1511 exp=08/24 name_on_card=\"MEHMET KEALOHA\" result=declined","spans":[{"start":15,"end":34,"entity":"CREDIT_CARD"},{"start":59,"end":73,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-logfmt-0010","category":"logfmt","text":"kind=referral from=\"Dr. Maricruz Guerrero\" to=cardiology patient=\"Pacheco, Camila\" ref=REF-14795079","spans":[{"start":24,"end":41,"entity":"PERSON","origin":"hispanic"},{"start":66,"end":81,"entity":"PERSON","origin":"hispanic"},{"start":87,"end":99,"entity":"US_REFERRAL_NUMBER"}]}
+{"id":"dev-logfmt-0011","category":"logfmt","text":"msg=\"sending reminder\" to=zkral@example.com channel=email template=appt_24h","spans":[{"start":26,"end":43,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-logfmt-0012","category":"logfmt","text":"phone_e164=+16125550125 verified=false carrier_lookup=ok","spans":[{"start":11,"end":23,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-logfmt-0013","category":"logfmt","text":"patient.id=H90718633 patient.first=Lloyd patient.last=Sweeney encounter=114ebfc1-db14-42eb-bb7e-5aef42e7a885","spans":[{"start":11,"end":20,"entity":"MEDICAL_RECORD_NUMBER"},{"start":35,"end":40,"entity":"PERSON","origin":"anglo"},{"start":54,"end":61,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-logfmt-0014","category":"logfmt","text":"action=update field=address old=\"169 Martin Luther King Jr Ter\" new=\"3890 Cottonwood St\" by=youssef.hijazi83","spans":[{"start":33,"end":62,"entity":"LOCATION"},{"start":69,"end":87,"entity":"LOCATION"},{"start":92,"end":108,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-logfmt-0015","category":"logfmt","text":"mrn=G47-41535 admit=25-Dec-2025 unit=4W bed=155","spans":[{"start":4,"end":13,"entity":"MEDICAL_RECORD_NUMBER"},{"start":20,"end":31,"entity":"DATE_TIME"}]}
+{"id":"dev-logfmt-0016","category":"logfmt","text":"rx=RX3635965 drug=\"insulin glargine 20 units\" qty=30 patient_dob=23-Mar-2007","spans":[{"start":3,"end":12,"entity":"US_PRESCRIPTION_NUMBER"},{"start":65,"end":76,"entity":"DATE_TIME"}]}
+{"id":"dev-logfmt-0017","category":"logfmt","text":"op=charge card=5133921193735368 exp=02/24 name_on_card=\"ROCÍO NAVARRO\" result=declined","spans":[{"start":15,"end":31,"entity":"CREDIT_CARD"},{"start":56,"end":70,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-logfmt-0018","category":"logfmt","text":"user_id=4244 username=aagarwal last_login_ip=192.0.2.211 mfa=totp","spans":[{"start":22,"end":30,"entity":"PERSON","origin":"south_asian"},{"start":45,"end":56,"entity":"IP_ADDRESS"}]}
+{"id":"dev-logfmt-0019","category":"logfmt","text":"event=login_failed user=bongani_tesfaye src_ip=198.51.100.11 attempts=0","spans":[{"start":24,"end":39,"entity":"PERSON","origin":"african"},{"start":47,"end":60,"entity":"IP_ADDRESS"}]}
+{"id":"dev-logfmt-0020","category":"logfmt","text":"level=info msg=\"appointment created\" patient_name=\"Tariq Sabbagh\" dob=1984-10-23 provider=Al-Farsi","spans":[{"start":51,"end":64,"entity":"PERSON","origin":"arabic"},{"start":70,"end":80,"entity":"DATE_TIME"},{"start":90,"end":98,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-logfmt-0021","category":"logfmt","text":"kind=referral from=\"Dr. Fatima Ayoub\" to=cardiology patient=\"O'Donnell, Russell\" ref=REF-76367714","spans":[{"start":24,"end":36,"entity":"PERSON","origin":"arabic"},{"start":61,"end":79,"entity":"PERSON","origin":"anglo"},{"start":85,"end":97,"entity":"US_REFERRAL_NUMBER"}]}
+{"id":"dev-logfmt-0022","category":"logfmt","text":"kind=referral from=\"Dr. Huong Hoang\" to=cardiology patient=\"Kovačević, Svetlana\" ref=REF-24805958","spans":[{"start":24,"end":35,"entity":"PERSON","origin":"vietnamese"},{"start":60,"end":81,"entity":"PERSON","origin":"slavic"},{"start":87,"end":99,"entity":"US_REFERRAL_NUMBER"}]}
+{"id":"dev-logfmt-0023","category":"logfmt","text":"mrn=6316-0923 admit=June 1, 2023 unit=4W bed=978","spans":[{"start":4,"end":13,"entity":"MEDICAL_RECORD_NUMBER"},{"start":20,"end":32,"entity":"DATE_TIME"}]}
+{"id":"dev-logfmt-0024","category":"logfmt","text":"event=login_failed user=salmanasser86 src_ip=2001:db8:497b:eec5:24ff:01e4:29fd:137e attempts=9","spans":[{"start":24,"end":37,"entity":"PERSON","origin":"arabic"},{"start":45,"end":83,"entity":"IP_ADDRESS"}]}
+{"id":"dev-logfmt-0025","category":"logfmt","text":"phone_e164=+17025550139 verified=false carrier_lookup=ok","spans":[{"start":11,"end":23,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-logfmt-0026","category":"logfmt","text":"event=login_failed user=gurpreet.desai src_ip=2001:db8:c909:12b5:776d:ae8d:58b1:9ad5 attempts=6","spans":[{"start":24,"end":38,"entity":"PERSON","origin":"south_asian"},{"start":46,"end":84,"entity":"IP_ADDRESS"}]}
+{"id":"dev-logfmt-0027","category":"logfmt","text":"mrn=H85656296 admit=21.04.2026 unit=4W bed=371","spans":[{"start":4,"end":13,"entity":"MEDICAL_RECORD_NUMBER"},{"start":20,"end":30,"entity":"DATE_TIME"}]}
+{"id":"dev-logfmt-0028","category":"logfmt","text":"phone_e164=+17205550188 verified=false carrier_lookup=ok","spans":[{"start":11,"end":23,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-logfmt-0029","category":"logfmt","text":"rx=89258572 drug=\"insulin glargine 20 units\" qty=30 patient_dob=August 24, 1998","spans":[{"start":3,"end":11,"entity":"US_PRESCRIPTION_NUMBER"},{"start":64,"end":79,"entity":"DATE_TIME"}]}
+{"id":"dev-logfmt-0030","category":"logfmt","text":"ts=2025-11-02T02:14:12.793291+00:00 level=warn caller=eligibility.go:914 member_id=H8513424189 subscriber=\"Dalia Halabi\" err=\"coverage terminated\"","spans":[{"start":83,"end":94,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"},{"start":107,"end":119,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-logfmt-0031","category":"logfmt","text":"request_id=d1654185-08fe-496e-8bc6-30aca4ac8121 user_email=donghyun.shin@patients.example.org amount=1485.22 currency=USD","spans":[{"start":59,"end":93,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-logfmt-0032","category":"logfmt","text":"msg=\"sending reminder\" to=donghyunjung96+portal@mail.example.com channel=email template=appt_24h","spans":[{"start":26,"end":64,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-logfmt-0033","category":"logfmt","text":"Name=Megan Booker;DOB=1986-01-22 00:00:00;Sex=F;MRN=PT8854889","spans":[{"start":5,"end":17,"entity":"PERSON","origin":"anglo"},{"start":22,"end":32,"entity":"DATE_TIME"},{"start":33,"end":41,"entity":"DATE_TIME","optional":true},{"start":52,"end":61,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-logfmt-0034","category":"logfmt","text":"mrn=PT5585511 admit=Oct 21, 2024 unit=4W bed=491","spans":[{"start":4,"end":13,"entity":"MEDICAL_RECORD_NUMBER"},{"start":20,"end":32,"entity":"DATE_TIME"}]}
+{"id":"dev-logfmt-0035","category":"logfmt","text":"patient.id=PT2005068 patient.first=Fatima patient.last=Darwish encounter=197b6799-37a0-4a95-b68a-33bcac177c4f","spans":[{"start":11,"end":20,"entity":"MEDICAL_RECORD_NUMBER"},{"start":35,"end":41,"entity":"PERSON","origin":"arabic"},{"start":55,"end":62,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-logfmt-0036","category":"logfmt","text":"[patient_lookup] first=bhavna last=chatterjee matches=8 took=2146ms","spans":[{"start":23,"end":29,"entity":"PERSON","origin":"south_asian"},{"start":35,"end":45,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-logfmt-0037","category":"logfmt","text":"kind=referral from=\"Dr. Clint Price\" to=cardiology patient=\"Naidu, Karthik\" ref=REF333776416","spans":[{"start":24,"end":35,"entity":"PERSON","origin":"anglo"},{"start":60,"end":74,"entity":"PERSON","origin":"south_asian"},{"start":80,"end":92,"entity":"US_REFERRAL_NUMBER"}]}
+{"id":"dev-logfmt-0038","category":"logfmt","text":"name: Mustafa Abboud | dob: 5/9/1936 | phone: (713)555-0116","spans":[{"start":6,"end":20,"entity":"PERSON","origin":"arabic"},{"start":28,"end":36,"entity":"DATE_TIME"},{"start":46,"end":59,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-logfmt-0039","category":"logfmt","text":"level=info msg=\"appointment created\" patient_name=\"Meera Venkataraman\" dob=1931-09-16 provider=Berg","spans":[{"start":51,"end":69,"entity":"PERSON","origin":"south_asian"},{"start":75,"end":85,"entity":"DATE_TIME"},{"start":95,"end":99,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-logfmt-0040","category":"logfmt","text":"name: Fatima Mahmoud | dob: Apr 11, 1989 | phone: (509)555-0107","spans":[{"start":6,"end":20,"entity":"PERSON","origin":"arabic"},{"start":28,"end":40,"entity":"DATE_TIME"},{"start":50,"end":63,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-logfmt-0041","category":"logfmt","text":"event=login_failed user=nnamdi_moyo src_ip=198.51.100.161 attempts=8","spans":[{"start":24,"end":35,"entity":"PERSON","origin":"african"},{"start":43,"end":57,"entity":"IP_ADDRESS"}]}
+{"id":"dev-logfmt-0042","category":"logfmt","text":"mrn=MR654494 admit=2026-11-04 00:00:00 unit=4W bed=296","spans":[{"start":4,"end":12,"entity":"MEDICAL_RECORD_NUMBER"},{"start":19,"end":29,"entity":"DATE_TIME"},{"start":30,"end":38,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-logfmt-0043","category":"logfmt","text":"name: Raúl Domínguez | dob: 10/9/1997 | phone: (313)555-0128","spans":[{"start":6,"end":22,"entity":"PERSON","origin":"hispanic"},{"start":30,"end":39,"entity":"DATE_TIME"},{"start":49,"end":62,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-logfmt-0044","category":"logfmt","text":"action=update field=address old=\"3348 112th Avenue\" new=\"6936 Heron Bay Blvd\" by=tammy_caldwell","spans":[{"start":33,"end":50,"entity":"LOCATION"},{"start":57,"end":76,"entity":"LOCATION"},{"start":81,"end":95,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-logfmt-0045","category":"logfmt","text":"rx=RX5446260 drug=\"metformin 500 mg BID\" qty=30 patient_dob=04-Jun-2010","spans":[{"start":3,"end":12,"entity":"US_PRESCRIPTION_NUMBER"},{"start":60,"end":71,"entity":"DATE_TIME"}]}
+{"id":"dev-logfmt-0046","category":"logfmt","text":"[patient_lookup] first=tunde last=odhiambo matches=7 took=2875ms","spans":[{"start":23,"end":28,"entity":"PERSON","origin":"african"},{"start":34,"end":42,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-logfmt-0047","category":"logfmt","text":"user_id=8202 username=jyotir last_login_ip=192.0.2.43 mfa=totp","spans":[{"start":22,"end":28,"entity":"PERSON","origin":"south_asian"},{"start":43,"end":53,"entity":"IP_ADDRESS"}]}
+{"id":"dev-logfmt-0048","category":"logfmt","text":"mrn=MR413952 admit=24.06.2026 unit=4W bed=634","spans":[{"start":4,"end":12,"entity":"MEDICAL_RECORD_NUMBER"},{"start":19,"end":29,"entity":"DATE_TIME"}]}
+{"id":"dev-logfmt-0049","category":"logfmt","text":"action=update field=address old=\"17717 Heron Bay Cir\" new=\"17028 Hawthorne Drive\" by=garrettoconnor62","spans":[{"start":33,"end":52,"entity":"LOCATION"},{"start":59,"end":80,"entity":"LOCATION"},{"start":85,"end":101,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-logfmt-0050","category":"logfmt","text":"[patient_lookup] first=verónica last=domínguez bustamante matches=6 took=2178ms","spans":[{"start":23,"end":32,"entity":"PERSON","origin":"hispanic"},{"start":38,"end":59,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-logfmt-0051","category":"logfmt","text":"request_id=4ed39f5b-6555-4043-9388-ac1ea9af5a10 user_email=reninoue08@example.com amount=1077.66 currency=USD","spans":[{"start":59,"end":81,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-logfmt-0052","category":"logfmt","text":"kind=referral from=\"Dr. Ama Dlamini\" to=cardiology patient=\"Osborne-Yates, Russell\" ref=REF655454256","spans":[{"start":24,"end":35,"entity":"PERSON","origin":"african"},{"start":60,"end":82,"entity":"PERSON","origin":"anglo"},{"start":88,"end":100,"entity":"US_REFERRAL_NUMBER"}]}
+{"id":"dev-logfmt-0053","category":"logfmt","text":"user_id=5242 username=venkateshperera04 last_login_ip=192.0.2.232 mfa=totp","spans":[{"start":22,"end":39,"entity":"PERSON","origin":"south_asian"},{"start":54,"end":65,"entity":"IP_ADDRESS"}]}
+{"id":"dev-logfmt-0054","category":"logfmt","text":"rx=31104004 drug=\"omeprazole 20 mg\" qty=30 patient_dob=08.02.1961","spans":[{"start":3,"end":11,"entity":"US_PRESCRIPTION_NUMBER"},{"start":55,"end":65,"entity":"DATE_TIME"}]}
+{"id":"dev-json-0000","category":"json","text":"{\"resourceType\":\"Patient\",\"name\":[{\"family\":\"Barakat\",\"given\":[\"Zainab\"]}],\"birthDate\":\"1971-07-26\",\"address\":[{\"city\":\"Hialeah\",\"postalCode\":\"33074\"}]}","spans":[{"start":45,"end":52,"entity":"PERSON","origin":"arabic"},{"start":64,"end":70,"entity":"PERSON","origin":"arabic"},{"start":88,"end":98,"entity":"DATE_TIME"},{"start":120,"end":127,"entity":"LOCATION"},{"start":143,"end":148,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-json-0001","category":"json","text":"PUT /v1/profile {\"preferredName\":\"Yejin\",\"pronouns\":\"they/them\",\"dob\":\"10/3/19\"}","spans":[{"start":34,"end":39,"entity":"PERSON","origin":"korean"},{"start":71,"end":78,"entity":"DATE_TIME"}]}
+{"id":"dev-json-0002","category":"json","text":"{\"ts\":\"2025-12-12T03:29:12Z\",\"svc\":\"audit-writer\",\"user\":{\"id\":1569,\"login\":\"p.jimeneztrujillo\",\"ip\":\"::ffff:203.0.113.137\"}}","spans":[{"start":77,"end":94,"entity":"PERSON","origin":"hispanic"},{"start":102,"end":122,"entity":"IP_ADDRESS"}]}
+{"id":"dev-json-0003","category":"json","text":"{\"to\":\"+13135550162\",\"body\":\"Hi Rodrigo, your prescription is ready for pickup.\"}","spans":[{"start":7,"end":19,"entity":"PHONE_NUMBER"},{"start":32,"end":39,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-json-0004","category":"json","text":"{\"level\":\"error\",\"msg\":\"validation failed\",\"input\":{\"ssn\":\"448-37-8330\",\"zip\":\"83894\"}}","spans":[{"start":59,"end":70,"entity":"US_SSN"},{"start":79,"end":84,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-json-0005","category":"json","text":"{\"event\":\"checkout\",\"card\":\"4784-5983-5485-5865\",\"billing\":{\"line1\":\"14886 Elmhurst Way\",\"city\":\"Wichita\",\"postal\":\"67290\"}}","spans":[{"start":28,"end":47,"entity":"CREDIT_CARD"},{"start":69,"end":87,"entity":"LOCATION"},{"start":97,"end":104,"entity":"LOCATION"},{"start":116,"end":121,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-json-0006","category":"json","text":"kafka record value={\"type\":\"PatientUpdated\",\"after\":{\"given\":\"Mitchell\",\"family\":\"Shepherd\",\"telecom\":[{\"system\":\"phone\",\"value\":\"+44 20 7946 0580\"}]}}","spans":[{"start":62,"end":70,"entity":"PERSON","origin":"anglo"},{"start":82,"end":90,"entity":"PERSON","origin":"anglo"},{"start":130,"end":146,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-json-0007","category":"json","text":"response body: {\"id\":\"8aafdb54-f5eb-420e-9c0a-175a7e4bf20a\",\"firstName\":\"Takumi\",\"lastName\":\"Suzuki\",\"email\":\"t.suzuki@clinic.example.net\",\"phone\":\"205 555 0127\"}","spans":[{"start":73,"end":79,"entity":"PERSON","origin":"japanese"},{"start":93,"end":99,"entity":"PERSON","origin":"japanese"},{"start":110,"end":137,"entity":"EMAIL_ADDRESS"},{"start":148,"end":160,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-json-0008","category":"json","text":"2026-04-18T01:36:24.406620+00:00 INFO  {\n  \"patient\": {\n    \"fullName\": \"Megan Lambert\",\n    \"ssn\": \"799-32-4385\"\n  },\n  \"source\": \"fax-ocr\"\n}","spans":[{"start":73,"end":86,"entity":"PERSON","origin":"anglo"},{"start":101,"end":112,"entity":"US_SSN"}]}
+{"id":"dev-json-0009","category":"json","text":"{\"ts\":\"2026-10-19T02:50:24.251Z\",\"svc\":\"document-store\",\"user\":{\"id\":9029,\"login\":\"hudaalfarsi30\",\"ip\":\"::ffff:203.0.113.60\"}}","spans":[{"start":83,"end":96,"entity":"PERSON","origin":"arabic"},{"start":104,"end":123,"entity":"IP_ADDRESS"}]}
+{"id":"dev-json-0010","category":"json","text":"{\"resourceType\":\"Patient\",\"name\":[{\"family\":\"Uchenna\",\"given\":[\"Wanjiru\"]}],\"birthDate\":\"1983-05-25\",\"address\":[{\"city\":\"Savannah\",\"postalCode\":\"31463\"}]}","spans":[{"start":45,"end":52,"entity":"PERSON","origin":"african"},{"start":64,"end":71,"entity":"PERSON","origin":"african"},{"start":89,"end":99,"entity":"DATE_TIME"},{"start":121,"end":129,"entity":"LOCATION"},{"start":145,"end":150,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-json-0011","category":"json","text":"Hash map dump: {patientName=Kavya Kulkarni, mrn=H05811243, insurance=NEC421375963}","spans":[{"start":28,"end":42,"entity":"PERSON","origin":"south_asian"},{"start":48,"end":57,"entity":"MEDICAL_RECORD_NUMBER"},{"start":69,"end":81,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-json-0012","category":"json","text":"{\n  \"patient\": {\n    \"fullName\": \"Vanessa Barker\",\n    \"ssn\": \"284-90-6141\"\n  },\n  \"source\": \"fax-ocr\"\n}","spans":[{"start":34,"end":48,"entity":"PERSON","origin":"anglo"},{"start":63,"end":74,"entity":"US_SSN"}]}
+{"id":"dev-json-0013","category":"json","text":"PUT /v1/profile {\"preferredName\":\"Xiaoming\",\"pronouns\":\"they/them\",\"dob\":\"05.06.2002\"}","spans":[{"start":34,"end":42,"entity":"PERSON","origin":"chinese"},{"start":74,"end":84,"entity":"DATE_TIME"}]}
+{"id":"dev-json-0014","category":"json","text":"Hash map dump: {patientName=Ibrahim Saleh, mrn=4058-3885, insurance=KHC312601P}","spans":[{"start":28,"end":41,"entity":"PERSON","origin":"arabic"},{"start":47,"end":56,"entity":"MEDICAL_RECORD_NUMBER"},{"start":68,"end":78,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-json-0015","category":"json","text":"Hash map dump: {patientName=Russell Osborne, mrn=V61-80574, insurance=H2775742175}","spans":[{"start":28,"end":43,"entity":"PERSON","origin":"anglo"},{"start":49,"end":58,"entity":"MEDICAL_RECORD_NUMBER"},{"start":70,"end":81,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-json-0016","category":"json","text":"{\"error\":\"duplicate\",\"existing\":{\"name\":\"Rohan Iyer\",\"dob\":\"Aug 24 2006\",\"address\":\"19374 Martin Luther King Jr Hwy, Pueblo CO 81063\"}}","spans":[{"start":41,"end":51,"entity":"PERSON","origin":"south_asian"},{"start":60,"end":71,"entity":"DATE_TIME"},{"start":84,"end":115,"entity":"LOCATION"},{"start":117,"end":123,"entity":"LOCATION"},{"start":124,"end":126,"entity":"LOCATION","optional":true},{"start":127,"end":132,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-json-0017","category":"json","text":"{\"error\":\"duplicate\",\"existing\":{\"name\":\"Tanvi Krishnan\",\"dob\":\"1988/05/16\",\"address\":\"2767 Kamehameha Ct, Fargo, North Dakota 58159\"}}","spans":[{"start":41,"end":55,"entity":"PERSON","origin":"south_asian"},{"start":64,"end":74,"entity":"DATE_TIME"},{"start":87,"end":105,"entity":"LOCATION"},{"start":107,"end":112,"entity":"LOCATION"},{"start":114,"end":126,"entity":"LOCATION","optional":true},{"start":127,"end":132,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-json-0018","category":"json","text":"{\"ts\":\"2026-03-01T00:45:45.015029+00:00\",\"svc\":\"ehr-sync\",\"user\":{\"id\":2529,\"login\":\"brandon_pruitt\",\"ip\":\"198.51.100.108\"}}","spans":[{"start":85,"end":99,"entity":"PERSON","origin":"anglo"},{"start":107,"end":121,"entity":"IP_ADDRESS"}]}
+{"id":"dev-json-0019","category":"json","text":"{\"level\":\"error\",\"msg\":\"validation failed\",\"input\":{\"ssn\":\"363-24-0666\",\"zip\":\"83758\"}}","spans":[{"start":59,"end":70,"entity":"US_SSN"},{"start":79,"end":84,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-json-0020","category":"json","text":"response body: {\"id\":\"fb75bc33-939d-4feb-a9ce-d4a83e996866\",\"firstName\":\"Mitchell\",\"lastName\":\"Blackwood\",\"email\":\"mitchellblackwood36@example.org\",\"phone\":\"305 555 0169\"}","spans":[{"start":73,"end":81,"entity":"PERSON","origin":"anglo"},{"start":95,"end":104,"entity":"PERSON","origin":"anglo"},{"start":115,"end":146,"entity":"EMAIL_ADDRESS"},{"start":157,"end":169,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-json-0021","category":"json","text":"{\"error\":\"duplicate\",\"existing\":{\"name\":\"Dawit N'Diaye\",\"dob\":\"2/15/13\",\"address\":\"15588 Magnolia Pl, Akron, OH 44347\"}}","spans":[{"start":41,"end":54,"entity":"PERSON","origin":"african"},{"start":63,"end":70,"entity":"DATE_TIME"},{"start":83,"end":100,"entity":"LOCATION"},{"start":102,"end":107,"entity":"LOCATION"},{"start":109,"end":111,"entity":"LOCATION","optional":true},{"start":112,"end":117,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-json-0022","category":"json","text":"{\"event\":\"checkout\",\"card\":\"5361318413163534\",\"billing\":{\"line1\":\"11535 North Sycamore Hollow St #536\",\"city\":\"Charleston\",\"postal\":\"25324\"}}","spans":[{"start":28,"end":44,"entity":"CREDIT_CARD"},{"start":66,"end":101,"entity":"LOCATION"},{"start":111,"end":121,"entity":"LOCATION"},{"start":133,"end":138,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-json-0023","category":"json","text":"webhook body: {\"contact\":{\"full_name\":\"Brooke Jennings\",\"mobile\":\"+44 20 7946 0781\"},\"consent\":true}","spans":[{"start":39,"end":54,"entity":"PERSON","origin":"anglo"},{"start":66,"end":82,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-json-0024","category":"json","text":"webhook body: {\"contact\":{\"full_name\":\"Valeria Pacheco\",\"mobile\":\"+15095550130\"},\"consent\":true}","spans":[{"start":39,"end":54,"entity":"PERSON","origin":"hispanic"},{"start":66,"end":78,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-json-0025","category":"json","text":"kafka record value={\"type\":\"PatientUpdated\",\"after\":{\"given\":\"Aoife\",\"family\":\"Romano\",\"telecom\":[{\"system\":\"phone\",\"value\":\"(907)555-0167\"}]}}","spans":[{"start":62,"end":67,"entity":"PERSON","origin":"other"},{"start":79,"end":85,"entity":"PERSON","origin":"other"},{"start":125,"end":138,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-json-0026","category":"json","text":"[2025-02-27T04:01:14.341840+00:00] [DEBUG] response body: {\"id\":\"93b33984-1e27-433b-8ecf-1490a7c16b70\",\"firstName\":\"Ibrahim\",\"lastName\":\"Saleh\",\"email\":\"ibrahimsaleh26@clinic.example.net\",\"phone\":\"(313)555-0177\"}","spans":[{"start":116,"end":123,"entity":"PERSON","origin":"arabic"},{"start":137,"end":142,"entity":"PERSON","origin":"arabic"},{"start":153,"end":186,"entity":"EMAIL_ADDRESS"},{"start":197,"end":210,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-json-0027","category":"json","text":"2025-06-25 03:39:01,002 WARN webhook body: {\"contact\":{\"full_name\":\"Þórunn Çelik\",\"mobile\":\"(612) 555-0131\"},\"consent\":true}","spans":[{"start":68,"end":83,"entity":"PERSON","origin":"other"},{"start":95,"end":109,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-json-0028","category":"json","text":"webhook body: {\"contact\":{\"full_name\":\"Tevita Levi\",\"mobile\":\"+12055550192\"},\"consent\":true}","spans":[{"start":39,"end":50,"entity":"PERSON","origin":"other"},{"start":62,"end":74,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-json-0029","category":"json","text":"payload={\"patient\":{\"name\":\"Selam Boateng\",\"dob\":\"1984-10-06\",\"mrn\":\"642908267\"},\"status\":\"scheduled\"}","spans":[{"start":28,"end":41,"entity":"PERSON","origin":"african"},{"start":50,"end":60,"entity":"DATE_TIME"},{"start":69,"end":78,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-json-0030","category":"json","text":"Hash map dump: {patientName=Manpreet Rao, mrn=MR489910, insurance=VR-19886138}","spans":[{"start":28,"end":40,"entity":"PERSON","origin":"south_asian"},{"start":46,"end":54,"entity":"MEDICAL_RECORD_NUMBER"},{"start":66,"end":77,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-json-0031","category":"json","text":"{\"ts\":\"2026-12-04T21:51:56Z\",\"svc\":\"intake-svc\",\"user\":{\"id\":2987,\"login\":\"lukasz.popov\",\"ip\":\"2001:db8:33fc:8a87:d9b5:d2cb:d6c5:5645\"}}","spans":[{"start":75,"end":87,"entity":"PERSON","origin":"slavic"},{"start":95,"end":133,"entity":"IP_ADDRESS"}]}
+{"id":"dev-json-0032","category":"json","text":"payload={\"patient\":{\"name\":\"Travis Little\",\"dob\":\"2010-09-05\",\"mrn\":\"E1514522\"},\"status\":\"scheduled\"}","spans":[{"start":28,"end":41,"entity":"PERSON","origin":"anglo"},{"start":50,"end":60,"entity":"DATE_TIME"},{"start":69,"end":77,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-json-0033","category":"json","text":"{\"level\":\"error\",\"msg\":\"validation failed\",\"input\":{\"ssn\":\"071-37-1162\",\"zip\":\"99588\"}}","spans":[{"start":59,"end":70,"entity":"US_SSN"},{"start":79,"end":84,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-json-0034","category":"json","text":"{\"claimId\":\"63102301854\",\"patient\":\"Jyoti Chatterjee\",\"serviceDate\":\"2025-02-09\",\"amount\":762.18}","spans":[{"start":12,"end":23,"entity":"US_CLAIM_NUMBER"},{"start":36,"end":52,"entity":"PERSON","origin":"south_asian"},{"start":69,"end":79,"entity":"DATE_TIME"}]}
+{"id":"dev-json-0035","category":"json","text":"{\"resourceType\":\"Patient\",\"name\":[{\"family\":\"Keller\",\"given\":[\"Hunter\"]}],\"birthDate\":\"1998-05-09\",\"address\":[{\"city\":\"Burlington\",\"postalCode\":\"05411\"}]}","spans":[{"start":45,"end":51,"entity":"PERSON","origin":"anglo"},{"start":63,"end":69,"entity":"PERSON","origin":"anglo"},{"start":87,"end":97,"entity":"DATE_TIME"},{"start":119,"end":129,"entity":"LOCATION"},{"start":145,"end":150,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-json-0036","category":"json","text":"response body: {\"id\":\"9fdca6ec-c68c-41a9-93c6-8addb4ae045e\",\"firstName\":\"Quang\",\"lastName\":\"Huynh\",\"email\":\"quang.huynh2@example.com\",\"phone\":\"+16175550141\"}","spans":[{"start":73,"end":78,"entity":"PERSON","origin":"vietnamese"},{"start":92,"end":97,"entity":"PERSON","origin":"vietnamese"},{"start":108,"end":132,"entity":"EMAIL_ADDRESS"},{"start":143,"end":155,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-json-0037","category":"json","text":"payload={\"patient\":{\"name\":\"Rajesh Patel\",\"dob\":\"1941-04-25\",\"mrn\":\"4821737\"},\"status\":\"scheduled\"}","spans":[{"start":28,"end":40,"entity":"PERSON","origin":"south_asian"},{"start":49,"end":59,"entity":"DATE_TIME"},{"start":68,"end":75,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-json-0038","category":"json","text":"payload={\"patient\":{\"name\":\"Lauren Little\",\"dob\":\"2017-12-22\",\"mrn\":\"MR874272\"},\"status\":\"scheduled\"}","spans":[{"start":28,"end":41,"entity":"PERSON","origin":"anglo"},{"start":50,"end":60,"entity":"DATE_TIME"},{"start":69,"end":77,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-json-0039","category":"json","text":"{\"claimId\":\"CLM-2817959694\",\"patient\":\"Bethany MacKenzie\",\"serviceDate\":\"2023-04-17\",\"amount\":1783.02}","spans":[{"start":12,"end":26,"entity":"US_CLAIM_NUMBER"},{"start":39,"end":56,"entity":"PERSON","origin":"anglo"},{"start":73,"end":83,"entity":"DATE_TIME"}]}
+{"id":"dev-json-0040","category":"json","text":"{\"event\":\"checkout\",\"card\":\"6011-4692-2227-1075\",\"billing\":{\"line1\":\"323 Magnolia Cir\",\"city\":\"Akron\",\"postal\":\"44374\"}}","spans":[{"start":28,"end":47,"entity":"CREDIT_CARD"},{"start":69,"end":85,"entity":"LOCATION"},{"start":95,"end":100,"entity":"LOCATION"},{"start":112,"end":117,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-json-0041","category":"json","text":"{\"to\":\"+14255550143\",\"body\":\"Hi Jesús, your prescription is ready for pickup.\"}","spans":[{"start":7,"end":19,"entity":"PHONE_NUMBER"},{"start":32,"end":38,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-json-0042","category":"json","text":"2025-04-05 20:15:21,953 WARN {\n  \"patient\": {\n    \"fullName\": \"Tammy Kirkland\",\n    \"ssn\": \"352-61-5160\"\n  },\n  \"source\": \"fax-ocr\"\n}","spans":[{"start":63,"end":77,"entity":"PERSON","origin":"anglo"},{"start":92,"end":103,"entity":"US_SSN"}]}
+{"id":"dev-json-0043","category":"json","text":"{\n  \"patient\": {\n    \"fullName\": \"Chen Zihan\",\n    \"ssn\": \"011-80-6250\"\n  },\n  \"source\": \"fax-ocr\"\n}","spans":[{"start":34,"end":44,"entity":"PERSON","origin":"chinese"},{"start":59,"end":70,"entity":"US_SSN"}]}
+{"id":"dev-json-0044","category":"json","text":"{\"msg\":\"note saved\",\"author\":\"Fatima Al-Farsi\",\"text\":\"Seoyeon reports productive cough since Tuesday\"}","spans":[{"start":30,"end":45,"entity":"PERSON","origin":"arabic"},{"start":55,"end":62,"entity":"PERSON","origin":"korean"}]}
+{"id":"dev-json-0045","category":"json","text":"2026-06-28T02:55:41.022Z INFO  Hash map dump: {patientName=Frank Hatfield, mrn=MR406437, insurance=RXH577059206}","spans":[{"start":59,"end":73,"entity":"PERSON","origin":"anglo"},{"start":79,"end":87,"entity":"MEDICAL_RECORD_NUMBER"},{"start":99,"end":111,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-json-0046","category":"json","text":"{\"error\":\"duplicate\",\"existing\":{\"name\":\"Wei Hu\",\"dob\":\"5/24/31\",\"address\":\"16508 23rd Ln, Fresno, California 93723\"}}","spans":[{"start":41,"end":47,"entity":"PERSON","origin":"chinese"},{"start":56,"end":63,"entity":"DATE_TIME"},{"start":76,"end":89,"entity":"LOCATION"},{"start":91,"end":97,"entity":"LOCATION"},{"start":99,"end":109,"entity":"LOCATION","optional":true},{"start":110,"end":115,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-json-0047","category":"json","text":"{\"event\":\"checkout\",\"card\":\"4766 1879 8269 7295\",\"billing\":{\"line1\":\"17003 SE Bluebonnet Blvd Unit 349\",\"city\":\"Boise\",\"postal\":\"83761\"}}","spans":[{"start":28,"end":47,"entity":"CREDIT_CARD"},{"start":69,"end":102,"entity":"LOCATION"},{"start":112,"end":117,"entity":"LOCATION"},{"start":129,"end":134,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-json-0048","category":"json","text":"Hash map dump: {patientName=Soo-ah Yoon, mrn=PT6649960, insurance=SXR770771E}","spans":[{"start":28,"end":39,"entity":"PERSON","origin":"korean"},{"start":45,"end":54,"entity":"MEDICAL_RECORD_NUMBER"},{"start":66,"end":76,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-json-0049","category":"json","text":"{\"level\":\"error\",\"msg\":\"validation failed\",\"input\":{\"ssn\":\"583-68-1433\",\"zip\":\"87508\"}}","spans":[{"start":59,"end":70,"entity":"US_SSN"},{"start":79,"end":84,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-exception-0000","category":"exception","text":"ERROR c.e.b.ClaimSubmitter - submission rejected for Hamza Bakr (claim 55428289400): payer returned CO-16","spans":[{"start":53,"end":63,"entity":"PERSON","origin":"arabic"},{"start":71,"end":82,"entity":"US_CLAIM_NUMBER"}]}
+{"id":"dev-exception-0001","category":"exception","text":"Error: ENOENT: no such file or directory, open '/var/uploads/kylewhitakerharmon02/insurance_card_front.jpg'","spans":[{"start":61,"end":81,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-exception-0002","category":"exception","text":"Jun  1 12:34:24 ehr-gw.example.net portal-web[12655]: SoapFault: Subscriber SALAZAR, Ximena not found in payer system (member U68821362601)","spans":[{"start":76,"end":83,"entity":"PERSON","origin":"hispanic"},{"start":85,"end":91,"entity":"PERSON","origin":"hispanic"},{"start":126,"end":138,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-exception-0003","category":"exception","text":"NullPointerException in AddressFormatter.format(\"13748 Mesquite Blvd\", null, \"78586\")","spans":[{"start":49,"end":68,"entity":"LOCATION"},{"start":78,"end":83,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-exception-0004","category":"exception","text":"java.lang.IllegalStateException: Duplicate patient record for Abebe Kariuki (DOB 28-Oct-2002)\n\tat com.example.ehr.PatientMerger.merge(PatientMerger.java:761)\n\tat com.example.ehr.IntakeHandler.handle(IntakeHandler.java:757)","spans":[{"start":62,"end":75,"entity":"PERSON","origin":"african"},{"start":81,"end":92,"entity":"DATE_TIME"}]}
+{"id":"dev-exception-0005","category":"exception","text":"thread 'main' panicked at 'called `Result::unwrap()` on an `Err` value: NotFound(\"divya_rahman@example.com\")', src/notify.rs:173:186","spans":[{"start":82,"end":106,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-exception-0006","category":"exception","text":"[2026-11-27T15:41:06Z] [ERROR] Unhandled exception while generating PDF for AOIFE TEHRANI: font not found","spans":[{"start":76,"end":89,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-exception-0007","category":"exception","text":"2025-01-18 22:30:03,585 INFO panic: member lookup failed\n\ngoroutine 1 [running]:\nmain.lookupMember({0xc000012345, 0x9}, \"MBR28164815\")\n\t/src/eligibility/lookup.go:71 +0x1d","spans":[{"start":121,"end":132,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-exception-0008","category":"exception","text":"ValueError: invalid SSN '742-36-6835' for applicant Linh Huynh","spans":[{"start":25,"end":36,"entity":"US_SSN"},{"start":52,"end":62,"entity":"PERSON","origin":"vietnamese"}]}
+{"id":"dev-exception-0009","category":"exception","text":"TypeError: Cannot read properties of undefined (reading 'dob')\n    at formatPatient (/app/src/views/chart.js:603:5)\n    patient: \"Youssef Abdullah-Othman\"","spans":[{"start":130,"end":153,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-exception-0010","category":"exception","text":"TypeError: Cannot read properties of undefined (reading 'dob')\n    at formatPatient (/app/src/views/chart.js:922:597)\n    patient: \"Ifeoma Achebe-Nwankwo\"","spans":[{"start":132,"end":153,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-exception-0011","category":"exception","text":"[2025-10-01T02:32:29.434771+00:00] [INFO] Caused by: com.example.ehr.ConsentException: minor Hieu Huynh (DOB 1982-06-10 00:00:00) needs guardian Ciarán Berg","spans":[{"start":93,"end":97,"entity":"PERSON","origin":"vietnamese"},{"start":98,"end":103,"entity":"PERSON","origin":"vietnamese"},{"start":109,"end":119,"entity":"DATE_TIME"},{"start":120,"end":128,"entity":"DATE_TIME","optional":true},{"start":145,"end":157,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-exception-0012","category":"exception","text":"java.lang.IllegalStateException: Duplicate patient record for Carol Gentry (DOB 08-Aug-1975)\n\tat com.example.ehr.PatientMerger.merge(PatientMerger.java:887)\n\tat com.example.ehr.IntakeHandler.handle(IntakeHandler.java:827)","spans":[{"start":62,"end":74,"entity":"PERSON","origin":"anglo"},{"start":80,"end":91,"entity":"DATE_TIME"}]}
+{"id":"dev-exception-0013","category":"exception","text":"Traceback (most recent call last):\n  File \"/app/billing/statements.py\", line 238, in render\n    addr = format_address(patient)\nKeyError: 'zip' (patient=Shreya Nair, mrn=63375295)","spans":[{"start":152,"end":163,"entity":"PERSON","origin":"south_asian"},{"start":169,"end":177,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-exception-0014","category":"exception","text":"SoapFault: Subscriber LITTLE, Frank not found in payer system (member H8459282704)","spans":[{"start":22,"end":28,"entity":"PERSON","origin":"anglo"},{"start":30,"end":35,"entity":"PERSON","origin":"anglo"},{"start":70,"end":81,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-exception-0015","category":"exception","text":"Unhandled exception while generating PDF for JISOO YOON: font not found","spans":[{"start":45,"end":55,"entity":"PERSON","origin":"korean"}]}
+{"id":"dev-exception-0016","category":"exception","text":"System.ArgumentException: Phone number '(312) 555-0164' is not valid for contact Bhattacharya, Meera\n   at Clinic.Contacts.Validate(Contact c) in C:\\src\\Contacts.cs:line 750","spans":[{"start":40,"end":54,"entity":"PHONE_NUMBER"},{"start":81,"end":100,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-exception-0017","category":"exception","text":"System.ArgumentException: Phone number '+12055550100' is not valid for contact Navarro, Rocío\n   at Clinic.Contacts.Validate(Contact c) in C:\\src\\Contacts.cs:line 76","spans":[{"start":40,"end":52,"entity":"PHONE_NUMBER"},{"start":79,"end":94,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-exception-0018","category":"exception","text":"INFO\t2025-10-27T08:30:38.004Z\tintake-svc\tSystem.ArgumentException: Phone number '425-555-0102' is not valid for contact Gill, Harpreet\n   at Clinic.Contacts.Validate(Contact c) in C:\\src\\Contacts.cs:line 822","spans":[{"start":81,"end":93,"entity":"PHONE_NUMBER"},{"start":120,"end":134,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-exception-0019","category":"exception","text":"ValueError: invalid SSN '737-41-9029' for applicant Adrián García Arellano","spans":[{"start":25,"end":36,"entity":"US_SSN"},{"start":52,"end":76,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-exception-0020","category":"exception","text":"Caused by: com.example.ehr.ConsentException: minor Huda Ghanem (DOB 03/17/1949) needs guardian Aarav Kulkarni","spans":[{"start":51,"end":55,"entity":"PERSON","origin":"arabic"},{"start":56,"end":62,"entity":"PERSON","origin":"arabic"},{"start":68,"end":78,"entity":"DATE_TIME"},{"start":95,"end":109,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-exception-0021","category":"exception","text":"java.lang.IllegalStateException: Duplicate patient record for Dulce Arellano (DOB 2004-10-03)\n\tat com.example.ehr.PatientMerger.merge(PatientMerger.java:963)\n\tat com.example.ehr.IntakeHandler.handle(IntakeHandler.java:176)","spans":[{"start":62,"end":76,"entity":"PERSON","origin":"hispanic"},{"start":82,"end":92,"entity":"DATE_TIME"}]}
+{"id":"dev-exception-0022","category":"exception","text":"NullPointerException in AddressFormatter.format(\"6819 Mesquite Ln\", null, \"33096\")","spans":[{"start":49,"end":65,"entity":"LOCATION"},{"start":75,"end":80,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-exception-0023","category":"exception","text":"Unhandled exception while generating PDF for DMITRI SOKOLOVA: font not found","spans":[{"start":45,"end":60,"entity":"PERSON","origin":"slavic"}]}
+{"id":"dev-exception-0024","category":"exception","text":"ValueError: invalid SSN '056-95-0141' for applicant Ayşe Papadopoulos","spans":[{"start":25,"end":36,"entity":"US_SSN"},{"start":52,"end":70,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-exception-0025","category":"exception","text":"SoapFault: Subscriber RICCI, Parisa not found in payer system (member VE-05473281)","spans":[{"start":22,"end":27,"entity":"PERSON","origin":"other"},{"start":29,"end":35,"entity":"PERSON","origin":"other"},{"start":70,"end":81,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-exception-0026","category":"exception","text":"Error: ENOENT: no such file or directory, open '/var/uploads/mfuentes/insurance_card_front.jpg'","spans":[{"start":61,"end":69,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-exception-0027","category":"exception","text":"TypeError: Cannot read properties of undefined (reading 'dob')\n    at formatPatient (/app/src/views/chart.js:722:111)\n    patient: \"Owen Ramsey\"","spans":[{"start":132,"end":143,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-exception-0028","category":"exception","text":"INFO\t2026-07-23T08:27:12.585084+00:00\tscheduling-api\tCaused by: com.example.ehr.ConsentException: minor Jürgen Bianchi (DOB 23.09.2009) needs guardian Bradley Barker","spans":[{"start":104,"end":111,"entity":"PERSON","origin":"other"},{"start":112,"end":119,"entity":"PERSON","origin":"other"},{"start":125,"end":135,"entity":"DATE_TIME"},{"start":152,"end":166,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-exception-0029","category":"exception","text":"Mar 18 03:33:47 api.example.com reminder-cron[28645]: InvalidFormatException: Cannot deserialize value of type `LocalDate` from String \"02/02/1953\": Text '02/02/1953' could not be parsed (field patient.birthDate, patient Dvořák, Pavel)","spans":[{"start":136,"end":146,"entity":"DATE_TIME"},{"start":155,"end":165,"entity":"DATE_TIME"},{"start":221,"end":236,"entity":"PERSON","origin":"slavic"}]}
+{"id":"dev-exception-0030","category":"exception","text":"Caused by: com.example.ehr.ConsentException: minor Vikram Bhattacharya (DOB 4/6/1992) needs guardian Tunde Okonkwo","spans":[{"start":51,"end":57,"entity":"PERSON","origin":"south_asian"},{"start":58,"end":70,"entity":"PERSON","origin":"south_asian"},{"start":76,"end":84,"entity":"DATE_TIME"},{"start":101,"end":114,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-exception-0031","category":"exception","text":"Aug  6 15:01:19 kafka-1.kafka-headless audit-writer[61773]: System.ArgumentException: Phone number '(303) 555-0183' is not valid for contact Eze, Aminata\n   at Clinic.Contacts.Validate(Contact c) in C:\\src\\Contacts.cs:line 56","spans":[{"start":100,"end":114,"entity":"PHONE_NUMBER"},{"start":141,"end":153,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-exception-0032","category":"exception","text":"java.lang.IllegalStateException: Duplicate patient record for Bradley Jennings (DOB 07/05/1985)\n\tat com.example.ehr.PatientMerger.merge(PatientMerger.java:954)\n\tat com.example.ehr.IntakeHandler.handle(IntakeHandler.java:814)","spans":[{"start":62,"end":78,"entity":"PERSON","origin":"anglo"},{"start":84,"end":94,"entity":"DATE_TIME"}]}
+{"id":"dev-exception-0033","category":"exception","text":"May 19 11:15:28 pg-replica-2 notify-dispatcher[39564]: Traceback (most recent call last):\n  File \"/app/billing/statements.py\", line 602, in render\n    addr = format_address(patient)\nKeyError: 'zip' (patient=Yan Ma, mrn=H12447135)","spans":[{"start":207,"end":213,"entity":"PERSON","origin":"chinese"},{"start":219,"end":228,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-exception-0034","category":"exception","text":"InvalidFormatException: Cannot deserialize value of type `LocalDate` from String \"03/25/1945\": Text '03/25/1945' could not be parsed (field patient.birthDate, patient Jennings, Faith)","spans":[{"start":82,"end":92,"entity":"DATE_TIME"},{"start":101,"end":111,"entity":"DATE_TIME"},{"start":167,"end":182,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-exception-0035","category":"exception","text":"NullPointerException in AddressFormatter.format(\"2463 Elmhurst Cir\", null, \"37485\")","spans":[{"start":49,"end":66,"entity":"LOCATION"},{"start":76,"end":81,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-exception-0036","category":"exception","text":"Error: ENOENT: no such file or directory, open '/var/uploads/yasminsaleh73/insurance_card_front.jpg'","spans":[{"start":61,"end":74,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-exception-0037","category":"exception","text":"Caused by: com.example.ehr.ConsentException: minor Bjørn Schröder (DOB 12/11/98) needs guardian Folake Nwosu","spans":[{"start":51,"end":57,"entity":"PERSON","origin":"other"},{"start":58,"end":67,"entity":"PERSON","origin":"other"},{"start":73,"end":81,"entity":"DATE_TIME"},{"start":98,"end":110,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-exception-0038","category":"exception","text":"Apr  7 05:35:59 pg-replica-2 audit-writer[25870]: Unhandled exception while generating PDF for ROCÍO MARTÍNEZ: font not found","spans":[{"start":95,"end":111,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-exception-0039","category":"exception","text":"System.ArgumentException: Phone number '312.555.0130' is not valid for contact Wang, Yuxuan\n   at Clinic.Contacts.Validate(Contact c) in C:\\src\\Contacts.cs:line 313","spans":[{"start":40,"end":52,"entity":"PHONE_NUMBER"},{"start":79,"end":91,"entity":"PERSON","origin":"chinese"}]}
+{"id":"dev-exception-0040","category":"exception","text":"panic: member lookup failed\n\ngoroutine 1 [running]:\nmain.lookupMember({0xc000012345, 0x9}, \"U92899933701\")\n\t/src/eligibility/lookup.go:897 +0x1d","spans":[{"start":92,"end":104,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-exception-0041","category":"exception","text":"Nov 21 04:15:13 api.example.com labs-ingest[52013]: thread 'main' panicked at 'called `Result::unwrap()` on an `Err` value: NotFound(\"huda_abboud@example.org\")', src/notify.rs:23:233","spans":[{"start":134,"end":157,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-exception-0042","category":"exception","text":"1738541174754 ERROR panic: member lookup failed\n\ngoroutine 1 [running]:\nmain.lookupMember({0xc000012345, 0x9}, \"H6929317276\")\n\t/src/eligibility/lookup.go:717 +0x1d","spans":[{"start":112,"end":123,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-exception-0043","category":"exception","text":"IntegrityError: (1062, \"Duplicate entry '315-21-1238' for key 'members.ssn'\")","spans":[{"start":41,"end":52,"entity":"US_SSN"}]}
+{"id":"dev-exception-0044","category":"exception","text":"IntegrityError: (1062, \"Duplicate entry '228-54-1141' for key 'members.ssn'\")","spans":[{"start":41,"end":52,"entity":"US_SSN"}]}
+{"id":"dev-sql-0000","category":"sql","text":"INSERT INTO appointments (patient_name, mrn, starts_at) VALUES ('Hyunwoo Kang', 'H08079442', '2026-11-14T07:15:00')","spans":[{"start":65,"end":77,"entity":"PERSON","origin":"korean"},{"start":81,"end":90,"entity":"MEDICAL_RECORD_NUMBER"},{"start":94,"end":104,"entity":"DATE_TIME"},{"start":105,"end":113,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-sql-0001","category":"sql","text":"UPDATE members SET phone = '+13135550151', email = 'chamari.venkataraman@example.org' WHERE member_id = 'U58315315101'","spans":[{"start":28,"end":40,"entity":"PHONE_NUMBER"},{"start":52,"end":84,"entity":"EMAIL_ADDRESS"},{"start":105,"end":117,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-sql-0002","category":"sql","text":"DEBUG\t2026-08-19T10:07:35.302Z\tportal-web\tUPDATE patients SET address_line1='5600 Los Alamos Hwy Unit 304', city='Honolulu', zip='96807' WHERE id=1887","spans":[{"start":77,"end":105,"entity":"LOCATION"},{"start":114,"end":122,"entity":"LOCATION"},{"start":130,"end":135,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-sql-0003","category":"sql","text":"INSERT INTO cards (holder, pan) VALUES ('YUXUAN LIU', '4144-9445-9157-3678') -- rolled back","spans":[{"start":41,"end":51,"entity":"PERSON","origin":"chinese"},{"start":55,"end":74,"entity":"CREDIT_CARD"}]}
+{"id":"dev-sql-0004","category":"sql","text":"MERGE INTO contacts USING (SELECT '312 555 0141' AS phone, 'Derek Shepherd' AS name) src ON contacts.phone = src.phone","spans":[{"start":35,"end":47,"entity":"PHONE_NUMBER"},{"start":60,"end":74,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-sql-0005","category":"sql","text":"UPDATE patients SET address_line1='2840 4th Street Apt 14A', city='Reno', zip='89585' WHERE id=7075","spans":[{"start":35,"end":58,"entity":"LOCATION"},{"start":67,"end":71,"entity":"LOCATION"},{"start":79,"end":84,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-sql-0006","category":"sql","text":"SELECT claim_id, amount FROM claims WHERE ssn = '732 48 9563' ORDER BY filed_at DESC LIMIT 10","spans":[{"start":49,"end":60,"entity":"US_SSN"}]}
+{"id":"dev-sql-0007","category":"sql","text":"SELECT claim_id, amount FROM claims WHERE ssn = '885-67-5747' ORDER BY filed_at DESC LIMIT 10","spans":[{"start":49,"end":60,"entity":"US_SSN"}]}
+{"id":"dev-sql-0008","category":"sql","text":"UPDATE members SET phone = '(503) 555-0143', email = 'santiago.dominguez@example.com' WHERE member_id = 'U50727596401'","spans":[{"start":28,"end":42,"entity":"PHONE_NUMBER"},{"start":54,"end":84,"entity":"EMAIL_ADDRESS"},{"start":105,"end":117,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-sql-0009","category":"sql","text":"DELETE FROM sessions WHERE username = 'rocio.cervantes'","spans":[{"start":39,"end":54,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-sql-0010","category":"sql","text":"SELECT * FROM patients WHERE last_name = 'Tran' AND dob = '1963-03-12'","spans":[{"start":42,"end":46,"entity":"PERSON","origin":"vietnamese"},{"start":59,"end":69,"entity":"DATE_TIME"}]}
+{"id":"dev-sql-0011","category":"sql","text":"SELECT * FROM rx WHERE rx_number = 'RX8013057' AND patient_dob = '1946-02-15 00:00:00'","spans":[{"start":36,"end":45,"entity":"US_PRESCRIPTION_NUMBER"},{"start":66,"end":76,"entity":"DATE_TIME"},{"start":77,"end":85,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-sql-0012","category":"sql","text":"DELETE FROM sessions WHERE username = 'ypacheco'","spans":[{"start":39,"end":47,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-sql-0013","category":"sql","text":"SELECT * FROM patients WHERE last_name = 'Njoroge' AND dob = '2003-07-24'","spans":[{"start":42,"end":49,"entity":"PERSON","origin":"african"},{"start":62,"end":72,"entity":"DATE_TIME"}]}
+{"id":"dev-sql-0014","category":"sql","text":"SELECT * FROM rx WHERE rx_number = 'RX-09763610' AND patient_dob = 'Feb 15 1947'","spans":[{"start":36,"end":47,"entity":"US_PRESCRIPTION_NUMBER"},{"start":68,"end":79,"entity":"DATE_TIME"}]}
+{"id":"dev-sql-0015","category":"sql","text":"cql: SELECT * FROM visits WHERE mrn = '4621-2965' AND visit_date = '2025-04-11' ALLOW FILTERING","spans":[{"start":39,"end":48,"entity":"MEDICAL_RECORD_NUMBER"},{"start":68,"end":78,"entity":"DATE_TIME"}]}
+{"id":"dev-sql-0016","category":"sql","text":"ERROR: null value in column \"zip\" violates not-null constraint DETAIL: Failing row contains (296, Petra Kovačević, 8763 S Los Alamos Avenue Unit 270, Spokane, null).","spans":[{"start":98,"end":115,"entity":"PERSON","origin":"slavic"},{"start":117,"end":150,"entity":"LOCATION"},{"start":152,"end":159,"entity":"LOCATION"}]}
+{"id":"dev-sql-0017","category":"sql","text":"Query took 4078ms: SELECT * FROM users WHERE ip_address = '::ffff:203.0.113.218'","spans":[{"start":59,"end":79,"entity":"IP_ADDRESS"}]}
+{"id":"dev-sql-0018","category":"sql","text":"cql: SELECT * FROM visits WHERE mrn = 'E8659424' AND visit_date = '2025-08-06' ALLOW FILTERING","spans":[{"start":39,"end":47,"entity":"MEDICAL_RECORD_NUMBER"},{"start":67,"end":77,"entity":"DATE_TIME"}]}
+{"id":"dev-sql-0019","category":"sql","text":"INFO\t2026-04-12T07:58:32.134409+00:00\tfhir-adapter\tUPSERT INTO contact_prefs VALUES ('alejandro.delrio56@mail.example.com', 'sms', '+13125550147')","spans":[{"start":86,"end":121,"entity":"EMAIL_ADDRESS"},{"start":132,"end":144,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-sql-0020","category":"sql","text":"cql: SELECT * FROM visits WHERE mrn = 'E2489011' AND visit_date = '2024-01-20' ALLOW FILTERING","spans":[{"start":39,"end":47,"entity":"MEDICAL_RECORD_NUMBER"},{"start":67,"end":77,"entity":"DATE_TIME"}]}
+{"id":"dev-sql-0021","category":"sql","text":"INSERT INTO appointments (patient_name, mrn, starts_at) VALUES ('Park Ha-eun', 'H78049529', '2025-10-27T18:15:00')","spans":[{"start":65,"end":76,"entity":"PERSON","origin":"korean"},{"start":80,"end":89,"entity":"MEDICAL_RECORD_NUMBER"},{"start":93,"end":103,"entity":"DATE_TIME"},{"start":104,"end":112,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-sql-0022","category":"sql","text":"Executing: EXEC sp_find_patient @first='Trevor', @last='Gibbs', @dob='06/25/1931'","spans":[{"start":40,"end":46,"entity":"PERSON","origin":"anglo"},{"start":56,"end":61,"entity":"PERSON","origin":"anglo"},{"start":70,"end":80,"entity":"DATE_TIME"}]}
+{"id":"dev-sql-0023","category":"sql","text":"cql: SELECT * FROM visits WHERE mrn = 'PT1424437' AND visit_date = '2024-04-09' ALLOW FILTERING","spans":[{"start":39,"end":48,"entity":"MEDICAL_RECORD_NUMBER"},{"start":68,"end":78,"entity":"DATE_TIME"}]}
+{"id":"dev-sql-0024","category":"sql","text":"SELECT * FROM patients WHERE last_name = 'Little' AND dob = '1950-07-14'","spans":[{"start":42,"end":48,"entity":"PERSON","origin":"anglo"},{"start":61,"end":71,"entity":"DATE_TIME"}]}
+{"id":"dev-sql-0025","category":"sql","text":"UPDATE patients SET address_line1='4743 Juniper Ridge Cir #269', city='Coeur d'Alene', zip='83866' WHERE id=7447","spans":[{"start":35,"end":62,"entity":"LOCATION"},{"start":71,"end":84,"entity":"LOCATION"},{"start":92,"end":97,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-sql-0026","category":"sql","text":"INSERT INTO appointments (patient_name, mrn, starts_at) VALUES ('Iván Cisneros', 'D50-22052', 'April 10, 2025 at 1:15 PM')","spans":[{"start":65,"end":79,"entity":"PERSON","origin":"hispanic"},{"start":83,"end":92,"entity":"MEDICAL_RECORD_NUMBER"},{"start":96,"end":110,"entity":"DATE_TIME"},{"start":114,"end":121,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-sql-0027","category":"sql","text":"cql: SELECT * FROM visits WHERE mrn = 'M16-25292' AND visit_date = '2024-09-26' ALLOW FILTERING","spans":[{"start":39,"end":48,"entity":"MEDICAL_RECORD_NUMBER"},{"start":68,"end":78,"entity":"DATE_TIME"}]}
+{"id":"dev-sql-0028","category":"sql","text":"SELECT * FROM patients WHERE last_name = 'Berg-Papadopoulos' AND dob = '1952-03-06'","spans":[{"start":42,"end":59,"entity":"PERSON","origin":"other"},{"start":72,"end":82,"entity":"DATE_TIME"}]}
+{"id":"dev-sql-0029","category":"sql","text":"INSERT INTO appointments (patient_name, mrn, starts_at) VALUES ('Rajesh Pillai', '915276664', 'June 2, 2023 at 5:45 PM')","spans":[{"start":65,"end":78,"entity":"PERSON","origin":"south_asian"},{"start":82,"end":91,"entity":"MEDICAL_RECORD_NUMBER"},{"start":95,"end":107,"entity":"DATE_TIME"},{"start":111,"end":118,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-sql-0030","category":"sql","text":"INSERT INTO appointments (patient_name, mrn, starts_at) VALUES ('Lucía Salazar', 'PT2578507', '2023-06-20 10:30')","spans":[{"start":65,"end":79,"entity":"PERSON","origin":"hispanic"},{"start":83,"end":92,"entity":"MEDICAL_RECORD_NUMBER"},{"start":96,"end":106,"entity":"DATE_TIME"},{"start":107,"end":112,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-sql-0031","category":"sql","text":"INSERT INTO cards (holder, pan) VALUES ('JUN ZHANG', '6011-2708-5849-3789') -- rolled back","spans":[{"start":41,"end":50,"entity":"PERSON","origin":"chinese"},{"start":54,"end":73,"entity":"CREDIT_CARD"}]}
+{"id":"dev-sql-0032","category":"sql","text":"Query took 872ms: SELECT * FROM users WHERE ip_address = '198.51.100.19'","spans":[{"start":58,"end":71,"entity":"IP_ADDRESS"}]}
+{"id":"dev-sql-0033","category":"sql","text":"explain analyze select * from encounters where attending = 'Chamari Gupta' and admit_date = '2026-04-20'","spans":[{"start":60,"end":73,"entity":"PERSON","origin":"south_asian"},{"start":93,"end":103,"entity":"DATE_TIME"}]}
+{"id":"dev-sql-0034","category":"sql","text":"cql: SELECT * FROM visits WHERE mrn = '05683656' AND visit_date = '2025-02-14' ALLOW FILTERING","spans":[{"start":39,"end":47,"entity":"MEDICAL_RECORD_NUMBER"},{"start":67,"end":77,"entity":"DATE_TIME"}]}
+{"id":"dev-sql-0035","category":"sql","text":"SELECT claim_id, amount FROM claims WHERE ssn = '559891851' ORDER BY filed_at DESC LIMIT 10","spans":[{"start":49,"end":58,"entity":"US_SSN"}]}
+{"id":"dev-sql-0036","category":"sql","text":"Query took 1322ms: SELECT * FROM users WHERE ip_address = '203.0.113.83'","spans":[{"start":59,"end":71,"entity":"IP_ADDRESS"}]}
+{"id":"dev-sql-0037","category":"sql","text":"ERROR: null value in column \"zip\" violates not-null constraint DETAIL: Failing row contains (500, Kristen Osborne, 13659 Tamarack Drive Unit 353, St. Petersburg, null).","spans":[{"start":98,"end":113,"entity":"PERSON","origin":"anglo"},{"start":115,"end":144,"entity":"LOCATION"},{"start":146,"end":160,"entity":"LOCATION"}]}
+{"id":"dev-sql-0038","category":"sql","text":"INSERT INTO cards (holder, pan) VALUES ('VENKATESH SANDHU', '6011506885556050') -- rolled back","spans":[{"start":41,"end":57,"entity":"PERSON","origin":"south_asian"},{"start":61,"end":77,"entity":"CREDIT_CARD"}]}
+{"id":"dev-sql-0039","category":"sql","text":"cql: SELECT * FROM visits WHERE mrn = 'H51977174' AND visit_date = '2024-08-21' ALLOW FILTERING","spans":[{"start":39,"end":48,"entity":"MEDICAL_RECORD_NUMBER"},{"start":68,"end":78,"entity":"DATE_TIME"}]}
+{"id":"dev-url-0000","category":"url","text":"http.url=https://api.example.org/v2/users/alejandroarellano11/avatar.png","spans":[{"start":42,"end":61,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-url-0001","category":"url","text":"GET /api/patients/search?first=Ashley&last=Pruitt&dob=1941-07-04 200 513ms","spans":[{"start":31,"end":37,"entity":"PERSON","origin":"anglo"},{"start":43,"end":49,"entity":"PERSON","origin":"anglo"},{"start":54,"end":64,"entity":"DATE_TIME"}]}
+{"id":"dev-url-0002","category":"url","text":"https://portal.example.com/appointments/confirm?email=kofi.bekele26%40mail.example.com&token=7aea38fefc637cc0d15f715b12783215","spans":[{"start":54,"end":86,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-url-0003","category":"url","text":"GET /api/patients/search?first=Chidi&last=Odhiambo&dob=2018-11-28 200 276ms","spans":[{"start":31,"end":36,"entity":"PERSON","origin":"african"},{"start":42,"end":50,"entity":"PERSON","origin":"african"},{"start":55,"end":65,"entity":"DATE_TIME"}]}
+{"id":"dev-url-0004","category":"url","text":"POST /sms/send?to=+15055550101&body=Your+appointment+is+confirmed 202","spans":[{"start":18,"end":30,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-url-0005","category":"url","text":"GET /search?q=Ngo-Huynh+Huong+10/10/2000 HTTP/2 200","spans":[{"start":14,"end":29,"entity":"PERSON","origin":"vietnamese"},{"start":30,"end":40,"entity":"DATE_TIME"}]}
+{"id":"dev-url-0006","category":"url","text":"GET /v2/directory?zip=50358&member=KFF001991W 200","spans":[{"start":22,"end":27,"entity":"US_ZIP_CODE"},{"start":35,"end":45,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-url-0007","category":"url","text":"https://portal.example.com/appointments/confirm?email=hassan.elsayed82%40example.org&token=2e28af455356690ec316d8100cbc78eb","spans":[{"start":54,"end":84,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-url-0008","category":"url","text":"callback https://example.com/oauth/callback?state=0c227428&login_hint=ifeoma.ndlovu61@patients.example.org","spans":[{"start":70,"end":106,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-url-0009","category":"url","text":"2025-11-04 13:00:53,355 DEBUG callback https://example.com/oauth/callback?state=450aa769&login_hint=dawnellison46@mail.example.com","spans":[{"start":100,"end":130,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-url-0010","category":"url","text":"GET /api/patients/search?first=Siddharth&last=Naidu&dob=1965-07-12 200 796ms","spans":[{"start":31,"end":40,"entity":"PERSON","origin":"south_asian"},{"start":46,"end":51,"entity":"PERSON","origin":"south_asian"},{"start":56,"end":66,"entity":"DATE_TIME"}]}
+{"id":"dev-url-0011","category":"url","text":"https://portal.example.com/appointments/confirm?email=juancarlosd%40example.org&token=d4405dff2c59bd6f22e3ca0bad1a64b0","spans":[{"start":54,"end":79,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-url-0012","category":"url","text":"url.full=https://maps.example.com/?q=304+Elmhurst+Trl,+Flagstaff","spans":[{"start":37,"end":53,"entity":"LOCATION"},{"start":55,"end":64,"entity":"LOCATION"}]}
+{"id":"dev-url-0013","category":"url","text":"https://portal.example.com/appointments/confirm?email=tsion.nkosi86%40mail.example.com&token=7077663e29c6ef0f0f36ad7ca024ce61","spans":[{"start":54,"end":86,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-url-0014","category":"url","text":"2025-01-08 06:27:39,676 ERROR https://portal.example.com/appointments/confirm?email=yejin.jung31%40clinic.example.net&token=bcc27a24992d8a481ecfbdee5437e17c","spans":[{"start":84,"end":117,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-url-0015","category":"url","text":"2025-12-19 17:13:59,110 ERROR GET /api/patients/search?first=Hyunwoo&last=Han&dob=2007-03-09 200 3337ms","spans":[{"start":61,"end":68,"entity":"PERSON","origin":"korean"},{"start":74,"end":77,"entity":"PERSON","origin":"korean"},{"start":82,"end":92,"entity":"DATE_TIME"}]}
+{"id":"dev-url-0016","category":"url","text":"POST /sms/send?to=+18085550179&body=Your+appointment+is+confirmed 202","spans":[{"start":18,"end":30,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-url-0017","category":"url","text":"https://portal.example.com/appointments/confirm?email=rajesh_shresthamukherjee%40mail.example.com&token=118f098ac67863e4f2db70beb76e3524","spans":[{"start":54,"end":97,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-url-0018","category":"url","text":"POST /sms/send?to=+16025550112&body=Your+appointment+is+confirmed 202","spans":[{"start":18,"end":30,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-url-0019","category":"url","text":"http.url=https://api.example.org/v2/users/t.adebayo/avatar.png","spans":[{"start":42,"end":51,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-url-0020","category":"url","text":"GET /v2/directory?zip=72231&member=SGL790567G 200","spans":[{"start":22,"end":27,"entity":"US_ZIP_CODE"},{"start":35,"end":45,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-url-0021","category":"url","text":"2026-06-11 03:23:17,139 INFO callback https://example.com/oauth/callback?state=1f57cfa0&login_hint=nayeli-fuenteshernandez@example.com","spans":[{"start":99,"end":134,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-url-0022","category":"url","text":"http.url=https://api.example.org/v2/users/farah.krishnan/avatar.png","spans":[{"start":42,"end":56,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-url-0023","category":"url","text":"https://portal.example.com/appointments/confirm?email=gerardosalazar14%40example.org&token=545e6946a7cb2839ce55e8e25c03317a","spans":[{"start":54,"end":84,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-url-0024","category":"url","text":"https://portal.example.com/appointments/confirm?email=deepika-hossain%40mail.example.com&token=d4edc4286cab64d160545834e93ca9bb","spans":[{"start":54,"end":88,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-url-0025","category":"url","text":"url.full=https://maps.example.com/?q=7244+Prairie+Wind+Road,+Chattanooga","spans":[{"start":37,"end":59,"entity":"LOCATION"},{"start":61,"end":72,"entity":"LOCATION"}]}
+{"id":"dev-url-0026","category":"url","text":"upstream request https://fhir.example.net/Patient?family=Vu&given=Linh&birthdate=1976-08-18","spans":[{"start":57,"end":59,"entity":"PERSON","origin":"vietnamese"},{"start":66,"end":70,"entity":"PERSON","origin":"vietnamese"},{"start":81,"end":91,"entity":"DATE_TIME"}]}
+{"id":"dev-url-0027","category":"url","text":"https://portal.example.com/appointments/confirm?email=carol.blackwood%40mail.example.com&token=83ae4dc4f204bf5240a41a2eb87bc797","spans":[{"start":54,"end":88,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-url-0028","category":"url","text":"ws://chat.example.com/rooms/support?user=xiaoming-zhao&display=Zhao+Xiaoming","spans":[{"start":41,"end":54,"entity":"PERSON","origin":"chinese"},{"start":63,"end":76,"entity":"PERSON","origin":"chinese"}]}
+{"id":"dev-url-0029","category":"url","text":"Feb  4 23:32:16 vault.service.consul notify-dispatcher[15982]: redirect to https://intake.example.net/forms/888829205/consent?name=Lloyd+Young","spans":[{"start":108,"end":117,"entity":"MEDICAL_RECORD_NUMBER"},{"start":131,"end":142,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-url-0030","category":"url","text":"GET /search?q=Bradley+Norris-Gentry+01/17/1958 HTTP/2 200","spans":[{"start":14,"end":35,"entity":"PERSON","origin":"anglo"},{"start":36,"end":46,"entity":"DATE_TIME"}]}
+{"id":"dev-url-0031","category":"url","text":"https://portal.example.com/appointments/confirm?email=ahmad.mansour%40clinic.example.net&token=d16c8deda27dfb81a6ce6d3bdd4ad4f0","spans":[{"start":54,"end":88,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-url-0032","category":"url","text":"ws://chat.example.com/rooms/support?user=russellb&display=Russell+Baker","spans":[{"start":41,"end":49,"entity":"PERSON","origin":"anglo"},{"start":58,"end":71,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-url-0033","category":"url","text":"GET /api/patients/search?first=Yuto&last=Watanabe&dob=1934-03-20 200 485ms","spans":[{"start":31,"end":35,"entity":"PERSON","origin":"japanese"},{"start":41,"end":49,"entity":"PERSON","origin":"japanese"},{"start":54,"end":64,"entity":"DATE_TIME"}]}
+{"id":"dev-url-0034","category":"url","text":"redirect to https://intake.example.net/forms/E5700790/consent?name=Tammy+McAllister-Shepherd","spans":[{"start":45,"end":53,"entity":"MEDICAL_RECORD_NUMBER"},{"start":67,"end":92,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-url-0035","category":"url","text":"GET /search?q=Brandon+Caldwell+11/20/2019 HTTP/2 200","spans":[{"start":14,"end":30,"entity":"PERSON","origin":"anglo"},{"start":31,"end":41,"entity":"DATE_TIME"}]}
+{"id":"dev-url-0036","category":"url","text":"https://portal.example.com/appointments/confirm?email=t.nguyen%40example.net&token=1d59766ee0cb52ac955aed014a08cbca","spans":[{"start":54,"end":76,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-url-0037","category":"url","text":"url.full=https://maps.example.com/?q=19171+Lakeshore+Avenue,+Hartford","spans":[{"start":37,"end":59,"entity":"LOCATION"},{"start":61,"end":69,"entity":"LOCATION"}]}
+{"id":"dev-url-0038","category":"url","text":"DEBUG\t2026-07-01T19:53:36.268400+00:00\tclaims-processor\tcallback https://example.com/oauth/callback?state=9e0a3b66&login_hint=zhiwei.guo94@clinic.example.net","spans":[{"start":126,"end":157,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-url-0039","category":"url","text":"GET /api/patients/search?first=Tsion&last=Dlamini&dob=2016-12-11 200 3818ms","spans":[{"start":31,"end":36,"entity":"PERSON","origin":"african"},{"start":42,"end":49,"entity":"PERSON","origin":"african"},{"start":54,"end":64,"entity":"DATE_TIME"}]}
+{"id":"dev-header-0000","category":"header","text":"X-Patient-Name: Kavya Qureshi","spans":[{"start":16,"end":29,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-header-0001","category":"header","text":"Referer: https://portal.example.org/profile/poojamalhotra55/edit","spans":[{"start":44,"end":59,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-header-0002","category":"header","text":"request headers: {\"x-user-email\": \"venkateshv+portal@mail.example.com\", \"x-request-id\": \"b7d59e3c-fcea-415e-b94b-ce9a32bc6dbe\"}","spans":[{"start":35,"end":69,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-header-0003","category":"header","text":"Referer: https://portal.example.org/profile/a.cook/edit","spans":[{"start":44,"end":50,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-header-0004","category":"header","text":"From: María José García Mendoza <mariajose.garciamendoza74@patients.example.org>","spans":[{"start":6,"end":34,"entity":"PERSON","origin":"hispanic"},{"start":36,"end":82,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-header-0005","category":"header","text":"To: \"Cohen-Berg, Kaveh\" <kavehcohenberg86@example.com>\nSubject: Your lab results","spans":[{"start":5,"end":22,"entity":"PERSON","origin":"other"},{"start":25,"end":53,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-header-0006","category":"header","text":"Content-Disposition: attachment; filename=\"Abdullah_Walid_labs_20230712.pdf\"","spans":[{"start":43,"end":51,"entity":"PERSON","origin":"arabic"},{"start":52,"end":57,"entity":"PERSON","origin":"arabic"},{"start":63,"end":71,"entity":"DATE_TIME"}]}
+{"id":"dev-header-0007","category":"header","text":"X-Patient-Name: Aisha Darwish","spans":[{"start":16,"end":29,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-header-0008","category":"header","text":"Referer: https://portal.example.org/profile/haeun_shin/edit","spans":[{"start":44,"end":54,"entity":"PERSON","origin":"korean"}]}
+{"id":"dev-header-0009","category":"header","text":"Referer: https://portal.example.org/profile/lloyd.brown54/edit","spans":[{"start":44,"end":57,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-header-0010","category":"header","text":"request headers: {\"x-user-email\": \"mariam.alfarsi52@clinic.example.net\", \"x-request-id\": \"f078e0da-5da1-4c5d-820e-aabafea22848\"}","spans":[{"start":35,"end":70,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-header-0011","category":"header","text":"From: Mamadou Diallo <m.diallo@example.net>","spans":[{"start":6,"end":20,"entity":"PERSON","origin":"african"},{"start":22,"end":42,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-header-0012","category":"header","text":"From: Deepika Malhotra <deepika.malhotra96+portal@example.net>","spans":[{"start":6,"end":22,"entity":"PERSON","origin":"south_asian"},{"start":24,"end":61,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-header-0013","category":"header","text":"Content-Disposition: attachment; filename=\"Baker_Nolan_labs_20230508.pdf\"","spans":[{"start":43,"end":48,"entity":"PERSON","origin":"anglo"},{"start":49,"end":54,"entity":"PERSON","origin":"anglo"},{"start":60,"end":68,"entity":"DATE_TIME"}]}
+{"id":"dev-header-0014","category":"header","text":"From: Lan Li <lan.li85@clinic.example.net>","spans":[{"start":6,"end":12,"entity":"PERSON","origin":"chinese"},{"start":14,"end":41,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-header-0015","category":"header","text":"Referer: https://portal.example.org/profile/tevitaberg38/edit","spans":[{"start":44,"end":56,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-header-0016","category":"header","text":"x-member-id: H8083153096\nx-trace: d1ac708caec824fa7892550eab5cbb33","spans":[{"start":13,"end":24,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-header-0017","category":"header","text":"Content-Disposition: attachment; filename=\"Abdullah_Ibrahim_labs_20240904.pdf\"","spans":[{"start":43,"end":51,"entity":"PERSON","origin":"arabic"},{"start":52,"end":59,"entity":"PERSON","origin":"arabic"},{"start":65,"end":73,"entity":"DATE_TIME"}]}
+{"id":"dev-header-0018","category":"header","text":"Content-Disposition: attachment; filename=\"Zamora_Esteban_labs_20231012.pdf\"","spans":[{"start":43,"end":49,"entity":"PERSON","origin":"hispanic"},{"start":50,"end":57,"entity":"PERSON","origin":"hispanic"},{"start":63,"end":71,"entity":"DATE_TIME"}]}
+{"id":"dev-header-0019","category":"header","text":"X-Forwarded-For: 2001:db8:d9c3:579a:d9e3:df67:42eb:dd6a, 10.0.515.450","spans":[{"start":17,"end":55,"entity":"IP_ADDRESS"}]}
+{"id":"dev-header-0020","category":"header","text":"From: April Talbot <april.talbot18@example.net>","spans":[{"start":6,"end":18,"entity":"PERSON","origin":"anglo"},{"start":20,"end":46,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-header-0021","category":"header","text":"x-member-id: OW-50501395\nx-trace: edb33899a29c0765eda7c9dabe4e8cb2","spans":[{"start":13,"end":24,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-header-0022","category":"header","text":"Content-Disposition: attachment; filename=\"Thapa_Farah_labs_20260624.pdf\"","spans":[{"start":43,"end":48,"entity":"PERSON","origin":"south_asian"},{"start":49,"end":54,"entity":"PERSON","origin":"south_asian"},{"start":60,"end":68,"entity":"DATE_TIME"}]}
+{"id":"dev-header-0023","category":"header","text":"Referer: https://portal.example.org/profile/d.dhillon/edit","spans":[{"start":44,"end":53,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-header-0024","category":"header","text":"Content-Disposition: attachment; filename=\"Chikwanha_Akosua_labs_20250507.pdf\"","spans":[{"start":43,"end":52,"entity":"PERSON","origin":"african"},{"start":53,"end":59,"entity":"PERSON","origin":"african"},{"start":65,"end":73,"entity":"DATE_TIME"}]}
+{"id":"dev-name_forms-0000","category":"name_forms","text":"Chart opened: NAIR, ANJALI","spans":[{"start":14,"end":26,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-name_forms-0001","category":"name_forms","text":"Signature: /s/ María José Maldonado Mendoza","spans":[{"start":15,"end":45,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-name_forms-0002","category":"name_forms","text":"yosef tehrani-byrne called about shortness of breath","spans":[{"start":0,"end":19,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-name_forms-0003","category":"name_forms","text":"note from abena uchenna re: billing","spans":[{"start":10,"end":23,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-name_forms-0004","category":"name_forms","text":"note from yejin cho re: billing","spans":[{"start":10,"end":19,"entity":"PERSON","origin":"korean"}]}
+{"id":"dev-name_forms-0005","category":"name_forms","text":"Hi hunter! Your order shipped.","spans":[{"start":3,"end":9,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-name_forms-0006","category":"name_forms","text":"Signature: /s/ Itzel Fuentes","spans":[{"start":15,"end":28,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-name_forms-0007","category":"name_forms","text":"pt Mohammed K. Hamdan rescheduled","spans":[{"start":3,"end":21,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-name_forms-0008","category":"name_forms","text":"Re: Lee, S.","spans":[{"start":4,"end":11,"entity":"PERSON","origin":"korean"}]}
+{"id":"dev-name_forms-0009","category":"name_forms","text":"Signature: /s/ Derek Whitaker","spans":[{"start":15,"end":29,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-name_forms-0010","category":"name_forms","text":"patient Al-Rashid, Amira arrived","spans":[{"start":8,"end":24,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-name_forms-0011","category":"name_forms","text":"Mr. Keller declined the flu shot","spans":[{"start":4,"end":10,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-name_forms-0012","category":"name_forms","text":"note from zainab khoury re: billing","spans":[{"start":10,"end":23,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-name_forms-0013","category":"name_forms","text":"seen by M. Kulkarni, MD","spans":[{"start":8,"end":19,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-name_forms-0014","category":"name_forms","text":"Re: Volkov, A.","spans":[{"start":4,"end":14,"entity":"PERSON","origin":"slavic"}]}
+{"id":"dev-name_forms-0015","category":"name_forms","text":"@nayeliv please review Nayeli's chart","spans":[{"start":1,"end":8,"entity":"PERSON","origin":"hispanic"},{"start":23,"end":29,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-name_forms-0016","category":"name_forms","text":"MACKENZIE, Dawn - room 4","spans":[{"start":0,"end":9,"entity":"PERSON","origin":"anglo"},{"start":11,"end":15,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-name_forms-0017","category":"name_forms","text":"Imran's lab results are back","spans":[{"start":0,"end":5,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-name_forms-0018","category":"name_forms","text":"2025-08-20 03:01:10,189 INFO transferring Lauren Ellison to Dr. Lakshmi Joshi's panel","spans":[{"start":42,"end":56,"entity":"PERSON","origin":"anglo"},{"start":64,"end":77,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-name_forms-0019","category":"name_forms","text":"pt Wendy V. O'Connor rescheduled","spans":[{"start":3,"end":20,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-name_forms-0020","category":"name_forms","text":"2026-06-13T14:32:50.048Z INFO  Re: Lambert, N.","spans":[{"start":35,"end":46,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-name_forms-0021","category":"name_forms","text":"seen by S. Çelik, MD","spans":[{"start":8,"end":17,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-name_forms-0022","category":"name_forms","text":"patient Chatterjee, Raghav arrived","spans":[{"start":8,"end":26,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-name_forms-0023","category":"name_forms","text":"rafael valenzuela called about abdominal pain","spans":[{"start":0,"end":17,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-name_forms-0024","category":"name_forms","text":"1758477788302 ERROR pt Juan Carlos R. Alvarado rescheduled","spans":[{"start":23,"end":46,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-name_forms-0025","category":"name_forms","text":"seen by L. Aziz, MD","spans":[{"start":8,"end":15,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-name_forms-0026","category":"name_forms","text":"1749357853701 INFO Re: Little, O.","spans":[{"start":23,"end":33,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-name_forms-0027","category":"name_forms","text":"Ms Ma'afu requested records","spans":[{"start":3,"end":9,"entity":"PERSON","origin":"japanese"}]}
+{"id":"dev-name_forms-0028","category":"name_forms","text":"note from maría josé villaseñor trujillo re: billing","spans":[{"start":10,"end":43,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-name_forms-0029","category":"name_forms","text":"wendy mcallister called about joint swelling","spans":[{"start":0,"end":16,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-name_forms-0030","category":"name_forms","text":"2025-09-12 20:48:49,693 INFO spoke with Yaw Dell'Aquila about the balance","spans":[{"start":40,"end":55,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-name_forms-0031","category":"name_forms","text":"Mr. Jung declined the flu shot","spans":[{"start":4,"end":8,"entity":"PERSON","origin":"korean"}]}
+{"id":"dev-name_forms-0032","category":"name_forms","text":"2026-06-19 05:06:46,336 WARN Signature: /s/ Lorenzo Moradi","spans":[{"start":44,"end":58,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-name_forms-0033","category":"name_forms","text":"Ms D'Souza requested records","spans":[{"start":3,"end":10,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-name_forms-0034","category":"name_forms","text":"Hi abena! Your order shipped.","spans":[{"start":3,"end":8,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-name_forms-0035","category":"name_forms","text":"[2025-06-23T20:25:57Z] [DEBUG] ASSIGNED_TO=VIKRAM HOSSAIN","spans":[{"start":43,"end":57,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-name_forms-0036","category":"name_forms","text":"Hi lindiwe! Your order shipped.","spans":[{"start":3,"end":10,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-name_forms-0037","category":"name_forms","text":"assigned to Ł. Marković","spans":[{"start":12,"end":25,"entity":"PERSON","origin":"slavic"}]}
+{"id":"dev-name_forms-0038","category":"name_forms","text":"@tundeadeyemi70 please review Tunde's chart","spans":[{"start":1,"end":15,"entity":"PERSON","origin":"african"},{"start":30,"end":35,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-name_forms-0039","category":"name_forms","text":"Signature: /s/ Seoyeon Lim","spans":[{"start":15,"end":26,"entity":"PERSON","origin":"korean"}]}
+{"id":"dev-name_forms-0040","category":"name_forms","text":"ASSIGNED_TO=BRADLEY YATES","spans":[{"start":12,"end":25,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-name_forms-0041","category":"name_forms","text":"patient Whitaker, Kristen arrived","spans":[{"start":8,"end":25,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-name_forms-0042","category":"name_forms","text":"Hi quang! Your order shipped.","spans":[{"start":3,"end":8,"entity":"PERSON","origin":"vietnamese"}]}
+{"id":"dev-name_forms-0043","category":"name_forms","text":"transferring Mustafa El-Sayed to Dr. Lucía Cisneros's panel","spans":[{"start":13,"end":29,"entity":"PERSON","origin":"arabic"},{"start":37,"end":52,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-name_forms-0044","category":"name_forms","text":"PACHECO, José - room 4","spans":[{"start":0,"end":7,"entity":"PERSON","origin":"hispanic"},{"start":9,"end":14,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-name_forms-0045","category":"name_forms","text":"wang xiaoming called about abdominal pain","spans":[{"start":0,"end":13,"entity":"PERSON","origin":"chinese"}]}
+{"id":"dev-name_forms-0046","category":"name_forms","text":"Giulia's lab results are back","spans":[{"start":0,"end":6,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-name_forms-0047","category":"name_forms","text":"@wei-zhang please review Wei's chart","spans":[{"start":1,"end":10,"entity":"PERSON","origin":"chinese"},{"start":25,"end":28,"entity":"PERSON","origin":"chinese"}]}
+{"id":"dev-name_forms-0048","category":"name_forms","text":"Mr. Král-Tkachenko declined the flu shot","spans":[{"start":4,"end":19,"entity":"PERSON","origin":"slavic"}]}
+{"id":"dev-name_forms-0049","category":"name_forms","text":"Mr. Vu declined the flu shot","spans":[{"start":4,"end":6,"entity":"PERSON","origin":"vietnamese"}]}
+{"id":"dev-name_forms-0050","category":"name_forms","text":"spoke with Jesús Ma'afu about the balance","spans":[{"start":11,"end":24,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-name_forms-0051","category":"name_forms","text":"spoke with Chiara O'Donnell about the balance","spans":[{"start":11,"end":27,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-name_forms-0052","category":"name_forms","text":"KOBAYASHI, Hiroshi - room 4","spans":[{"start":0,"end":9,"entity":"PERSON","origin":"japanese"},{"start":11,"end":18,"entity":"PERSON","origin":"japanese"}]}
+{"id":"dev-name_forms-0053","category":"name_forms","text":"Chipo's lab results are back","spans":[{"start":0,"end":5,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-name_forms-0054","category":"name_forms","text":"WARN\t2026-08-26T04:10:16.695139+00:00\tfhir-adapter\t@b.yilmaz please review Bjørn's chart","spans":[{"start":52,"end":60,"entity":"PERSON","origin":"other"},{"start":75,"end":81,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-username-0000","category":"username","text":"kerberos: TGT issued for paigeingram30@EXAMPLE.ORG","spans":[{"start":25,"end":38,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-username-0001","category":"username","text":"reading /home/codycrowley93/exports/patients.csv","spans":[{"start":14,"end":27,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-username-0002","category":"username","text":"kerberos: TGT issued for s.inoue@EXAMPLE.ORG","spans":[{"start":25,"end":32,"entity":"PERSON","origin":"japanese"}]}
+{"id":"dev-username-0003","category":"username","text":"kerberos: TGT issued for phuongn@EXAMPLE.ORG","spans":[{"start":25,"end":32,"entity":"PERSON","origin":"vietnamese"}]}
+{"id":"dev-username-0004","category":"username","text":"smtp: RCPT TO:<l.little@example.net> 250 OK","spans":[{"start":15,"end":35,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-username-0005","category":"username","text":"smtp: RCPT TO:<w.ellison@clinic.example.net> 250 OK","spans":[{"start":15,"end":43,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-username-0006","category":"username","text":"2025-11-13T00:44:32.829Z INFO  invite sent to omar.ghanem@mail.example.com","spans":[{"start":46,"end":74,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-username-0007","category":"username","text":"login ok: kamau.tesfayemoyo90","spans":[{"start":10,"end":29,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-username-0008","category":"username","text":"C:\\Users\\ayse.schroder\\AppData\\Local\\Temp\\scan_260.tif","spans":[{"start":9,"end":22,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-username-0009","category":"username","text":"mentioned @garrett_osborne in comment 9210","spans":[{"start":11,"end":26,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-username-0010","category":"username","text":"Unsubscribed: june-ellison@example.net","spans":[{"start":14,"end":38,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-username-0011","category":"username","text":"reading /home/venkatesh.wickramasinghe88/exports/patients.csv","spans":[{"start":14,"end":40,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-username-0012","category":"username","text":"git push by l.crowley to refs/heads/main","spans":[{"start":12,"end":21,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-username-0013","category":"username","text":"C:\\Users\\elijah-sweeney\\AppData\\Local\\Temp\\scan_416.tif","spans":[{"start":9,"end":23,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-username-0014","category":"username","text":"git push by s.svoboda to refs/heads/main","spans":[{"start":12,"end":21,"entity":"PERSON","origin":"slavic"}]}
+{"id":"dev-username-0015","category":"username","text":"1798824612552 WARN reading /home/ntkachenkosokolova/exports/patients.csv","spans":[{"start":33,"end":51,"entity":"PERSON","origin":"slavic"}]}
+{"id":"dev-username-0016","category":"username","text":"user_principal=adaeze-chikwanha@mail.example.com mfa=sms device=+18085550178","spans":[{"start":15,"end":48,"entity":"EMAIL_ADDRESS"},{"start":64,"end":76,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-username-0017","category":"username","text":"kerberos: TGT issued for ludmila.shevchenko61@EXAMPLE.ORG","spans":[{"start":25,"end":45,"entity":"PERSON","origin":"slavic"}]}
+{"id":"dev-username-0018","category":"username","text":"user_principal=wadeb@patients.example.org mfa=sms device=(425)555-0161","spans":[{"start":15,"end":41,"entity":"EMAIL_ADDRESS"},{"start":57,"end":70,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-username-0019","category":"username","text":"Unsubscribed: selam.diallo8+portal@example.com","spans":[{"start":14,"end":46,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-username-0020","category":"username","text":"login ok: bilal-saleh","spans":[{"start":10,"end":21,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-username-0021","category":"username","text":"oauth: token granted to julio.salazar49@example.net for scope patient/*.read","spans":[{"start":24,"end":51,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-username-0022","category":"username","text":"Aug  2 19:20:15 vault.service.consul billing-gateway[64343]: invite sent to kavyareddy18@example.net","spans":[{"start":76,"end":100,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-username-0023","category":"username","text":"[2025-02-22T12:14:48.806683+00:00] [DEBUG] kerberos: TGT issued for mitchells@EXAMPLE.ORG","spans":[{"start":68,"end":77,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-username-0024","category":"username","text":"mentioned @fatoumatan in comment 6280","spans":[{"start":11,"end":21,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-username-0025","category":"username","text":"Password reset requested for adrian.nunez49","spans":[{"start":29,"end":43,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-username-0026","category":"username","text":"Jan  7 12:06:06 vault.service.consul audit-writer[58746]: Unsubscribed: yasmin_barakat@mail.example.com","spans":[{"start":72,"end":103,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-username-0027","category":"username","text":"mentioned @jun-guo in comment 9199","spans":[{"start":11,"end":18,"entity":"PERSON","origin":"chinese"}]}
+{"id":"dev-username-0028","category":"username","text":"C:\\Users\\youssef_halabi\\AppData\\Local\\Temp\\scan_286.tif","spans":[{"start":9,"end":23,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-username-0029","category":"username","text":"smtp: RCPT TO:<dawn-booker@clinic.example.net> 250 OK","spans":[{"start":15,"end":45,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-username-0030","category":"username","text":"user_principal=hunterharmon20@mail.example.com mfa=sms device=(617)555-0176","spans":[{"start":15,"end":46,"entity":"EMAIL_ADDRESS"},{"start":62,"end":75,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-username-0031","category":"username","text":"login ok: irene.keller81","spans":[{"start":10,"end":24,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-username-0032","category":"username","text":"user_principal=linama36+portal@example.net mfa=sms device=(505) 555-0130","spans":[{"start":15,"end":42,"entity":"EMAIL_ADDRESS"},{"start":58,"end":72,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-username-0033","category":"username","text":"Password reset requested for sergeimorozova43","spans":[{"start":29,"end":45,"entity":"PERSON","origin":"slavic"}]}
+{"id":"dev-username-0034","category":"username","text":"reading /home/elijah-king/exports/patients.csv","spans":[{"start":14,"end":25,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-username-0035","category":"username","text":"WARN\t2025-11-14T08:42:17.728Z\tdocument-store\tmentioned @estebanvillasenor57 in comment 5998","spans":[{"start":56,"end":75,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-username-0036","category":"username","text":"oauth: token granted to a.trujillogutierrez@example.net for scope patient/*.read","spans":[{"start":24,"end":55,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-username-0037","category":"username","text":"login ok: graceb","spans":[{"start":10,"end":16,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-username-0038","category":"username","text":"kerberos: TGT issued for malgorzata_sokolova@EXAMPLE.ORG","spans":[{"start":25,"end":44,"entity":"PERSON","origin":"slavic"}]}
+{"id":"dev-username-0039","category":"username","text":"kerberos: TGT issued for noor.zaher24@EXAMPLE.ORG","spans":[{"start":25,"end":37,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-script-0000","category":"script","text":"name=\"Анна Кузнецова\" lang=auto","spans":[{"start":6,"end":33,"entity":"PERSON","origin":"script:cyrillic"}]}
+{"id":"dev-script-0001","category":"script","text":"name=\"Trần Văn Đức\" lang=auto","spans":[{"start":6,"end":24,"entity":"PERSON","origin":"script:vietnamese"}]}
+{"id":"dev-script-0002","category":"script","text":"name=\"Phạm Minh Châu\" lang=auto","spans":[{"start":6,"end":23,"entity":"PERSON","origin":"script:vietnamese"}]}
+{"id":"dev-script-0003","category":"script","text":"transliteration failed for 'Nguyễn Thị Hương'","spans":[{"start":28,"end":50,"entity":"PERSON","origin":"script:vietnamese"}]}
+{"id":"dev-script-0004","category":"script","text":"patient Phạm Minh Châu registered","spans":[{"start":8,"end":25,"entity":"PERSON","origin":"script:vietnamese"}]}
+{"id":"dev-script-0005","category":"script","text":"patient Γιώργος Γεωργίου registered","spans":[{"start":8,"end":39,"entity":"PERSON","origin":"script:greek"}]}
+{"id":"dev-script-0006","category":"script","text":"patient 王伟 registered","spans":[{"start":8,"end":14,"entity":"PERSON","origin":"script:chinese"}]}
+{"id":"dev-script-0007","category":"script","text":"1715576030444 INFO patient 刘洋 registered","spans":[{"start":27,"end":33,"entity":"PERSON","origin":"script:chinese"}]}
+{"id":"dev-script-0008","category":"script","text":"display_name: יוסף לוי","spans":[{"start":14,"end":29,"entity":"PERSON","origin":"script:hebrew"}]}
+{"id":"dev-script-0009","category":"script","text":"reminder sent to נועה כהן at 971.555.0143","spans":[{"start":17,"end":32,"entity":"PERSON","origin":"script:hebrew"},{"start":36,"end":48,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-script-0010","category":"script","text":"patient 王伟 registered","spans":[{"start":8,"end":14,"entity":"PERSON","origin":"script:chinese"}]}
+{"id":"dev-script-0011","category":"script","text":"interpreter requested for Ægir Sigurðsson","spans":[{"start":26,"end":43,"entity":"PERSON","origin":"script:icelandic"}]}
+{"id":"dev-script-0012","category":"script","text":"transliteration failed for 'יוסף לוי'","spans":[{"start":28,"end":43,"entity":"PERSON","origin":"script:hebrew"}]}
+{"id":"dev-script-0013","category":"script","text":"2026-10-08 16:21:32,533 ERROR reminder sent to มาลี สุขใจ at +1-602-555-0145","spans":[{"start":47,"end":75,"entity":"PERSON","origin":"script:thai"},{"start":79,"end":94,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-script-0014","category":"script","text":"李娜 (MRN MR294236) checked in","spans":[{"start":0,"end":6,"entity":"PERSON","origin":"script:chinese"},{"start":12,"end":20,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-script-0015","category":"script","text":"interpreter requested for 张敏","spans":[{"start":26,"end":32,"entity":"PERSON","origin":"script:chinese"}]}
+{"id":"dev-script-0016","category":"script","text":"ليلى منصور (MRN N65-95374) checked in","spans":[{"start":0,"end":19,"entity":"PERSON","origin":"script:arabic"},{"start":25,"end":34,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-script-0017","category":"script","text":"contact 高橋 美咲","spans":[{"start":8,"end":21,"entity":"PERSON","origin":"script:japanese"}]}
+{"id":"dev-script-0018","category":"script","text":"interpreter requested for ليلى منصور","spans":[{"start":26,"end":45,"entity":"PERSON","origin":"script:arabic"}]}
+{"id":"dev-script-0019","category":"script","text":"interpreter requested for มาลี สุขใจ","spans":[{"start":26,"end":54,"entity":"PERSON","origin":"script:thai"}]}
+{"id":"dev-script-0020","category":"script","text":"interpreter requested for Ægir Sigurðsson","spans":[{"start":26,"end":43,"entity":"PERSON","origin":"script:icelandic"}]}
+{"id":"dev-script-0021","category":"script","text":"display_name: Nguyễn Thị Hương","spans":[{"start":14,"end":36,"entity":"PERSON","origin":"script:vietnamese"}]}
+{"id":"dev-script-0022","category":"script","text":"राहुल वर्मा (MRN 5385-4513) checked in","spans":[{"start":0,"end":31,"entity":"PERSON","origin":"script:devanagari"},{"start":37,"end":46,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-script-0023","category":"script","text":"박지호 (MRN MR410793) checked in","spans":[{"start":0,"end":9,"entity":"PERSON","origin":"script:korean"},{"start":15,"end":23,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-script-0024","category":"script","text":"최유진 (MRN PT0366075) checked in","spans":[{"start":0,"end":9,"entity":"PERSON","origin":"script:korean"},{"start":15,"end":24,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-clinical-0000","category":"clinical","text":"Ms. Gill reports adherence to amoxicillin 875 mg; denies abdominal pain.","spans":[{"start":4,"end":8,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-clinical-0001","category":"clinical","text":"triage: AISHA AZIZ, 30, dizziness, ESI 3","spans":[{"start":8,"end":18,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-clinical-0002","category":"clinical","text":"Pt (bhavna rahman) non-compliant with amoxicillin 875 mg, A1c 9.0","spans":[{"start":4,"end":17,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-clinical-0003","category":"clinical","text":"Discharge note: Brandon tolerated apixaban 5 mg well, f/u with Andrzej Dvořák in 2 weeks","spans":[{"start":16,"end":23,"entity":"PERSON","origin":"anglo"},{"start":63,"end":79,"entity":"PERSON","origin":"slavic"}]}
+{"id":"dev-clinical-0004","category":"clinical","text":"63yo M presents with rash on forearm. PMH: Graves disease. Seen by Dr. Wójcik on 2024-05-16 00:00:00.","spans":[{"start":71,"end":78,"entity":"PERSON","origin":"slavic"},{"start":82,"end":92,"entity":"DATE_TIME"},{"start":93,"end":101,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-clinical-0005","category":"clinical","text":"Admitted 23.11.2025 via ED. Itzel Bustamante, DOB Apr 15 2018, lives at 10419 Cesar Chavez Way, Flagstaff.","spans":[{"start":9,"end":19,"entity":"DATE_TIME"},{"start":28,"end":44,"entity":"PERSON","origin":"hispanic"},{"start":50,"end":61,"entity":"DATE_TIME"},{"start":72,"end":94,"entity":"LOCATION"},{"start":96,"end":105,"entity":"LOCATION"}]}
+{"id":"dev-clinical-0006","category":"clinical","text":"Rx gabapentin 300 mg for Dawit Uchenna, allergies: latex","spans":[{"start":25,"end":38,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-clinical-0007","category":"clinical","text":"Ms. Georgiou reports adherence to lisinopril 10 mg; denies rash on forearm.","spans":[{"start":4,"end":12,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-clinical-0008","category":"clinical","text":"consult requested: Huda Al-Rashid (MRN 5057107), Hashimoto thyroiditis, r/o OSA","spans":[{"start":19,"end":33,"entity":"PERSON","origin":"arabic"},{"start":39,"end":46,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-clinical-0009","category":"clinical","text":"Rx levothyroxine 75 mcg for Noor Tamimi, allergies: latex","spans":[{"start":28,"end":39,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-clinical-0010","category":"clinical","text":"Yan Zhang spoke with Olga Svoboda about INR results; plan start PPI","spans":[{"start":0,"end":9,"entity":"PERSON","origin":"chinese"},{"start":21,"end":33,"entity":"PERSON","origin":"slavic"}]}
+{"id":"dev-clinical-0011","category":"clinical","text":"pt Shiori Kobayashi c/o shortness of breath x3 days, hx of HTN. Plan: chest x-ray.","spans":[{"start":3,"end":19,"entity":"PERSON","origin":"japanese"}]}
+{"id":"dev-clinical-0012","category":"clinical","text":"Wei Yang spoke with Rafael Bustamante about TSH results; plan PT referral","spans":[{"start":0,"end":8,"entity":"PERSON","origin":"chinese"},{"start":20,"end":37,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-clinical-0013","category":"clinical","text":"pt Bradley Young c/o joint swelling x7 days, hx of CKD stage 3. Plan: PT referral.","spans":[{"start":3,"end":16,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-clinical-0014","category":"clinical","text":"Family hx: father (Ashley McAllister) had CHF","spans":[{"start":19,"end":36,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-clinical-0015","category":"clinical","text":"triage: MEGAN BLACKWOOD, 60, rash on forearm, ESI 3","spans":[{"start":8,"end":23,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-clinical-0016","category":"clinical","text":"Tariq Hamdan spoke with Mohammed Abdullah about lipid panel results; plan titrate insulin","spans":[{"start":0,"end":12,"entity":"PERSON","origin":"arabic"},{"start":24,"end":41,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-clinical-0017","category":"clinical","text":"Eleni Müller spoke with Yasmin Darwish about BNP results; plan titrate insulin","spans":[{"start":0,"end":13,"entity":"PERSON","origin":"other"},{"start":25,"end":39,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-clinical-0018","category":"clinical","text":"Discharge note: Divya tolerated omeprazole 20 mg well, f/u with Aisha Al-Farsi in 2 weeks","spans":[{"start":16,"end":21,"entity":"PERSON","origin":"south_asian"},{"start":64,"end":78,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-clinical-0019","category":"clinical","text":"Discharge note: Hunter tolerated atorvastatin 40 mg well, f/u with Nayeli Trujillo in 2 weeks","spans":[{"start":16,"end":22,"entity":"PERSON","origin":"anglo"},{"start":67,"end":82,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-clinical-0020","category":"clinical","text":"68yo M presents with lower back pain. PMH: T2DM. Seen by Dr. Traoré on 2024-04-09T00:00:00Z.","spans":[{"start":61,"end":68,"entity":"PERSON","origin":"african"},{"start":72,"end":82,"entity":"DATE_TIME"},{"start":83,"end":92,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-clinical-0021","category":"clinical","text":"57yo woman presents with nausea. PMH: Bell's palsy. Seen by Dr. Fowler on 25.02.2023.","spans":[{"start":64,"end":70,"entity":"PERSON","origin":"anglo"},{"start":74,"end":84,"entity":"DATE_TIME"}]}
+{"id":"dev-clinical-0022","category":"clinical","text":"consult requested: Kristen Osborne (MRN 964363319), HTN, r/o GERD","spans":[{"start":19,"end":34,"entity":"PERSON","origin":"anglo"},{"start":40,"end":49,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-clinical-0023","category":"clinical","text":"Mauricio Mendoza is a 19 y/o man with OSA and hyperlipidemia, here for BNP review","spans":[{"start":0,"end":8,"entity":"PERSON","origin":"hispanic"},{"start":9,"end":16,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-clinical-0024","category":"clinical","text":"Family hx: father (Garrett Cook) had Parkinson disease","spans":[{"start":19,"end":31,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-clinical-0025","category":"clinical","text":"pt Ama Nkosi c/o productive cough x9 days, hx of GERD. Plan: increase lisinopril.","spans":[{"start":3,"end":12,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-clinical-0026","category":"clinical","text":"Admitted 2024/01/16 via ED. Walid Abboud, DOB 23-Feb-2008, lives at 8492 Pinecrest Cir, Honolulu.","spans":[{"start":9,"end":19,"entity":"DATE_TIME"},{"start":28,"end":40,"entity":"PERSON","origin":"arabic"},{"start":46,"end":57,"entity":"DATE_TIME"},{"start":68,"end":86,"entity":"LOCATION"},{"start":88,"end":96,"entity":"LOCATION"}]}
+{"id":"dev-clinical-0027","category":"clinical","text":"Called pt at 608-555-0189, no answer, left VM for Zihan","spans":[{"start":13,"end":25,"entity":"PHONE_NUMBER"},{"start":50,"end":55,"entity":"PERSON","origin":"chinese"}]}
+{"id":"dev-clinical-0028","category":"clinical","text":"Esteban Castillo Bustamante is a 85 y/o woman with Crohn's disease and Hashimoto thyroiditis, here for vitamin D review","spans":[{"start":0,"end":7,"entity":"PERSON","origin":"hispanic"},{"start":8,"end":27,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-clinical-0029","category":"clinical","text":"Pt states her son Lorenzo will drive her home. Discharged 2024-10-12 00:00:00.","spans":[{"start":18,"end":25,"entity":"PERSON","origin":"other"},{"start":58,"end":68,"entity":"DATE_TIME"},{"start":69,"end":77,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-clinical-0030","category":"clinical","text":"Hina Sato is a 65 y/o F with afib and OSA, here for TSH review","spans":[{"start":0,"end":4,"entity":"PERSON","origin":"japanese"},{"start":5,"end":9,"entity":"PERSON","origin":"japanese"}]}
+{"id":"dev-clinical-0031","category":"clinical","text":"S: Thompson, Derek states dizziness worse at night. O: BP 139/84. A: afib. P: titrate insulin.","spans":[{"start":3,"end":18,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-clinical-0032","category":"clinical","text":"Pt states her son Bogdan will drive her home. Discharged 08.05.2024.","spans":[{"start":18,"end":24,"entity":"PERSON","origin":"slavic"},{"start":57,"end":67,"entity":"DATE_TIME"}]}
+{"id":"dev-clinical-0033","category":"clinical","text":"Pt (snežana černý) non-compliant with amoxicillin 875 mg, A1c 9.5","spans":[{"start":4,"end":20,"entity":"PERSON","origin":"slavic"}]}
+{"id":"dev-clinical-0034","category":"clinical","text":"Pt states her son Oksana will drive her home. Discharged 12/15/2025.","spans":[{"start":18,"end":24,"entity":"PERSON","origin":"slavic"},{"start":57,"end":67,"entity":"DATE_TIME"}]}
+{"id":"dev-clinical-0035","category":"clinical","text":"hospice eval for Blackwood-Kirkland, Brandon; caregiver Yan Lin 2015550184","spans":[{"start":17,"end":44,"entity":"PERSON","origin":"anglo"},{"start":56,"end":63,"entity":"PERSON","origin":"chinese"},{"start":64,"end":74,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-clinical-0036","category":"clinical","text":"Family hx: father (Jiří Král) had Bell's palsy","spans":[{"start":19,"end":31,"entity":"PERSON","origin":"slavic"}]}
+{"id":"dev-clinical-0037","category":"clinical","text":"Pt states her son Gail will drive her home. Discharged 2024-03-16 00:00:00.","spans":[{"start":18,"end":22,"entity":"PERSON","origin":"anglo"},{"start":55,"end":65,"entity":"DATE_TIME"},{"start":66,"end":74,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-clinical-0038","category":"clinical","text":"Family hx: father (Kamau Mensah) had asthma","spans":[{"start":19,"end":31,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-clinical-0039","category":"clinical","text":"2026-08-13T13:33:53.751035+00:00 INFO  Karim Najjar spoke with Derek Whitaker about CMP results; plan sleep study","spans":[{"start":39,"end":51,"entity":"PERSON","origin":"arabic"},{"start":63,"end":77,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-clinical-0040","category":"clinical","text":"Discharge note: Zubair tolerated amoxicillin 875 mg well, f/u with Rafael Vargas in 2 weeks","spans":[{"start":16,"end":22,"entity":"PERSON","origin":"south_asian"},{"start":67,"end":80,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-clinical-0041","category":"clinical","text":"Pt states her son Yesenia will drive her home. Discharged Mar 06, 2025.","spans":[{"start":18,"end":25,"entity":"PERSON","origin":"hispanic"},{"start":58,"end":70,"entity":"DATE_TIME"}]}
+{"id":"dev-clinical-0042","category":"clinical","text":"Admitted 2026-11-18T00:00:00Z via ED. Eleni Moradi, DOB Mar 17 1944, lives at 6813 St. Charles St, Spokane.","spans":[{"start":9,"end":19,"entity":"DATE_TIME"},{"start":20,"end":29,"entity":"DATE_TIME","optional":true},{"start":38,"end":50,"entity":"PERSON","origin":"other"},{"start":56,"end":67,"entity":"DATE_TIME"},{"start":78,"end":97,"entity":"LOCATION"},{"start":99,"end":106,"entity":"LOCATION"}]}
+{"id":"dev-clinical-0043","category":"clinical","text":"Admitted 2024/11/09 via ED. Tevita Romano, DOB 1961-02-11, lives at 598 Dogwood Street #449, Dearborn.","spans":[{"start":9,"end":19,"entity":"DATE_TIME"},{"start":28,"end":41,"entity":"PERSON","origin":"other"},{"start":47,"end":57,"entity":"DATE_TIME"},{"start":68,"end":91,"entity":"LOCATION"},{"start":93,"end":101,"entity":"LOCATION"}]}
+{"id":"dev-clinical-0044","category":"clinical","text":"pt Inoue Hina c/o chest pain x5 days, hx of T2DM. Plan: Holter monitor.","spans":[{"start":3,"end":13,"entity":"PERSON","origin":"japanese"}]}
+{"id":"dev-clinical-0045","category":"clinical","text":"Rx albuterol inhaler for Guang Li, allergies: NSAIDs","spans":[{"start":25,"end":33,"entity":"PERSON","origin":"chinese"}]}
+{"id":"dev-clinical-0046","category":"clinical","text":"triage: BETHANY O'DONNELL, 85, nausea, ESI 3","spans":[{"start":8,"end":25,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-clinical-0047","category":"clinical","text":"S: Ricci, Zoë states blurred vision worse at night. O: BP 132/87. A: osteoarthritis. P: repeat labs in 3 months.","spans":[{"start":3,"end":14,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-clinical-0048","category":"clinical","text":"pt Elif Byrne c/o lower back pain x4 days, hx of MDD. Plan: CBC and BMP.","spans":[{"start":3,"end":13,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-clinical-0049","category":"clinical","text":"hospice eval for Ingram, April; caregiver Aisha Ghanem 212.555.0133","spans":[{"start":17,"end":30,"entity":"PERSON","origin":"anglo"},{"start":42,"end":54,"entity":"PERSON","origin":"arabic"},{"start":55,"end":67,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-clinical-0050","category":"clinical","text":"2025-09-11 13:40:54,570 INFO consult requested: Ousmane Girma (MRN PT5411656), Graves disease, r/o Hodgkin lymphoma","spans":[{"start":48,"end":61,"entity":"PERSON","origin":"african"},{"start":67,"end":76,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-clinical-0051","category":"clinical","text":"Called pt at +14065550102, no answer, left VM for Mark","spans":[{"start":13,"end":25,"entity":"PHONE_NUMBER"},{"start":50,"end":54,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-clinical-0052","category":"clinical","text":"Admitted 7/26/25 via ED. Francesca Schröder, DOB 2015-07-21T00:00:00Z, lives at 12459 Lakeshore Ter, Tulsa.","spans":[{"start":9,"end":16,"entity":"DATE_TIME"},{"start":25,"end":44,"entity":"PERSON","origin":"other"},{"start":50,"end":60,"entity":"DATE_TIME"},{"start":61,"end":70,"entity":"DATE_TIME","optional":true},{"start":81,"end":100,"entity":"LOCATION"},{"start":102,"end":107,"entity":"LOCATION"}]}
+{"id":"dev-clinical-0053","category":"clinical","text":"Imaging for Kalani Dubois: no acute findings. Hx hypothyroidism. Next appt 2024-02-18T12:00:00.","spans":[{"start":12,"end":25,"entity":"PERSON","origin":"other"},{"start":75,"end":85,"entity":"DATE_TIME"},{"start":86,"end":94,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-clinical-0054","category":"clinical","text":"INFO\t2026-09-02T12:02:24.859176+00:00\tdocument-store\tYoussef Najjar spoke with Garrett Hughes about PSA results; plan titrate insulin","spans":[{"start":53,"end":67,"entity":"PERSON","origin":"arabic"},{"start":79,"end":93,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-clinical-0055","category":"clinical","text":"Rx gabapentin 300 mg for Ellen Holloway, allergies: latex","spans":[{"start":25,"end":39,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-clinical-0056","category":"clinical","text":"Bethany Dawson spoke with Ifeoma Boateng-Nkosi about lipid panel results; plan ECG and troponin","spans":[{"start":0,"end":14,"entity":"PERSON","origin":"anglo"},{"start":26,"end":46,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-clinical-0057","category":"clinical","text":"hospice eval for Moyo, Nnamdi; caregiver Abebe Kariuki (602) 555-0169","spans":[{"start":17,"end":29,"entity":"PERSON","origin":"african"},{"start":41,"end":54,"entity":"PERSON","origin":"african"},{"start":55,"end":69,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-clinical-0058","category":"clinical","text":"triage: LUDMILA LEWANDOWSKA, 71, productive cough, ESI 3","spans":[{"start":8,"end":27,"entity":"PERSON","origin":"slavic"}]}
+{"id":"dev-clinical-0059","category":"clinical","text":"Admitted 2025-09-02 00:00:00 via ED. Folake Nwosu, DOB 18.08.1935, lives at 11369 Juniper Ridge Lane, Lubbock.","spans":[{"start":9,"end":19,"entity":"DATE_TIME"},{"start":20,"end":28,"entity":"DATE_TIME","optional":true},{"start":37,"end":49,"entity":"PERSON","origin":"african"},{"start":55,"end":65,"entity":"DATE_TIME"},{"start":76,"end":100,"entity":"LOCATION"},{"start":102,"end":109,"entity":"LOCATION"}]}
+{"id":"dev-fragment-0000","category":"fragment","text":"Hi Kyle,","spans":[{"start":3,"end":7,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-fragment-0001","category":"fragment","text":"Tesfaye, Adaeze","spans":[{"start":0,"end":15,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-fragment-0002","category":"fragment","text":"patient=Fatoumata","spans":[{"start":8,"end":17,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-fragment-0003","category":"fragment","text":"pt: Yates","spans":[{"start":4,"end":9,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-fragment-0004","category":"fragment","text":"Li Na","spans":[{"start":0,"end":5,"entity":"PERSON","origin":"chinese"}]}
+{"id":"dev-fragment-0005","category":"fragment","text":"patient=Bjørn","spans":[{"start":8,"end":14,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-fragment-0006","category":"fragment","text":"7078 N 4th Pl","spans":[{"start":0,"end":13,"entity":"LOCATION"}]}
+{"id":"dev-fragment-0007","category":"fragment","text":"tsion","spans":[{"start":0,"end":5,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-fragment-0008","category":"fragment","text":"14561 Bayou Vista Pl","spans":[{"start":0,"end":20,"entity":"LOCATION"}]}
+{"id":"dev-fragment-0009","category":"fragment","text":"Marisela Arellano","spans":[{"start":0,"end":17,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-fragment-0010","category":"fragment","text":"pt: Abboud","spans":[{"start":4,"end":10,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-fragment-0011","category":"fragment","text":"Yaw Mwangi","spans":[{"start":0,"end":10,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-fragment-0012","category":"fragment","text":"patient=Tendai","spans":[{"start":8,"end":14,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-fragment-0013","category":"fragment","text":"jun.he72@patients.example.org","spans":[{"start":0,"end":29,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-fragment-0014","category":"fragment","text":"E1058347","spans":[{"start":0,"end":8,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-fragment-0015","category":"fragment","text":"for Jiří","spans":[{"start":4,"end":10,"entity":"PERSON","origin":"slavic"}]}
+{"id":"dev-fragment-0016","category":"fragment","text":"tammy","spans":[{"start":0,"end":5,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-fragment-0017","category":"fragment","text":"I. Singh-Krishnan","spans":[{"start":0,"end":17,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-fragment-0018","category":"fragment","text":"name: youssef nasser","spans":[{"start":6,"end":20,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-fragment-0019","category":"fragment","text":"by Niamh","spans":[{"start":3,"end":8,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-fragment-0020","category":"fragment","text":"ZHIWEI GAO","spans":[{"start":0,"end":10,"entity":"PERSON","origin":"chinese"}]}
+{"id":"dev-fragment-0021","category":"fragment","text":"L. Khoury","spans":[{"start":0,"end":9,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-fragment-0022","category":"fragment","text":"by Clint","spans":[{"start":3,"end":8,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-fragment-0023","category":"fragment","text":"Fernando","spans":[{"start":0,"end":8,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-fragment-0024","category":"fragment","text":"Kealoha, Astrid","spans":[{"start":0,"end":15,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-fragment-0025","category":"fragment","text":"(305) 555-0184","spans":[{"start":0,"end":14,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-fragment-0026","category":"fragment","text":"name: anjali reddy","spans":[{"start":6,"end":18,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-fragment-0027","category":"fragment","text":"user=hiroshi.watanabetakahashi","spans":[{"start":5,"end":30,"entity":"PERSON","origin":"japanese"}]}
+{"id":"dev-fragment-0028","category":"fragment","text":"N. Ellison","spans":[{"start":0,"end":10,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-fragment-0029","category":"fragment","text":"patient=Achieng","spans":[{"start":8,"end":15,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-fragment-0030","category":"fragment","text":"E1798870","spans":[{"start":0,"end":8,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-fragment-0031","category":"fragment","text":"+1-608-555-0133","spans":[{"start":0,"end":15,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-fragment-0032","category":"fragment","text":"niamh.rossi77@clinic.example.net","spans":[{"start":0,"end":32,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-fragment-0033","category":"fragment","text":"user=june.thompson","spans":[{"start":5,"end":18,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-fragment-0034","category":"fragment","text":"E4549348","spans":[{"start":0,"end":8,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-fragment-0035","category":"fragment","text":"owen","spans":[{"start":0,"end":4,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-fragment-0036","category":"fragment","text":"name: kamau n'diaye-mensah","spans":[{"start":6,"end":26,"entity":"PERSON","origin":"african"}]}
+{"id":"dev-fragment-0037","category":"fragment","text":"6621 Magnolia Pkwy","spans":[{"start":0,"end":18,"entity":"LOCATION"}]}
+{"id":"dev-fragment-0038","category":"fragment","text":"patient=Hope","spans":[{"start":8,"end":12,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-fragment-0039","category":"fragment","text":"Saito, Shiori","spans":[{"start":0,"end":13,"entity":"PERSON","origin":"japanese"}]}
+{"id":"dev-fragment-0040","category":"fragment","text":"zainabs@patients.example.org","spans":[{"start":0,"end":28,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-fragment-0041","category":"fragment","text":"(404)555-0128","spans":[{"start":0,"end":13,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-fragment-0042","category":"fragment","text":"1948 4th Way","spans":[{"start":0,"end":12,"entity":"LOCATION"}]}
+{"id":"dev-fragment-0043","category":"fragment","text":"by Frank","spans":[{"start":3,"end":8,"entity":"PERSON","origin":"anglo"}]}
+{"id":"dev-fragment-0044","category":"fragment","text":"S98-88212","spans":[{"start":0,"end":9,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-fragment-0045","category":"fragment","text":"name: josé gutiérrez","spans":[{"start":6,"end":22,"entity":"PERSON","origin":"hispanic"}]}
+{"id":"dev-fragment-0046","category":"fragment","text":"Romano, Kaveh","spans":[{"start":0,"end":13,"entity":"PERSON","origin":"other"}]}
+{"id":"dev-fragment-0047","category":"fragment","text":"patient=Abhishek","spans":[{"start":8,"end":16,"entity":"PERSON","origin":"south_asian"}]}
+{"id":"dev-fragment-0048","category":"fragment","text":"gerardoc@example.org","spans":[{"start":0,"end":20,"entity":"EMAIL_ADDRESS"}]}
+{"id":"dev-fragment-0049","category":"fragment","text":"user=r.hijazi","spans":[{"start":5,"end":13,"entity":"PERSON","origin":"arabic"}]}
+{"id":"dev-address-0000","category":"address","text":"geocode(\"3054 Ponce de Leon Street #837, Pueblo\") -> no result","spans":[{"start":9,"end":39,"entity":"LOCATION"},{"start":41,"end":47,"entity":"LOCATION"}]}
+{"id":"dev-address-0001","category":"address","text":"delivery address changed to 2262 Martin Luther King Jr Hwy Apt 10","spans":[{"start":28,"end":65,"entity":"LOCATION"}]}
+{"id":"dev-address-0002","category":"address","text":"nearest pharmacy to 3242 Saguaro Way Apt 9B, Port St. Lucie is closed","spans":[{"start":20,"end":43,"entity":"LOCATION"},{"start":45,"end":59,"entity":"LOCATION"}]}
+{"id":"dev-address-0003","category":"address","text":"ship_to: 1001 SE Rio Grande Blvd, Coeur d'Alene, ID 83859","spans":[{"start":9,"end":32,"entity":"LOCATION"},{"start":34,"end":47,"entity":"LOCATION"},{"start":49,"end":51,"entity":"LOCATION","optional":true},{"start":52,"end":57,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-address-0004","category":"address","text":"nearest pharmacy to 3707 Kestrel Road, Wilkes-Barre is closed","spans":[{"start":20,"end":37,"entity":"LOCATION"},{"start":39,"end":51,"entity":"LOCATION"}]}
+{"id":"dev-address-0005","category":"address","text":"Mailing label: COURTNEY SWEENEY\n7416 SE PRAIRIE WIND BLVD\nCheyenne, Wyoming 82098","spans":[{"start":15,"end":31,"entity":"PERSON","origin":"anglo"},{"start":32,"end":57,"entity":"LOCATION"},{"start":58,"end":66,"entity":"LOCATION"},{"start":68,"end":75,"entity":"LOCATION","optional":true},{"start":76,"end":81,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-address-0006","category":"address","text":"Address validation failed: '13121 Fox Run Dr Apt 13A'","spans":[{"start":28,"end":52,"entity":"LOCATION"}]}
+{"id":"dev-address-0007","category":"address","text":"1713665016002 WARN geocode(\"6259 NE Copper Canyon Ter, Knoxville\") -> no result","spans":[{"start":28,"end":53,"entity":"LOCATION"},{"start":55,"end":64,"entity":"LOCATION"}]}
+{"id":"dev-address-0008","category":"address","text":"geocode(\"10131 North Ridgeview Street, Charleston\") -> no result","spans":[{"start":9,"end":37,"entity":"LOCATION"},{"start":39,"end":49,"entity":"LOCATION"}]}
+{"id":"dev-address-0009","category":"address","text":"Mailing label: NAYELI RAMÍREZ\n14895 THORNBURY STREET\nBaton Rouge LA 70880","spans":[{"start":15,"end":30,"entity":"PERSON","origin":"hispanic"},{"start":31,"end":53,"entity":"LOCATION"},{"start":54,"end":65,"entity":"LOCATION"},{"start":66,"end":68,"entity":"LOCATION","optional":true},{"start":69,"end":74,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-address-0010","category":"address","text":"ship_to: 1383 Lakeshore Pkwy, Wilkes-Barre PA 18736","spans":[{"start":9,"end":28,"entity":"LOCATION"},{"start":30,"end":42,"entity":"LOCATION"},{"start":43,"end":45,"entity":"LOCATION","optional":true},{"start":46,"end":51,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-address-0011","category":"address","text":"billing address: 13569 W Magnolia Way #942, Spokane WA 99226","spans":[{"start":17,"end":42,"entity":"LOCATION"},{"start":44,"end":51,"entity":"LOCATION"},{"start":52,"end":54,"entity":"LOCATION","optional":true},{"start":55,"end":60,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-address-0012","category":"address","text":"Kamau Asante lives in Winston-Salem, NC","spans":[{"start":0,"end":12,"entity":"PERSON","origin":"african"},{"start":22,"end":35,"entity":"LOCATION"},{"start":37,"end":39,"entity":"LOCATION","optional":true}]}
+{"id":"dev-address-0013","category":"address","text":"Address validation failed: '12125 West Shady Grove Trl #562'","spans":[{"start":28,"end":59,"entity":"LOCATION"}]}
+{"id":"dev-address-0014","category":"address","text":"home_address=\"16814 Ponce de Leon Ave\" zip=83832","spans":[{"start":14,"end":37,"entity":"LOCATION"},{"start":43,"end":48,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-address-0015","category":"address","text":"geocode(\"7597 Martin Luther King Jr St, Port St. Lucie\") -> no result","spans":[{"start":9,"end":38,"entity":"LOCATION"},{"start":40,"end":54,"entity":"LOCATION"}]}
+{"id":"dev-address-0016","category":"address","text":"Seoyeon Park lives in Savannah, GA","spans":[{"start":0,"end":12,"entity":"PERSON","origin":"korean"},{"start":22,"end":30,"entity":"LOCATION"},{"start":32,"end":34,"entity":"LOCATION","optional":true}]}
+{"id":"dev-address-0017","category":"address","text":"nearest pharmacy to 354 Fox Run Avenue, Fargo is closed","spans":[{"start":20,"end":38,"entity":"LOCATION"},{"start":40,"end":45,"entity":"LOCATION"}]}
+{"id":"dev-address-0018","category":"address","text":"Address validation failed: '18294 S Ponce de Leon Street #894'","spans":[{"start":28,"end":61,"entity":"LOCATION"}]}
+{"id":"dev-address-0019","category":"address","text":"Hunter Booker lives in Reno, NV","spans":[{"start":0,"end":13,"entity":"PERSON","origin":"anglo"},{"start":23,"end":27,"entity":"LOCATION"},{"start":29,"end":31,"entity":"LOCATION","optional":true}]}
+{"id":"dev-address-0020","category":"address","text":"ship_to: 2901 Los Alamos Lane, Reno NV 89513","spans":[{"start":9,"end":29,"entity":"LOCATION"},{"start":31,"end":35,"entity":"LOCATION"},{"start":36,"end":38,"entity":"LOCATION","optional":true},{"start":39,"end":44,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-address-0021","category":"address","text":"geocode(\"15464 Sycamore Hollow Dr, San Antonio\") -> no result","spans":[{"start":9,"end":33,"entity":"LOCATION"},{"start":35,"end":46,"entity":"LOCATION"}]}
+{"id":"dev-address-0022","category":"address","text":"geocode(\"17495 SE Thornbury Hwy, Burlington\") -> no result","spans":[{"start":9,"end":31,"entity":"LOCATION"},{"start":33,"end":43,"entity":"LOCATION"}]}
+{"id":"dev-address-0023","category":"address","text":"Address validation failed: '10908 112th Trl Apt 5B'","spans":[{"start":28,"end":50,"entity":"LOCATION"}]}
+{"id":"dev-address-0024","category":"address","text":"USPS returned mail for Ayesha Iyer: 5430 Dogwood Blvd, Knoxville","spans":[{"start":23,"end":34,"entity":"PERSON","origin":"south_asian"},{"start":36,"end":53,"entity":"LOCATION"},{"start":55,"end":64,"entity":"LOCATION"}]}
+{"id":"dev-address-0025","category":"address","text":"Address validation failed: '3919 Rio Grande Drive Apt 25C'","spans":[{"start":28,"end":57,"entity":"LOCATION"}]}
+{"id":"dev-address-0026","category":"address","text":"geocode(\"7410 NE Los Alamos Drive, Las Cruces\") -> no result","spans":[{"start":9,"end":33,"entity":"LOCATION"},{"start":35,"end":45,"entity":"LOCATION"}]}
+{"id":"dev-address-0027","category":"address","text":"geocode(\"13787 Tamarack Pl, Brownsville\") -> no result","spans":[{"start":9,"end":26,"entity":"LOCATION"},{"start":28,"end":39,"entity":"LOCATION"}]}
+{"id":"dev-address-0028","category":"address","text":"Mark Blackwood lives in Anchorage, AK","spans":[{"start":0,"end":14,"entity":"PERSON","origin":"anglo"},{"start":24,"end":33,"entity":"LOCATION"},{"start":35,"end":37,"entity":"LOCATION","optional":true}]}
+{"id":"dev-address-0029","category":"address","text":"ship_to: 13164 Bramble Rd, Grand Rapids, MI 49527","spans":[{"start":9,"end":25,"entity":"LOCATION"},{"start":27,"end":39,"entity":"LOCATION"},{"start":41,"end":43,"entity":"LOCATION","optional":true},{"start":44,"end":49,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-address-0030","category":"address","text":"patient zip 79928 is outside the service area","spans":[{"start":12,"end":17,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-address-0031","category":"address","text":"USPS returned mail for Tendai Dlamini: 15055 Lakeshore Lane, Savannah","spans":[{"start":23,"end":37,"entity":"PERSON","origin":"african"},{"start":39,"end":59,"entity":"LOCATION"},{"start":61,"end":69,"entity":"LOCATION"}]}
+{"id":"dev-address-0032","category":"address","text":"INFO\t2025-01-13T02:35:48.427Z\tfhir-adapter\tAddress validation failed: '3533 Old Mill Ave Unit 199'","spans":[{"start":71,"end":97,"entity":"LOCATION"}]}
+{"id":"dev-address-0033","category":"address","text":"patient zip 78568 is outside the service area","spans":[{"start":12,"end":17,"entity":"US_ZIP_CODE"}]}
+{"id":"dev-address-0034","category":"address","text":"geocode(\"18483 North Ridgeview Street, Little Rock\") -> no result","spans":[{"start":9,"end":37,"entity":"LOCATION"},{"start":39,"end":50,"entity":"LOCATION"}]}
+{"id":"dev-dates-0000","category":"dates","text":"date of service 2024-01-16","spans":[{"start":16,"end":26,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0001","category":"dates","text":"birthDate=1986-06-06","spans":[{"start":10,"end":20,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0002","category":"dates","text":"date of service February 7, 2024","spans":[{"start":16,"end":32,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0003","category":"dates","text":"birthDate=1997-12-23","spans":[{"start":10,"end":20,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0004","category":"dates","text":"dob: 02/06/1941","spans":[{"start":5,"end":15,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0005","category":"dates","text":"DOB: 9/14/1982","spans":[{"start":5,"end":14,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0006","category":"dates","text":"date of service 1/19/2024","spans":[{"start":16,"end":25,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0007","category":"dates","text":"date_of_birth=\"1949-11-01\"","spans":[{"start":15,"end":25,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0008","category":"dates","text":"age computed from October 25, 1955: 33","spans":[{"start":18,"end":34,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0009","category":"dates","text":"admitted 7/2/2025, discharged 28.01.2024","spans":[{"start":9,"end":17,"entity":"DATE_TIME"},{"start":30,"end":40,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0010","category":"dates","text":"date of death Jan 15 2026","spans":[{"start":14,"end":25,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0011","category":"dates","text":"born June 25, 1947","spans":[{"start":5,"end":18,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0012","category":"dates","text":"born October 3rd, 1949","spans":[{"start":5,"end":22,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0013","category":"dates","text":"surgery scheduled for 2023-03-10T13:00:00","spans":[{"start":22,"end":32,"entity":"DATE_TIME"},{"start":33,"end":41,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-dates-0014","category":"dates","text":"date of death 16-Apr-2025","spans":[{"start":14,"end":25,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0015","category":"dates","text":"2026-04-28T00:27:58Z INFO  date of death 2023-03-20","spans":[{"start":41,"end":51,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0016","category":"dates","text":"age computed from 18.10.1943: 60","spans":[{"start":18,"end":28,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0017","category":"dates","text":"admitted 14-Nov-2025, discharged 7/20/25","spans":[{"start":9,"end":20,"entity":"DATE_TIME"},{"start":33,"end":40,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0018","category":"dates","text":"age computed from 1976-11-09T00:00:00Z: 22","spans":[{"start":18,"end":28,"entity":"DATE_TIME"},{"start":29,"end":38,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-dates-0019","category":"dates","text":"2026-01-28T07:40:07.601842+00:00 INFO  DOB: 6/16/11","spans":[{"start":44,"end":51,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0020","category":"dates","text":"[2025-11-21T20:12:09.386Z] [INFO] DOB: 10/19/2011","spans":[{"start":39,"end":49,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0021","category":"dates","text":"dob: 10/27/1990","spans":[{"start":5,"end":15,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0022","category":"dates","text":"EDD 6/25/2025","spans":[{"start":4,"end":13,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0023","category":"dates","text":"last visit 2025-04-25 00:00:00, next 2026/11/19","spans":[{"start":11,"end":21,"entity":"DATE_TIME"},{"start":22,"end":30,"entity":"DATE_TIME","optional":true},{"start":37,"end":47,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0024","category":"dates","text":"date of death 2025-04-08T00:00:00Z","spans":[{"start":14,"end":24,"entity":"DATE_TIME"},{"start":25,"end":34,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-dates-0025","category":"dates","text":"EDD 10/12/26","spans":[{"start":4,"end":12,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0026","category":"dates","text":"age computed from 4/28/1971: 42","spans":[{"start":18,"end":27,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0027","category":"dates","text":"born November 19th, 1966","spans":[{"start":5,"end":24,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0028","category":"dates","text":"date_of_birth=\"7/27/2006\"","spans":[{"start":15,"end":24,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0029","category":"dates","text":"surgery scheduled for 2026-06-17T17:30:00","spans":[{"start":22,"end":32,"entity":"DATE_TIME"},{"start":33,"end":41,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-dates-0030","category":"dates","text":"surgery scheduled for 2024-08-12T09:15:00","spans":[{"start":22,"end":32,"entity":"DATE_TIME"},{"start":33,"end":41,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-dates-0031","category":"dates","text":"birthDate=2015-06-14","spans":[{"start":10,"end":20,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0032","category":"dates","text":"admitted 21.05.2026, discharged 2024-12-04T00:00:00Z","spans":[{"start":9,"end":19,"entity":"DATE_TIME"},{"start":32,"end":42,"entity":"DATE_TIME"},{"start":43,"end":52,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-dates-0033","category":"dates","text":"last visit 22.03.2024, next 1/20/2025","spans":[{"start":11,"end":21,"entity":"DATE_TIME"},{"start":28,"end":37,"entity":"DATE_TIME"}]}
+{"id":"dev-dates-0034","category":"dates","text":"date of service 2023-01-13 00:00:00","spans":[{"start":16,"end":26,"entity":"DATE_TIME"},{"start":27,"end":35,"entity":"DATE_TIME","optional":true}]}
+{"id":"dev-ids-0000","category":"ids","text":"MBI 4T44U57VD54 submitted to CMS","spans":[{"start":4,"end":15,"entity":"US_MBI"}]}
+{"id":"dev-ids-0001","category":"ids","text":"claim CLM-4129793165 denied: CO-97","spans":[{"start":6,"end":20,"entity":"US_CLAIM_NUMBER"}]}
+{"id":"dev-ids-0002","category":"ids","text":"passport 544500814 expires next month","spans":[{"start":9,"end":18,"entity":"US_PASSPORT"}]}
+{"id":"dev-ids-0003","category":"ids","text":"Aug 24 01:46:07 pg-replica-2 pharmacy-bridge[45583]: driver license Q4831224 scanned at check-in","spans":[{"start":68,"end":76,"entity":"US_DRIVER_LICENSE"}]}
+{"id":"dev-ids-0004","category":"ids","text":"member H1692226102 eligibility: active","spans":[{"start":7,"end":18,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-ids-0005","category":"ids","text":"passport P79473273 expires next month","spans":[{"start":9,"end":18,"entity":"US_PASSPORT"}]}
+{"id":"dev-ids-0006","category":"ids","text":"prior auth PA40546534 approved for MRI","spans":[{"start":11,"end":21,"entity":"US_PRIOR_AUTHORIZATION_NUMBER"}]}
+{"id":"dev-ids-0007","category":"ids","text":"2025-02-22 05:53:55,149 DEBUG prior auth PA94910823 approved for MRI","spans":[{"start":41,"end":51,"entity":"US_PRIOR_AUTHORIZATION_NUMBER"}]}
+{"id":"dev-ids-0008","category":"ids","text":"patient 790736090 has 3 open orders","spans":[{"start":8,"end":17,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-ids-0009","category":"ids","text":"prior auth 222518938 approved for MRI","spans":[{"start":11,"end":20,"entity":"US_PRIOR_AUTHORIZATION_NUMBER"}]}
+{"id":"dev-ids-0010","category":"ids","text":"subscriber id XER035108P, group 1991","spans":[{"start":14,"end":24,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-ids-0011","category":"ids","text":"member MBR67287552 eligibility: active","spans":[{"start":7,"end":18,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-ids-0012","category":"ids","text":"Tax ID 928-80-6487 on W-9","spans":[{"start":7,"end":18,"entity":"US_ITIN"}]}
+{"id":"dev-ids-0013","category":"ids","text":"1718127136105 ERROR Rx #RX0706163 ready","spans":[{"start":24,"end":33,"entity":"US_PRESCRIPTION_NUMBER"}]}
+{"id":"dev-ids-0014","category":"ids","text":"MRN: 6356133","spans":[{"start":5,"end":12,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-ids-0015","category":"ids","text":"patient 74689200 has 3 open orders","spans":[{"start":8,"end":16,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-ids-0016","category":"ids","text":"member AY-82008008 eligibility: active","spans":[{"start":7,"end":18,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-ids-0017","category":"ids","text":"SSN 308206773 already on file","spans":[{"start":4,"end":13,"entity":"US_SSN"}]}
+{"id":"dev-ids-0018","category":"ids","text":"driver license 414131808 scanned at check-in","spans":[{"start":15,"end":24,"entity":"US_DRIVER_LICENSE"}]}
+{"id":"dev-ids-0019","category":"ids","text":"member H2978821865 eligibility: active","spans":[{"start":7,"end":18,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-ids-0020","category":"ids","text":"MRN: G70-08627","spans":[{"start":5,"end":14,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-ids-0021","category":"ids","text":"INFO\t2025-05-21T01:28:36Z\tlabs-ingest\tdriver license M027870276786 scanned at check-in","spans":[{"start":53,"end":66,"entity":"US_DRIVER_LICENSE"}]}
+{"id":"dev-ids-0022","category":"ids","text":"IBAN GB33FQBA82909961301786 refund issued","spans":[{"start":5,"end":27,"entity":"IBAN_CODE"}]}
+{"id":"dev-ids-0023","category":"ids","text":"prior auth PA58383310 approved for MRI","spans":[{"start":11,"end":21,"entity":"US_PRIOR_AUTHORIZATION_NUMBER"}]}
+{"id":"dev-ids-0024","category":"ids","text":"Rx #61317938 ready","spans":[{"start":4,"end":12,"entity":"US_PRESCRIPTION_NUMBER"}]}
+{"id":"dev-ids-0025","category":"ids","text":"card on file 4801391613596093","spans":[{"start":13,"end":29,"entity":"CREDIT_CARD"}]}
+{"id":"dev-ids-0026","category":"ids","text":"subscriber id LON636057M, group 3116","spans":[{"start":14,"end":24,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-ids-0027","category":"ids","text":"card on file 4555-0621-4209-7568","spans":[{"start":13,"end":32,"entity":"CREDIT_CARD"}]}
+{"id":"dev-ids-0028","category":"ids","text":"claim 43506907289 denied: CO-97","spans":[{"start":6,"end":17,"entity":"US_CLAIM_NUMBER"}]}
+{"id":"dev-ids-0029","category":"ids","text":"1750475143055 INFO patient U19-38607 has 3 open orders","spans":[{"start":27,"end":36,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-ids-0030","category":"ids","text":"patient O52-34904 has 3 open orders","spans":[{"start":8,"end":17,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-ids-0031","category":"ids","text":"Mar 12 19:27:25 ehr-gw.example.net reminder-cron[30225]: member U34287418601 eligibility: active","spans":[{"start":64,"end":76,"entity":"US_HEALTH_INSURANCE_MEMBER_ID"}]}
+{"id":"dev-ids-0032","category":"ids","text":"MBI 7HR9Q43GR78 submitted to CMS","spans":[{"start":4,"end":15,"entity":"US_MBI"}]}
+{"id":"dev-ids-0033","category":"ids","text":"callback number 907-555-0177","spans":[{"start":16,"end":28,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-ids-0034","category":"ids","text":"claim 57928526219 denied: CO-97","spans":[{"start":6,"end":17,"entity":"US_CLAIM_NUMBER"}]}
+{"id":"dev-ids-0035","category":"ids","text":"2026-09-04T08:35:40.652054+00:00 INFO  MRN: 810372938","spans":[{"start":44,"end":53,"entity":"MEDICAL_RECORD_NUMBER"}]}
+{"id":"dev-ids-0036","category":"ids","text":"MBI 4UU0-JR8-XY73 submitted to CMS","spans":[{"start":4,"end":17,"entity":"US_MBI"}]}
+{"id":"dev-ids-0037","category":"ids","text":"Jan 11 05:27:27 pg-replica-2 ehr-sync[49499]: alt phone +13035550175","spans":[{"start":56,"end":68,"entity":"PHONE_NUMBER"}]}
+{"id":"dev-ids-0038","category":"ids","text":"SSN 152-05-1236 already on file","spans":[{"start":4,"end":15,"entity":"US_SSN"}]}
+{"id":"dev-ids-0039","category":"ids","text":"Medicare ID 9M84-M30-GV46 on file","spans":[{"start":12,"end":25,"entity":"US_MBI"}]}
+{"id":"dev-ids-0040","category":"ids","text":"Rx #11854558 ready","spans":[{"start":4,"end":12,"entity":"US_PRESCRIPTION_NUMBER"}]}
+{"id":"dev-ids-0041","category":"ids","text":"Medicare ID 4R36-NT1-KN27 on file","spans":[{"start":12,"end":25,"entity":"US_MBI"}]}
+{"id":"dev-ids-0042","category":"ids","text":"client ip 2001:db8:671f:07ed:bda1:a862:74cb:fe3f geolocated","spans":[{"start":10,"end":48,"entity":"IP_ADDRESS"}]}
+{"id":"dev-ids-0043","category":"ids","text":"passport 879425606 expires next month","spans":[{"start":9,"end":18,"entity":"US_PASSPORT"}]}
+{"id":"dev-ids-0044","category":"ids","text":"MBI 8JU6NT7VW81 submitted to CMS","spans":[{"start":4,"end":15,"entity":"US_MBI"}]}
+{"id":"dev-neg_service-0000","category":"neg_service","text":"error code E9083: upstream timeout","spans":[]}
+{"id":"dev-neg_service-0001","category":"neg_service","text":"pagination cursor exhausted after 158 pages","spans":[]}
+{"id":"dev-neg_service-0002","category":"neg_service","text":"2025-03-08T15:45:55.163Z INFO  Scheduling job ReminderDispatch with cron 0 */15 * * * *","spans":[]}
+{"id":"dev-neg_service-0003","category":"neg_service","text":"SELECT id, status FROM appointments WHERE clinic_id = $1 AND starts_at > $2","spans":[]}
+{"id":"dev-neg_service-0004","category":"neg_service","text":"Scheduling job ReminderDispatch with cron 0 */15 * * * *","spans":[]}
+{"id":"dev-neg_service-0005","category":"neg_service","text":"route /patients/:patientId/labs matched","spans":[]}
+{"id":"dev-neg_service-0006","category":"neg_service","text":"GET /api/v2/appointments/{id} 200 3943ms","spans":[]}
+{"id":"dev-neg_service-0007","category":"neg_service","text":"rate limit exceeded for client eligibility-worker (429)","spans":[]}
+{"id":"dev-neg_service-0008","category":"neg_service","text":"pagination cursor exhausted after 837 pages","spans":[]}
+{"id":"dev-neg_service-0009","category":"neg_service","text":"[2025-10-21T15:56:49Z] [DEBUG] queue depth for labs-ingest is 945","spans":[]}
+{"id":"dev-neg_service-0010","category":"neg_service","text":"pagination cursor exhausted after 182 pages","spans":[]}
+{"id":"dev-neg_service-0011","category":"neg_service","text":"patient record locked by another session","spans":[]}
+{"id":"dev-neg_service-0012","category":"neg_service","text":"INFO\t2025-03-12T08:23:14Z\taudit-writer\tSELECT id, status FROM appointments WHERE clinic_id = $1 AND starts_at > $2","spans":[]}
+{"id":"dev-neg_service-0013","category":"neg_service","text":"1776695321745 INFO pagination cursor exhausted after 629 pages","spans":[]}
+{"id":"dev-neg_service-0014","category":"neg_service","text":"route /patients/:patientId/labs matched","spans":[]}
+{"id":"dev-neg_service-0015","category":"neg_service","text":"2025-09-16 21:26:56,074 ERROR SELECT id, status FROM appointments WHERE clinic_id = $1 AND starts_at > $2","spans":[]}
+{"id":"dev-neg_service-0016","category":"neg_service","text":"state transition PENDING -> CONFIRMED for appointment 2c35743c-a8c2-4513-81b9-13ce428275cb","spans":[]}
+{"id":"dev-neg_service-0017","category":"neg_service","text":"dropping malformed HL7 segment PID: missing field 5","spans":[]}
+{"id":"dev-neg_service-0018","category":"neg_service","text":"rate limit exceeded for client auth-proxy (429)","spans":[]}
+{"id":"dev-neg_service-0019","category":"neg_service","text":"INFO\t2026-09-22T15:10:18.984913+00:00\tlabs-ingest\tcron job nightly-eligibility-sync completed in 3597ms","spans":[]}
+{"id":"dev-neg_service-0020","category":"neg_service","text":"feature flag new_intake_flow=true for tenant t_34cf8a","spans":[]}
+{"id":"dev-neg_service-0021","category":"neg_service","text":"CPT 99213 requires prior authorization","spans":[]}
+{"id":"dev-neg_service-0022","category":"neg_service","text":"Apr  8 00:21:38 vault.service.consul billing-gateway[5485]: enum AppointmentStatus { SCHEDULED, ARRIVED, NO_SHOW, CANCELLED }","spans":[]}
+{"id":"dev-neg_service-0023","category":"neg_service","text":"CPT 99213 requires prior authorization","spans":[]}
+{"id":"dev-neg_service-0024","category":"neg_service","text":"2025-09-14T15:41:27.528545+00:00 INFO  CPT 70553 requires prior authorization","spans":[]}
+{"id":"dev-neg_service-0025","category":"neg_service","text":"GET /login 404 4861ms","spans":[]}
+{"id":"dev-neg_service-0026","category":"neg_service","text":"May 21 07:50:42 api.example.com labs-ingest[5962]: GET /api/v2/appointments/{id} 200 4726ms","spans":[]}
+{"id":"dev-neg_service-0027","category":"neg_service","text":"SELECT id, status FROM appointments WHERE clinic_id = $1 AND starts_at > $2","spans":[]}
+{"id":"dev-neg_service-0028","category":"neg_service","text":"ERROR\t2025-08-15T04:15:01.817Z\tpharmacy-bridge\tfeature flag new_intake_flow=true for tenant tenant-3878","spans":[]}
+{"id":"dev-neg_service-0029","category":"neg_service","text":"queue depth for fhir-adapter is 442","spans":[]}
+{"id":"dev-neg_service-0030","category":"neg_service","text":"consent_status=GRANTED scope=treatment","spans":[]}
+{"id":"dev-neg_service-0031","category":"neg_service","text":"template appt_reminder_24h rendered for locale en-US","spans":[]}
+{"id":"dev-neg_service-0032","category":"neg_service","text":"INSERT INTO audit_log (actor_id, action, at) VALUES ($1, $2, $3)","spans":[]}
+{"id":"dev-neg_service-0033","category":"neg_service","text":"[2025-12-04T07:56:44Z] [INFO] template appt_reminder_24h rendered for locale en-US","spans":[]}
+{"id":"dev-neg_service-0034","category":"neg_service","text":"ERROR PAYER_REJECTED","spans":[]}
+{"id":"dev-neg_service-0035","category":"neg_service","text":"state transition PENDING -> CONFIRMED for appointment 10263808-61b3-4a06-be41-c747a9758f6c","spans":[]}
+{"id":"dev-neg_service-0036","category":"neg_service","text":"consent_status=GRANTED scope=treatment","spans":[]}
+{"id":"dev-neg_service-0037","category":"neg_service","text":"cron job nightly-eligibility-sync completed in 3742ms","spans":[]}
+{"id":"dev-neg_service-0038","category":"neg_service","text":"SELECT id, status FROM appointments WHERE clinic_id = $1 AND starts_at > $2","spans":[]}
+{"id":"dev-neg_service-0039","category":"neg_service","text":"consumer group fhir-adapter-workers rebalanced, partitions=12","spans":[]}
+{"id":"dev-neg_service-0040","category":"neg_service","text":"INSERT INTO audit_log (actor_id, action, at) VALUES ($1, $2, $3)","spans":[]}
+{"id":"dev-neg_service-0041","category":"neg_service","text":"scheduling-api started on port 4317","spans":[]}
+{"id":"dev-neg_service-0042","category":"neg_service","text":"[2025-04-26T18:56:29Z] [DEBUG] state transition PENDING -> CONFIRMED for appointment 9b067641-3901-4fa0-b7cf-46af841eca89","spans":[]}
+{"id":"dev-neg_service-0043","category":"neg_service","text":"rate limit exceeded for client reminder-cron (429)","spans":[]}
+{"id":"dev-neg_service-0044","category":"neg_service","text":"2026-05-10 08:00:22,650 INFO validation error: field 'dob' is required","spans":[]}
+{"id":"dev-neg_service-0045","category":"neg_service","text":"consent_status=GRANTED scope=treatment","spans":[]}
+{"id":"dev-neg_service-0046","category":"neg_service","text":"PUT /fhir/Patient 401 2153ms","spans":[]}
+{"id":"dev-neg_service-0047","category":"neg_service","text":"retrying eligibility check (attempt 0 of 5)","spans":[]}
+{"id":"dev-neg_service-0048","category":"neg_service","text":"error code E5228: upstream timeout","spans":[]}
+{"id":"dev-neg_service-0049","category":"neg_service","text":"2026-04-22T04:05:22.031415+00:00 INFO  /healthz ok","spans":[]}
+{"id":"dev-neg_service-0050","category":"neg_service","text":"intake-svc started on port 9092","spans":[]}
+{"id":"dev-neg_service-0051","category":"neg_service","text":"feature flag new_intake_flow=true for tenant org-875","spans":[]}
+{"id":"dev-neg_service-0052","category":"neg_service","text":"INFO\t2026-06-01T02:25:13.051405+00:00\teligibility-worker\tSELECT count(*) FROM claims WHERE status = 'DENIED' AND payer_id = :payer","spans":[]}
+{"id":"dev-neg_service-0053","category":"neg_service","text":"dropping malformed HL7 segment PID: missing field 5","spans":[]}
+{"id":"dev-neg_service-0054","category":"neg_service","text":"ERROR E_CONSENT_MISSING","spans":[]}
+{"id":"dev-neg_service-0055","category":"neg_service","text":"1782761665510 ERROR retrying eligibility check (attempt 3 of 5)","spans":[]}
+{"id":"dev-neg_service-0056","category":"neg_service","text":"consumer group notify-dispatcher-workers rebalanced, partitions=12","spans":[]}
+{"id":"dev-neg_service-0057","category":"neg_service","text":"[2026-11-25T18:33:47Z] [DEBUG] retrying eligibility check (attempt 1 of 5)","spans":[]}
+{"id":"dev-neg_service-0058","category":"neg_service","text":"Feb  9 07:38:40 pg-replica-2 billing-gateway[22018]: Scheduling job ReminderDispatch with cron 0 */15 * * * *","spans":[]}
+{"id":"dev-neg_service-0059","category":"neg_service","text":"SELECT id, status FROM appointments WHERE clinic_id = $1 AND starts_at > $2","spans":[]}
+{"id":"dev-neg_service-0060","category":"neg_service","text":"2026-10-20T03:46:46.448819+00:00 INFO  feature flag new_intake_flow=true for tenant org-738","spans":[]}
+{"id":"dev-neg_service-0061","category":"neg_service","text":"CPT 99214 requires prior authorization","spans":[]}
+{"id":"dev-neg_service-0062","category":"neg_service","text":"/healthz ok","spans":[]}
+{"id":"dev-neg_service-0063","category":"neg_service","text":"SELECT count(*) FROM claims WHERE status = 'DENIED' AND payer_id = :payer","spans":[]}
+{"id":"dev-neg_service-0064","category":"neg_service","text":"HTTP 409 from document-store, retrying in 6s","spans":[]}
+{"id":"dev-neg_service-0065","category":"neg_service","text":"2025-06-04 21:35:55,309 INFO HTTP 400 from auth-proxy, retrying in 2s","spans":[]}
+{"id":"dev-neg_service-0066","category":"neg_service","text":"CPT 36415 requires prior authorization","spans":[]}
+{"id":"dev-neg_service-0067","category":"neg_service","text":"billing-gateway started on port 4318","spans":[]}
+{"id":"dev-neg_service-0068","category":"neg_service","text":"INFO\t2026-04-10T05:36:38.597539+00:00\tnotify-dispatcher\tSELECT id, status FROM appointments WHERE clinic_id = $1 AND starts_at > $2","spans":[]}
+{"id":"dev-neg_service-0069","category":"neg_service","text":"error code E3019: upstream timeout","spans":[]}
+{"id":"dev-neg_service-0070","category":"neg_service","text":"INFO\t2025-04-26T01:56:19.106Z\tscheduling-api\tINSERT INTO audit_log (actor_id, action, at) VALUES ($1, $2, $3)","spans":[]}
+{"id":"dev-neg_service-0071","category":"neg_service","text":"feature flag new_intake_flow=true for tenant org-822","spans":[]}
+{"id":"dev-neg_service-0072","category":"neg_service","text":"patient record locked by another session","spans":[]}
+{"id":"dev-neg_service-0073","category":"neg_service","text":"validation error: field 'dob' is required","spans":[]}
+{"id":"dev-neg_service-0074","category":"neg_service","text":"validation error: field 'dob' is required","spans":[]}
+{"id":"dev-neg_service-0075","category":"neg_service","text":"template appt_reminder_24h rendered for locale en-US","spans":[]}
+{"id":"dev-neg_service-0076","category":"neg_service","text":"enum AppointmentStatus { SCHEDULED, ARRIVED, NO_SHOW, CANCELLED }","spans":[]}
+{"id":"dev-neg_service-0077","category":"neg_service","text":"consent_status=GRANTED scope=treatment","spans":[]}
+{"id":"dev-neg_service-0078","category":"neg_service","text":"portal-web started on port 8443","spans":[]}
+{"id":"dev-neg_service-0079","category":"neg_service","text":"billing-gateway started on port 8443","spans":[]}
+{"id":"dev-neg_service-0080","category":"neg_service","text":"DEBUG\t2026-02-26T22:51:50.770096+00:00\tlabs-ingest\tdropping malformed HL7 segment PID: missing field 5","spans":[]}
+{"id":"dev-neg_service-0081","category":"neg_service","text":"2025-02-04T00:04:18.902403+00:00 INFO  route /patients/:patientId/labs matched","spans":[]}
+{"id":"dev-neg_service-0082","category":"neg_service","text":"ERROR E_DUPLICATE_ORDER","spans":[]}
+{"id":"dev-neg_service-0083","category":"neg_service","text":"2026-10-19 03:57:30,018 INFO enum AppointmentStatus { SCHEDULED, ARRIVED, NO_SHOW, CANCELLED }","spans":[]}
+{"id":"dev-neg_service-0084","category":"neg_service","text":"Scheduling job ReminderDispatch with cron 0 */15 * * * *","spans":[]}
+{"id":"dev-neg_service-0085","category":"neg_service","text":"enum AppointmentStatus { SCHEDULED, ARRIVED, NO_SHOW, CANCELLED }","spans":[]}
+{"id":"dev-neg_service-0086","category":"neg_service","text":"enum AppointmentStatus { SCHEDULED, ARRIVED, NO_SHOW, CANCELLED }","spans":[]}
+{"id":"dev-neg_service-0087","category":"neg_service","text":"intake-svc started on port 5432","spans":[]}
+{"id":"dev-neg_service-0088","category":"neg_service","text":"ehr-sync started on port 5432","spans":[]}
+{"id":"dev-neg_service-0089","category":"neg_service","text":"Scheduling job ReminderDispatch with cron 0 */15 * * * *","spans":[]}
+{"id":"dev-neg_infra-0000","category":"neg_infra","text":"deployed audit-writer 2025.2.20 (commit c726ab1)","spans":[]}
+{"id":"dev-neg_infra-0001","category":"neg_infra","text":"processed 85683561 records in 2988 ms","spans":[]}
+{"id":"dev-neg_infra-0002","category":"neg_infra","text":"worker pid 13240 exited with status 3","spans":[]}
+{"id":"dev-neg_infra-0003","category":"neg_infra","text":"deployed fhir-adapter 0.21.9 (commit c46ab09)","spans":[]}
+{"id":"dev-neg_infra-0004","category":"neg_infra","text":"order 87371681 shipped","spans":[]}
+{"id":"dev-neg_infra-0005","category":"neg_infra","text":"listening on [::]:5432","spans":[]}
+{"id":"dev-neg_infra-0006","category":"neg_infra","text":"chunk 09b7d823-fde6-4f94-ba5a-73ee39dcfbd7 uploaded to s3://clinic-artifacts/builds/b7e3a5d.tar.gz","spans":[]}
+{"id":"dev-neg_infra-0007","category":"neg_infra","text":"  File \"/usr/lib/python3.12/site-packages/urllib3/connectionpool.py\", line 96, in urlopen","spans":[]}
+{"id":"dev-neg_infra-0008","category":"neg_infra","text":"2025-09-16 15:12:52,678 INFO classpath entry /opt/app/lib/jackson-databind-2.17.6.jar","spans":[]}
+{"id":"dev-neg_infra-0009","category":"neg_infra","text":"sha256:9a8fa5f52bdc52edc80063e95af6303eb44746a52e68b1bf0dc06e3afba9559e","spans":[]}
+{"id":"dev-neg_infra-0010","category":"neg_infra","text":"2026-11-15 12:23:20,019 INFO sha256:7d74a9f7b02ab58ccdb4cbad4f784787a31921f8e6cfe9f878bf533d28945825","spans":[]}
+{"id":"dev-neg_infra-0011","category":"neg_infra","text":"1757575054168 INFO host ip-10-0-395-149.ec2.internal unreachable","spans":[]}
+{"id":"dev-neg_infra-0012","category":"neg_infra","text":"2025-05-04T20:44:56.846Z INFO  kube-proxy: endpoints for default/portal-web updated","spans":[]}
+{"id":"dev-neg_infra-0013","category":"neg_infra","text":"connection to pg-replica-2:5432 refused","spans":[]}
+{"id":"dev-neg_infra-0014","category":"neg_infra","text":"  File \"/usr/lib/python3.12/site-packages/urllib3/connectionpool.py\", line 398, in urlopen","spans":[]}
+{"id":"dev-neg_infra-0015","category":"neg_infra","text":"listening on [::]:4317","spans":[]}
+{"id":"dev-neg_infra-0016","category":"neg_infra","text":"chunk 3cb279d9-c75c-403b-9711-dc6fea8f0dc8 uploaded to s3://clinic-artifacts/builds/8f1171e.tar.gz","spans":[]}
+{"id":"dev-neg_infra-0017","category":"neg_infra","text":"disk /dev/nvme0n1p1 at 84% on vault.service.consul","spans":[]}
+{"id":"dev-neg_infra-0018","category":"neg_infra","text":"processed 14732636 records in 1893 ms","spans":[]}
+{"id":"dev-neg_infra-0019","category":"neg_infra","text":"kube-proxy: endpoints for default/reminder-cron updated","spans":[]}
+{"id":"dev-neg_infra-0020","category":"neg_infra","text":"x-request-id: 96c72526-44fa-47ed-9779-9343b604e2ff","spans":[]}
+{"id":"dev-neg_infra-0021","category":"neg_infra","text":"x-request-id: 189a92f9-62a1-4b7d-ae52-dec1fcf27279","spans":[]}
+{"id":"dev-neg_infra-0022","category":"neg_infra","text":"host ip-10-0-859-394.ec2.internal unreachable","spans":[]}
+{"id":"dev-neg_infra-0023","category":"neg_infra","text":"classpath entry /opt/app/lib/jackson-databind-2.17.9.jar","spans":[]}
+{"id":"dev-neg_infra-0024","category":"neg_infra","text":"worker pid 131 exited with status 1","spans":[]}
+{"id":"dev-neg_infra-0025","category":"neg_infra","text":"[2025-06-17T12:17:52Z] [WARN] pod claims-processor-0ce1d73db2-731db in namespace clinic-prod restarted (OOMKilled)","spans":[]}
+{"id":"dev-neg_infra-0026","category":"neg_infra","text":"tls handshake with ip-10-0-3-17.ec2.internal ok, cipher TLS_AES_128_GCM_SHA256","spans":[]}
+{"id":"dev-neg_infra-0027","category":"neg_infra","text":"1762844683917 INFO tls handshake with ehr-gw.example.net ok, cipher TLS_AES_128_GCM_SHA256","spans":[]}
+{"id":"dev-neg_infra-0028","category":"neg_infra","text":"Apr 20 08:46:27 redis-03.cache.svc.cluster.local intake-svc[1283]: file /var/log/ehr-sync/eligibility-worker.log rotated (59685257 bytes)","spans":[]}
+{"id":"dev-neg_infra-0029","category":"neg_infra","text":"connection to ip-10-0-3-17.ec2.internal:5432 refused","spans":[]}
+{"id":"dev-neg_infra-0030","category":"neg_infra","text":"x-request-id: d00f4612-c6d2-47aa-a994-de12e97497f8","spans":[]}
+{"id":"dev-neg_infra-0031","category":"neg_infra","text":"worker pid 27926 exited with status 2","spans":[]}
+{"id":"dev-neg_infra-0032","category":"neg_infra","text":"pod audit-writer-9ac8e5fd6f-2c578 in namespace clinic-prod restarted (OOMKilled)","spans":[]}
+{"id":"dev-neg_infra-0033","category":"neg_infra","text":"pod eligibility-worker-0872bc5837-f2972 in namespace clinic-prod restarted (OOMKilled)","spans":[]}
+{"id":"dev-neg_infra-0034","category":"neg_infra","text":"classpath entry /opt/app/lib/jackson-databind-2.17.4.jar","spans":[]}
+{"id":"dev-neg_infra-0035","category":"neg_infra","text":"2025-10-17 03:04:22,931 INFO file /var/log/audit-writer/document-store.log rotated (87835896 bytes)","spans":[]}
+{"id":"dev-neg_infra-0036","category":"neg_infra","text":"  File \"/usr/lib/python3.12/site-packages/urllib3/connectionpool.py\", line 854, in urlopen","spans":[]}
+{"id":"dev-neg_infra-0037","category":"neg_infra","text":"kube-proxy: endpoints for default/labs-ingest updated","spans":[]}
+{"id":"dev-neg_infra-0038","category":"neg_infra","text":"order 33789296 shipped","spans":[]}
+{"id":"dev-neg_infra-0039","category":"neg_infra","text":"Exception in thread \"main\" java.lang.OutOfMemoryError: Java heap space\n\tat org.hibernate.engine.jdbc.spi.SqlExceptionHelper.allocate(Unknown Source)","spans":[]}
+{"id":"dev-neg_infra-0040","category":"neg_infra","text":"chunk a265fd92-e5bf-4fb2-8330-f8f2ac6c27d5 uploaded to s3://clinic-artifacts/builds/c5daf5c.tar.gz","spans":[]}
+{"id":"dev-neg_infra-0041","category":"neg_infra","text":"sha256:16c75188a4cfa9d0ce50956a7d0ae291c18a79faec87cbc07f2d916fcff13571","spans":[]}
+{"id":"dev-neg_infra-0042","category":"neg_infra","text":"Apr 28 08:37:34 db-primary.internal pharmacy-bridge[56892]: Exception in thread \"main\" java.lang.OutOfMemoryError: Java heap space\n\tat org.springframework.boot.SpringApplication.allocate(Unknown Source)","spans":[]}
+{"id":"dev-neg_infra-0043","category":"neg_infra","text":"pod audit-writer-2240e6b4a4-30f0c in namespace clinic-prod restarted (OOMKilled)","spans":[]}
+{"id":"dev-neg_infra-0044","category":"neg_infra","text":"claims-processor 3.16.0 build 6247 on ap-southeast-2","spans":[]}
+{"id":"dev-neg_infra-0045","category":"neg_infra","text":"listening on [::]:3000","spans":[]}
+{"id":"dev-neg_infra-0046","category":"neg_infra","text":"deployed labs-ingest 1.4.12 (commit 35f9bc4)","spans":[]}
+{"id":"dev-neg_infra-0047","category":"neg_infra","text":"otel exporter: sent 795 spans to collector:4318","spans":[]}
+{"id":"dev-neg_infra-0048","category":"neg_infra","text":"\tat org.springframework.web.servlet.FrameworkServlet.processRequest(FrameworkServlet.java:752)","spans":[]}
+{"id":"dev-neg_infra-0049","category":"neg_infra","text":"DEBUG\t2026-09-02T11:58:45.257539+00:00\tehr-sync\tx-request-id: c8dd502a-5148-4705-8177-35cdba4a85ca","spans":[]}
+{"id":"dev-neg_infra-0050","category":"neg_infra","text":"config reloaded: max_connections=432 idle_timeout=30s","spans":[]}
+{"id":"dev-neg_infra-0051","category":"neg_infra","text":"Exception in thread \"main\" java.lang.OutOfMemoryError: Java heap space\n\tat org.apache.kafka.clients.consumer.KafkaConsumer.allocate(Unknown Source)","spans":[]}
+{"id":"dev-neg_infra-0052","category":"neg_infra","text":"  File \"/usr/lib/python3.12/site-packages/urllib3/connectionpool.py\", line 484, in urlopen","spans":[]}
+{"id":"dev-neg_infra-0053","category":"neg_infra","text":"Exception in thread \"main\" java.lang.OutOfMemoryError: Java heap space\n\tat org.springframework.boot.SpringApplication.allocate(Unknown Source)","spans":[]}
+{"id":"dev-neg_infra-0054","category":"neg_infra","text":"kube-proxy: endpoints for default/pharmacy-bridge updated","spans":[]}
+{"id":"dev-neg_infra-0055","category":"neg_infra","text":"connection to ip-10-0-3-17.ec2.internal:5432 refused","spans":[]}
+{"id":"dev-neg_infra-0056","category":"neg_infra","text":"worker pid 57989 exited with status 5","spans":[]}
+{"id":"dev-neg_infra-0057","category":"neg_infra","text":"  File \"/usr/lib/python3.12/site-packages/urllib3/connectionpool.py\", line 336, in urlopen","spans":[]}
+{"id":"dev-neg_infra-0058","category":"neg_infra","text":"terraform: aws_rds_cluster.patients will be updated in-place","spans":[]}
+{"id":"dev-neg_infra-0059","category":"neg_infra","text":"order 34554528 shipped","spans":[]}
+{"id":"dev-neg_infra-0060","category":"neg_infra","text":"WARN\t2026-01-23T12:59:21.779584+00:00\tbilling-gateway\tintake-svc 2025.10.15 build 7232 on eu-central-1","spans":[]}
+{"id":"dev-neg_infra-0061","category":"neg_infra","text":"connection to pg-replica-2:5432 refused","spans":[]}
+{"id":"dev-neg_infra-0062","category":"neg_infra","text":"host ip-10-0-279-789.ec2.internal unreachable","spans":[]}
+{"id":"dev-neg_infra-0063","category":"neg_infra","text":"\tat org.springframework.web.servlet.FrameworkServlet.processRequest(FrameworkServlet.java:605)","spans":[]}
+{"id":"dev-neg_infra-0064","category":"neg_infra","text":"listening on [::]:6379","spans":[]}
+{"id":"dev-neg_infra-0065","category":"neg_infra","text":"worker pid 495 exited with status 5","spans":[]}
+{"id":"dev-neg_infra-0066","category":"neg_infra","text":"worker pid 15084 exited with status 2","spans":[]}
+{"id":"dev-neg_infra-0067","category":"neg_infra","text":"1754335050144 ERROR   File \"/usr/lib/python3.12/site-packages/urllib3/connectionpool.py\", line 350, in urlopen","spans":[]}
+{"id":"dev-neg_infra-0068","category":"neg_infra","text":"upstream 10.42.258.539:4318 timed out","spans":[]}
+{"id":"dev-neg_infra-0069","category":"neg_infra","text":"eligibility-worker 2025.1.29 build 1789 on ca-central-1","spans":[]}
+{"id":"dev-neg_infra-0070","category":"neg_infra","text":"worker pid 32475 exited with status 7","spans":[]}
+{"id":"dev-neg_infra-0071","category":"neg_infra","text":"INFO\t2026-10-18T22:32:08.898295+00:00\tbilling-gateway\tworker pid 16495 exited with status 5","spans":[]}
+{"id":"dev-neg_infra-0072","category":"neg_infra","text":"tls handshake with kafka-1.kafka-headless ok, cipher TLS_AES_128_GCM_SHA256","spans":[]}
+{"id":"dev-neg_infra-0073","category":"neg_infra","text":"tls handshake with kafka-1.kafka-headless ok, cipher TLS_AES_128_GCM_SHA256","spans":[]}
+{"id":"dev-neg_infra-0074","category":"neg_infra","text":"otel exporter: sent 318 spans to collector:4318","spans":[]}
+{"id":"dev-neg_infra-0075","category":"neg_infra","text":"pod scheduling-api-d4961c7e67-a1d14 in namespace clinic-prod restarted (OOMKilled)","spans":[]}
+{"id":"dev-neg_infra-0076","category":"neg_infra","text":"kube-proxy: endpoints for default/portal-web updated","spans":[]}
+{"id":"dev-neg_infra-0077","category":"neg_infra","text":"config reloaded: max_connections=637 idle_timeout=30s","spans":[]}
+{"id":"dev-neg_infra-0078","category":"neg_infra","text":"pod auth-proxy-747a05d842-92341 in namespace clinic-prod restarted (OOMKilled)","spans":[]}
+{"id":"dev-neg_infra-0079","category":"neg_infra","text":"[2025-05-19T06:25:48.900Z] [INFO] disk /dev/nvme0n1p1 at 87% on api.example.com","spans":[]}
+{"id":"dev-neg_infra-0080","category":"neg_infra","text":"request_id=6580316a-1c4b-4162-9198-982c9d14e574 trace_id=9552ea04ebd96f12ba2a1c5567e9e877 span_id=960a3f915fdc920d","spans":[]}
+{"id":"dev-neg_infra-0081","category":"neg_infra","text":"2026-04-04 16:15:01,110 ERROR x-request-id: 6cb28b23-4ddd-4de4-9b6d-2e36246eaf63","spans":[]}
+{"id":"dev-neg_infra-0082","category":"neg_infra","text":"notify-dispatcher v3.7.11 build 1832 on ap-southeast-2","spans":[]}
+{"id":"dev-neg_infra-0083","category":"neg_infra","text":"connection to kafka-1.kafka-headless:5432 refused","spans":[]}
+{"id":"dev-neg_infra-0084","category":"neg_infra","text":"order 19935080 shipped","spans":[]}
+{"id":"dev-neg_infra-0085","category":"neg_infra","text":"worker pid 17064 exited with status 4","spans":[]}
+{"id":"dev-neg_infra-0086","category":"neg_infra","text":"pharmacy-bridge 1.14.8-rc.1 build 7272 on us-west-2","spans":[]}
+{"id":"dev-neg_infra-0087","category":"neg_infra","text":"Nov  3 04:25:54 redis-03.cache.svc.cluster.local intake-svc[363]: request_id=60f59826-1fda-40ee-a822-6949581c134a trace_id=c36251965411c323e58439bba6df7426 span_id=91a51504d4d1b4a5","spans":[]}
+{"id":"dev-neg_infra-0088","category":"neg_infra","text":"node v20.11.9, npm 10.2.8","spans":[]}
+{"id":"dev-neg_infra-0089","category":"neg_infra","text":"otel exporter: sent 449 spans to collector:4318","spans":[]}
+{"id":"dev-neg_timestamp-0000","category":"neg_timestamp","text":"certificate expires 2025-09-11","spans":[]}
+{"id":"dev-neg_timestamp-0001","category":"neg_timestamp","text":"Date: Fri, 28 Mar 2025 23:04:04 GMT","spans":[]}
+{"id":"dev-neg_timestamp-0002","category":"neg_timestamp","text":"Last-Modified: Sun, 17 Aug 2025 08:37:52 GMT","spans":[]}
+{"id":"dev-neg_timestamp-0003","category":"neg_timestamp","text":"next run: 2026-06-17T06:07:59.386Z","spans":[]}
+{"id":"dev-neg_timestamp-0004","category":"neg_timestamp","text":"Date: Mon, 19 May 2025 13:08:20 GMT","spans":[]}
+{"id":"dev-neg_timestamp-0005","category":"neg_timestamp","text":"2025-11-17T10:13:52.157Z INFO server started","spans":[]}
+{"id":"dev-neg_timestamp-0006","category":"neg_timestamp","text":"event_time=2025-10-04T03:23:16.254578+00:00 ingest_time=2026-02-04T15:20:14.565Z","spans":[]}
+{"id":"dev-neg_timestamp-0007","category":"neg_timestamp","text":"next run: 2026-08-09T05:10:38Z","spans":[]}
+{"id":"dev-neg_timestamp-0008","category":"neg_timestamp","text":"[04/Jan/2025:09:28:49 +0000] \"GET /healthz HTTP/1.1\" 200 2","spans":[]}
+{"id":"dev-neg_timestamp-0009","category":"neg_timestamp","text":"partition dt=2026-04-06/hour=20","spans":[]}
+{"id":"dev-neg_timestamp-0010","category":"neg_timestamp","text":"backup completed at 2025-10-19T09:12:41.919Z, size 74349863 bytes","spans":[]}
+{"id":"dev-neg_timestamp-0011","category":"neg_timestamp","text":"epoch=1791228208800 lag_ms=64","spans":[]}
+{"id":"dev-neg_timestamp-0012","category":"neg_timestamp","text":"[05/Sep/2026:22:20:32 +0000] \"GET /healthz HTTP/1.1\" 200 2","spans":[]}
+{"id":"dev-neg_timestamp-0013","category":"neg_timestamp","text":"Date: Thu, 12 Jun 2025 07:33:32 GMT","spans":[]}
+{"id":"dev-neg_timestamp-0014","category":"neg_timestamp","text":"Aug 18 13:58:23 vault.service.consul systemd[1]: Started Daily apt upgrade.","spans":[]}
+{"id":"dev-neg_timestamp-0015","category":"neg_timestamp","text":"release notes for March 2026","spans":[]}
+{"id":"dev-neg_timestamp-0016","category":"neg_timestamp","text":"Date: Fri, 12 Dec 2025 03:05:54 GMT","spans":[]}
+{"id":"dev-neg_timestamp-0017","category":"neg_timestamp","text":"token issued_at=1735447615 expires_in=3600","spans":[]}
+{"id":"dev-neg_timestamp-0018","category":"neg_timestamp","text":"release notes for July 2025","spans":[]}
+{"id":"dev-neg_timestamp-0019","category":"neg_timestamp","text":"next run: 2025-08-28T01:28:54.669Z","spans":[]}
+{"id":"dev-neg_timestamp-0020","category":"neg_timestamp","text":"Date: Tue, 23 Dec 2025 15:12:24 GMT","spans":[]}
+{"id":"dev-neg_timestamp-0021","category":"neg_timestamp","text":"release notes for November 2026","spans":[]}
+{"id":"dev-neg_timestamp-0022","category":"neg_timestamp","text":"May 27 23:25:44 vault.service.consul systemd[1]: Started Daily apt upgrade.","spans":[]}
+{"id":"dev-neg_timestamp-0023","category":"neg_timestamp","text":"slot starts_at=2025-08-02T23:34:43Z duration=30m","spans":[]}
+{"id":"dev-neg_timestamp-0024","category":"neg_timestamp","text":"certificate expires 2026-01-02","spans":[]}
+{"id":"dev-neg_timestamp-0025","category":"neg_timestamp","text":"2026-10-02 06:31:44,231 [main] DEBUG c.e.Scheduler - tick","spans":[]}
+{"id":"dev-neg_timestamp-0026","category":"neg_timestamp","text":"token issued_at=1760299214 expires_in=3600","spans":[]}
+{"id":"dev-neg_timestamp-0027","category":"neg_timestamp","text":"partition dt=2027-12-05/hour=08","spans":[]}
+{"id":"dev-neg_timestamp-0028","category":"neg_timestamp","text":"Date: Tue, 01 Apr 2025 22:24:17 GMT","spans":[]}
+{"id":"dev-neg_timestamp-0029","category":"neg_timestamp","text":"next run: 2025-05-13T22:27:37Z","spans":[]}
+{"id":"dev-neg_timestamp-0030","category":"neg_timestamp","text":"slot starts_at=2026-02-12T11:17:16.046Z duration=30m","spans":[]}
+{"id":"dev-neg_timestamp-0031","category":"neg_timestamp","text":"Last-Modified: Tue, 05 May 2026 05:14:24 GMT","spans":[]}
+{"id":"dev-neg_timestamp-0032","category":"neg_timestamp","text":"epoch=1777267067239 lag_ms=4288","spans":[]}
+{"id":"dev-neg_timestamp-0033","category":"neg_timestamp","text":"Date: Thu, 05 Feb 2026 05:34:46 GMT","spans":[]}
+{"id":"dev-neg_timestamp-0034","category":"neg_timestamp","text":"Date: Tue, 28 Oct 2025 21:07:01 GMT","spans":[]}
+{"id":"dev-neg_timestamp-0035","category":"neg_timestamp","text":"epoch=1772265481535 lag_ms=4123","spans":[]}
+{"id":"dev-neg_timestamp-0036","category":"neg_timestamp","text":"2026-03-16 20:18:21,164 [main] DEBUG c.e.Scheduler - tick","spans":[]}
+{"id":"dev-neg_timestamp-0037","category":"neg_timestamp","text":"2025-12-08T03:17:02.917129+00:00 INFO server started","spans":[]}
+{"id":"dev-neg_timestamp-0038","category":"neg_timestamp","text":"token issued_at=1752225281 expires_in=3600","spans":[]}
+{"id":"dev-neg_timestamp-0039","category":"neg_timestamp","text":"Last-Modified: Sun, 21 Sep 2025 01:08:33 GMT","spans":[]}
+{"id":"dev-neg_timestamp-0040","category":"neg_timestamp","text":"2025-07-05T13:50:13.103Z INFO server started","spans":[]}
+{"id":"dev-neg_timestamp-0041","category":"neg_timestamp","text":"epoch=1751289540274 lag_ms=2053","spans":[]}
+{"id":"dev-neg_timestamp-0042","category":"neg_timestamp","text":"Last-Modified: Sat, 07 Feb 2026 08:10:56 GMT","spans":[]}
+{"id":"dev-neg_timestamp-0043","category":"neg_timestamp","text":"2025-02-19 23:46:41,729 [main] DEBUG c.e.Scheduler - tick","spans":[]}
+{"id":"dev-neg_timestamp-0044","category":"neg_timestamp","text":"job started Fri, 21 Aug 2026 05:43:07 GMT, finished in 1189ms","spans":[]}
+{"id":"dev-neg_timestamp-0045","category":"neg_timestamp","text":"slot starts_at=2025-01-07T03:39:25.213458+00:00 duration=30m","spans":[]}
+{"id":"dev-neg_timestamp-0046","category":"neg_timestamp","text":"Last-Modified: Mon, 28 Jul 2025 17:39:36 GMT","spans":[]}
+{"id":"dev-neg_timestamp-0047","category":"neg_timestamp","text":"slot starts_at=2026-05-20T08:23:35.230Z duration=30m","spans":[]}
+{"id":"dev-neg_timestamp-0048","category":"neg_timestamp","text":"epoch=1755200744735 lag_ms=3135","spans":[]}
+{"id":"dev-neg_timestamp-0049","category":"neg_timestamp","text":"billing cycle closed 2025-12-13","spans":[]}
+{"id":"dev-neg_timestamp-0050","category":"neg_timestamp","text":"slot starts_at=2026-08-23T17:02:41.219Z duration=30m","spans":[]}
+{"id":"dev-neg_timestamp-0051","category":"neg_timestamp","text":"partition dt=2027-07-16/hour=05","spans":[]}
+{"id":"dev-neg_timestamp-0052","category":"neg_timestamp","text":"partition dt=2027-02-02/hour=22","spans":[]}
+{"id":"dev-neg_timestamp-0053","category":"neg_timestamp","text":"2025-09-12 14:13:30,936 [main] DEBUG c.e.Scheduler - tick","spans":[]}
+{"id":"dev-neg_timestamp-0054","category":"neg_timestamp","text":"event_time=2025-05-15T10:01:56.634Z ingest_time=2025-05-22T16:15:33.564763+00:00","spans":[]}
+{"id":"dev-neg_timestamp-0055","category":"neg_timestamp","text":"token issued_at=1738051848 expires_in=3600","spans":[]}
+{"id":"dev-neg_timestamp-0056","category":"neg_timestamp","text":"partition dt=2026-01-02/hour=20","spans":[]}
+{"id":"dev-neg_timestamp-0057","category":"neg_timestamp","text":"epoch=1791232653520 lag_ms=1551","spans":[]}
+{"id":"dev-neg_timestamp-0058","category":"neg_timestamp","text":"epoch=1774443732412 lag_ms=1855","spans":[]}
+{"id":"dev-neg_timestamp-0059","category":"neg_timestamp","text":"event_time=2025-02-21T20:12:33Z ingest_time=2025-01-16T15:37:52.753570+00:00","spans":[]}
+{"id":"dev-neg_timestamp-0060","category":"neg_timestamp","text":"slot starts_at=2026-03-06T09:58:59Z duration=30m","spans":[]}
+{"id":"dev-neg_timestamp-0061","category":"neg_timestamp","text":"partition dt=2025-02-13/hour=06","spans":[]}
+{"id":"dev-neg_timestamp-0062","category":"neg_timestamp","text":"backup completed at 2025-08-21T06:40:41Z, size 79252887 bytes","spans":[]}
+{"id":"dev-neg_timestamp-0063","category":"neg_timestamp","text":"Sep 12 03:09:50 db-primary.internal systemd[1]: Started Daily apt upgrade.","spans":[]}
+{"id":"dev-neg_timestamp-0064","category":"neg_timestamp","text":"partition dt=2025-08-26/hour=07","spans":[]}
+{"id":"dev-neg_bait-0000","category":"neg_bait","text":"mark as read: notification 7375","spans":[]}
+{"id":"dev-neg_bait-0001","category":"neg_bait","text":"2026-08-15 04:31:14,075 WARN Dr. Pepper and Mr. Clean added to vendor catalog","spans":[]}
+{"id":"dev-neg_bait-0002","category":"neg_bait","text":"mark as read: notification 9456","spans":[]}
+{"id":"dev-neg_bait-0003","category":"neg_bait","text":"alert HighErrorRate fired","spans":[]}
+{"id":"dev-neg_bait-0004","category":"neg_bait","text":"order placed for Ilizarov frame","spans":[]}
+{"id":"dev-neg_bait-0005","category":"neg_bait","text":"Marshall the payload before signing","spans":[]}
+{"id":"dev-neg_bait-0006","category":"neg_bait","text":"INFO\t2026-09-22T07:34:59Z\tauth-proxy\tssh sydney: connection reset by peer","spans":[]}
+{"id":"dev-neg_bait-0007","category":"neg_bait","text":"region ap-south-mumbai latency p99=75ms","spans":[]}
+{"id":"dev-neg_bait-0008","category":"neg_bait","text":"datacenter tokyo-3 at capacity","spans":[]}
+{"id":"dev-neg_bait-0009","category":"neg_bait","text":"locale es-MX, currency MXN","spans":[]}
+{"id":"dev-neg_bait-0010","category":"neg_bait","text":"screening tool: Morse fall scale 45","spans":[]}
+{"id":"dev-neg_bait-0011","category":"neg_bait","text":"datacenter columbus-1 at capacity","spans":[]}
+{"id":"dev-neg_bait-0012","category":"neg_bait","text":"cluster watson-5 healthy","spans":[]}
+{"id":"dev-neg_bait-0013","category":"neg_bait","text":"jordan: build agent offline","spans":[]}
+{"id":"dev-neg_bait-0014","category":"neg_bait","text":"ssh phoenix: connection reset by peer","spans":[]}
+{"id":"dev-neg_bait-0015","category":"neg_bait","text":"Huffman coding score 7.58","spans":[]}
+{"id":"dev-neg_bait-0016","category":"neg_bait","text":"Marshall the payload before signing","spans":[]}
+{"id":"dev-neg_bait-0017","category":"neg_bait","text":"datacenter ashburn-dc4 at capacity","spans":[]}
+{"id":"dev-neg_bait-0018","category":"neg_bait","text":"cluster dakota-9 healthy","spans":[]}
+{"id":"dev-neg_bait-0019","category":"neg_bait","text":"pool 'phoenix' has 8 idle connections","spans":[]}
+{"id":"dev-neg_bait-0020","category":"neg_bait","text":"Parkinson disease cohort query returned 68 rows","spans":[]}
+{"id":"dev-neg_bait-0021","category":"neg_bait","text":"kafka topic washington-claims created","spans":[]}
+{"id":"dev-neg_bait-0022","category":"neg_bait","text":"service mesh sidecar Julia upgraded","spans":[]}
+{"id":"dev-neg_bait-0023","category":"neg_bait","text":"mark as read: notification 6151","spans":[]}
+{"id":"dev-neg_bait-0024","category":"neg_bait","text":"DEBUG\t2025-02-18T19:50:03.214Z\tauth-proxy\tfont Frutiger not found, falling back to Arial","spans":[]}
+{"id":"dev-neg_bait-0025","category":"neg_bait","text":"shipping zone Virginia-North enabled","spans":[]}
+{"id":"dev-neg_bait-0026","category":"neg_bait","text":"order placed for Foley catheter 16Fr","spans":[]}
+{"id":"dev-neg_bait-0027","category":"neg_bait","text":"grace period 102s elapsed for auth-proxy","spans":[]}
+{"id":"dev-neg_bait-0028","category":"neg_bait","text":"Hamming distance score 59.10","spans":[]}
+{"id":"dev-neg_bait-0029","category":"neg_bait","text":"Feb 14 00:06:58 api.example.com notify-dispatcher[60795]: solver: Markov chain converged after 52 iterations","spans":[]}
+{"id":"dev-neg_bait-0030","category":"neg_bait","text":"using Kalman filter for ranking","spans":[]}
+{"id":"dev-neg_bait-0031","category":"neg_bait","text":"[2025-05-26T05:21:27.133Z] [DEBUG] ssh austin: connection reset by peer","spans":[]}
+{"id":"dev-neg_bait-0032","category":"neg_bait","text":"order placed for Swan-Ganz catheter","spans":[]}
+{"id":"dev-neg_bait-0033","category":"neg_bait","text":"order placed for Hickman line","spans":[]}
+{"id":"dev-neg_bait-0034","category":"neg_bait","text":"bill run 8484 finished, 246 invoices","spans":[]}
+{"id":"dev-neg_bait-0035","category":"neg_bait","text":"Fourier transform score 8.72","spans":[]}
+{"id":"dev-neg_bait-0036","category":"neg_bait","text":"font Gill Sans not found, falling back to Arial","spans":[]}
+{"id":"dev-neg_bait-0037","category":"neg_bait","text":"font Baskerville not found, falling back to Arial","spans":[]}
+{"id":"dev-neg_bait-0038","category":"neg_bait","text":"datacenter dallas-2 at capacity","spans":[]}
+{"id":"dev-neg_bait-0039","category":"neg_bait","text":"Young generation GC took 3113ms","spans":[]}
+{"id":"dev-neg_bait-0040","category":"neg_bait","text":"cluster watson-2 healthy","spans":[]}
+{"id":"dev-neg_bait-0041","category":"neg_bait","text":"kafka topic washington-claims created","spans":[]}
+{"id":"dev-neg_bait-0042","category":"neg_bait","text":"INFO\t2025-03-04T09:09:14Z\tpharmacy-bridge\tssh madison: connection reset by peer","spans":[]}
+{"id":"dev-neg_bait-0043","category":"neg_bait","text":"Hope this helps: run `make clean` first","spans":[]}
+{"id":"dev-neg_bait-0044","category":"neg_bait","text":"font Garamond not found, falling back to Arial","spans":[]}
+{"id":"dev-neg_bait-0045","category":"neg_bait","text":"inventory sku=DRP-12 item=\"Uncle Ben's rice\" qty=48","spans":[]}
+{"id":"dev-neg_bait-0046","category":"neg_bait","text":"inventory sku=DRP-12 item=\"Dr. Pepper 12oz\" qty=48","spans":[]}
+{"id":"dev-neg_bait-0047","category":"neg_bait","text":"panel includes Gram stain","spans":[]}
+{"id":"dev-neg_bait-0048","category":"neg_bait","text":"ssh chelsea: connection reset by peer","spans":[]}
+{"id":"dev-neg_bait-0049","category":"neg_bait","text":"Apache Prometheus listener ready","spans":[]}
+{"id":"dev-neg_bait-0050","category":"neg_bait","text":"solver: Bloom filter converged after 808 iterations","spans":[]}
+{"id":"dev-neg_bait-0051","category":"neg_bait","text":"Consul 1.22.3-rc.4 started","spans":[]}
+{"id":"dev-neg_bait-0052","category":"neg_bait","text":"mark as read: notification 3012","spans":[]}
+{"id":"dev-neg_bait-0053","category":"neg_bait","text":"locale es-MX, currency MXN","spans":[]}
+{"id":"dev-neg_bait-0054","category":"neg_bait","text":"font Garamond not found, falling back to Arial","spans":[]}
+{"id":"dev-neg_bait-0055","category":"neg_bait","text":"inventory sku=DRP-12 item=\"Dr. Pepper 12oz\" qty=48","spans":[]}
+{"id":"dev-neg_bait-0056","category":"neg_bait","text":"order placed for Holter monitor 48h","spans":[]}
+{"id":"dev-neg_bait-0057","category":"neg_bait","text":"Young generation GC took 333ms","spans":[]}
+{"id":"dev-neg_bait-0058","category":"neg_bait","text":"jordan: build agent offline","spans":[]}
+{"id":"dev-neg_bait-0059","category":"neg_bait","text":"pool 'madison' has 0 idle connections","spans":[]}
+{"id":"dev-neg_bait-0060","category":"neg_bait","text":"INFO\t2026-11-11T13:36:45Z\tportal-web\tinventory sku=DRP-12 item=\"Dr. Martens boots\" qty=48","spans":[]}
+{"id":"dev-neg_bait-0061","category":"neg_bait","text":"kafka topic washington-claims created","spans":[]}
+{"id":"dev-neg_bait-0062","category":"neg_bait","text":"Dr. Pepper and Mr. Clean added to vendor catalog","spans":[]}
+{"id":"dev-neg_bait-0063","category":"neg_bait","text":"cluster phoenix-5 healthy","spans":[]}
+{"id":"dev-neg_bait-0064","category":"neg_bait","text":"Marshall the payload before signing","spans":[]}
+{"id":"dev-neg_bait-0065","category":"neg_bait","text":"Sep 13 21:40:49 db-primary.internal ehr-sync[33605]: font Baskerville not found, falling back to Arial","spans":[]}
+{"id":"dev-neg_bait-0066","category":"neg_bait","text":"bill run 9243 finished, 990 invoices","spans":[]}
+{"id":"dev-neg_bait-0067","category":"neg_bait","text":"datacenter dallas-2 at capacity","spans":[]}
+{"id":"dev-neg_bait-0068","category":"neg_bait","text":"DEBUG\t2026-06-15T18:17:14.062904+00:00\tlabs-ingest\tApache Kafka broker 1 is now leader for topic patient-events","spans":[]}
+{"id":"dev-neg_bait-0069","category":"neg_bait","text":"region ap-south-mumbai latency p99=4999ms","spans":[]}
+{"id":"dev-neg_bait-0070","category":"neg_bait","text":"Oct 18 05:30:59 api.example.com ehr-sync[1626]: shipping zone Virginia-North enabled","spans":[]}
+{"id":"dev-neg_bait-0071","category":"neg_bait","text":"2025-10-18T12:38:27.537960+00:00 INFO  region us-south-dallas latency p99=1202ms","spans":[]}
+{"id":"dev-neg_bait-0072","category":"neg_bait","text":"shipping zone Virginia-North enabled","spans":[]}
+{"id":"dev-neg_bait-0073","category":"neg_bait","text":"Oct 21 00:58:50 kafka-1.kafka-headless claims-processor[10843]: ssh sherlock: connection reset by peer","spans":[]}
+{"id":"dev-neg_bait-0074","category":"neg_bait","text":"2025-03-07 00:53:00,897 WARN Huffman coding score 60.42","spans":[]}
+{"id":"dev-neg_bait-0075","category":"neg_bait","text":"service mesh sidecar Kafka upgraded","spans":[]}
+{"id":"dev-neg_bait-0076","category":"neg_bait","text":"service mesh sidecar Cassandra upgraded","spans":[]}
+{"id":"dev-neg_bait-0077","category":"neg_bait","text":"pool 'sydney' has 7 idle connections","spans":[]}
+{"id":"dev-neg_bait-0078","category":"neg_bait","text":"1734685593430 INFO alert HighErrorRate fired","spans":[]}
+{"id":"dev-neg_bait-0079","category":"neg_bait","text":"bill run 3072 finished, 189 invoices","spans":[]}
+{"id":"dev-neg_bait-0080","category":"neg_bait","text":"grace period 96s elapsed for ehr-sync","spans":[]}
+{"id":"dev-neg_bait-0081","category":"neg_bait","text":"font Baskerville not found, falling back to Arial","spans":[]}
+{"id":"dev-neg_bait-0082","category":"neg_bait","text":"2026-01-07 15:56:04,607 DEBUG jordan: build agent offline","spans":[]}
+{"id":"dev-neg_bait-0083","category":"neg_bait","text":"2025-09-14T13:13:38Z INFO  jordan: build agent offline","spans":[]}
+{"id":"dev-neg_bait-0084","category":"neg_bait","text":"1762927174973 INFO Young generation GC took 1528ms","spans":[]}
+{"id":"dev-neg_bait-0085","category":"neg_bait","text":"mark as read: notification 5498","spans":[]}
+{"id":"dev-neg_bait-0086","category":"neg_bait","text":"pool 'chelsea' has 3 idle connections","spans":[]}
+{"id":"dev-neg_bait-0087","category":"neg_bait","text":"grace period 691s elapsed for audit-writer","spans":[]}
+{"id":"dev-neg_bait-0088","category":"neg_bait","text":"bill run 2446 finished, 532 invoices","spans":[]}
+{"id":"dev-neg_bait-0089","category":"neg_bait","text":"datacenter dallas-2 at capacity","spans":[]}

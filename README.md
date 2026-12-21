@@ -229,6 +229,7 @@ demo/            the test harness
   generator/       sends a clinic's telemetry with synthetic PHI
   leakcheck/       searches the backend for anything that leaked
   synth/           the synthetic patients both of those share
+  eval/            a labeled, held-out corpus and scorer: leak rate, false alarms
 deploy/grafana/  the dashboard and alert
 scripts/         build, fetch the models, run the leak check, build Rattle
 compose.yaml     the demo stack
