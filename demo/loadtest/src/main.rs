@@ -223,15 +223,15 @@ fn add_stats(to: &mut engine::Stats, s: &engine::Stats) {
     to.cached += s.cached;
     to.analyzed += s.analyzed;
     to.elapsed += s.elapsed;
-    to.modeled += s.modeled;
-    to.templated += s.templated;
-    to.gated += s.gated;
+    to.read_by_models += s.read_by_models;
+    to.reused_from_template += s.reused_from_template;
+    to.skipped_by_gate += s.skipped_by_gate;
 }
 
 fn describe(s: &engine::Stats) -> String {
     format!(
         "detector: {} cached, {} analyzed; of those, the models read {}, {} took a template's answer, {} passed the gate",
-        s.cached, s.analyzed, s.modeled, s.templated, s.gated
+        s.cached, s.analyzed, s.read_by_models, s.reused_from_template, s.skipped_by_gate
     )
 }
 

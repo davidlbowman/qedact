@@ -1,150 +1,123 @@
-//! Templates: telemetry repeats a few thousand messages with different numbers in them, so texts
-//! that differ only in their digits and hex ids share one answer from the name models.
-//!
-//! A text's *runs* are the parts that vary: each run of ASCII digits, each UUID, and each hex id
-//! of at least 8 characters with a digit in it. Its *key* is the text with each run replaced by
-//! one mark, so `slot 4812 booked in 31ms` and `slot 77 booked in 9ms` share one. Names have no
-//! digits, so every letter of a key's text is in its key: two texts with one key differ only in
-//! runs, and the words around them are the same.
-//!
-//! The models' detections in one text map to another of its template run by run: an offset in
-//! the text between runs moves with it, and one inside a run goes to that run's start, for the
-//! start of a detection, or its end, for the end. So a detection that covers part of a run covers
-//! all of the other text's run.
+const SLOT_MARK: char = '\u{1}';
+const UUID_LENGTH: usize = 36;
+const UUID_DASHES: [usize; 4] = [8, 13, 18, 23];
+const SHORTEST_HEX_ID: usize = 8;
 
-/// Stands for a run in a key. A text that has it isn't given a template.
-const MARK: char = '\u{1}';
-
-/// A text's template key, and the byte ranges of its runs, in order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Template {
     pub key: String,
-    pub runs: Vec<(usize, usize)>,
+    pub slots: Vec<(usize, usize)>,
 }
 
-fn is_hex(b: u8) -> bool {
-    b.is_ascii_hexdigit()
+#[derive(Clone, Copy, PartialEq)]
+pub enum Boundary {
+    Start,
+    End,
 }
 
-/// Whether `bytes` holds a UUID from `at`: 8-4-4-4-12 hex digits, with dashes.
-fn uuid_at(bytes: &[u8], at: usize) -> bool {
-    if at + 36 > bytes.len() {
-        return false;
-    }
-    for i in 0..36 {
-        let b = bytes[at + i];
-        let ok = if i == 8 || i == 13 || i == 18 || i == 23 { b == b'-' } else { is_hex(b) };
-        if !ok {
-            return false;
-        }
-    }
-    true
+fn is_uuid_at(bytes: &[u8], at: usize) -> bool {
+    let Some(candidate) = bytes.get(at..at + UUID_LENGTH) else { return false };
+    candidate.iter().enumerate().all(|(i, &byte)| if UUID_DASHES.contains(&i) { byte == b'-' } else { byte.is_ascii_hexdigit() })
 }
 
-/// Whether the character that starts at byte `at`, or ends just before it, is a letter or digit.
-fn word_char_at(text: &str, at: usize) -> bool {
-    text.get(at..).and_then(|s| s.chars().next()).map_or(false, |c| c.is_alphanumeric())
+fn is_alphanumeric_at(text: &str, at: usize) -> bool {
+    text.get(at..).and_then(|rest| rest.chars().next()).is_some_and(char::is_alphanumeric)
 }
 
-fn word_char_before(text: &str, at: usize) -> bool {
-    text.get(..at).and_then(|s| s.chars().next_back()).map_or(false, |c| c.is_alphanumeric())
+fn is_alphanumeric_before(text: &str, at: usize) -> bool {
+    text.get(..at).and_then(|head| head.chars().next_back()).is_some_and(char::is_alphanumeric)
 }
 
-/// The maximal runs of letters and digits in the text, as byte ranges.
-pub fn tokens(text: &str) -> Vec<(usize, usize)> {
-    let mut out = Vec::new();
-    let mut start: Option<usize> = None;
-    for (i, c) in text.char_indices() {
-        if c.is_alphanumeric() {
-            if start.is_none() {
-                start = Some(i);
+fn is_hex_id(token: &[u8]) -> bool {
+    token.len() >= SHORTEST_HEX_ID && token.iter().all(u8::is_ascii_hexdigit) && token.iter().any(u8::is_ascii_digit)
+}
+
+pub fn alphanumeric_tokens(text: &str) -> Vec<(usize, usize)> {
+    let mut tokens = Vec::new();
+    let mut token_start: Option<usize> = None;
+    for (i, character) in text.char_indices() {
+        match (character.is_alphanumeric(), token_start) {
+            (true, None) => token_start = Some(i),
+            (false, Some(start)) => {
+                tokens.push((start, i));
+                token_start = None;
             }
-        } else if let Some(s) = start {
-            out.push((s, i));
-            start = None;
+            _ => {}
         }
     }
-    if let Some(s) = start {
-        out.push((s, text.len()));
+    if let Some(start) = token_start {
+        tokens.push((start, text.len()));
     }
-    out
+    tokens
 }
 
-/// The runs of a text: UUIDs, hex ids, and runs of digits, in order and apart.
-pub fn runs(text: &str) -> Vec<(usize, usize)> {
-    let bytes = text.as_bytes();
-    let mut out: Vec<(usize, usize)> = Vec::new();
-    let mut toks = tokens(text).into_iter().peekable();
-    while let Some((start, end)) = toks.next() {
-        // A UUID spans five tokens.
-        if uuid_at(bytes, start) && !word_char_before(text, start) && !word_char_at(text, start + 36) {
-            out.push((start, start + 36));
-            while let Some(&(s, _)) = toks.peek() {
-                if s < start + 36 {
-                    toks.next();
-                } else {
-                    break;
-                }
-            }
-            continue;
-        }
-        let token = &bytes[start..end];
-        if token.len() >= 8 && token.iter().all(|&b| is_hex(b)) && token.iter().any(|b| b.is_ascii_digit()) {
-            out.push((start, end));
-            continue;
-        }
-        let mut i = start;
-        while i < end {
-            if bytes[i].is_ascii_digit() {
-                let from = i;
-                while i < end && bytes[i].is_ascii_digit() {
-                    i += 1;
-                }
-                out.push((from, i));
-            } else {
+fn digit_runs(bytes: &[u8], start: usize, end: usize) -> Vec<(usize, usize)> {
+    let mut runs = Vec::new();
+    let mut i = start;
+    while i < end {
+        if bytes[i].is_ascii_digit() {
+            let run_start = i;
+            while i < end && bytes[i].is_ascii_digit() {
                 i += 1;
             }
+            runs.push((run_start, i));
+        } else {
+            i += 1;
         }
     }
-    out
+    runs
 }
 
-/// The text's template, or `None` if it has no runs or holds the mark.
+pub fn slots(text: &str) -> Vec<(usize, usize)> {
+    let bytes = text.as_bytes();
+    let mut slots: Vec<(usize, usize)> = Vec::new();
+    let mut tokens = alphanumeric_tokens(text).into_iter().peekable();
+    while let Some((start, end)) = tokens.next() {
+        let uuid_end = start + UUID_LENGTH;
+        if is_uuid_at(bytes, start) && !is_alphanumeric_before(text, start) && !is_alphanumeric_at(text, uuid_end) {
+            slots.push((start, uuid_end));
+            while tokens.next_if(|&(next_start, _)| next_start < uuid_end).is_some() {}
+        } else if is_hex_id(&bytes[start..end]) {
+            slots.push((start, end));
+        } else {
+            slots.extend(digit_runs(bytes, start, end));
+        }
+    }
+    slots
+}
+
 pub fn template(text: &str) -> Option<Template> {
-    if text.contains(MARK) {
+    if text.contains(SLOT_MARK) {
         return None;
     }
-    let runs = runs(text);
-    if runs.is_empty() {
+    let slots = slots(text);
+    if slots.is_empty() {
         return None;
     }
     let mut key = String::with_capacity(text.len());
-    let mut at = 0;
-    for &(s, e) in &runs {
-        key.push_str(&text[at..s]);
-        key.push(MARK);
-        at = e;
+    let mut copied_to = 0;
+    for &(start, end) in &slots {
+        key.push_str(&text[copied_to..start]);
+        key.push(SLOT_MARK);
+        copied_to = end;
     }
-    key.push_str(&text[at..]);
-    Some(Template { key, runs })
+    key.push_str(&text[copied_to..]);
+    Some(Template { key, slots })
 }
 
-/// Where offset `at` of a text whose runs are `from` falls in a text of the same template whose
-/// runs are `to`. Inside a run, a start (`end` false) goes to the other run's start, and an end
-/// to its end.
-pub fn map(at: usize, from: &[(usize, usize)], to: &[(usize, usize)], end: bool) -> usize {
-    let (mut before_from, mut before_to) = (0, 0);
-    for (i, &(s, e)) in from.iter().enumerate() {
-        if at <= s {
-            return before_to + (at - before_from);
+pub fn map_offset(offset: usize, from_slots: &[(usize, usize)], to_slots: &[(usize, usize)], boundary: Boundary) -> usize {
+    let (mut from_anchor, mut to_anchor) = (0, 0);
+    for (&(start, end), &(to_start, to_end)) in from_slots.iter().zip(to_slots) {
+        if offset <= start {
+            break;
         }
-        if at < e {
-            return if end { to[i].1 } else { to[i].0 };
+        if offset < end {
+            return if boundary == Boundary::End { to_end } else { to_start };
         }
-        before_from = e;
-        before_to = to[i].1;
+        from_anchor = end;
+        to_anchor = to_end;
     }
-    before_to + (at - before_from)
+    to_anchor + (offset - from_anchor)
 }
 
 #[cfg(test)]
@@ -152,35 +125,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn numbers_and_ids_vary() {
-        let a = template("slot 4812 booked in 31ms by 7f3a9c0e21 for 2ffb72e7-9e7b-47d0-9ea8-b10e8d69b771.").unwrap();
-        let b = template("slot 7 booked in 1203ms by 00ab12cd99ef for 04cc3253-bd61-4519-aced-a048294aacf7.").unwrap();
-        assert_eq!(a.key, b.key);
-        assert_eq!(a.key, "slot \u{1} booked in \u{1}ms by \u{1} for \u{1}.");
-        assert_eq!(a.runs[3], (43, 79));
+    fn numbers_and_ids_fill_slots() {
+        let first = template("slot 4812 booked in 31ms by 7f3a9c0e21 for 2ffb72e7-9e7b-47d0-9ea8-b10e8d69b771.").unwrap();
+        let second = template("slot 7 booked in 1203ms by 00ab12cd99ef for 04cc3253-bd61-4519-aced-a048294aacf7.").unwrap();
+        assert_eq!(first.key, second.key);
+        assert_eq!(first.key, "slot \u{1} booked in \u{1}ms by \u{1} for \u{1}.");
+        assert_eq!(first.slots[3], (43, 79));
     }
 
     #[test]
-    fn letters_stay_in_the_key() {
+    fn letters_and_short_hex_words_stay_in_the_key() {
         assert_ne!(template("user jsmith42 logged in").unwrap().key, template("user admin42 logged in").unwrap().key);
-        // A short hex word is a word, not an id.
         assert_ne!(template("order ORD-E25E0D by Dec 3").unwrap().key, template("order ORD-A11B0F by Dec 3").unwrap().key);
-        assert_eq!(template("no runs here"), None);
+        assert_eq!(template("no slots here"), None);
         assert_eq!(template("Zoë 3").unwrap().key, "Zoë \u{1}");
     }
 
     #[test]
-    fn offsets_map_run_by_run() {
-        let a = template("seen 12 times on 2026-01-05 by Ada").unwrap();
-        let b = template("seen 3 times on 2026-11-25 by Ada").unwrap();
-        // "2026-01-05" is 17..27 in a, and 16..26 in b; "Ada" 31..34 and 30..33.
-        assert_eq!(map(17, &a.runs, &b.runs, false), 16);
-        assert_eq!(map(27, &a.runs, &b.runs, true), 26);
-        assert_eq!(map(31, &a.runs, &b.runs, false), 30);
-        assert_eq!(map(34, &a.runs, &b.runs, true), 33);
-        // Inside a run: to the other run's bounds.
-        assert_eq!(map(6, &a.runs, &b.runs, false), 5);
-        assert_eq!(map(6, &a.runs, &b.runs, true), 6);
-        assert_eq!(map(0, &a.runs, &b.runs, false), 0);
+    fn offsets_move_slot_by_slot_and_snap_to_slot_bounds() {
+        let first = template("seen 12 times on 2026-01-05 by Ada").unwrap();
+        let second = template("seen 3 times on 2026-11-25 by Ada").unwrap();
+        let map = |offset, boundary| map_offset(offset, &first.slots, &second.slots, boundary);
+        assert_eq!(map(17, Boundary::Start), 16);
+        assert_eq!(map(27, Boundary::End), 26);
+        assert_eq!(map(31, Boundary::Start), 30);
+        assert_eq!(map(34, Boundary::End), 33);
+        assert_eq!(map(6, Boundary::Start), 5);
+        assert_eq!(map(6, Boundary::End), 6);
+        assert_eq!(map(0, Boundary::Start), 0);
     }
 }

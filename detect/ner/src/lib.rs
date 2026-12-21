@@ -1,10 +1,3 @@
-//! Named entities in text, from a BERT token-classification model (Hugging Face's
-//! `BertForTokenClassification`), with the results that `transformers` and Presidio give.
-//!
-//! A model directory holds `config.json`, `vocab.txt` and `model.safetensors`. Text is split into
-//! WordPiece tokens with their byte offsets, run through the model in windows of at most 512
-//! tokens, and each token's label probabilities are grouped into entities.
-
 mod aggregate;
 mod bert;
 mod linear;
@@ -18,91 +11,72 @@ use bert::{Bert, Config};
 pub use linear::Precision;
 use tokenizer::{Piece, Tokenizer};
 
-/// Tokens that windows of a long text share with their neighbours.
-const OVERLAP: usize = 128;
+const WINDOW_OVERLAP: usize = 128;
+const CLS_AND_SEP: usize = 2;
 
 pub struct Model {
     bert: Bert,
     tokenizer: Tokenizer,
-    aggregation: Aggregation,
-    /// spaCy's token boundaries, for `Aggregation::Max`.
-    words: Option<spacy::Tokenizer>,
+    aggregator: Aggregator,
     threads: usize,
 }
 
-/// How token predictions become entities.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Aggregation {
-    /// The pipeline's "simple": each token takes its likeliest label, and neighbouring tokens of
-    /// one entity group merge, unless the later begins with `B-`. Presidio's
-    /// `HuggingFaceNerRecognizer` runs models this way.
     Simple,
-    /// The pipeline's "max": a word takes the label of its likeliest token, and neighbouring
-    /// words of one group merge. Then, as Presidio's `TransformersNlpEngine` does, each entity
-    /// widens to whole spaCy tokens (`alignment_mode` "expand"), and one that overlaps the entity
-    /// before it is dropped.
     Max,
+}
+
+enum Aggregator {
+    Simple,
+    MaxExpandedToSpacyTokens(spacy::Tokenizer),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entity {
-    /// Byte offsets in the text.
     pub start: usize,
     pub end: usize,
-    /// The entity group, without a `B-` or `I-`, such as "PER" or "PATIENT".
     pub label: String,
-    /// The mean of its tokens' or words' probabilities.
     pub score: f32,
 }
 
-/// A token of a text, and the model's logits for it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Token {
     pub id: u32,
-    /// Byte offsets in the text.
     pub start: usize,
     pub end: usize,
     pub logits: Vec<f32>,
 }
 
+fn has_bio_prefixes(labels: &[String]) -> bool {
+    labels.iter().any(|label| label.starts_with("B-") || label.starts_with("I-"))
+}
+
 impl Model {
-    /// Loads the model in `dir`. Labels with `B-` and `I-` prefixes get `Aggregation::Simple`,
-    /// and plain labels `Aggregation::Max`, as the two models that Presidio ran were set up.
-    pub fn load(dir: &str) -> Result<Model, String> {
-        Model::open(dir, None, Precision::F32)
+    pub fn load(folder: &str, precision: Precision) -> Result<Model, String> {
+        Model::load_with_aggregation(folder, None, precision)
     }
 
-    /// Loads the model in `dir`, to aggregate its predictions as `aggregation` says.
-    pub fn load_with(dir: &str, aggregation: Aggregation) -> Result<Model, String> {
-        Model::open(dir, Some(aggregation), Precision::F32)
+    pub fn load_with_aggregation(folder: &str, aggregation: Option<Aggregation>, precision: Precision) -> Result<Model, String> {
+        let read = |name: &str| std::fs::read_to_string(format!("{folder}/{name}")).map_err(|error| format!("{folder}/{name}: {error}"));
+        let config = Config::parse(&read("config.json")?).map_err(|error| format!("{folder}/config.json: {error}"))?;
+        let tokenizer = Tokenizer::new(&read("vocab.txt")?).map_err(|error| format!("{folder}/vocab.txt: {error}"))?;
+        let default_aggregation = if has_bio_prefixes(&config.labels) { Aggregation::Simple } else { Aggregation::Max };
+        let aggregator = match aggregation.unwrap_or(default_aggregation) {
+            Aggregation::Simple => Aggregator::Simple,
+            Aggregation::Max => Aggregator::MaxExpandedToSpacyTokens(spacy::Tokenizer::new()),
+        };
+        let threads = parallel::thread_count();
+        let tensors = safetensors::Tensors::read(&format!("{folder}/model.safetensors"))?;
+        let bert = Bert::load(&tensors, config, threads, precision).map_err(|error| format!("{folder}/model.safetensors: {error}"))?;
+        Ok(Model { bert, tokenizer, aggregator, threads })
     }
 
-    /// Loads the model in `dir`, with its dense layers' weights in `precision`, and its
-    /// aggregation as `load` chooses it.
-    pub fn load_in(dir: &str, precision: Precision) -> Result<Model, String> {
-        Model::open(dir, None, precision)
-    }
-
-    /// The same, with the aggregation given, if it is.
-    pub fn open(dir: &str, aggregation: Option<Aggregation>, precision: Precision) -> Result<Model, String> {
-        let read = |name: &str| std::fs::read_to_string(format!("{dir}/{name}")).map_err(|e| format!("{dir}/{name}: {e}"));
-        let config = Config::parse(&read("config.json")?).map_err(|e| format!("{dir}/config.json: {e}"))?;
-        let tokenizer = Tokenizer::new(&read("vocab.txt")?).map_err(|e| format!("{dir}/vocab.txt: {e}"))?;
-        let prefixed = config.labels.iter().any(|l| l.starts_with("B-") || l.starts_with("I-"));
-        let aggregation = aggregation.unwrap_or(if prefixed { Aggregation::Simple } else { Aggregation::Max });
-        let threads = parallel::threads();
-        let tensors = safetensors::Tensors::read(&format!("{dir}/model.safetensors"))?;
-        let bert = Bert::load(&tensors, config, threads, precision).map_err(|e| format!("{dir}/model.safetensors: {e}"))?;
-        let words = if aggregation == Aggregation::Max { Some(spacy::Tokenizer::new()) } else { None };
-        Ok(Model { bert, tokenizer, aggregation, words, threads })
-    }
-
-    /// The entity groups it can find, in the order of their first label.
     pub fn labels(&self) -> Vec<String> {
         let mut groups: Vec<String> = Vec::new();
         for label in self.bert.labels() {
             let group = label.strip_prefix("B-").or(label.strip_prefix("I-")).unwrap_or(label);
-            if group != "O" && !groups.iter().any(|g| g == group) {
+            if group != "O" && !groups.iter().any(|known| known == group) {
                 groups.push(group.to_string());
             }
         }
@@ -113,75 +87,71 @@ impl Model {
         self.entities_batch(&[text]).pop().unwrap_or_default()
     }
 
-    /// The entities of each text, as `entities` finds them; the texts share passes through the model.
     pub fn entities_batch(&self, texts: &[&str]) -> Vec<Vec<Entity>> {
         let pieces: Vec<Vec<Piece>> = texts.iter().map(|text| self.tokenizer.tokenize(text)).collect();
-        let logits = self.logits(&pieces);
+        let logits = self.token_logits(&pieces);
         let labels = self.bert.labels();
-        let n = labels.len();
+        let label_count = labels.len();
         texts
             .iter()
             .zip(&pieces)
             .zip(logits)
             .map(|((text, pieces), mut probabilities)| {
-                for row in probabilities.chunks_mut(n) {
+                for row in probabilities.chunks_mut(label_count) {
                     bert::softmax(row);
                 }
                 let scored: Vec<aggregate::Scored> = pieces
                     .iter()
-                    .zip(probabilities.chunks(n))
-                    .map(|(p, probabilities)| aggregate::Scored { start: p.start, end: p.end, continues: p.continues, probabilities })
+                    .zip(probabilities.chunks(label_count))
+                    .map(|(piece, probabilities)| aggregate::Scored { start: piece.start, end: piece.end, continues_word: piece.continues_word, probabilities })
                     .collect();
-                match (&self.words, self.aggregation) {
-                    (Some(words), Aggregation::Max) => words.expand(text, aggregate::max(&scored, labels)),
-                    _ => aggregate::simple(&scored, labels),
+                match &self.aggregator {
+                    Aggregator::Simple => aggregate::simple(&scored, labels),
+                    Aggregator::MaxExpandedToSpacyTokens(spacy) => spacy.expand_to_whole_tokens(text, aggregate::max(&scored, labels)),
                 }
             })
             .collect()
     }
 
-    /// The tokens of `text`, with their logits.
     pub fn tokens(&self, text: &str) -> Vec<Token> {
         let pieces = vec![self.tokenizer.tokenize(text)];
-        let logits = self.logits(&pieces).pop().unwrap_or_default();
-        let n = self.bert.labels().len();
-        pieces[0].iter().zip(logits.chunks(n)).map(|(p, l)| Token { id: p.id, start: p.start, end: p.end, logits: l.to_vec() }).collect()
+        let logits = self.token_logits(&pieces).pop().unwrap_or_default();
+        let label_count = self.bert.labels().len();
+        pieces[0]
+            .iter()
+            .zip(logits.chunks(label_count))
+            .map(|(piece, logits)| Token { id: piece.id, start: piece.start, end: piece.end, logits: logits.to_vec() })
+            .collect()
     }
 
-    /// Each text's tokens' logits, one row of labels per token. A text longer than a window is
-    /// run in overlapping windows, and each token takes its logits from the window in which it
-    /// is farthest from an edge.
-    fn logits(&self, texts: &[Vec<Piece>]) -> Vec<Vec<f32>> {
-        let span = self.bert.positions() - 2;
+    fn token_logits(&self, texts: &[Vec<Piece>]) -> Vec<Vec<f32>> {
+        let window_length = self.bert.max_positions() - CLS_AND_SEP;
         let mut sequences = Vec::new();
-        let mut plans = Vec::new();
+        let mut windows_of_texts = Vec::new();
         for pieces in texts {
-            let mut plan = Vec::new();
-            for start in windows(pieces.len(), span) {
-                let len = span.min(pieces.len() - start);
-                let mut ids = Vec::with_capacity(len + 2);
+            let mut windows = Vec::new();
+            for start in window_starts(pieces.len(), window_length) {
+                let length = window_length.min(pieces.len() - start);
+                let mut ids = Vec::with_capacity(length + CLS_AND_SEP);
                 ids.push(self.tokenizer.cls);
-                ids.extend(pieces[start..start + len].iter().map(|p| p.id));
+                ids.extend(pieces[start..start + length].iter().map(|piece| piece.id));
                 ids.push(self.tokenizer.sep);
-                plan.push((sequences.len(), start, len));
+                windows.push(Window { sequence: sequences.len(), start, length });
                 sequences.push(ids);
             }
-            plans.push(plan);
+            windows_of_texts.push(windows);
         }
         let outputs = self.bert.logits(&sequences, self.threads);
-        let n = self.bert.labels().len();
+        let label_count = self.bert.labels().len();
         texts
             .iter()
-            .zip(&plans)
-            .map(|(pieces, plan)| {
-                let mut logits = Vec::with_capacity(pieces.len() * n);
+            .zip(&windows_of_texts)
+            .map(|(pieces, windows)| {
+                let mut logits = Vec::with_capacity(pieces.len() * label_count);
                 for i in 0..pieces.len() {
-                    let margin = |&&(_, start, len): &&(usize, usize, usize)| {
-                        if i < start || i >= start + len { None } else { Some((i - start).min(start + len - 1 - i)) }
-                    };
-                    let &(sequence, start, _) = plan.iter().max_by_key(|w| margin(w)).unwrap_or(&plan[0]);
-                    let row = i - start + 1;
-                    logits.extend_from_slice(&outputs[sequence][row * n..(row + 1) * n]);
+                    let window = windows.iter().max_by_key(|window| window.margin_around(i)).unwrap_or(&windows[0]);
+                    let row = i - window.start + 1;
+                    logits.extend_from_slice(&outputs[window.sequence][row * label_count..(row + 1) * label_count]);
                 }
                 logits
             })
@@ -189,16 +159,27 @@ impl Model {
     }
 }
 
-/// The starts of the windows of `span` tokens that cover `count`, each overlapping the next by
-/// at least `OVERLAP`; none if there are no tokens.
-fn windows(count: usize, span: usize) -> Vec<usize> {
-    if count == 0 {
+struct Window {
+    sequence: usize,
+    start: usize,
+    length: usize,
+}
+
+impl Window {
+    fn margin_around(&self, token: usize) -> Option<usize> {
+        let end = self.start + self.length;
+        if token < self.start || token >= end { None } else { Some((token - self.start).min(end - 1 - token)) }
+    }
+}
+
+fn window_starts(token_count: usize, window_length: usize) -> Vec<usize> {
+    if token_count == 0 {
         return Vec::new();
     }
     let mut starts = vec![0];
-    while starts[starts.len() - 1] + span < count {
-        let next = starts[starts.len() - 1] + span - OVERLAP;
-        starts.push(next.min(count - span));
+    while starts[starts.len() - 1] + window_length < token_count {
+        let next = starts[starts.len() - 1] + window_length - WINDOW_OVERLAP;
+        starts.push(next.min(token_count - window_length));
     }
     starts
 }
@@ -208,11 +189,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn windows_cover_the_text() {
-        assert_eq!(windows(0, 510), Vec::<usize>::new());
-        assert_eq!(windows(510, 510), vec![0]);
-        assert_eq!(windows(511, 510), vec![0, 1]);
-        assert_eq!(windows(1225, 510), vec![0, 382, 715]);
+    fn windows_cover_the_text_and_overlap() {
+        assert_eq!(window_starts(0, 510), Vec::<usize>::new());
+        assert_eq!(window_starts(510, 510), vec![0]);
+        assert_eq!(window_starts(511, 510), vec![0, 1]);
+        assert_eq!(window_starts(1225, 510), vec![0, 382, 715]);
     }
 
     #[test]
@@ -221,11 +202,8 @@ mod tests {
         shared::<Model>();
     }
 
-    /// Checks against what `transformers` (and Presidio, for "max") gave for the same text, if
-    /// `NER_MODELS` names a directory with `dslim-bert-base-ner` and `stanford-deidentifier-base`:
-    /// `bazel test //detect/ner:tests --test_env=NER_MODELS=$PWD/models`.
     #[test]
-    fn agrees_with_transformers() {
+    fn matches_transformers_and_presidio_when_ner_models_is_set() {
         let Ok(models) = std::env::var("NER_MODELS") else {
             eprintln!("skipped: NER_MODELS is not set");
             return;
@@ -245,16 +223,15 @@ mod tests {
             ),
         ];
         for (name, ids, expected) in cases {
-            // In 16-bit integers, the same entities, with scores a little off.
-            for (precision, tolerance) in [(Precision::F32, 1e-3), (Precision::Int16, 1e-2)] {
-                let model = Model::load_in(&format!("{models}/{name}"), precision).unwrap();
-                let found: Vec<u32> = model.tokens(text).iter().map(|t| t.id).collect();
+            for (precision, score_tolerance) in [(Precision::F32, 1e-3), (Precision::Int16, 1e-2)] {
+                let model = Model::load(&format!("{models}/{name}"), precision).unwrap();
+                let found: Vec<u32> = model.tokens(text).iter().map(|token| token.id).collect();
                 assert_eq!(found, ids, "{name}");
                 let entities = model.entities(text);
                 assert_eq!(entities.len(), expected.len(), "{name} {precision:?}: {entities:?}");
-                for (e, x) in entities.iter().zip(&expected) {
-                    assert_eq!((e.start, e.end, &e.label), (x.start, x.end, &x.label), "{name} {precision:?}");
-                    assert!((e.score - x.score).abs() < tolerance, "{name} {precision:?}: {e:?}");
+                for (found, wanted) in entities.iter().zip(&expected) {
+                    assert_eq!((found.start, found.end, &found.label), (wanted.start, wanted.end, &wanted.label), "{name} {precision:?}");
+                    assert!((found.score - wanted.score).abs() < score_tolerance, "{name} {precision:?}: {found:?}");
                 }
                 assert_eq!(model.entities_batch(&[text, "", text]), vec![entities.clone(), Vec::new(), entities], "{name} {precision:?}");
             }

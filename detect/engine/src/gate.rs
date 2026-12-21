@@ -1,77 +1,65 @@
-//! The gate in front of the name models: a text whose words are all known template words skips
-//! them. The vocabulary is learned from traffic, from the texts the models do read.
-//!
-//! A *word* is what could be a name: a token of letters, or in a token that mixes letters and
-//! digits, such as `jsmith42`, a run of three or more letters with a lowercase one among them.
-//! Ids such as `FDS9N2CPNS9` or `E25E0D`, and the runs that templates vary, aren't words. Words
-//! are told apart by case, so `Brown` and `brown` are two.
-//!
-//! A word becomes *known* once the models have read it in `known_after` texts, each a different
-//! template, and never found it inside a name, place, date or other entity that the policy
-//! doesn't ignore. A word they find inside one even once is never known. So a name that traffic
-//! carries often stays unknown, since the models find it, and texts with it keep going to them.
-//!
-//! The vocabulary holds at most `capacity` words, and forgets the least recently used half when
-//! full.
-//!
-//! It is off by default: on the eval's dev set it let one more medical record number through,
-//! and on the load test's traffic templates had already spared the models every text it would.
-
 use std::collections::HashMap;
 
+use crate::recency::forget_least_recent_half;
 use crate::template;
 
-struct Word {
-    /// The texts the models read it in.
-    texts: u32,
-    /// Whether the models ever found it inside an entity.
-    flagged: bool,
-    stamp: u64,
+const SHORTEST_WORD_AMONG_DIGITS: usize = 3;
+
+struct WordRecord {
+    texts_read_in: u32,
+    ever_inside_entity: bool,
+    last_used: u64,
 }
 
 pub struct Vocabulary {
     capacity: usize,
     clock: u64,
-    words: HashMap<String, Word>,
+    words: HashMap<String, WordRecord>,
 }
 
-/// The words of a text, as byte ranges, in order.
-pub fn words(text: &str) -> Vec<(usize, usize)> {
+fn could_be_name_among_digits(part: &str) -> bool {
+    part.chars().count() >= SHORTEST_WORD_AMONG_DIGITS && part.chars().any(char::is_lowercase)
+}
+
+fn letter_runs_among_digits(text: &str, start: usize, end: usize) -> Vec<(usize, usize)> {
     let bytes = text.as_bytes();
-    let runs = template::runs(text);
-    let mut out = Vec::new();
-    let mut r = 0;
-    for (start, end) in template::tokens(text) {
-        while r < runs.len() && runs[r].1 <= start {
-            r += 1;
-        }
-        // A token inside a UUID or hex id is part of an id.
-        if r < runs.len() && runs[r].0 <= start && end <= runs[r].1 {
+    let mut runs = Vec::new();
+    let mut i = start;
+    while i < end {
+        if bytes[i].is_ascii_digit() {
+            i += 1;
             continue;
         }
-        let token = &text[start..end];
-        if !token.bytes().any(|b| b.is_ascii_digit()) {
-            out.push((start, end));
-            continue;
+        let run_start = i;
+        while i < end && !bytes[i].is_ascii_digit() {
+            i += 1;
         }
-        // Letters among digits: each run of them that could be a name.
-        let mut i = start;
-        while i < end {
-            if bytes[i].is_ascii_digit() {
-                i += 1;
-                continue;
-            }
-            let from = i;
-            while i < end && !bytes[i].is_ascii_digit() {
-                i += 1;
-            }
-            let part = &text[from..i];
-            if part.chars().count() >= 3 && part.chars().any(|c| c.is_lowercase()) {
-                out.push((from, i));
-            }
+        if could_be_name_among_digits(&text[run_start..i]) {
+            runs.push((run_start, i));
         }
     }
-    out
+    runs
+}
+
+pub fn words(text: &str) -> Vec<(usize, usize)> {
+    let slots = template::slots(text);
+    let mut words = Vec::new();
+    let mut slot = 0;
+    for (start, end) in template::alphanumeric_tokens(text) {
+        while slot < slots.len() && slots[slot].1 <= start {
+            slot += 1;
+        }
+        let inside_slot = slot < slots.len() && slots[slot].0 <= start && end <= slots[slot].1;
+        if inside_slot {
+            continue;
+        }
+        if text[start..end].bytes().any(|byte| byte.is_ascii_digit()) {
+            words.extend(letter_runs_among_digits(text, start, end));
+        } else {
+            words.push((start, end));
+        }
+    }
+    words
 }
 
 impl Vocabulary {
@@ -79,24 +67,21 @@ impl Vocabulary {
         Vocabulary { capacity, clock: 0, words: HashMap::new() }
     }
 
-    /// Whether every word of the text is known, after `known_after` texts. A text with no words
-    /// at all passes too.
-    pub fn knows(&mut self, text: &str, known_after: usize) -> bool {
+    pub fn knows_every_word(&mut self, text: &str, known_after: usize) -> bool {
         if known_after == 0 || self.capacity == 0 {
             return false;
         }
         self.clock += 1;
         let clock = self.clock;
-        for (s, e) in words(text) {
-            match self.words.get_mut(&text[s..e]) {
-                Some(w) if !w.flagged && w.texts as usize >= known_after => w.stamp = clock,
+        for (start, end) in words(text) {
+            match self.words.get_mut(&text[start..end]) {
+                Some(record) if !record.ever_inside_entity && record.texts_read_in as usize >= known_after => record.last_used = clock,
                 _ => return false,
             }
         }
         true
     }
 
-    /// Learns from a text the models read, and the byte ranges of the entities they found in it.
     pub fn learn(&mut self, text: &str, entities: &[(usize, usize)]) {
         if self.capacity == 0 {
             return;
@@ -106,35 +91,26 @@ impl Vocabulary {
             return;
         }
         if self.words.len() + found.len() > self.capacity {
-            let mut stamps: Vec<u64> = self.words.values().map(|w| w.stamp).collect();
-            stamps.sort();
-            let cut = stamps[stamps.len() / 2];
-            self.words.retain(|_, w| w.stamp > cut);
+            forget_least_recent_half(&mut self.words, |record| record.last_used);
         }
         self.clock += 1;
         let clock = self.clock;
         let mut counted: Vec<&str> = Vec::with_capacity(found.len());
-        for (s, e) in found {
-            let word = &text[s..e];
-            let flagged = entities.iter().any(|&(a, b)| a < e && s < b);
-            let first = !counted.contains(&word);
-            let w = match self.words.get_mut(word) {
-                Some(w) => w,
-                None => {
-                    self.words.insert(word.to_string(), Word { texts: 0, flagged: false, stamp: clock });
-                    self.words.get_mut(word).unwrap()
-                }
-            };
-            if first {
-                w.texts = w.texts.saturating_add(1);
+        for (start, end) in found {
+            let word = &text[start..end];
+            let inside_entity = entities.iter().any(|&(entity_start, entity_end)| entity_start < end && start < entity_end);
+            let record = self.words.entry(word.to_string()).or_insert(WordRecord { texts_read_in: 0, ever_inside_entity: false, last_used: clock });
+            if !counted.contains(&word) {
+                record.texts_read_in = record.texts_read_in.saturating_add(1);
                 counted.push(word);
             }
-            w.flagged |= flagged;
-            w.stamp = clock;
+            record.ever_inside_entity |= inside_entity;
+            record.last_used = clock;
         }
     }
 
-    pub fn len(&self) -> usize {
+    #[cfg(test)]
+    fn len(&self) -> usize {
         self.words.len()
     }
 }
@@ -143,40 +119,40 @@ impl Vocabulary {
 mod tests {
     use super::*;
 
-    fn of(text: &str) -> Vec<&str> {
-        words(text).into_iter().map(|(s, e)| &text[s..e]).collect()
+    fn words_of(text: &str) -> Vec<&str> {
+        words(text).into_iter().map(|(start, end)| &text[start..end]).collect()
     }
 
     #[test]
     fn words_are_what_could_be_names() {
-        assert_eq!(of("user jsmith42 got FDS9N2CPNS9 and E25E0D at 7f3a9c0e21"), vec!["user", "jsmith", "got", "and", "at"]);
-        assert_eq!(of("id 2ffb72e7-9e7b-47d0-9ea8-b10e8d69b771 for Zoë"), vec!["id", "for", "Zoë"]);
-        assert_eq!(of("12:30 -> 99"), Vec::<&str>::new());
+        assert_eq!(words_of("user jsmith42 got FDS9N2CPNS9 and E25E0D at 7f3a9c0e21"), vec!["user", "jsmith", "got", "and", "at"]);
+        assert_eq!(words_of("id 2ffb72e7-9e7b-47d0-9ea8-b10e8d69b771 for Zoë"), vec!["id", "for", "Zoë"]);
+        assert_eq!(words_of("12:30 -> 99"), Vec::<&str>::new());
     }
 
     #[test]
-    fn words_become_known_unless_flagged() {
-        let mut v = Vocabulary::new(100);
+    fn words_become_known_unless_ever_inside_an_entity() {
+        let mut vocabulary = Vocabulary::new(100);
         for i in 0..3 {
             let text = format!("slot booked for Ada{}", " ".repeat(i));
-            v.learn(&text, &[(16, 19)]);
+            vocabulary.learn(&text, &[(16, 19)]);
         }
-        assert!(v.knows("slot booked", 3));
-        assert!(!v.knows("slot booked", 4));
-        v.learn("slot booked", &[]);
-        assert!(!v.knows("slot booked", 5));
-        assert!(v.knows("slot booked", 4));
-        assert!(!v.knows("slot booked for Ada", 4));
-        assert!(!v.knows("Slot booked", 4));
-        assert!(v.knows("12", 4));
-        assert!(!v.knows("slot booked", 0));
+        assert!(vocabulary.knows_every_word("slot booked", 3));
+        assert!(!vocabulary.knows_every_word("slot booked", 4));
+        vocabulary.learn("slot booked", &[]);
+        assert!(!vocabulary.knows_every_word("slot booked", 5));
+        assert!(vocabulary.knows_every_word("slot booked", 4));
+        assert!(!vocabulary.knows_every_word("slot booked for Ada", 4));
+        assert!(!vocabulary.knows_every_word("Slot booked", 4));
+        assert!(vocabulary.knows_every_word("12", 4));
+        assert!(!vocabulary.knows_every_word("slot booked", 0));
     }
 
     #[test]
     fn a_full_vocabulary_forgets() {
-        let mut v = Vocabulary::new(4);
-        v.learn("a b c", &[]);
-        v.learn("d e f", &[]);
-        assert!(v.len() <= 4);
+        let mut vocabulary = Vocabulary::new(4);
+        vocabulary.learn("a b c", &[]);
+        vocabulary.learn("d e f", &[]);
+        assert!(vocabulary.len() <= 4);
     }
 }
