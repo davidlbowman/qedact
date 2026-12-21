@@ -1,7 +1,5 @@
 *
-!Cargo.toml
-!Cargo.lock
-!rust-toolchain.toml
-!qedact/
-!tools/
-!deploy/qedact.toml
+!dist/qedact
+!dist/generator
+!dist/leakcheck
+!qedact/qedact.toml

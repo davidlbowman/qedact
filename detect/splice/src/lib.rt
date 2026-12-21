@@ -1,0 +1,113 @@
+//! Redaction's last steps: overlapping detections merged, so that each lies inside a merged
+//! span, and the text with each merged span replaced by its label, as `<PERSON>`. The pieces
+//! have to be in order and apart, which [`fits`] checks.
+
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? };
+#![total]
+
+/// Whether the pieces are in order, apart, and inside a text of `len` bytes.
+pub fn fits(pieces: &[(usize, usize, Vec<u8>)], len: usize) -> bool
+    ensures { result ≡ specs.fits 0 len pieces.now }
+{
+    let mut pos = 0;
+    for p in pieces {
+        if !(pos <= p.0 && p.0 <= p.1 && p.1 <= len) {
+            return false;
+        }
+        pos = p.1;
+    }
+    true
+}
+
+/// `text`, with each piece's span replaced by its label.
+pub fn splice(text: &[u8], pieces: &[(usize, usize, Vec<u8>)]) -> Vec<u8>
+    requires { specs.fits 0 (length text.now) pieces.now ≡ true }
+    ensures { result ≡ specs.splice_from text.now 0 pieces.now }
+{
+    let mut out = Vec::new();
+    let mut pos = 0;
+    for p in pieces {
+        append(&mut out, &text[pos..p.0]);
+        append(&mut out, &p.2);
+        pos = p.1;
+    }
+    append(&mut out, &text[pos..]);
+    out
+}
+
+/// Whether the spans are sorted by start, and each starts no later than it ends.
+pub fn sorted(spans: &[(usize, usize)]) -> bool
+    ensures { result ≡ specs.sorted_from 0 spans.now }
+{
+    let mut pos = 0;
+    for x in spans {
+        if !(pos <= x.0 && x.0 <= x.1) {
+            return false;
+        }
+        pos = x.0;
+    }
+    true
+}
+
+/// The spans with those that overlap merged. Of sorted spans, each lies inside one of the
+/// merged ones, so redacting those redacts every detection.
+pub fn merge(spans: &[(usize, usize)]) -> Vec<(usize, usize)>
+    ensures { result ≡ specs.merge spans.now }
+    ensures covers {
+        specs.sorted_from 0 spans.now ≡ true → (i s e : ℕ) → get_elem? spans.now i ≡ Some (s, e)
+        → specs.covered s e result ≡ true
+    }
+{
+    let mut out = Vec::new();
+    let [first, rest @ ..] = spans else {
+        return out;
+    };
+    let mut cur = *first;
+    for x in rest {
+        if x.0 < cur.1 {
+            let end = if x.1 > cur.1 { x.1 } else { cur.1 };
+            cur = (cur.0, end);
+        } else {
+            out.push(cur);
+            cur = *x;
+        }
+    }
+    out.push(cur);
+    out
+}
+
+fn append(out: &mut Vec<u8>, bytes: &[u8])
+    ensures { out.new ≡ out.old ++ bytes.now }
+{
+    for &b in bytes {
+        out.push(b);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replaces_each_piece() {
+        let pieces = vec![(5, 10, b"<P>".to_vec()), (15, 18, b"<N>".to_vec())];
+        assert!(fits(&pieces, 18));
+        assert!(splice(b"name=Alice mrn=123", &pieces[..1]) == b"name=<P> mrn=123".to_vec());
+        assert!(splice(b"name=Alice mrn=123", &pieces) == b"name=<P> mrn=<N>".to_vec());
+    }
+
+    #[test]
+    fn refuses_out_of_order() {
+        assert!(!fits(&vec![(5, 10, Vec::new()), (4, 6, Vec::new())], 20));
+        assert!(!fits(&vec![(5, 30, Vec::new())], 20));
+    }
+
+    #[test]
+    fn merges_overlaps() {
+        assert!(merge(&[(0, 4), (2, 8), (8, 9), (12, 13)]) == vec![(0, 8), (8, 9), (12, 13)]);
+        assert!(sorted(&[(0, 4), (2, 8)]));
+        assert!(!sorted(&[(3, 4), (2, 8)]));
+    }
+}

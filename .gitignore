@@ -2,8 +2,9 @@
 /target/
 
 # Bazel
-/rattle/bazel-*
-/rattle/MODULE.bazel.lock
+/bazel-*
+/MODULE.bazel.lock
+/dist/
 
 # Local build helpers and logs
 /third_party/.gnu-coreutils/
@@ -13,3 +14,4 @@
 
 # Generated tree-sitter parser
 /editors/tree-sitter-rattle/src/
+/models/

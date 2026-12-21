@@ -1,8 +1,0 @@
-load("@rattle//bazel:rules.bzl", "rattle_library")
-
-# The W3C Trace Context `traceparent` header: parsing, proven total, and formatting.
-rattle_library(
-    name = "traceparent",
-    visibility = ["//visibility:public"],
-    deps = ["@rattle//library/std"],
-)

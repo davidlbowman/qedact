@@ -1,0 +1,9 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+# Sends synthetic clinic telemetry, with planted PHI, over OTLP/HTTP.
+rattle_binary(
+    name = "generator",
+    srcs = glob(["src/*.rs"]),
+    o3 = True,
+    deps = ["//io/http", "//io/otlp", "//demo/synth", "@rattle//library/std"],
+)

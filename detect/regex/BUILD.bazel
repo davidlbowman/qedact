@@ -1,0 +1,11 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+# Regular expressions in Python's syntax, matched in linear time by a Pike VM and a lazy DFA.
+rattle_library(
+    name = "regex",
+    const_eval = True,
+    visibility = ["//visibility:public"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(name = "tests", crate = ":regex")

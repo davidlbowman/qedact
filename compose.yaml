@@ -1,10 +1,11 @@
-# The qedact demo: generator -> Collector -> qedact (with Presidio) -> LGTM.
-#   docker compose up -d --build   Grafana is at http://localhost:3000 (GRAFANA_PORT to change)
+# The qedact demo: generator -> qedact -> LGTM. Everything but LGTM is Rattle.
+#   ./scripts/fetch-models.sh && ./scripts/build.sh
+#   docker compose up -d           Grafana is at http://localhost:3000 (GRAFANA_PORT to change)
 #   ./scripts/leakcheck.sh         one run, then a search of the backend for its planted PHI
 # QEDACT_MODE=flag reports findings without redacting anything, to see what leaks.
 #
-# Three networks keep the paths narrow: apps and the Collector reach only qedact (ingest),
-# Presidio reaches nothing (detect), and only qedact reaches the backend (egress).
+# Two networks keep the paths narrow: apps reach only qedact (ingest), and only qedact and the
+# leak checker reach the backend (egress).
 
 services:
   lgtm:
@@ -17,51 +18,37 @@ services:
       - ./deploy/grafana/qedact-dashboard.json:/etc/qedact/grafana/qedact-dashboard.json:ro
     networks: [egress]
 
-  presidio:
-    build: ./deploy/presidio
-    image: qedact-presidio
-    environment:
-      WORKERS: "2"
-    networks: [detect]
-
   qedact:
-    build: .
     image: qedact
     environment:
       QEDACT_UPSTREAM: http://lgtm:4318
-      QEDACT_PRESIDIO: http://presidio:3000
       QEDACT_MODE: ${QEDACT_MODE:-redact}
     volumes:
-      - ./deploy/qedact.toml:/etc/qedact/qedact.toml:ro
-    networks: [ingest, detect, egress]
-    depends_on:
-      presidio:
-        condition: service_healthy
-      lgtm:
-        condition: service_started
-
-  collector:
-    image: otel/opentelemetry-collector-contrib:0.167.0
-    command: ["--config=/etc/qedact/collector.yaml"]
-    volumes:
-      - ./deploy/collector.yaml:/etc/qedact/collector.yaml:ro
+      - ./qedact/qedact.toml:/etc/qedact/qedact.toml:ro
+      - ./models:/models:ro
     ports:
       - "127.0.0.1:${QEDACT_PORT:-4318}:4318"
-    networks: [ingest]
-    depends_on: [qedact]
+    healthcheck:
+      test: ["CMD", "/usr/bin/qedact", "healthcheck"]
+      interval: 5s
+      start_period: 60s
+    networks: [ingest, egress]
+    depends_on: [lgtm]
 
   generator:
     image: qedact
-    entrypoint: ["generator"]
+    entrypoint: ["/usr/bin/generator"]
     environment:
-      OTLP_ENDPOINT: http://collector:4318
+      OTLP_ENDPOINT: http://qedact:4318
       LOOP_SECONDS: "10"
     networks: [ingest]
-    depends_on: [collector]
+    depends_on:
+      qedact:
+        condition: service_healthy
 
   leakcheck:
     image: qedact
-    entrypoint: ["leakcheck"]
+    entrypoint: ["/usr/bin/leakcheck"]
     environment:
       TEMPO_URL: http://lgtm:3200
       LOKI_URL: http://lgtm:3100
@@ -70,6 +57,4 @@ services:
 
 networks:
   ingest: {}
-  detect:
-    internal: true
   egress: {}

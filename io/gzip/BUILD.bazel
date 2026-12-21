@@ -1,0 +1,10 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+# gzip (RFC 1952) over the verified raw deflate and inflate of Rattle's zlib example.
+rattle_library(
+    name = "gzip",
+    visibility = ["//visibility:public"],
+    deps = ["@rattle//examples/zlib/variants/faster:codec", "@rattle//library/std"],
+)
+
+rattle_test(name = "tests", crate = ":gzip")

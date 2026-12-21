@@ -1,0 +1,25 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_test")
+
+# The service: takes OTLP/HTTP, finds and redacts PHI and PII, reports what it found, and
+# forwards the rest.
+rattle_binary(
+    name = "qedact",
+    root = "main.rs",
+    srcs = glob(["*.rs", "qedact.toml"]),
+    crate_env = {"QEDACT_VERSION": "0.2.0"},
+    o3 = True,
+    deps = [
+        "//io/gzip",
+        "//io/http",
+        "//io/json",
+        "//detect/ner",
+        "//io/otlp",
+        "//detect/patterns",
+        "//detect/regex",
+        "//detect/splice",
+        "//io/toml",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(name = "tests", crate = ":qedact")

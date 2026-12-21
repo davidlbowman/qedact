@@ -1,0 +1,12 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_test")
+
+# Searches Tempo and Loki for the PHI a generator run planted.
+rattle_binary(
+    name = "leakcheck",
+    o3 = True,
+    # Hostile runs nest values deeply, and the JSON parser recurses.
+    stack_size = 67108864,
+    deps = ["//io/http", "//io/json", "//demo/synth", "@rattle//library/std"],
+)
+
+rattle_test(name = "tests", crate = ":leakcheck")

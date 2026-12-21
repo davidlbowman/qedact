@@ -1,0 +1,10 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+# HTTP/1.1 (RFC 9112): a threaded server and a client that keeps its connections.
+rattle_library(
+    name = "http",
+    visibility = ["//visibility:public"],
+    deps = ["@rattle//library/std"],
+)
+
+rattle_test(name = "tests", crate = ":http")

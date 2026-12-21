@@ -1,0 +1,21 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_library", "rattle_test")
+
+# BERT token classification (Hugging Face's BertForTokenClassification), with the entity
+# aggregation of transformers' pipeline and of Presidio.
+rattle_library(
+    name = "ner",
+    visibility = ["//visibility:public"],
+    deps = ["//io/json", "@rattle//library/std"],
+)
+
+rattle_test(name = "tests", crate = ":ner")
+
+# Entities of JSON lines of text, on the command line; see cli/main.rs.
+rattle_binary(
+    name = "cli",
+    srcs = ["cli/main.rs"],
+    o3 = True,
+    root = "cli/main.rs",
+    deps = [":ner", "//io/json", "@rattle//library/std"],
+)
+

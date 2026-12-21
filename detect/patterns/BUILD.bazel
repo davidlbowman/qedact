@@ -1,0 +1,22 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_library", "rattle_test")
+
+# Presidio's pattern recognizers for PHI and PII, ported: regexes, checks and context words.
+rattle_library(
+    name = "patterns",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//detect/regex",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(name = "tests", crate = ":patterns")
+
+# Hits in JSON lines of text, for checks against Presidio, or throughput with --bench.
+rattle_binary(
+    name = "cli",
+    srcs = ["cli/main.rs"],
+    o3 = True,
+    root = "cli/main.rs",
+    deps = [":patterns", "//io/json", "@rattle//library/std"],
+)

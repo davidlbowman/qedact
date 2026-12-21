@@ -1,0 +1,41 @@
+-- What redaction's last step computes. Text is its bytes, and a piece is a span's start, its
+-- end, and the label that takes its place.
+
+from RattleGenerated.Prelude use
+    Bool, List, [], cond, drop, false, leb, length, ltb, max, take, true, ℕ, ◌&&◌, ◌++◌, ◌||◌, ◌∷◌
+
+abbrev pub Piece : Type 0
+Piece = ℕ × ℕ × List ℕ
+
+-- The pieces are in order and apart, from `pos` on, inside a text of `len` bytes.
+abbrev pub fits : ℕ → ℕ → List Piece → Bool
+fits pos len [] = true
+fits pos len (p ∷ rest) = leb pos p.0 && leb p.0 p.1 && leb p.1 len && fits p.1 len rest
+
+-- The text from `pos` on, with each piece's bytes replaced by its label.
+abbrev pub splice_from : List ℕ → ℕ → List Piece → List ℕ
+splice_from text pos [] = drop pos text
+splice_from text pos (p ∷ rest) = drop pos (take p.0 text) ++ p.2 ++ splice_from text p.1 rest
+
+-- ---- Merging
+--
+-- Detections are spans, a start and an end. Two that overlap become one, from the first's start
+-- to the further end. The detections come sorted by start, and each starts before it ends.
+
+abbrev pub sorted_from : ℕ → List (ℕ × ℕ) → Bool
+sorted_from pos [] = true
+sorted_from pos (x ∷ rest) = leb pos x.0 && leb x.0 x.1 && sorted_from x.0 rest
+
+-- `cur` grows over what overlaps it, and is written once something starts at or past its end.
+abbrev pub merge_into : ℕ × ℕ → List (ℕ × ℕ) → List (ℕ × ℕ)
+merge_into cur [] = cur ∷ []
+merge_into cur (x ∷ rest) = cond (ltb x.0 cur.1) (merge_into (cur.0, max cur.1 x.1) rest) (cur ∷ merge_into x rest)
+
+abbrev pub merge : List (ℕ × ℕ) → List (ℕ × ℕ)
+merge [] = []
+merge (x ∷ rest) = merge_into x rest
+
+-- Some span of the list holds the span from `s` to `e`.
+abbrev pub covered : ℕ → ℕ → List (ℕ × ℕ) → Bool
+covered s e [] = false
+covered s e (y ∷ rest) = (leb y.0 s && leb e y.1) || covered s e rest

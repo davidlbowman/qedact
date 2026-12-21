@@ -1,3 +1,0 @@
-# Rattle's own settings for its folder, if you keep any.
-try-import %workspace%/../third_party/rattle/rattle/user.bazelrc
-try-import %workspace%/user.bazelrc

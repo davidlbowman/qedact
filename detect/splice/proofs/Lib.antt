@@ -1,0 +1,20 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use true, ◌≡◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.splice.crate.needs use merge-returns-clause-covers-goal
+from Rattle.splice.crate.proofs.Merge use merge-covers
+from Rattle.splice.specs use merge
+from native.List use elements, lengths
+from std.List use append-nil, append_assoc
+
+pub mod Merge
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc, elements, lengths)
+
+-- The code gives the spec's merge, so the spec's theorem covers it.
+pub merge-returns-clause-covers {𝓁} : merge-returns-clause-covers-goal {𝓁}
+merge-returns-clause-covers known sorted i s e h =
+  let same : known.borrow-push-2.new ≡ merge known.args.spans.now = grind_qf in
+  rw same (merge-covers known.args.spans.now sorted i s e h)
