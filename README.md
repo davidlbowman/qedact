@@ -9,7 +9,8 @@ It doesn't need to know the data beforehand. It runs two NER models for names, p
 Everything is written in [Rattle](https://github.com/anthropics/rattle), except the LGTM backend it forwards to. That includes:
 - the models' inference;
 - the regex engine and the recognizers;
-- protobuf, HTTP, gzip, JSON and TOML.
+- protobuf, HTTP/1.1, HTTP/2 and gRPC, gzip, JSON and TOML;
+- TLS 1.3 and the cryptography under it.
 
 The parts where a bug would leak PHI are proved correct. The rest uses Rattle's Rust dialect, which the compiler proves memory-safe. That part is tested against the Python originals.
 
@@ -18,29 +19,30 @@ The parts where a bug would leak PHI are proved correct. The rest uses Rattle's 
 ## How it works
 
 ```
-app (OTel SDK) ──OTLP/HTTP──▶ qedact ──OTLP/HTTP──▶ backend (LGTM in the demo)
+app (OTel SDK) ──OTLP: gRPC, HTTP protobuf or HTTP JSON; TLS optional──▶ qedact ──OTLP/HTTP(S)──▶ backend (LGTM in the demo)
                                 │
                                 └── findings, as logs of the service `qedact`, to the same backend
 ```
 
 qedact is one static binary. Its image is 4 MB, built `FROM scratch`; the models are mounted beside it. For each request, it:
 
-1. **Reads the OTLP protobuf on the wire** and visits every string an app could have put PHI in. That covers:
+1. **Reads OTLP** however an SDK or Collector sends it: gRPC on 4317, or protobuf or JSON over HTTP on 4318, plain or over TLS. JSON is turned into the same protobuf first, so everything after this step is one path.
+2. **Reads the protobuf on the wire** and visits every string an app could have put PHI in. That covers:
    - resource, scope, span, event, link, log and metric attributes, at any nesting depth;
    - span names, status messages, log bodies and event names;
    - metric names and descriptions.
-2. **Writes the request back out canonically.**
+3. **Writes the request back out canonically.**
    - Only known fields are kept, in schema order.
    - A repeated singular field becomes its last copy, as the Collector would read it.
 
    So what is forwarded is exactly what was scanned, and protobuf tricks that hide PHI from a naive proxy fail.
-3. **Takes JSON apart.** A string with JSON in it, such as `loaded patient {"name": ...}`, is parsed, and each value is scanned on its own. A JSON dump scanned as one text confuses the models.
-4. **Redacts values under sensitive keys whole.** These are keys like `patient.*`, `*.mrn`, `*.ssn`, `dob`, `*email*`, `enduser.*`, `client.address`, and headers like `authorization`. Their names say what they carry, and a bare `48291337` can't be recognized as an MRN without them.
-5. **Scans every other string** with the recognizers and both models, in one batch per request. It caches the answers.
-6. **Replaces each detection with its type**, as in `lab results ready for <PERSON> (<MEDICAL_RECORD_NUMBER>)`, and forwards the request.
-7. **Reports a finding for each kind of identifier in each field.** A finding is a log record of the service `qedact`, linked to the trace it came from. It never contains the value.
+4. **Takes JSON apart.** A string with JSON in it, such as `loaded patient {"name": ...}`, is parsed, and each value is scanned on its own. A JSON dump scanned as one text confuses the models.
+5. **Redacts values under sensitive keys whole.** These are keys like `patient.*`, `*.mrn`, `*.ssn`, `dob`, `*email*`, `enduser.*`, `client.address`, and headers like `authorization`. Their names say what they carry, and a bare `48291337` can't be recognized as an MRN without them.
+6. **Scans every other string** with the recognizers and both models, in one batch per request. It caches the answers.
+7. **Replaces each detection with its type**, as in `lab results ready for <PERSON> (<MEDICAL_RECORD_NUMBER>)`, and forwards the request as protobuf, over TLS if the upstream is `https://`.
+8. **Reports a finding for each kind of identifier in each field and line of code.** A finding is a log record of the service `qedact`, linked to the trace it came from. It never contains the value.
 
-It **fails closed**. A request it can't read gets a 400. If the upstream is down, it answers 503 with `Retry-After`. Either way, nothing unscanned is forwarded.
+It **fails closed**. A request it can't read gets a 400, or INVALID_ARGUMENT over gRPC. If the upstream is down, it answers 503 with `Retry-After`, or UNAVAILABLE, which SDKs retry. Either way, nothing unscanned is forwarded.
 
 ### Detection
 
@@ -93,6 +95,7 @@ Rattle checks proofs as part of the build, so a build that succeeds has proved t
   - Varints and fields are read and written correctly, with round-trip proofs.
   - Every offset read lies inside its input.
 - **gzip's compression** is Rattle's verified zlib. `io/gzip` adds the header, CRC and size checks around it.
+- **`io/tls/frame`: TLS's byte framing.** The readers for records, handshake messages, length-prefixed vectors and DER elements never fail to return. Each gives exactly its spec, and each part it finds lies inside its parent. All of TLS's parsing goes through them.
 
 Everything else uses Rattle's Rust dialect:
 - The compiler proves it memory-safe, with no `unsafe` anywhere.
@@ -103,13 +106,14 @@ Everything else uses Rattle's Rust dialect:
 
 Findings go to the same backend as the data, as logs of the service `qedact`. Each finding has these attributes:
 - `qedact.entity`, `qedact.field` and `qedact.detector`;
-- `qedact.source.service`, and `qedact.count`.
+- `qedact.source.service` and `qedact.count`;
+- `qedact.source.code`: the line of code that logged it, as `billing/claims.py:214 (submit_claim)`. It is taken from the record's `code.*` attributes, which OTel's logging bridges set. Anything detected in the location, such as a username in a path, is redacted from the finding too.
 
 Each is also linked to the trace and span it came from.
 
 - **The Grafana dashboard** *qedact: PHI and PII in telemetry* shows:
   - redactions by kind over time;
-  - a table of the service and field each one came from;
+  - a table of the service, line of code and field each one came from;
   - the findings themselves, each linked to its trace.
 
   Fix the table's rows at the source. Redaction is the safety net.
@@ -131,7 +135,7 @@ HOSTILE=1 ./scripts/leakcheck.sh  # also send hand-made protobuf that hides PHI
 QEDACT_MODE=flag ./scripts/leakcheck.sh   # flag mode: everything is reported, nothing redacted
 ```
 
-If ports 3000 or 4318 are taken, set `GRAFANA_PORT` and `QEDACT_PORT`. Then open the qedact dashboard in Grafana.
+If ports 3000, 4318 or 4317 are taken, set `GRAFANA_PORT`, `QEDACT_PORT` and `QEDACT_GRPC_PORT`. Then open the qedact dashboard in Grafana.
 
 **The generator** sends a clinic's traces and logs with synthetic PHI. It's logged the ways PHI really gets logged by accident:
 - interpolated into log messages and errors, and dumped as JSON;
@@ -173,11 +177,12 @@ The canonical rewrite catches all five. Nesting is bounded without recursion, so
 
 ## Running it for real
 
-- **Put a Collector on each side.**
-  - Apps send to the first Collector. It batches, converts gRPC and OTLP/JSON to protobuf over HTTP, and retries into qedact.
-  - qedact forwards to a second Collector, which handles TLS, authentication and export to the vendor.
-  - `QEDACT_UPSTREAM` is where qedact forwards to. It must be `http://`: qedact has no TLS.
-  - `QEDACT_UPSTREAM_HEADERS` adds headers such as an API key.
+- **Point apps at qedact directly, or at a Collector in front of it.** qedact takes gRPC and HTTP, protobuf or JSON, so SDKs need no Collector. A Collector in front helps with batching and retries.
+- **Turn on TLS.**
+  - **Listeners:** `QEDACT_TLS_CERT` (a PEM chain, leaf first) and `QEDACT_TLS_KEY` (EC P-256 or Ed25519; RSA keys aren't supported for serving) put both listeners on TLS 1.3. ALPN is `h2` for gRPC and `http/1.1` for HTTP.
+  - **Upstream:** an `https://` `QEDACT_UPSTREAM` is checked against `QEDACT_CA_FILE` (default: the image's bundled roots). `QEDACT_UPSTREAM_CERT` and `QEDACT_UPSTREAM_KEY` present a client certificate, if the upstream needs mTLS.
+  - **Headers:** `QEDACT_UPSTREAM_HEADERS` adds headers such as an API key.
+  - **Health checks** use a plain port bound to loopback (`QEDACT_HEALTH_LISTEN`, 127.0.0.1:13133), so they work with TLS on.
 - **Narrow the network paths.** Apps reach only qedact, and only qedact reaches the egress. `compose.yaml` does this with two networks.
 - **No fallback route.** Give apps no route around qedact. If it's down, telemetry queues and then drops rather than leaking.
 - **Size it for your volume.**
@@ -195,7 +200,10 @@ The canonical rewrite catches all five. Nesting is bounded without recursion, so
   - Numbers aren't scanned. An MRN logged as an integer is caught only by key rules.
   - Bytes that aren't UTF-8 text aren't scanned.
   - In attribute keys, only unambiguous kinds such as emails, SSNs and MRNs are redacted.
-- **It takes OTLP protobuf over HTTP only.** gRPC and OTLP/JSON go through a Collector first. It can't send TLS.
+- **Its protocols have limits.**
+  - gRPC: unary Export calls only, with gzip as the only encoding; zstd and snappy are refused.
+  - TLS: version 1.3 only, without session resumption or revocation checks (OCSP, CRLs). Certificates with name constraints are refused. The listener can't ask for client certificates.
+  - The TLS code is new and hasn't been audited. It is tested against the RFC vectors, Wycheproof and OpenSSL, and written to be constant time where secrets are involved, but that hasn't been measured. Rattle has no AES-NI, so ChaCha20-Poly1305 is preferred. For an internet-facing endpoint, put an audited TLS proxy in front until it has had a review.
 - **Its ports differ from Presidio in small ways**, each noted in its crate:
   - Texts over 510 tokens are read in overlapping windows, where transformers truncates or chunks.
   - Case folding in the regex engine is ASCII-only.
@@ -221,9 +229,12 @@ detect/          what finds PHI
   splice/          the proved merge and redaction step
   engine/          detection as the service runs it: policy, recognizers, models, merge
 io/              reading and writing
-  otlp/            OTLP's schema, walked and rewritten on the wire
+  otlp/            OTLP's schema, walked and rewritten on the wire; OTLP/JSON
   wire/            the proved protobuf wire format
-  http/            HTTP/1.1 server and client
+  http/            HTTP/1.1 server and client, plain or TLS
+  http2/ grpc/     HTTP/2 (h2c or TLS) and unary gRPC, for OTLP/gRPC
+  tls/             TLS 1.3 client and server, X.509; tls/frame is its proved framing
+  crypto/          SHA-2, HMAC/HKDF, AES-GCM, ChaCha20-Poly1305, X25519, Ed25519, P-256/384, RSA
   gzip/ json/ toml/
 demo/            the test harness
   generator/       sends a clinic's telemetry with synthetic PHI
