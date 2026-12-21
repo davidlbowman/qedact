@@ -42,6 +42,7 @@ impl Recognizers {
         let mut recognizers = Recognizers::presidio_only();
         recognizers.pattern_recognizers.extend([
             address::street_address(),
+            address::zip_code_after_state_name(),
             usernames::usernames(),
             usernames::directory_common_names(),
             timestamps::iso_date_times(),

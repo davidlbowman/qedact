@@ -11,6 +11,7 @@ use crate::template::{self, Boundary, Template};
 use crate::REDACTED;
 
 const LONGEST_CACHED_TEXT: usize = 2048;
+const FEWEST_PHONE_NUMBER_DIGITS: usize = 7;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hit {
@@ -125,7 +126,7 @@ impl Detector {
             for (&i, scan) in unanswered.iter().zip(found) {
                 let is_event_time = |hit: &Hit| scan.event_times.iter().any(|&span| lies_within_event_time(&texts[i], hit, span));
                 let accepted = merge(
-                    scan.hits.into_iter().filter(|hit| policy.accepts(&hit.entity, hit.score) && hit.start < hit.end && !is_event_time(hit)).collect(),
+                    scan.hits.into_iter().filter(|hit| policy.accepts(&hit.entity, hit.score) && is_plausible(&texts[i], hit) && !is_event_time(hit)).collect(),
                 );
                 if texts[i].len() <= LONGEST_CACHED_TEXT {
                     cache.put(&texts[i], accepted.clone());
@@ -234,6 +235,11 @@ impl Detector {
         hits.extend(keyed_value_hits(text, &patterns::keyed_values(text), policy));
         PatternScan { hits, event_times: self.event_times.spans(text) }
     }
+}
+
+fn is_plausible(text: &str, hit: &Hit) -> bool {
+    let digits = || text[hit.start..hit.end].chars().filter(char::is_ascii_digit).count();
+    hit.start < hit.end && (hit.entity != "PHONE_NUMBER" || digits() >= FEWEST_PHONE_NUMBER_DIGITS)
 }
 
 fn lies_within_event_time(text: &str, hit: &Hit, (start, end): (usize, usize)) -> bool {

@@ -117,7 +117,7 @@ fn can_be_shared_between_threads() {
 }
 
 fn found_beyond_presidio(text: &str) -> Vec<(&str, &'static str)> {
-    let names = ["StreetAddressRecognizer", "UsernameRecognizer", "DirectoryCommonNameRecognizer", "IsoDateTimeRecognizer"];
+    let names = ["StreetAddressRecognizer", "UsZipAfterStateNameRecognizer", "UsernameRecognizer", "DirectoryCommonNameRecognizer", "IsoDateTimeRecognizer"];
     Recognizers::new()
         .scan(text)
         .into_iter()
@@ -141,6 +141,12 @@ fn finds_whole_street_addresses_with_their_units() {
         let text = format!("ship to {address}, Pueblo CO");
         assert_eq!(found_beyond_presidio(&text), vec![(address, "LOCATION")], "{text}");
     }
+}
+
+#[test]
+fn finds_zip_codes_after_state_names() {
+    assert_eq!(found_beyond_presidio("Cheyenne, Wyoming 82098"), vec![("82098", "US_ZIP_CODE")]);
+    assert_eq!(found_beyond_presidio("Fargo, North Dakota, 58159-1234"), vec![("58159-1234", "US_ZIP_CODE")]);
 }
 
 #[test]
