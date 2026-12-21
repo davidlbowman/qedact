@@ -78,11 +78,12 @@ where
         };
         let client_closes = request.headers.has_token("Connection", "close");
         let mut response = handler(&request);
-        if client_closes {
+        let handler_closes = response.headers.has_token("Connection", "close");
+        if client_closes && !handler_closes {
             response.headers.add("Connection", "close");
         }
         send(reader.get_mut(), &response)?;
-        if client_closes {
+        if client_closes || handler_closes {
             return Ok(());
         }
     }

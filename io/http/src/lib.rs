@@ -72,6 +72,33 @@ mod tests {
     }
 
     #[test]
+    fn closes_the_connection_when_the_handler_says_so() {
+        use std::io::{Read, Write};
+        std::thread::spawn(|| {
+            serve("127.0.0.1:19282", 1, Limits::default(), Duration::from_secs(10), |_| {
+                let mut response = Response::text(503, "draining");
+                response.headers.add("Connection", "close");
+                response
+            })
+        });
+        let mut connection = None;
+        for _ in 0..50 {
+            match std::net::TcpStream::connect("127.0.0.1:19282") {
+                Ok(stream) => {
+                    connection = Some(stream);
+                    break;
+                }
+                Err(_) => std::thread::sleep(Duration::from_millis(50)),
+            }
+        }
+        let mut connection = connection.expect("the server never listened");
+        connection.write_all(b"GET /a HTTP/1.1\r\nHost: x\r\n\r\nGET /b HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+        let mut answered = String::new();
+        connection.read_to_string(&mut answered).unwrap();
+        assert_eq!(answered.matches("HTTP/1.1 503").count(), 1);
+    }
+
+    #[test]
     fn reads_bodies_chunked_and_by_length_within_the_limit() {
         let mut chunked = Headers::new();
         chunked.add("transfer-encoding", "chunked");
