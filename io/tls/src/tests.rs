@@ -298,11 +298,6 @@ fn pkcs8_and_sec1_keys_load_and_sign_for_their_certificates() {
     assert!(ed25519_leaf.public_key.verifies_certificate_verify(ed25519.scheme(), b"hi", &ed25519.sign(b"hi")));
 }
 
-#[test]
-fn base64_round_trips() {
-    assert_eq!(pem::base64_decode(&pem::base64_encode(b"abcde")).unwrap(), b"abcde".to_vec());
-}
-
 fn plaintext_handshake_record(record_version_minor: u8, message: Vec<u8>) -> Vec<u8> {
     let mut record = vec![HANDSHAKE, 3, record_version_minor];
     record.extend_from_slice(&(message.len() as u16).to_be_bytes());

@@ -145,7 +145,7 @@ fn write_field(field: &Field, value: &Value, output: &mut Message) -> Result<(),
         }
         Kind::Bytes => {
             let text = expect_string(value)?;
-            let bytes = if field.json == JsonForm::HexBytes { hex::decode(text).ok_or(Error::Malformed("id is not hex"))? } else { decode_base64(text)? };
+            let bytes = if field.json == JsonForm::HexBytes { hex::decode(text).ok_or(Error::Malformed("id is not hex"))? } else { base64::decode(text).ok_or(BAD_BASE64)? };
             output.bytes(field.number, &bytes);
         }
         Kind::Message(MessageType::KeyValue) => {
@@ -214,7 +214,7 @@ fn any_value(value: &Value, depth: usize) -> Result<Message, Error> {
             output.message(number, &list);
         }
         _ => {
-            output.bytes(any_value::BYTES, &decode_base64(expect_string(member)?)?);
+            output.bytes(any_value::BYTES, &base64::decode(expect_string(member)?).ok_or(BAD_BASE64)?);
         }
     }
     Ok(output)
@@ -359,39 +359,6 @@ fn enum_value(enum_type: EnumType, name: &str) -> Option<i64> {
         EnumType::SeverityNumber => return severity_number(name),
     };
     names.iter().position(|candidate| *candidate == name).map(|index| index as i64)
-}
-
-fn base64_digit(byte: u8) -> Option<u8> {
-    match byte {
-        b'A'..=b'Z' => Some(byte - b'A'),
-        b'a'..=b'z' => Some(byte - b'a' + 26),
-        b'0'..=b'9' => Some(byte - b'0' + 52),
-        b'+' | b'-' => Some(62),
-        b'/' | b'_' => Some(63),
-        _ => None,
-    }
-}
-
-fn decode_base64(text: &str) -> Result<Vec<u8>, Error> {
-    let unpadded = text.trim_end_matches('=').as_bytes();
-    let padding = text.len() - unpadded.len();
-    if padding > 2 || (padding > 0 && text.len() % 4 != 0) || unpadded.len() % 4 == 1 {
-        return Err(BAD_BASE64);
-    }
-    let mut bytes = Vec::with_capacity(unpadded.len() * 3 / 4);
-    let mut accumulator: u32 = 0;
-    let mut pending_bits = 0;
-    for &character in unpadded {
-        let digit = base64_digit(character).ok_or(BAD_BASE64)?;
-        accumulator = (accumulator << 6) | digit as u32;
-        pending_bits += 6;
-        if pending_bits >= 8 {
-            pending_bits -= 8;
-            bytes.push((accumulator >> pending_bits) as u8);
-            accumulator &= (1 << pending_bits) - 1;
-        }
-    }
-    Ok(bytes)
 }
 
 #[cfg(test)]

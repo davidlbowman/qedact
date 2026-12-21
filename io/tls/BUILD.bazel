@@ -5,6 +5,7 @@ rattle_library(
     const_eval = True,
     visibility = ["//visibility:public"],
     deps = [
+        "//io/base64",
         "//io/crypto",
         "//io/hex",
         "//io/tls/frame",
