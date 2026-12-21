@@ -7,6 +7,7 @@ mod parse;
 mod simplify;
 mod vm;
 
+pub use class::is_space;
 pub use parse::Flags;
 
 use std::cell::RefCell;

@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use regex::Regex;
+use regex::{is_space, Regex};
 
 use crate::Hit;
 
@@ -181,23 +181,6 @@ fn push_splitting_contraction(word: &str, start: usize, spans: &mut Vec<(usize, 
         }
     }
     spans.push((start, start + word.len()));
-}
-
-fn is_space(character: char) -> bool {
-    matches!(
-        character,
-        '\t'..='\r'
-            | '\u{1c}'..='\u{20}'
-            | '\u{85}'
-            | '\u{a0}'
-            | '\u{1680}'
-            | '\u{2000}'..='\u{200a}'
-            | '\u{2028}'
-            | '\u{2029}'
-            | '\u{202f}'
-            | '\u{205f}'
-            | '\u{3000}'
-    )
 }
 
 fn is_punctuation(character: char) -> bool {
