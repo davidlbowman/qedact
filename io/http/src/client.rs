@@ -61,7 +61,7 @@ impl Url {
 #[derive(Clone, Debug, Default)]
 pub struct TlsSettings {
     pub ca_file: Option<String>,
-    pub client_cert: Option<(String, String)>,
+    pub client_certificate: Option<(String, String)>,
     pub server_name: Option<String>,
     pub alpn: Vec<Vec<u8>>,
 }
@@ -70,7 +70,7 @@ impl TlsSettings {
     pub fn client_config(&self) -> Result<ClientConfig, String> {
         let path = self.ca_file.as_deref().unwrap_or(DEFAULT_CA_FILE);
         let mut config = ClientConfig::new(Arc::new(RootStore::from_pem_file(path).map_err(|error| error.to_string())?));
-        if let Some((chain, key)) = &self.client_cert {
+        if let Some((chain, key)) = &self.client_certificate {
             config.client_certificate = Some(CertifiedKey::from_pem_files(chain, key).map_err(|error| error.to_string())?);
         }
         config.alpn = if self.alpn.is_empty() { vec![b"http/1.1".to_vec()] } else { self.alpn.clone() };

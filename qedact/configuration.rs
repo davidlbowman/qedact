@@ -123,7 +123,7 @@ fn upstream_client(url: &Url) -> Result<Client, String> {
     }
     let tls_settings = http::TlsSettings {
         ca_file: Some(settings::text_or("QEDACT_CA_FILE", http::DEFAULT_CA_FILE)),
-        client_cert: settings::pair("QEDACT_UPSTREAM_CERT", "QEDACT_UPSTREAM_KEY")?,
+        client_certificate: settings::pair("QEDACT_UPSTREAM_CERT", "QEDACT_UPSTREAM_KEY")?,
         server_name: None,
         alpn: Vec::new(),
     };
