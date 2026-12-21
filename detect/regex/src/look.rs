@@ -1,36 +1,26 @@
-//! Zero-width assertions: anchors, word boundaries and lookarounds.
-//!
-//! A lookaround with a program of its own is decided for every position of the text at once, by
-//! one sweep of an NFA simulation in linear time: a lookbehind's program runs forwards from each
-//! position, and marks where it can end; a lookahead's runs backwards, and marks where it can start.
-//! A sweep happens only when a search first needs that lookaround, and its result is kept for the
-//! rest of the search.
-
-use crate::ast::Look;
+use crate::ast::Assertion;
 use crate::class::{is_word, Class};
-use crate::compile::{Compiled, Inst, Program};
+use crate::compile::{Compiled, Instruction, Program};
 
-/// The character that starts at byte `at`, and its length. `text` is UTF-8.
 pub fn char_at(text: &[u8], at: usize) -> Option<(char, usize)> {
-    let b0 = *text.get(at)? as u32;
-    if b0 < 0x80 {
-        return Some((b0 as u8 as char, 1));
+    let lead_byte = *text.get(at)? as u32;
+    if lead_byte < 0x80 {
+        return Some((lead_byte as u8 as char, 1));
     }
-    let (len, init) = if b0 < 0xE0 {
-        (2, b0 & 0x1F)
-    } else if b0 < 0xF0 {
-        (3, b0 & 0x0F)
+    let (length, lead_bits) = if lead_byte < 0xE0 {
+        (2, lead_byte & 0x1F)
+    } else if lead_byte < 0xF0 {
+        (3, lead_byte & 0x0F)
     } else {
-        (4, b0 & 0x07)
+        (4, lead_byte & 0x07)
     };
-    let mut v = init;
-    for k in 1..len {
-        v = (v << 6) | (*text.get(at + k)? as u32 & 0x3F);
+    let mut code = lead_bits;
+    for continuation in 1..length {
+        code = (code << 6) | (*text.get(at + continuation)? as u32 & 0x3F);
     }
-    Some((char::from_u32(v).unwrap_or('\u{fffd}'), len))
+    Some((char::from_u32(code).unwrap_or('\u{fffd}'), length))
 }
 
-/// The character that ends at byte `at`, and its length.
 pub fn char_before(text: &[u8], at: usize) -> Option<(char, usize)> {
     if at == 0 || at > text.len() {
         return None;
@@ -39,197 +29,186 @@ pub fn char_before(text: &[u8], at: usize) -> Option<(char, usize)> {
     while start > 0 && at - start < 4 && text[start] & 0xC0 == 0x80 {
         start -= 1;
     }
-    char_at(text, start).map(|(c, _)| (c, at - start))
+    char_at(text, start).map(|(character, _)| (character, at - start))
 }
 
-pub fn look_holds(look: Look, text: &[u8], at: usize) -> bool {
-    let len = text.len();
-    match look {
-        Look::Start => at == 0,
-        Look::End => at == len,
-        Look::LineStart => at == 0 || text[at - 1] == b'\n',
-        Look::LineEnd => at == len || text[at] == b'\n',
-        Look::EndOrFinalNewline => at == len || (at + 1 == len && text[at] == b'\n'),
-        Look::Word | Look::NotWord => {
-            let before = char_before(text, at).map(|(c, _)| is_word(c)).unwrap_or(false);
-            let after = char_at(text, at).map(|(c, _)| is_word(c)).unwrap_or(false);
-            (before != after) == (look == Look::Word)
+pub fn assertion_holds(assertion: Assertion, text: &[u8], at: usize) -> bool {
+    let length = text.len();
+    match assertion {
+        Assertion::TextStart => at == 0,
+        Assertion::TextEnd => at == length,
+        Assertion::LineStart => at == 0 || text[at - 1] == b'\n',
+        Assertion::LineEnd => at == length || text[at] == b'\n',
+        Assertion::TextEndOrFinalNewline => at == length || (at + 1 == length && text[at] == b'\n'),
+        Assertion::WordBoundary | Assertion::NotWordBoundary => {
+            let word_before = char_before(text, at).map(|(character, _)| is_word(character)).unwrap_or(false);
+            let word_after = char_at(text, at).map(|(character, _)| is_word(character)).unwrap_or(false);
+            (word_before != word_after) == (assertion == Assertion::WordBoundary)
         }
     }
 }
 
-/// Whether the character after `at` (or before it) is in `class`.
-pub fn class_holds(class: &Class, ahead: bool, text: &[u8], at: usize) -> bool {
-    let c = if ahead { char_at(text, at) } else { char_before(text, at) };
-    c.map(|(c, _)| class.matches(c)).unwrap_or(false)
+pub fn neighbour_in_class(class: &Class, ahead: bool, text: &[u8], at: usize) -> bool {
+    let neighbour = if ahead { char_at(text, at) } else { char_before(text, at) };
+    neighbour.map(|(character, _)| class.matches(character)).unwrap_or(false)
 }
 
-/// The lookarounds decided so far in a search: for each, whether it holds at each byte.
-pub struct Arounds {
-    marks: Vec<Option<Vec<bool>>>,
+pub struct Lookarounds {
+    holds_at_each_byte: Vec<Option<Vec<bool>>>,
 }
 
-impl Arounds {
-    pub fn new() -> Arounds {
-        Arounds { marks: Vec::new() }
+impl Lookarounds {
+    pub fn new() -> Lookarounds {
+        Lookarounds { holds_at_each_byte: Vec::new() }
     }
 
-    /// Forgets what was decided, for a new text.
-    pub fn reset(&mut self, count: usize) {
-        self.marks.clear();
-        self.marks.resize(count, None);
+    pub fn forget(&mut self, lookaround_count: usize) {
+        self.holds_at_each_byte.clear();
+        self.holds_at_each_byte.resize(lookaround_count, None);
     }
 
-    /// Whether lookaround `index` (not negated) holds at `at`, sweeping the text if need be.
     pub fn holds(&mut self, compiled: &Compiled, text: &[u8], index: usize, at: usize) -> bool {
         self.decide(compiled, text, index);
-        match &self.marks[index] {
-            Some(marks) => marks[at],
-            None => false,
-        }
+        self.decided_holds(index, at)
     }
 
     fn decide(&mut self, compiled: &Compiled, text: &[u8], index: usize) {
-        if self.marks[index].is_some() {
+        if self.holds_at_each_byte[index].is_some() {
             return;
         }
-        let around = &compiled.arounds[index];
-        for &inner in &around.uses {
-            self.decide(compiled, text, inner);
+        let lookaround = &compiled.lookarounds[index];
+        for &nested in &lookaround.nested_lookarounds {
+            self.decide(compiled, text, nested);
         }
-        let marks = sweep(&around.program, around.ahead, text, self);
-        self.marks[index] = Some(marks);
+        let holds = sweep(&lookaround.program, lookaround.ahead, text, self);
+        self.holds_at_each_byte[index] = Some(holds);
     }
 
-    /// What a decided lookaround gives at `at`.
-    fn decided(&self, index: usize, at: usize) -> bool {
-        match &self.marks[index] {
-            Some(marks) => marks[at],
+    fn decided_holds(&self, index: usize, at: usize) -> bool {
+        match &self.holds_at_each_byte[index] {
+            Some(holds) => holds[at],
             None => false,
         }
     }
 }
 
-/// A set of program counters, in insertion order, cleared in constant time.
 pub struct SparseSet {
     dense: Vec<usize>,
     sparse: Vec<usize>,
-    len: usize,
+    length: usize,
 }
 
 impl SparseSet {
     pub fn new() -> SparseSet {
-        SparseSet { dense: Vec::new(), sparse: Vec::new(), len: 0 }
+        SparseSet { dense: Vec::new(), sparse: Vec::new(), length: 0 }
     }
 
-    /// Empties the set, and makes room for counters below `size`.
-    pub fn reset(&mut self, size: usize) {
-        if self.sparse.len() < size {
-            self.sparse.resize(size, 0);
-            self.dense.resize(size, 0);
+    pub fn clear_with_capacity(&mut self, capacity: usize) {
+        if self.sparse.len() < capacity {
+            self.sparse.resize(capacity, 0);
+            self.dense.resize(capacity, 0);
         }
-        self.len = 0;
+        self.length = 0;
     }
 
-    pub fn contains(&self, pc: usize) -> bool {
-        let i = self.sparse[pc];
-        i < self.len && self.dense[i] == pc
+    pub fn contains(&self, value: usize) -> bool {
+        let slot = self.sparse[value];
+        slot < self.length && self.dense[slot] == value
     }
 
-    /// Adds `pc`, which must not be in the set yet.
-    pub fn insert(&mut self, pc: usize) {
-        self.dense[self.len] = pc;
-        self.sparse[pc] = self.len;
-        self.len += 1;
+    pub fn insert(&mut self, value: usize) {
+        self.dense[self.length] = value;
+        self.sparse[value] = self.length;
+        self.length += 1;
     }
 
     pub fn len(&self) -> usize {
-        self.len
+        self.length
     }
 
-    pub fn get(&self, i: usize) -> usize {
-        self.dense[i]
+    pub fn is_empty(&self) -> bool {
+        self.length == 0
+    }
+
+    pub fn get(&self, position: usize) -> usize {
+        self.dense[position]
     }
 }
 
-/// Marks each position where `program` can start (if `backwards`) or end a match.
-fn sweep(program: &Program, backwards: bool, text: &[u8], arounds: &Arounds) -> Vec<bool> {
-    let size = program.insts.len();
-    let mut marks = vec![false; text.len() + 1];
+fn sweep(program: &Program, backwards: bool, text: &[u8], lookarounds: &Lookarounds) -> Vec<bool> {
+    let capacity = program.instructions.len();
+    let mut holds = vec![false; text.len() + 1];
     let mut current = SparseSet::new();
     let mut next = SparseSet::new();
-    current.reset(size);
-    next.reset(size);
-    let mut stack = Vec::new();
+    current.clear_with_capacity(capacity);
+    next.clear_with_capacity(capacity);
+    let mut pending = Vec::new();
     let mut at = if backwards { text.len() } else { 0 };
     loop {
-        follow(program, arounds, text, &mut current, &mut stack, 0, at);
+        add_thread(program, lookarounds, text, &mut current, &mut pending, 0, at);
         let step = if backwards { char_before(text, at) } else { char_at(text, at) };
-        next.reset(size);
-        for i in 0..current.len() {
-            let pc = current.get(i);
-            let moves = match program.insts[pc] {
-                Inst::Match => {
-                    marks[at] = true;
+        next.clear_with_capacity(capacity);
+        for position in 0..current.len() {
+            let index = current.get(position);
+            let consumes_step = match program.instructions[index] {
+                Instruction::Match => {
+                    holds[at] = true;
                     false
                 }
-                Inst::Char(c) => step.map(|(s, _)| s == c).unwrap_or(false),
-                Inst::Class(k) => step.map(|(s, _)| program.classes[k].matches(s)).unwrap_or(false),
+                Instruction::Char(expected) => step.map(|(character, _)| character == expected).unwrap_or(false),
+                Instruction::Class(class) => step.map(|(character, _)| program.classes[class].matches(character)).unwrap_or(false),
                 _ => false,
             };
-            if moves {
-                if let Some((_, len)) = step {
-                    let to = if backwards { at - len } else { at + len };
-                    follow(program, arounds, text, &mut next, &mut stack, pc + 1, to);
-                }
+            if let (true, Some((_, length))) = (consumes_step, step) {
+                let to = if backwards { at - length } else { at + length };
+                add_thread(program, lookarounds, text, &mut next, &mut pending, index + 1, to);
             }
         }
-        let Some((_, len)) = step else { break };
-        at = if backwards { at - len } else { at + len };
+        let Some((_, length)) = step else { break };
+        at = if backwards { at - length } else { at + length };
         std::mem::swap(&mut current, &mut next);
     }
-    marks
+    holds
 }
 
-/// Adds `pc` and what it leads to without consuming text, at position `at`.
-fn follow(
+fn add_thread(
     program: &Program,
-    arounds: &Arounds,
+    lookarounds: &Lookarounds,
     text: &[u8],
-    set: &mut SparseSet,
-    stack: &mut Vec<usize>,
-    pc: usize,
+    threads: &mut SparseSet,
+    pending: &mut Vec<usize>,
+    start: usize,
     at: usize,
 ) {
-    stack.push(pc);
-    while let Some(pc) = stack.pop() {
-        if set.contains(pc) {
+    pending.push(start);
+    while let Some(index) = pending.pop() {
+        if threads.contains(index) {
             continue;
         }
-        set.insert(pc);
-        match program.insts[pc] {
-            Inst::Jump(t) => stack.push(t),
-            Inst::Split(a, b) => {
-                stack.push(b);
-                stack.push(a);
+        threads.insert(index);
+        match program.instructions[index] {
+            Instruction::Jump(target) => pending.push(target),
+            Instruction::Split { preferred, other } => {
+                pending.push(other);
+                pending.push(preferred);
             }
-            Inst::Save(_) => stack.push(pc + 1),
-            Inst::Look(look) => {
-                if look_holds(look, text, at) {
-                    stack.push(pc + 1);
+            Instruction::SaveSlot(_) => pending.push(index + 1),
+            Instruction::Assertion(assertion) => {
+                if assertion_holds(assertion, text, at) {
+                    pending.push(index + 1);
                 }
             }
-            Inst::LookClass { ahead, negated, class } => {
-                if class_holds(&program.classes[class], ahead, text, at) != negated {
-                    stack.push(pc + 1);
+            Instruction::NeighbourInClass { ahead, negated, class } => {
+                if neighbour_in_class(&program.classes[class], ahead, text, at) != negated {
+                    pending.push(index + 1);
                 }
             }
-            Inst::Around { index, negated } => {
-                if arounds.decided(index, at) != negated {
-                    stack.push(pc + 1);
+            Instruction::Lookaround { index: lookaround, negated } => {
+                if lookarounds.decided_holds(lookaround, at) != negated {
+                    pending.push(index + 1);
                 }
             }
-            Inst::Char(_) | Inst::Class(_) | Inst::Match => {}
+            Instruction::Char(_) | Instruction::Class(_) | Instruction::Match => {}
         }
     }
 }

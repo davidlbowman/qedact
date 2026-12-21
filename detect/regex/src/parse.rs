@@ -1,18 +1,10 @@
-//! Python's regular-expression syntax, parsed into a [`Node`] tree.
-//!
-//! Inline flags `(?ims)` hold to the end of the group they are in, and `(?i:...)` or `(?-i:...)`
-//! scope them. Backreferences, conditionals, possessive quantifiers and verbose mode are refused.
-
-use crate::ast::{Look, Node};
-use crate::class::{Class, Perl};
+use crate::ast::{Assertion, Node};
+use crate::class::{Class, PerlClass};
 use crate::Error;
 
-/// How deeply groups may nest, so that a hostile pattern can't exhaust the stack.
-const MAX_DEPTH: usize = 128;
-/// The largest count in `{m,n}`.
-const MAX_REPEAT: u32 = 10_000;
+const MAX_GROUP_DEPTH: usize = 128;
+const MAX_REPEAT_COUNT: u32 = 10_000;
 
-/// The flags of Python's `re`: `re.I`, `re.M` and `re.S`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Flags {
     pub ignore_case: bool,
@@ -20,263 +12,247 @@ pub struct Flags {
     pub dot_all: bool,
 }
 
-/// Parses `pattern`, and gives its tree and how many capturing groups it has.
 pub fn parse(pattern: &str, flags: Flags) -> Result<(Node, usize), Error> {
-    let mut p = Parser { pattern, chars: pattern.char_indices().collect(), i: 0, flags, captures: 0, depth: 0 };
-    let node = p.alternation()?;
-    if p.i < p.chars.len() {
-        return Err(p.error("unbalanced parenthesis"));
+    let mut parser = Parser { pattern, chars: pattern.char_indices().collect(), cursor: 0, flags, capture_count: 0, depth: 0 };
+    let node = parser.alternation()?;
+    if parser.cursor < parser.chars.len() {
+        return Err(parser.error("unbalanced parenthesis"));
     }
-    Ok((node, p.captures))
+    Ok((node, parser.capture_count))
 }
 
-/// One element of a `[...]` set.
-enum Item {
+enum SetItem {
     Char(char),
-    Perl(Perl),
+    Perl(PerlClass),
 }
 
 struct Parser<'a> {
     pattern: &'a str,
     chars: Vec<(usize, char)>,
-    i: usize,
+    cursor: usize,
     flags: Flags,
-    captures: usize,
+    capture_count: usize,
     depth: usize,
 }
 
 impl<'a> Parser<'a> {
-    fn at(&self) -> usize {
-        if self.i < self.chars.len() { self.chars[self.i].0 } else { self.pattern.len() }
+    fn byte_offset(&self) -> usize {
+        if self.cursor < self.chars.len() { self.chars[self.cursor].0 } else { self.pattern.len() }
     }
 
     fn error(&self, reason: &str) -> Error {
-        Error { at: self.at(), reason: reason.to_string() }
+        Error { at: self.byte_offset(), reason: reason.to_string() }
+    }
+
+    fn error_at(&mut self, cursor: usize, reason: &str) -> Error {
+        self.cursor = cursor;
+        self.error(reason)
     }
 
     fn peek(&self) -> Option<char> {
-        self.chars.get(self.i).map(|&(_, c)| c)
+        self.peek_ahead(0)
     }
 
-    fn peek_at(&self, ahead: usize) -> Option<char> {
-        self.chars.get(self.i + ahead).map(|&(_, c)| c)
+    fn peek_ahead(&self, distance: usize) -> Option<char> {
+        self.chars.get(self.cursor + distance).map(|&(_, character)| character)
     }
 
     fn next(&mut self) -> Option<char> {
-        let c = self.peek()?;
-        self.i += 1;
-        Some(c)
+        let character = self.peek()?;
+        self.cursor += 1;
+        Some(character)
     }
 
-    fn eat(&mut self, c: char) -> bool {
-        if self.peek() == Some(c) {
-            self.i += 1;
+    fn eat(&mut self, expected: char) -> bool {
+        if self.peek() == Some(expected) {
+            self.cursor += 1;
             true
         } else {
             false
         }
     }
 
-    fn literal(&self, c: char) -> Node {
-        if self.flags.ignore_case && c.is_ascii_alphabetic() {
-            Node::Class(Class::of_char(c, true))
+    fn literal(&self, character: char) -> Node {
+        if self.flags.ignore_case && character.is_ascii_alphabetic() {
+            Node::Class(Class::of_char(character, true))
         } else {
-            Node::Char(c)
+            Node::Char(character)
         }
     }
 
-    fn perl(&self, perl: Perl) -> Node {
-        Node::Class(Class::new(Vec::new(), vec![perl], false, false))
+    fn perl_class(&self, class: PerlClass) -> Node {
+        Node::Class(Class::new(Vec::new(), vec![class], false, false))
     }
 
-    /// `a|b|...`, up to a `)` or the end.
     fn alternation(&mut self) -> Result<Node, Error> {
         let mut branches = vec![self.concatenation()?];
         while self.eat('|') {
             branches.push(self.concatenation()?);
         }
-        Ok(if branches.len() == 1 { branches.pop().unwrap_or(Node::Empty) } else { Node::Alt(branches) })
+        Ok(if branches.len() == 1 { branches.pop().unwrap_or(Node::Empty) } else { Node::Alternation(branches) })
     }
 
     fn concatenation(&mut self) -> Result<Node, Error> {
         let mut items = Vec::new();
-        loop {
-            match self.peek() {
-                None | Some('|') | Some(')') => break,
-                _ => {}
-            }
+        while !matches!(self.peek(), None | Some('|') | Some(')')) {
             let Some(atom) = self.atom()? else { continue };
-            items.push(self.quantified(atom)?);
+            items.push(self.repetition_of(atom)?);
         }
         Ok(match items.len() {
             0 => Node::Empty,
             1 => items.pop().unwrap_or(Node::Empty),
-            _ => Node::Concat(items),
+            _ => Node::Concatenation(items),
         })
     }
 
-    /// One atom, or `None` for a group that only sets flags or holds a comment.
     fn atom(&mut self) -> Result<Option<Node>, Error> {
-        let start = self.i;
-        let Some(c) = self.next() else { return Ok(None) };
-        let node = match c {
+        let start = self.cursor;
+        let Some(character) = self.next() else { return Ok(None) };
+        let node = match character {
             '(' => return self.group(),
-            '[' => self.class()?,
+            '[' => self.set()?,
             '.' => Node::Class(Class::any(self.flags.dot_all)),
-            '^' => Node::Look(if self.flags.multi_line { Look::LineStart } else { Look::Start }),
-            '$' => Node::Look(if self.flags.multi_line { Look::LineEnd } else { Look::EndOrFinalNewline }),
+            '^' => Node::Assertion(if self.flags.multi_line { Assertion::LineStart } else { Assertion::TextStart }),
+            '$' => Node::Assertion(if self.flags.multi_line { Assertion::LineEnd } else { Assertion::TextEndOrFinalNewline }),
             '\\' => self.escape()?,
-            '*' | '+' | '?' => {
-                self.i = start;
-                return Err(self.error("nothing to repeat"));
-            }
+            '*' | '+' | '?' => return Err(self.error_at(start, "nothing to repeat")),
             '{' => {
-                self.i = start;
-                if self.braces()?.is_some() {
-                    self.i = start;
-                    return Err(self.error("nothing to repeat"));
+                self.cursor = start;
+                if self.counted_repetition()?.is_some() {
+                    return Err(self.error_at(start, "nothing to repeat"));
                 }
-                self.i = start + 1;
+                self.cursor = start + 1;
                 Node::Char('{')
             }
-            c => self.literal(c),
+            other => self.literal(other),
         };
         Ok(Some(node))
     }
 
-    /// The quantifiers after an atom, if any.
-    fn quantified(&mut self, atom: Node) -> Result<Node, Error> {
-        let start = self.i;
+    fn repetition_of(&mut self, atom: Node) -> Result<Node, Error> {
+        let start = self.cursor;
         let (min, max) = match self.peek() {
             Some('*') => {
-                self.i += 1;
+                self.cursor += 1;
                 (0, None)
             }
             Some('+') => {
-                self.i += 1;
+                self.cursor += 1;
                 (1, None)
             }
             Some('?') => {
-                self.i += 1;
+                self.cursor += 1;
                 (0, Some(1))
             }
-            Some('{') => match self.braces()? {
+            Some('{') => match self.counted_repetition()? {
                 Some(bounds) => bounds,
                 None => {
-                    self.i = start;
+                    self.cursor = start;
                     return Ok(atom);
                 }
             },
             _ => return Ok(atom),
         };
-        if let Node::Look(_) = atom {
-            self.i = start;
-            return Err(self.error("nothing to repeat"));
+        if let Node::Assertion(_) = atom {
+            return Err(self.error_at(start, "nothing to repeat"));
         }
         let greedy = !self.eat('?');
         if self.peek() == Some('+') {
             return Err(self.error("possessive quantifiers are not supported"));
         }
-        let here = self.i;
-        let again = match self.peek() {
+        let after_quantifier = self.cursor;
+        let repeated_again = match self.peek() {
             Some('*') | Some('+') | Some('?') => true,
-            Some('{') => self.braces()?.is_some(),
+            Some('{') => self.counted_repetition()?.is_some(),
             _ => false,
         };
-        self.i = here;
-        if again {
+        self.cursor = after_quantifier;
+        if repeated_again {
             return Err(self.error("multiple repeat"));
         }
-        Ok(Node::Repeat { node: Box::new(atom), min, max, greedy })
+        Ok(Node::Repetition { node: Box::new(atom), min, max, greedy })
     }
 
-    /// `{m}`, `{m,}`, `{,n}` or `{m,n}` at the cursor. Anything else is a literal `{`, and gives
-    /// `None` with the cursor moved.
-    fn braces(&mut self) -> Result<Option<(u32, Option<u32>)>, Error> {
-        let start = self.i;
-        self.i += 1;
+    fn counted_repetition(&mut self) -> Result<Option<(u32, Option<u32>)>, Error> {
+        let start = self.cursor;
+        self.cursor += 1;
         if self.peek() == Some('}') {
             return Ok(None);
         }
-        let lo = self.digits()?;
-        let hi = if self.eat(',') { self.digits()? } else { lo };
+        let low = self.repeat_count()?;
+        let high = if self.eat(',') { self.repeat_count()? } else { low };
         if !self.eat('}') {
             return Ok(None);
         }
-        let min = lo.unwrap_or(0);
-        if let Some(max) = hi {
+        let min = low.unwrap_or(0);
+        if let Some(max) = high {
             if max < min {
-                self.i = start;
-                return Err(self.error("min repeat greater than max repeat"));
+                return Err(self.error_at(start, "min repeat greater than max repeat"));
             }
         }
-        Ok(Some((min, hi)))
+        Ok(Some((min, high)))
     }
 
-    fn digits(&mut self) -> Result<Option<u32>, Error> {
-        let mut value: Option<u32> = None;
-        while let Some(d) = self.peek().and_then(|c| c.to_digit(10)) {
-            let v = value.unwrap_or(0).saturating_mul(10).saturating_add(d);
-            if v > MAX_REPEAT {
+    fn repeat_count(&mut self) -> Result<Option<u32>, Error> {
+        let mut count: Option<u32> = None;
+        while let Some(digit) = self.peek().and_then(|character| character.to_digit(10)) {
+            let value = count.unwrap_or(0).saturating_mul(10).saturating_add(digit);
+            if value > MAX_REPEAT_COUNT {
                 return Err(self.error("repeat count is too large"));
             }
-            value = Some(v);
-            self.i += 1;
+            count = Some(value);
+            self.cursor += 1;
         }
-        Ok(value)
+        Ok(count)
     }
 
-    /// What follows `(`.
     fn group(&mut self) -> Result<Option<Node>, Error> {
         self.depth += 1;
-        if self.depth > MAX_DEPTH {
+        if self.depth > MAX_GROUP_DEPTH {
             return Err(self.error("groups nest too deeply"));
         }
-        let saved = self.flags;
-        let node = self.group_body();
-        if !matches!(node, Ok(None)) {
-            // Only a group that just sets flags leaves them set, until its own group ends.
-            self.flags = saved;
+        let flags_outside = self.flags;
+        let group = self.group_after_parenthesis();
+        let only_sets_flags = matches!(group, Ok(None));
+        if !only_sets_flags {
+            self.flags = flags_outside;
         }
         self.depth -= 1;
-        node
+        group
     }
 
-    fn group_body(&mut self) -> Result<Option<Node>, Error> {
+    fn group_after_parenthesis(&mut self) -> Result<Option<Node>, Error> {
         if !self.eat('?') {
-            self.captures += 1;
-            let index = self.captures;
-            let inner = self.closed()?;
-            return Ok(Some(Node::Capture(index, Box::new(inner))));
+            return self.capture().map(Some);
         }
-        let c = self.peek();
-        match c {
+        let kind = self.peek();
+        match kind {
             Some(':') => {
-                self.i += 1;
-                self.closed().map(Some)
+                self.cursor += 1;
+                self.group_contents().map(Some)
             }
             Some('=') | Some('!') => {
-                self.i += 1;
-                let inner = self.closed()?;
-                Ok(Some(Node::Around { node: Box::new(inner), ahead: true, negated: c == Some('!') }))
+                self.cursor += 1;
+                let node = self.group_contents()?;
+                Ok(Some(Node::Lookaround { node: Box::new(node), ahead: true, negated: kind == Some('!') }))
             }
-            Some('<') if matches!(self.peek_at(1), Some('=') | Some('!')) => {
-                let negated = self.peek_at(1) == Some('!');
-                self.i += 2;
-                let inner = self.closed()?;
-                Ok(Some(Node::Around { node: Box::new(inner), ahead: false, negated }))
+            Some('<') if matches!(self.peek_ahead(1), Some('=') | Some('!')) => {
+                let negated = self.peek_ahead(1) == Some('!');
+                self.cursor += 2;
+                let node = self.group_contents()?;
+                Ok(Some(Node::Lookaround { node: Box::new(node), ahead: false, negated }))
             }
-            Some('P') if self.peek_at(1) == Some('<') => {
-                self.i += 2;
-                self.named()
+            Some('P') if self.peek_ahead(1) == Some('<') => {
+                self.cursor += 2;
+                self.named_capture()
             }
             Some('<') => {
-                self.i += 1;
-                self.named()
+                self.cursor += 1;
+                self.named_capture()
             }
             Some('#') => {
-                while let Some(c) = self.next() {
-                    if c == ')' {
+                while let Some(character) = self.next() {
+                    if character == ')' {
                         return Ok(None);
                     }
                 }
@@ -288,206 +264,190 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// A named capturing group, after its `<`.
-    fn named(&mut self) -> Result<Option<Node>, Error> {
-        let mut empty = true;
+    fn capture(&mut self) -> Result<Node, Error> {
+        self.capture_count += 1;
+        let index = self.capture_count;
+        let node = self.group_contents()?;
+        Ok(Node::Capture { index, node: Box::new(node) })
+    }
+
+    fn named_capture(&mut self) -> Result<Option<Node>, Error> {
+        let mut name_is_empty = true;
         loop {
             match self.next() {
-                Some('>') if !empty => break,
-                Some(c) if c == '_' || c.is_alphanumeric() => empty = false,
+                Some('>') if !name_is_empty => break,
+                Some(character) if character == '_' || character.is_alphanumeric() => name_is_empty = false,
                 _ => return Err(self.error("bad character in group name")),
             }
         }
-        self.captures += 1;
-        let index = self.captures;
-        let inner = self.closed()?;
-        Ok(Some(Node::Capture(index, Box::new(inner))))
+        self.capture().map(Some)
     }
 
-    /// `(?flags)` or `(?flags-flags:...)`, after its `?`.
     fn flag_group(&mut self) -> Result<Option<Node>, Error> {
-        let mut on = true;
+        let mut turning_on = true;
         let mut flags = self.flags;
         loop {
-            let Some(c) = self.next() else { return Err(self.error("missing -, : or )")) };
-            match c {
-                'i' => flags.ignore_case = on,
-                'm' => flags.multi_line = on,
-                's' => flags.dot_all = on,
+            let Some(character) = self.next() else { return Err(self.error("missing -, : or )")) };
+            match character {
+                'i' => flags.ignore_case = turning_on,
+                'm' => flags.multi_line = turning_on,
+                's' => flags.dot_all = turning_on,
                 'u' => {}
-                '-' if on => on = false,
+                '-' if turning_on => turning_on = false,
                 ':' => {
-                    let saved = self.flags;
+                    let flags_outside = self.flags;
                     self.flags = flags;
-                    let inner = self.closed();
-                    self.flags = saved;
-                    return inner.map(Some);
+                    let node = self.group_contents();
+                    self.flags = flags_outside;
+                    return node.map(Some);
                 }
-                ')' if on => {
+                ')' if turning_on => {
                     self.flags = flags;
                     return Ok(None);
                 }
                 'a' | 'L' | 'x' => {
-                    self.i -= 1;
-                    return Err(self.error("this flag is not supported"));
+                    let flag = self.cursor - 1;
+                    return Err(self.error_at(flag, "this flag is not supported"));
                 }
                 _ => {
-                    self.i -= 1;
-                    return Err(self.error("unknown flag"));
+                    let flag = self.cursor - 1;
+                    return Err(self.error_at(flag, "unknown flag"));
                 }
             }
         }
     }
 
-    /// The alternation inside a group, and its `)`.
-    fn closed(&mut self) -> Result<Node, Error> {
-        let inner = self.alternation()?;
+    fn group_contents(&mut self) -> Result<Node, Error> {
+        let node = self.alternation()?;
         if !self.eat(')') {
             return Err(self.error("missing ), unterminated subpattern"));
         }
-        Ok(inner)
-    }
-
-    /// What follows `\`, outside a set.
-    fn escape(&mut self) -> Result<Node, Error> {
-        let Some(c) = self.peek() else { return Err(self.error("bad escape (end of pattern)")) };
-        let node = match c {
-            'd' => self.perl(Perl::Digit),
-            'D' => self.perl(Perl::NotDigit),
-            'w' => self.perl(Perl::Word),
-            'W' => self.perl(Perl::NotWord),
-            's' => self.perl(Perl::Space),
-            'S' => self.perl(Perl::NotSpace),
-            'b' => Node::Look(Look::Word),
-            'B' => Node::Look(Look::NotWord),
-            'A' => Node::Look(Look::Start),
-            'Z' => Node::Look(Look::End),
-            '1'..='9' => return Err(self.error("backreferences are not supported")),
-            _ => {
-                let c = self.escaped_char()?;
-                return Ok(self.literal(c));
-            }
-        };
-        self.i += 1;
         Ok(node)
     }
 
-    /// An escape that stands for one character, at the cursor, which is past the `\`.
+    fn escape(&mut self) -> Result<Node, Error> {
+        let Some(character) = self.peek() else { return Err(self.error("bad escape (end of pattern)")) };
+        let node = match character {
+            'd' => self.perl_class(PerlClass::Digit),
+            'D' => self.perl_class(PerlClass::NotDigit),
+            'w' => self.perl_class(PerlClass::Word),
+            'W' => self.perl_class(PerlClass::NotWord),
+            's' => self.perl_class(PerlClass::Space),
+            'S' => self.perl_class(PerlClass::NotSpace),
+            'b' => Node::Assertion(Assertion::WordBoundary),
+            'B' => Node::Assertion(Assertion::NotWordBoundary),
+            'A' => Node::Assertion(Assertion::TextStart),
+            'Z' => Node::Assertion(Assertion::TextEnd),
+            '1'..='9' => return Err(self.error("backreferences are not supported")),
+            _ => {
+                let escaped = self.escaped_char()?;
+                return Ok(self.literal(escaped));
+            }
+        };
+        self.cursor += 1;
+        Ok(node)
+    }
+
     fn escaped_char(&mut self) -> Result<char, Error> {
-        let start = self.i;
-        let Some(c) = self.next() else { return Err(self.error("bad escape (end of pattern)")) };
-        let value = match c {
+        let start = self.cursor;
+        let Some(character) = self.next() else { return Err(self.error("bad escape (end of pattern)")) };
+        let escaped = match character {
             'n' => '\n',
             't' => '\t',
             'r' => '\r',
             'f' => '\u{c}',
             'v' => '\u{b}',
             'a' => '\u{7}',
-            '0' => {
-                let mut v = 0u32;
-                let mut n = 0;
-                while n < 2 {
-                    match self.peek().and_then(|c| c.to_digit(8)) {
-                        Some(d) => {
-                            v = v * 8 + d;
-                            self.i += 1;
-                            n += 1;
-                        }
-                        None => break,
-                    }
-                }
-                char::from_u32(v).unwrap_or('\0')
-            }
-            'x' => self.hex(2, start)?,
-            'u' => self.hex(4, start)?,
-            'U' => self.hex(8, start)?,
-            c if c.is_ascii_alphanumeric() => {
-                self.i = start;
-                return Err(self.error("bad escape"));
-            }
-            c => c,
+            '0' => self.octal_after_zero(),
+            'x' => self.hex_char(2, start)?,
+            'u' => self.hex_char(4, start)?,
+            'U' => self.hex_char(8, start)?,
+            other if other.is_ascii_alphanumeric() => return Err(self.error_at(start, "bad escape")),
+            other => other,
         };
-        Ok(value)
+        Ok(escaped)
     }
 
-    fn hex(&mut self, count: usize, start: usize) -> Result<char, Error> {
-        let mut v = 0u32;
-        for _ in 0..count {
-            match self.next().and_then(|c| c.to_digit(16)) {
-                Some(d) => v = v.wrapping_mul(16).wrapping_add(d),
-                None => {
-                    self.i = start;
-                    return Err(self.error("incomplete escape"));
-                }
+    fn octal_after_zero(&mut self) -> char {
+        let mut value = 0u32;
+        for _ in 0..2 {
+            let Some(digit) = self.peek().and_then(|character| character.to_digit(8)) else { break };
+            value = value * 8 + digit;
+            self.cursor += 1;
+        }
+        char::from_u32(value).unwrap_or('\0')
+    }
+
+    fn hex_char(&mut self, digit_count: usize, start: usize) -> Result<char, Error> {
+        let mut value = 0u32;
+        for _ in 0..digit_count {
+            match self.next().and_then(|character| character.to_digit(16)) {
+                Some(digit) => value = value.wrapping_mul(16).wrapping_add(digit),
+                None => return Err(self.error_at(start, "incomplete escape")),
             }
         }
-        match char::from_u32(v) {
-            Some(c) => Ok(c),
-            None => {
-                self.i = start;
-                Err(self.error("bad escape: not a character"))
-            }
+        match char::from_u32(value) {
+            Some(character) => Ok(character),
+            None => Err(self.error_at(start, "bad escape: not a character")),
         }
     }
 
-    /// A set, after its `[`.
-    fn class(&mut self) -> Result<Node, Error> {
-        let start = self.i;
+    fn set(&mut self) -> Result<Node, Error> {
+        let start = self.cursor;
         let negated = self.eat('^');
         let mut ranges = Vec::new();
-        let mut perls = Vec::new();
-        let mut first = true;
+        let mut perl_classes = Vec::new();
+        let mut is_first_item = true;
         loop {
-            let Some(c) = self.next() else {
-                self.i = start;
-                return Err(self.error("unterminated character set"));
-            };
-            if c == ']' && !first {
+            let Some(character) = self.next() else { return Err(self.error_at(start, "unterminated character set")) };
+            if character == ']' && !is_first_item {
                 break;
             }
-            first = false;
-            let lo = if c == '\\' { self.class_escape()? } else { Item::Char(c) };
-            let lo = match lo {
-                Item::Perl(p) => {
-                    perls.push(p);
+            is_first_item = false;
+            let low = match self.set_item(character)? {
+                SetItem::Perl(class) => {
+                    perl_classes.push(class);
                     continue;
                 }
-                Item::Char(lo) => lo,
+                SetItem::Char(low) => low,
             };
-            if self.peek() == Some('-') && self.peek_at(1).is_some() && self.peek_at(1) != Some(']') {
-                self.i += 1;
-                let hi = match self.next() {
-                    Some('\\') => self.class_escape()?,
-                    Some(c) => Item::Char(c),
-                    None => Item::Char(lo),
-                };
-                match hi {
-                    Item::Char(hi) if hi >= lo => ranges.push((lo, hi)),
-                    _ => return Err(self.error("bad character range")),
-                }
-            } else {
-                ranges.push((lo, lo));
+            let starts_range = self.peek() == Some('-') && self.peek_ahead(1).is_some() && self.peek_ahead(1) != Some(']');
+            if !starts_range {
+                ranges.push((low, low));
+                continue;
+            }
+            self.cursor += 1;
+            let high = match self.next() {
+                Some(character) => self.set_item(character)?,
+                None => SetItem::Char(low),
+            };
+            match high {
+                SetItem::Char(high) if high >= low => ranges.push((low, high)),
+                _ => return Err(self.error("bad character range")),
             }
         }
-        Ok(Node::Class(Class::new(ranges, perls, negated, self.flags.ignore_case)))
+        Ok(Node::Class(Class::new(ranges, perl_classes, negated, self.flags.ignore_case)))
     }
 
-    /// What follows `\` inside a set.
-    fn class_escape(&mut self) -> Result<Item, Error> {
-        let perl = match self.peek() {
-            Some('d') => Perl::Digit,
-            Some('D') => Perl::NotDigit,
-            Some('w') => Perl::Word,
-            Some('W') => Perl::NotWord,
-            Some('s') => Perl::Space,
-            Some('S') => Perl::NotSpace,
+    fn set_item(&mut self, character: char) -> Result<SetItem, Error> {
+        if character == '\\' { self.set_escape() } else { Ok(SetItem::Char(character)) }
+    }
+
+    fn set_escape(&mut self) -> Result<SetItem, Error> {
+        let class = match self.peek() {
+            Some('d') => PerlClass::Digit,
+            Some('D') => PerlClass::NotDigit,
+            Some('w') => PerlClass::Word,
+            Some('W') => PerlClass::NotWord,
+            Some('s') => PerlClass::Space,
+            Some('S') => PerlClass::NotSpace,
             Some('b') => {
-                self.i += 1;
-                return Ok(Item::Char('\u{8}'));
+                self.cursor += 1;
+                return Ok(SetItem::Char('\u{8}'));
             }
-            _ => return Ok(Item::Char(self.escaped_char()?)),
+            _ => return Ok(SetItem::Char(self.escaped_char()?)),
         };
-        self.i += 1;
-        Ok(Item::Perl(perl))
+        self.cursor += 1;
+        Ok(SetItem::Perl(class))
     }
 }

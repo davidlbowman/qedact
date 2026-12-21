@@ -1,248 +1,233 @@
-//! A lazy DFA that finds where a search's Pike VM run can begin.
-//!
-//! It runs the program's NFA as sets of instructions, unanchored, and builds its states and their
-//! transitions on ASCII as it meets them. It reports the first position where any match ends,
-//! and the last position before it where no thread was under way: every match starts at or after
-//! that position, so the Pike VM, which knows priorities and captures, need only start there.
-//! Most of a text is thus read at a table lookup per byte.
-//!
-//! A state is a set of instructions waiting for the next character, with the kind of character
-//! before it, which is what anchors and word boundaries ask; they are decided once the next
-//! character is known. A test of the character before a position with a class, and a lookaround
-//! with a program of its own, are taken to hold: the DFA then finds more than there is, which
-//! keeps its answers sound but no longer exact, so the Pike VM must confirm a match. A program
-//! whose states grow past [`MAX_STATES`] gets no DFA, and non-ASCII characters are stepped
-//! without caching.
-
 use std::collections::HashMap;
 
-use crate::ast::Look;
+use crate::ast::Assertion;
 use crate::class::is_word;
-use crate::compile::{Inst, Program};
+use crate::compile::{Instruction, Program};
 use crate::look::{char_at, char_before, SparseSet};
 
 const MAX_STATES: usize = 4096;
-const UNKNOWN: u32 = u32::MAX;
-/// Flags of a transition: a match ends before its character, and its state has no threads.
-const MATCHED: u32 = 1;
-const IDLE: u32 = 2;
+const MAX_BYTE_CLASSES: usize = 128;
+const UNKNOWN_TRANSITION: u32 = u32::MAX;
+const MATCH_ENDS_BEFORE_CHAR: u32 = 1;
+const TARGET_HAS_NO_THREADS: u32 = 2;
+const TRANSITION_FLAG_BITS: u32 = 2;
 
-/// The kind of character before a position.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Kind {
+enum CharBefore {
     TextStart,
     Newline,
     Word,
     Other,
 }
 
-fn kind(c: char) -> Kind {
-    if c == '\n' {
-        Kind::Newline
-    } else if is_word(c) {
-        Kind::Word
-    } else {
-        Kind::Other
-    }
-}
-
-/// What follows a position.
-#[derive(Clone, Copy, PartialEq)]
-enum Next {
-    Char(char),
-    /// A newline that ends the text.
-    FinalNewline,
-    End,
-}
-
-impl Next {
-    fn char(self) -> Option<char> {
-        match self {
-            Next::Char(c) => Some(c),
-            Next::FinalNewline => Some('\n'),
-            Next::End => None,
+impl CharBefore {
+    fn of(character: char) -> CharBefore {
+        if character == '\n' {
+            CharBefore::Newline
+        } else if is_word(character) {
+            CharBefore::Word
+        } else {
+            CharBefore::Other
         }
     }
 }
 
-pub struct Dfa {
-    /// Whether the DFA decides every assertion, so that a match it finds is one.
-    pub exact: bool,
-    /// Each ASCII byte's class: bytes of a class are alike to every instruction.
-    classes: [u8; 128],
-    stride: usize,
-    /// A byte of each class.
-    representatives: Vec<char>,
-    states: Vec<(Vec<usize>, Kind)>,
-    ids: HashMap<(Vec<usize>, Kind), u32>,
-    /// `table[state * stride + class]`: the next state, shifted past the flags, or `UNKNOWN`.
-    table: Vec<u32>,
-    /// Whether a match ends at the end of the text, by state: unknown, no or yes.
-    at_end: Vec<u8>,
-    set: SparseSet,
-    stack: Vec<usize>,
+#[derive(Clone, Copy, PartialEq)]
+enum CharAfter {
+    Char(char),
+    FinalNewline,
+    TextEnd,
 }
 
-/// What a DFA run found.
+impl CharAfter {
+    fn char(self) -> Option<char> {
+        match self {
+            CharAfter::Char(character) => Some(character),
+            CharAfter::FinalNewline => Some('\n'),
+            CharAfter::TextEnd => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum MatchAtTextEnd {
+    Unknown,
+    No,
+    Yes,
+}
+
+type StateKey = (Vec<usize>, CharBefore);
+
+pub struct Dfa {
+    pub exact: bool,
+    byte_classes: [u8; 128],
+    byte_class_count: usize,
+    byte_class_representatives: Vec<char>,
+    states: Vec<StateKey>,
+    state_ids: HashMap<StateKey, u32>,
+    transitions: Vec<u32>,
+    match_at_text_end: Vec<MatchAtTextEnd>,
+    visited: SparseSet,
+    pending: Vec<usize>,
+}
+
 pub enum Found {
-    /// No match starts at or after the start.
     Nothing,
-    /// No match starts before the first position, and one that the DFA allows ends at the
-    /// second, the first such end.
-    From(usize, usize),
+    Candidate { earliest_start: usize, first_end: usize },
 }
 
 impl Dfa {
-    /// A DFA for the program, if it can have one: an anchored program needs none.
     pub fn new(program: &Program) -> Option<Dfa> {
-        if program.anchored {
+        if program.anchored_at_text_start {
             return None;
         }
-        let exact = !program.insts.iter().any(|i| matches!(i, Inst::LookClass { ahead: false, .. } | Inst::Around { .. }));
+        let decides_every_assertion = !program.instructions.iter().any(|instruction| {
+            matches!(instruction, Instruction::NeighbourInClass { ahead: false, .. } | Instruction::Lookaround { .. })
+        });
         let mut signatures: Vec<Vec<bool>> = Vec::new();
-        let mut classes = [0u8; 128];
-        let mut representatives = Vec::new();
-        for b in 0..128u8 {
-            let c = b as char;
-            let mut signature = vec![c == '\n', is_word(c)];
-            for inst in &program.insts {
-                match *inst {
-                    Inst::Char(x) => signature.push(x == c),
-                    Inst::Class(k) | Inst::LookClass { class: k, .. } => signature.push(program.classes[k].matches(c)),
-                    _ => {}
-                }
-            }
-            let id = match signatures.iter().position(|s| *s == signature) {
-                Some(id) => id,
+        let mut byte_classes = [0u8; 128];
+        let mut byte_class_representatives = Vec::new();
+        for byte in 0..128u8 {
+            let character = byte as char;
+            let signature = byte_signature(program, character);
+            let class = match signatures.iter().position(|known| *known == signature) {
+                Some(class) => class,
                 None => {
                     signatures.push(signature);
-                    representatives.push(c);
+                    byte_class_representatives.push(character);
                     signatures.len() - 1
                 }
             };
-            classes[b as usize] = id as u8;
+            byte_classes[byte as usize] = class as u8;
         }
-        if signatures.len() > 128 {
+        if signatures.len() > MAX_BYTE_CLASSES {
             return None;
         }
         Some(Dfa {
-            exact,
-            classes,
-            stride: representatives.len(),
-            representatives,
+            exact: decides_every_assertion,
+            byte_classes,
+            byte_class_count: byte_class_representatives.len(),
+            byte_class_representatives,
             states: Vec::new(),
-            ids: HashMap::new(),
-            table: Vec::new(),
-            at_end: Vec::new(),
-            set: SparseSet::new(),
-            stack: Vec::new(),
+            state_ids: HashMap::new(),
+            transitions: Vec::new(),
+            match_at_text_end: Vec::new(),
+            visited: SparseSet::new(),
+            pending: Vec::new(),
         })
     }
 
-    /// Finds the first match end at or after `start`, and where the Pike VM should begin; `None`
-    /// if the DFA gave up.
     pub fn find(&mut self, program: &Program, text: &[u8], start: usize) -> Option<Found> {
         let before = match char_before(text, start) {
-            Some((c, _)) => kind(c),
-            None => Kind::TextStart,
+            Some((character, _)) => CharBefore::of(character),
+            None => CharBefore::TextStart,
         };
-        let mut state = self.intern(Vec::new(), before)?;
-        let mut from = start;
+        let mut state = self.state_id(Vec::new(), before)?;
+        let mut earliest_start = start;
         let mut at = start;
-        let len = text.len();
-        while at < len {
-            let here = at;
-            let b = text[at];
-            let entry = if b < 0x80 && !(b == b'\n' && at + 1 == len) {
-                let slot = state as usize * self.stride + self.classes[b as usize] as usize;
-                let mut entry = self.table[slot];
-                if entry == UNKNOWN {
-                    let c = self.representatives[self.classes[b as usize] as usize];
-                    entry = self.step(program, state, Next::Char(c))?;
-                    self.table[slot] = entry;
-                }
+        let length = text.len();
+        while at < length {
+            let char_start = at;
+            let byte = text[at];
+            let is_cacheable_ascii = byte < 0x80 && !(byte == b'\n' && at + 1 == length);
+            let transition = if is_cacheable_ascii {
                 at += 1;
-                entry
+                self.cached_transition(program, state, byte)?
             } else {
-                let (c, n) = char_at(text, at)?;
-                let next = if c == '\n' { Next::FinalNewline } else { Next::Char(c) };
-                at += n;
-                self.step(program, state, next)?
+                let (character, character_length) = char_at(text, at)?;
+                let after = if character == '\n' { CharAfter::FinalNewline } else { CharAfter::Char(character) };
+                at += character_length;
+                self.transition(program, state, after)?
             };
-            if entry & MATCHED != 0 {
-                return Some(Found::From(from, here));
+            if transition & MATCH_ENDS_BEFORE_CHAR != 0 {
+                return Some(Found::Candidate { earliest_start, first_end: char_start });
             }
-            state = entry >> 2;
-            if entry & IDLE != 0 {
-                from = at;
+            state = transition >> TRANSITION_FLAG_BITS;
+            if transition & TARGET_HAS_NO_THREADS != 0 {
+                earliest_start = at;
             }
         }
-        let end = match self.at_end[state as usize] {
-            0 => {
-                let (_, matched) = self.close(program, state, Next::End);
-                let known = if matched { 2 } else { 1 };
-                self.at_end[state as usize] = known;
+        let matches_at_end = match self.match_at_text_end[state as usize] {
+            MatchAtTextEnd::Unknown => {
+                let (_, matched) = self.step(program, state, CharAfter::TextEnd);
+                let known = if matched { MatchAtTextEnd::Yes } else { MatchAtTextEnd::No };
+                self.match_at_text_end[state as usize] = known;
                 known
             }
             known => known,
         };
-        Some(if end == 2 { Found::From(from, len) } else { Found::Nothing })
+        Some(if matches_at_end == MatchAtTextEnd::Yes {
+            Found::Candidate { earliest_start, first_end: length }
+        } else {
+            Found::Nothing
+        })
     }
 
-    /// The transition from a state over a character, with its flags.
-    fn step(&mut self, program: &Program, state: u32, next: Next) -> Option<u32> {
-        let (kernel, matched) = self.close(program, state, next);
-        let c = next.char()?;
-        let idle = kernel.is_empty();
-        let target = self.intern(kernel, kind(c))?;
-        Some(target << 2 | if matched { MATCHED } else { 0 } | if idle { IDLE } else { 0 })
+    fn cached_transition(&mut self, program: &Program, state: u32, byte: u8) -> Option<u32> {
+        let class = self.byte_classes[byte as usize] as usize;
+        let slot = state as usize * self.byte_class_count + class;
+        if self.transitions[slot] == UNKNOWN_TRANSITION {
+            let representative = self.byte_class_representatives[class];
+            self.transitions[slot] = self.transition(program, state, CharAfter::Char(representative))?;
+        }
+        Some(self.transitions[slot])
     }
 
-    /// The instructions that the state's threads, and a new one, reach before consuming `next`,
-    /// stepped over it; and whether one of them matches first.
-    fn close(&mut self, program: &Program, state: u32, next: Next) -> (Vec<usize>, bool) {
-        let (kernel, before) = &self.states[state as usize];
+    fn transition(&mut self, program: &Program, state: u32, after: CharAfter) -> Option<u32> {
+        let (stepped, matched) = self.step(program, state, after);
+        let character = after.char()?;
+        let has_no_threads = stepped.is_empty();
+        let target = self.state_id(stepped, CharBefore::of(character))?;
+        let match_flag = if matched { MATCH_ENDS_BEFORE_CHAR } else { 0 };
+        let idle_flag = if has_no_threads { TARGET_HAS_NO_THREADS } else { 0 };
+        Some(target << TRANSITION_FLAG_BITS | match_flag | idle_flag)
+    }
+
+    fn step(&mut self, program: &Program, state: u32, after: CharAfter) -> (Vec<usize>, bool) {
+        let (waiting, before) = &self.states[state as usize];
         let before = *before;
-        self.set.reset(program.insts.len());
-        self.stack.clear();
-        self.stack.push(0);
-        self.stack.extend(kernel.iter().copied());
+        self.visited.clear_with_capacity(program.instructions.len());
+        self.pending.clear();
+        self.pending.push(0);
+        self.pending.extend(waiting.iter().copied());
         let mut matched = false;
         let mut stepped = Vec::new();
-        while let Some(pc) = self.stack.pop() {
-            if self.set.contains(pc) {
+        let after_char = after.char();
+        while let Some(index) = self.pending.pop() {
+            if self.visited.contains(index) {
                 continue;
             }
-            self.set.insert(pc);
-            match program.insts[pc] {
-                Inst::Jump(t) => self.stack.push(t),
-                Inst::Split(a, b) => {
-                    self.stack.push(b);
-                    self.stack.push(a);
+            self.visited.insert(index);
+            match program.instructions[index] {
+                Instruction::Jump(target) => self.pending.push(target),
+                Instruction::Split { preferred, other } => {
+                    self.pending.push(other);
+                    self.pending.push(preferred);
                 }
-                Inst::Save(_) => self.stack.push(pc + 1),
-                Inst::Look(look) => {
-                    if holds(look, before, next) {
-                        self.stack.push(pc + 1);
+                Instruction::SaveSlot(_) => self.pending.push(index + 1),
+                Instruction::Assertion(assertion) => {
+                    if assertion_holds_between(assertion, before, after) {
+                        self.pending.push(index + 1);
                     }
                 }
-                Inst::LookClass { ahead: true, negated, class } => {
-                    let inside = next.char().map(|c| program.classes[class].matches(c)).unwrap_or(false);
+                Instruction::NeighbourInClass { ahead: true, negated, class } => {
+                    let inside = after_char.map(|character| program.classes[class].matches(character)).unwrap_or(false);
                     if inside != negated {
-                        self.stack.push(pc + 1);
+                        self.pending.push(index + 1);
                     }
                 }
-                // Taken to hold.
-                Inst::LookClass { ahead: false, .. } | Inst::Around { .. } => self.stack.push(pc + 1),
-                Inst::Match => matched = true,
-                Inst::Char(x) => {
-                    if next.char() == Some(x) {
-                        stepped.push(pc + 1);
+                Instruction::NeighbourInClass { ahead: false, .. } | Instruction::Lookaround { .. } => {
+                    self.pending.push(index + 1)
+                }
+                Instruction::Match => matched = true,
+                Instruction::Char(expected) => {
+                    if after_char == Some(expected) {
+                        stepped.push(index + 1);
                     }
                 }
-                Inst::Class(k) => {
-                    if next.char().map(|c| program.classes[k].matches(c)).unwrap_or(false) {
-                        stepped.push(pc + 1);
+                Instruction::Class(class) => {
+                    if after_char.map(|character| program.classes[class].matches(character)).unwrap_or(false) {
+                        stepped.push(index + 1);
                     }
                 }
             }
@@ -252,34 +237,47 @@ impl Dfa {
         (stepped, matched)
     }
 
-    /// The id of a state, made if new; `None` once there are too many.
-    fn intern(&mut self, kernel: Vec<usize>, before: Kind) -> Option<u32> {
-        if let Some(&id) = self.ids.get(&(kernel.clone(), before)) {
+    fn state_id(&mut self, waiting: Vec<usize>, before: CharBefore) -> Option<u32> {
+        let key = (waiting, before);
+        if let Some(&id) = self.state_ids.get(&key) {
             return Some(id);
         }
         if self.states.len() >= MAX_STATES {
             return None;
         }
         let id = self.states.len() as u32;
-        self.ids.insert((kernel.clone(), before), id);
-        self.states.push((kernel, before));
-        self.table.resize(self.table.len() + self.stride, UNKNOWN);
-        self.at_end.push(0);
+        self.state_ids.insert(key.clone(), id);
+        self.states.push(key);
+        self.transitions.resize(self.transitions.len() + self.byte_class_count, UNKNOWN_TRANSITION);
+        self.match_at_text_end.push(MatchAtTextEnd::Unknown);
         Some(id)
     }
 }
 
-/// Whether an anchor or word boundary holds between `before` and `next`.
-fn holds(look: Look, before: Kind, next: Next) -> bool {
-    match look {
-        Look::Start => before == Kind::TextStart,
-        Look::End => next == Next::End,
-        Look::LineStart => before == Kind::TextStart || before == Kind::Newline,
-        Look::LineEnd => next.char().map(|c| c == '\n').unwrap_or(true),
-        Look::EndOrFinalNewline => next == Next::End || next == Next::FinalNewline,
-        Look::Word | Look::NotWord => {
-            let after = next.char().map(is_word).unwrap_or(false);
-            ((before == Kind::Word) != after) == (look == Look::Word)
+fn byte_signature(program: &Program, character: char) -> Vec<bool> {
+    let mut signature = vec![character == '\n', is_word(character)];
+    for instruction in &program.instructions {
+        match *instruction {
+            Instruction::Char(expected) => signature.push(expected == character),
+            Instruction::Class(class) | Instruction::NeighbourInClass { class, .. } => {
+                signature.push(program.classes[class].matches(character))
+            }
+            _ => {}
+        }
+    }
+    signature
+}
+
+fn assertion_holds_between(assertion: Assertion, before: CharBefore, after: CharAfter) -> bool {
+    match assertion {
+        Assertion::TextStart => before == CharBefore::TextStart,
+        Assertion::TextEnd => after == CharAfter::TextEnd,
+        Assertion::LineStart => before == CharBefore::TextStart || before == CharBefore::Newline,
+        Assertion::LineEnd => after.char().map(|character| character == '\n').unwrap_or(true),
+        Assertion::TextEndOrFinalNewline => after == CharAfter::TextEnd || after == CharAfter::FinalNewline,
+        Assertion::WordBoundary | Assertion::NotWordBoundary => {
+            let word_after = after.char().map(is_word).unwrap_or(false);
+            ((before == CharBefore::Word) != word_after) == (assertion == Assertion::WordBoundary)
         }
     }
 }

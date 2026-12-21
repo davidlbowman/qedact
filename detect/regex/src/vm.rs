@@ -1,25 +1,18 @@
-//! The Pike VM: a simulation of the program's NFA that keeps one thread per instruction, in
-//! priority order, so that it runs in time linear in the text and finds the leftmost-first match.
-
 use std::collections::HashMap;
 
-use crate::compile::{Compiled, Inst, Program};
+use crate::compile::{Compiled, Instruction, Program};
 use crate::dfa::Dfa;
-use crate::look::{char_at, class_holds, look_holds, Arounds, SparseSet};
+use crate::look::{assertion_holds, char_at, neighbour_in_class, Lookarounds, SparseSet};
 
-/// A capture slot that holds no position.
-pub const NONE: usize = usize::MAX;
+pub const UNSET: usize = usize::MAX;
 
-/// Memory for searches, reused from one to the next. One cache serves any regex.
 pub struct Cache {
     current: Threads,
     next: Threads,
-    stack: Vec<Frame>,
-    /// The slots of the thread being followed.
-    slots: Vec<usize>,
-    arounds: Arounds,
-    /// Each regex's DFA, by its id, as far as it is built; `None` where it has none.
-    pub dfas: HashMap<usize, Option<Dfa>>,
+    pending: Vec<Frame>,
+    followed_slots: Vec<usize>,
+    lookarounds: Lookarounds,
+    pub dfas_by_regex: HashMap<usize, Option<Dfa>>,
 }
 
 impl Cache {
@@ -27,199 +20,207 @@ impl Cache {
         Cache {
             current: Threads::new(),
             next: Threads::new(),
-            stack: Vec::new(),
-            slots: Vec::new(),
-            arounds: Arounds::new(),
-            dfas: HashMap::new(),
+            pending: Vec::new(),
+            followed_slots: Vec::new(),
+            lookarounds: Lookarounds::new(),
+            dfas_by_regex: HashMap::new(),
         }
     }
 }
 
-/// The threads at one position: their instructions, and each one's capture slots.
 struct Threads {
-    set: SparseSet,
+    instructions: SparseSet,
     slots: Vec<usize>,
-    width: usize,
+    slot_count: usize,
 }
 
 impl Threads {
     fn new() -> Threads {
-        Threads { set: SparseSet::new(), slots: Vec::new(), width: 0 }
+        Threads { instructions: SparseSet::new(), slots: Vec::new(), slot_count: 0 }
     }
 
-    fn reset(&mut self, size: usize, width: usize) {
-        self.set.reset(size);
-        if self.slots.len() < size * width {
-            self.slots.resize(size * width, NONE);
+    fn reset(&mut self, instruction_count: usize, slot_count: usize) {
+        self.instructions.clear_with_capacity(instruction_count);
+        if self.slots.len() < instruction_count * slot_count {
+            self.slots.resize(instruction_count * slot_count, UNSET);
         }
-        self.width = width;
+        self.slot_count = slot_count;
+    }
+
+    fn slots_of(&self, instruction: usize) -> &[usize] {
+        &self.slots[instruction * self.slot_count..(instruction + 1) * self.slot_count]
     }
 }
 
 enum Frame {
     Explore(usize),
-    Restore(usize, usize),
+    RestoreSlot { slot: usize, value: usize },
 }
 
-/// What to search for.
 pub struct Search {
     pub start: usize,
-    /// Whether the match must start at `start`.
     pub anchored: bool,
-    /// Whether the match must end at the end of the text.
-    pub full: bool,
-    /// A position where an empty match is refused, as Python's `finditer` does after one.
-    pub forbid_empty_at: Option<usize>,
-    /// Whether any match will do, and not only the leftmost-first one.
-    pub any: bool,
-    /// How many capture slots to fill: 2 for the match alone.
-    pub slots: usize,
-    /// Whether this text is new to the cache, so that what it knows of lookarounds is stale.
-    pub fresh: bool,
-    /// The last position where a match may start.
+    pub must_reach_text_end: bool,
+    pub forbid_empty_match_at: Option<usize>,
+    pub any_match_will_do: bool,
+    pub slot_count: usize,
+    pub text_is_new_to_cache: bool,
     pub last_start: usize,
 }
 
-/// Searches `text`, and on a match fills `out` with its slots.
-pub fn search(compiled: &Compiled, text: &str, s: &Search, cache: &mut Cache, out: &mut [usize]) -> bool {
+impl Search {
+    pub fn whole_text(slot_count: usize, any_match_will_do: bool) -> Search {
+        Search {
+            start: 0,
+            anchored: true,
+            must_reach_text_end: true,
+            forbid_empty_match_at: None,
+            any_match_will_do,
+            slot_count,
+            text_is_new_to_cache: true,
+            last_start: usize::MAX,
+        }
+    }
+
+    pub fn prefix(slot_count: usize) -> Search {
+        Search { must_reach_text_end: false, ..Search::whole_text(slot_count, false) }
+    }
+}
+
+pub fn search(compiled: &Compiled, text: &str, search: &Search, cache: &mut Cache, found: &mut [usize]) -> bool {
     let program = &compiled.main;
     let bytes = text.as_bytes();
-    let len = bytes.len();
-    let width = s.slots;
-    let size = program.insts.len();
-    if s.fresh {
-        cache.arounds.reset(compiled.arounds.len());
+    let length = bytes.len();
+    let slot_count = search.slot_count;
+    let instruction_count = program.instructions.len();
+    if search.text_is_new_to_cache {
+        cache.lookarounds.forget(compiled.lookarounds.len());
     }
-    cache.current.reset(size, width);
-    cache.next.reset(size, width);
-    cache.slots.clear();
-    cache.slots.resize(width, NONE);
-    let anchored = s.anchored || program.anchored;
+    cache.current.reset(instruction_count, slot_count);
+    cache.next.reset(instruction_count, slot_count);
+    cache.followed_slots.clear();
+    cache.followed_slots.resize(slot_count, UNSET);
+    let anchored = search.anchored || program.anchored_at_text_start;
+    let machine = PikeVm { program, compiled, text: bytes };
     let mut matched = false;
-    let mut at = s.start;
+    let mut at = search.start;
     loop {
-        if !matched && (!anchored || at == s.start) && at <= s.last_start {
-            if cache.current.set.len() == 0 && !anchored {
-                if let Some(first) = &program.first_bytes {
-                    while at < len && !first[bytes[at] as usize] {
+        let may_start_thread = !matched && (!anchored || at == search.start) && at <= search.last_start;
+        if may_start_thread {
+            if cache.current.instructions.is_empty() && !anchored {
+                if let Some(first_bytes) = &program.first_bytes_of_nonempty_match {
+                    while at < length && !first_bytes[bytes[at] as usize] {
                         at += 1;
                     }
-                    if at >= len || at > s.last_start {
+                    if at >= length || at > search.last_start {
                         break;
                     }
                 }
             }
-            for k in 0..width {
-                cache.slots[k] = NONE;
-            }
-            cache.slots[0] = at;
-            let vm = Vm { program, compiled, text: bytes };
-            vm.follow(&mut cache.current, &mut cache.stack, &mut cache.slots, &mut cache.arounds, 0, at);
+            cache.followed_slots.fill(UNSET);
+            cache.followed_slots[0] = at;
+            machine.add_thread(&mut cache.current, &mut cache.pending, &mut cache.followed_slots, &mut cache.lookarounds, 0, at);
         }
-        if cache.current.set.len() == 0 {
+        if cache.current.instructions.is_empty() {
             break;
         }
         let step = char_at(bytes, at);
-        cache.next.set.reset(size);
-        let vm = Vm { program, compiled, text: bytes };
-        for i in 0..cache.current.set.len() {
-            let pc = cache.current.set.get(i);
-            let moves = match program.insts[pc] {
-                Inst::Match => {
-                    let start = cache.current.slots[pc * width];
-                    if (s.full && at != len) || (s.forbid_empty_at == Some(at) && start == at) {
+        cache.next.instructions.clear_with_capacity(instruction_count);
+        for position in 0..cache.current.instructions.len() {
+            let instruction = cache.current.instructions.get(position);
+            let consumes_step = match program.instructions[instruction] {
+                Instruction::Match => {
+                    let match_start = cache.current.slots_of(instruction)[0];
+                    let refused = (search.must_reach_text_end && at != length)
+                        || (search.forbid_empty_match_at == Some(at) && match_start == at);
+                    if refused {
                         continue;
                     }
-                    out[..width].copy_from_slice(&cache.current.slots[pc * width..pc * width + width]);
-                    out[1] = at;
+                    found[..slot_count].copy_from_slice(cache.current.slots_of(instruction));
+                    found[1] = at;
                     matched = true;
-                    if s.any {
+                    if search.any_match_will_do {
                         return true;
                     }
-                    // Threads of lower priority are cut.
                     break;
                 }
-                Inst::Char(c) => step.map(|(x, _)| x == c).unwrap_or(false),
-                Inst::Class(k) => step.map(|(x, _)| program.classes[k].matches(x)).unwrap_or(false),
+                Instruction::Char(expected) => step.map(|(character, _)| character == expected).unwrap_or(false),
+                Instruction::Class(class) => step.map(|(character, _)| program.classes[class].matches(character)).unwrap_or(false),
                 _ => false,
             };
-            if let (true, Some((_, n))) = (moves, step) {
-                cache.slots.copy_from_slice(&cache.current.slots[pc * width..pc * width + width]);
-                vm.follow(&mut cache.next, &mut cache.stack, &mut cache.slots, &mut cache.arounds, pc + 1, at + n);
+            if let (true, Some((_, step_length))) = (consumes_step, step) {
+                cache.followed_slots.copy_from_slice(cache.current.slots_of(instruction));
+                machine.add_thread(&mut cache.next, &mut cache.pending, &mut cache.followed_slots, &mut cache.lookarounds, instruction + 1, at + step_length);
             }
         }
-        let Some((_, n)) = step else { break };
+        let Some((_, step_length)) = step else { break };
         std::mem::swap(&mut cache.current, &mut cache.next);
-        at += n;
+        at += step_length;
     }
     matched
 }
 
-struct Vm<'a> {
+struct PikeVm<'a> {
     program: &'a Program,
     compiled: &'a Compiled,
     text: &'a [u8],
 }
 
-impl<'a> Vm<'a> {
-    /// Adds the thread at `pc`, and those it leads to without consuming text, in priority order.
-    fn follow(
+impl<'a> PikeVm<'a> {
+    fn add_thread(
         &self,
-        list: &mut Threads,
-        stack: &mut Vec<Frame>,
+        threads: &mut Threads,
+        pending: &mut Vec<Frame>,
         slots: &mut [usize],
-        arounds: &mut Arounds,
-        pc: usize,
+        lookarounds: &mut Lookarounds,
+        start: usize,
         at: usize,
     ) {
-        let width = list.width;
-        stack.push(Frame::Explore(pc));
-        while let Some(frame) = stack.pop() {
-            let mut pc = match frame {
-                Frame::Restore(k, v) => {
-                    slots[k] = v;
+        let slot_count = threads.slot_count;
+        pending.push(Frame::Explore(start));
+        while let Some(frame) = pending.pop() {
+            let mut instruction = match frame {
+                Frame::RestoreSlot { slot, value } => {
+                    slots[slot] = value;
                     continue;
                 }
-                Frame::Explore(pc) => pc,
+                Frame::Explore(instruction) => instruction,
             };
-            loop {
-                if list.set.contains(pc) {
-                    break;
-                }
-                list.set.insert(pc);
-                match self.program.insts[pc] {
-                    Inst::Jump(t) => pc = t,
-                    Inst::Split(a, b) => {
-                        stack.push(Frame::Explore(b));
-                        pc = a;
+            while !threads.instructions.contains(instruction) {
+                threads.instructions.insert(instruction);
+                match self.program.instructions[instruction] {
+                    Instruction::Jump(target) => instruction = target,
+                    Instruction::Split { preferred, other } => {
+                        pending.push(Frame::Explore(other));
+                        instruction = preferred;
                     }
-                    Inst::Save(k) => {
-                        if k < width {
-                            stack.push(Frame::Restore(k, slots[k]));
-                            slots[k] = at;
+                    Instruction::SaveSlot(slot) => {
+                        if slot < slot_count {
+                            pending.push(Frame::RestoreSlot { slot, value: slots[slot] });
+                            slots[slot] = at;
                         }
-                        pc += 1;
+                        instruction += 1;
                     }
-                    Inst::Look(look) => {
-                        if !look_holds(look, self.text, at) {
+                    Instruction::Assertion(assertion) => {
+                        if !assertion_holds(assertion, self.text, at) {
                             break;
                         }
-                        pc += 1;
+                        instruction += 1;
                     }
-                    Inst::LookClass { ahead, negated, class } => {
-                        if class_holds(&self.program.classes[class], ahead, self.text, at) == negated {
+                    Instruction::NeighbourInClass { ahead, negated, class } => {
+                        if neighbour_in_class(&self.program.classes[class], ahead, self.text, at) == negated {
                             break;
                         }
-                        pc += 1;
+                        instruction += 1;
                     }
-                    Inst::Around { index, negated } => {
-                        if arounds.holds(self.compiled, self.text, index, at) == negated {
+                    Instruction::Lookaround { index, negated } => {
+                        if lookarounds.holds(self.compiled, self.text, index, at) == negated {
                             break;
                         }
-                        pc += 1;
+                        instruction += 1;
                     }
-                    Inst::Char(_) | Inst::Class(_) | Inst::Match => {
-                        list.slots[pc * width..pc * width + width].copy_from_slice(slots);
+                    Instruction::Char(_) | Instruction::Class(_) | Instruction::Match => {
+                        threads.slots[instruction * slot_count..(instruction + 1) * slot_count].copy_from_slice(slots);
                         break;
                     }
                 }

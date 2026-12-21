@@ -1,11 +1,5 @@
-//! Sets of characters: what a literal, `.`, `[...]`, `\d`, `\w` and `\s` match.
-//!
-//! As in Python's `re` on text, `\d`, `\w` and `\s` take in Unicode characters too. Case folding
-//! is ASCII's only.
-
-/// One of the escapes `\d \D \w \W \s \S`.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Perl {
+pub enum PerlClass {
     Digit,
     NotDigit,
     Word,
@@ -14,33 +8,30 @@ pub enum Perl {
     NotSpace,
 }
 
-impl Perl {
-    pub fn holds(self, c: char) -> bool {
+impl PerlClass {
+    pub fn contains(self, character: char) -> bool {
         match self {
-            Perl::Digit => is_digit(c),
-            Perl::NotDigit => !is_digit(c),
-            Perl::Word => is_word(c),
-            Perl::NotWord => !is_word(c),
-            Perl::Space => is_space(c),
-            Perl::NotSpace => !is_space(c),
+            PerlClass::Digit => is_digit(character),
+            PerlClass::NotDigit => !is_digit(character),
+            PerlClass::Word => is_word(character),
+            PerlClass::NotWord => !is_word(character),
+            PerlClass::Space => is_space(character),
+            PerlClass::NotSpace => !is_space(character),
         }
     }
 }
 
-/// `\d`: an ASCII digit, or a numeric character past ASCII.
-pub fn is_digit(c: char) -> bool {
-    if c.is_ascii() { c.is_ascii_digit() } else { c.is_numeric() }
+pub fn is_digit(character: char) -> bool {
+    if character.is_ascii() { character.is_ascii_digit() } else { character.is_numeric() }
 }
 
-/// `\w`: a letter, a digit or `_`, in any script.
-pub fn is_word(c: char) -> bool {
-    if c.is_ascii() { c.is_ascii_alphanumeric() || c == '_' } else { c.is_alphanumeric() }
+pub fn is_word(character: char) -> bool {
+    if character.is_ascii() { character.is_ascii_alphanumeric() || character == '_' } else { character.is_alphanumeric() }
 }
 
-/// `\s`, as Python's `str.isspace` has it.
-pub fn is_space(c: char) -> bool {
+pub fn is_space(character: char) -> bool {
     matches!(
-        c,
+        character,
         '\t'..='\r'
             | '\u{1c}'..='\u{20}'
             | '\u{85}'
@@ -55,124 +46,121 @@ pub fn is_space(c: char) -> bool {
     )
 }
 
-/// A set of characters. ASCII is looked up in a bitmap; the rest is tested against the ranges
-/// and escapes that the set was built from.
+const MAX_SMALL_CLASS_MEMBERS: usize = 4;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Class {
-    /// Bit `c` says whether ASCII character `c` is in the set, after any negation.
-    ascii: [u64; 2],
-    /// Inclusive ranges, sorted and disjoint, before negation.
-    ranges: Vec<(char, char)>,
-    perls: Vec<Perl>,
+    ascii_members_after_negation: [u64; 2],
+    sorted_disjoint_ranges: Vec<(char, char)>,
+    perl_classes: Vec<PerlClass>,
     negated: bool,
 }
 
 impl Class {
-    /// Builds a set from ranges and escapes. `fold` adds the other case of each ASCII letter.
-    pub fn new(mut ranges: Vec<(char, char)>, perls: Vec<Perl>, negated: bool, fold: bool) -> Class {
-        if fold {
-            let mut extra = Vec::new();
-            for &(lo, hi) in &ranges {
-                add_other_case(lo, hi, 'A', 'Z', &mut extra);
-                add_other_case(lo, hi, 'a', 'z', &mut extra);
+    pub fn new(mut ranges: Vec<(char, char)>, perl_classes: Vec<PerlClass>, negated: bool, ignore_case: bool) -> Class {
+        if ignore_case {
+            let mut other_cases = Vec::new();
+            for &(low, high) in &ranges {
+                add_other_case(low, high, 'A', 'Z', &mut other_cases);
+                add_other_case(low, high, 'a', 'z', &mut other_cases);
             }
-            ranges.extend(extra);
+            ranges.extend(other_cases);
         }
-        let ranges = normalize(ranges);
-        let mut ascii = [0u64; 2];
-        for b in 0u32..128 {
-            let c = char::from_u32(b).unwrap_or('\0');
-            let inside = ranges.iter().any(|&(lo, hi)| lo <= c && c <= hi)
-                || perls.iter().any(|p| p.holds(c));
+        let sorted_disjoint_ranges = sort_and_merge(ranges);
+        let mut ascii_members_after_negation = [0u64; 2];
+        for code in 0u32..128 {
+            let character = char::from_u32(code).unwrap_or('\0');
+            let inside = sorted_disjoint_ranges.iter().any(|&(low, high)| low <= character && character <= high)
+                || perl_classes.iter().any(|class| class.contains(character));
             if inside != negated {
-                ascii[(b / 64) as usize] |= 1u64 << (b % 64);
+                ascii_members_after_negation[(code / 64) as usize] |= 1u64 << (code % 64);
             }
         }
-        Class { ascii, ranges, perls, negated }
+        Class { ascii_members_after_negation, sorted_disjoint_ranges, perl_classes, negated }
     }
 
-    /// The set of one character, or of both its cases under `fold`.
-    pub fn of_char(c: char, fold: bool) -> Class {
-        Class::new(vec![(c, c)], Vec::new(), false, fold)
+    pub fn of_char(character: char, ignore_case: bool) -> Class {
+        Class::new(vec![(character, character)], Vec::new(), false, ignore_case)
     }
 
-    /// Every character, or every character but `\n`.
-    pub fn any(newline: bool) -> Class {
-        if newline {
+    pub fn any(including_newline: bool) -> Class {
+        if including_newline {
             Class::new(Vec::new(), Vec::new(), true, false)
         } else {
             Class::new(vec![('\n', '\n')], Vec::new(), true, false)
         }
     }
 
-    pub fn matches(&self, c: char) -> bool {
-        let b = c as u32;
-        if b < 128 {
-            return self.ascii[(b / 64) as usize] >> (b % 64) & 1 == 1;
+    pub fn matches(&self, character: char) -> bool {
+        let code = character as u32;
+        if code < 128 {
+            return self.has_ascii_member(code as usize);
         }
-        let inside = self.ranges.iter().any(|&(lo, hi)| lo <= c && c <= hi)
-            || self.perls.iter().any(|p| p.holds(c));
+        let inside = self.sorted_disjoint_ranges.iter().any(|&(low, high)| low <= character && character <= high)
+            || self.perl_classes.iter().any(|class| class.contains(character));
         inside != self.negated
     }
 
-    /// The characters of a small set that holds no escape, in order.
-    pub fn members(&self) -> Option<Vec<char>> {
-        if self.negated || !self.perls.is_empty() {
+    fn has_ascii_member(&self, code: usize) -> bool {
+        self.ascii_members_after_negation[code / 64] >> (code % 64) & 1 == 1
+    }
+
+    pub fn small_members(&self) -> Option<Vec<char>> {
+        if self.negated || !self.perl_classes.is_empty() {
             return None;
         }
-        let mut out = Vec::new();
-        for &(lo, hi) in &self.ranges {
-            if (hi as u32) - (lo as u32) >= 4 || out.len() >= 4 {
+        let mut members = Vec::new();
+        for &(low, high) in &self.sorted_disjoint_ranges {
+            if (high as u32) - (low as u32) >= MAX_SMALL_CLASS_MEMBERS as u32 || members.len() >= MAX_SMALL_CLASS_MEMBERS {
                 return None;
             }
-            for b in (lo as u32)..=(hi as u32) {
-                out.push(char::from_u32(b)?);
+            for code in (low as u32)..=(high as u32) {
+                members.push(char::from_u32(code)?);
             }
         }
-        if out.len() > 4 { None } else { Some(out) }
+        if members.len() > MAX_SMALL_CLASS_MEMBERS { None } else { Some(members) }
     }
 
-    /// Marks in `bytes` each first byte of the UTF-8 of a member.
-    pub fn first_bytes(&self, bytes: &mut [bool; 256]) {
-        for b in 0..128usize {
-            if self.ascii[b / 64] >> (b % 64) & 1 == 1 {
-                bytes[b] = true;
+    pub fn mark_first_utf8_bytes(&self, first_bytes: &mut [bool; 256]) {
+        for code in 0..128usize {
+            if self.has_ascii_member(code) {
+                first_bytes[code] = true;
             }
         }
-        let wide = self.negated || !self.perls.is_empty() || self.ranges.iter().any(|&(_, hi)| hi as u32 >= 128);
-        if wide {
-            for b in 0xC2..=0xF4usize {
-                bytes[b] = true;
+        let reaches_past_ascii = self.negated
+            || !self.perl_classes.is_empty()
+            || self.sorted_disjoint_ranges.iter().any(|&(_, high)| high as u32 >= 128);
+        if reaches_past_ascii {
+            for lead_byte in 0xC2..=0xF4usize {
+                first_bytes[lead_byte] = true;
             }
         }
     }
 }
 
-/// Adds the part of `lo..=hi` that lies in the letters `from..=to`, in the other case.
-fn add_other_case(lo: char, hi: char, from: char, to: char, extra: &mut Vec<(char, char)>) {
-    let lo = (lo as u32).max(from as u32);
-    let hi = (hi as u32).min(to as u32);
-    if lo > hi {
+fn add_other_case(low: char, high: char, letters_from: char, letters_to: char, other_cases: &mut Vec<(char, char)>) {
+    let low = (low as u32).max(letters_from as u32);
+    let high = (high as u32).min(letters_to as u32);
+    if low > high {
         return;
     }
-    let shift = |b: u32| char::from_u32(b ^ 0x20).unwrap_or('\0');
-    extra.push((shift(lo), shift(hi)));
+    let swap_case = |code: u32| char::from_u32(code ^ 0x20).unwrap_or('\0');
+    other_cases.push((swap_case(low), swap_case(high)));
 }
 
-/// Sorts ranges and merges those that touch.
-fn normalize(mut ranges: Vec<(char, char)>) -> Vec<(char, char)> {
-    ranges.sort_by(|a, b| a.0.cmp(&b.0));
-    let mut out: Vec<(char, char)> = Vec::new();
-    for (lo, hi) in ranges {
-        if let Some(last) = out.last_mut() {
-            if (lo as u32) <= (last.1 as u32) + 1 {
-                if hi > last.1 {
-                    last.1 = hi;
+fn sort_and_merge(mut ranges: Vec<(char, char)>) -> Vec<(char, char)> {
+    ranges.sort_by(|left, right| left.0.cmp(&right.0));
+    let mut merged: Vec<(char, char)> = Vec::new();
+    for (low, high) in ranges {
+        if let Some(last) = merged.last_mut() {
+            if (low as u32) <= (last.1 as u32) + 1 {
+                if high > last.1 {
+                    last.1 = high;
                 }
                 continue;
             }
         }
-        out.push((lo, hi));
+        merged.push((low, high));
     }
-    out
+    merged
 }
