@@ -39,6 +39,7 @@ const DEFAULT_CASES_PER_TARGET: u64 = 60;
 const SLOWEST_ACCEPTABLE_CASE: Duration = Duration::from_secs(5);
 const INTERESTING_BYTES: [u8; 8] = [0x00, 0x01, 0x7f, 0x80, 0x81, 0xfe, 0xff, 0x20];
 const UNIX_TIME_2026_12_21: i64 = 1798243200;
+const RECORD_HEADER_LENGTH: usize = 5;
 
 struct Mutator {
     state: u64,
@@ -183,6 +184,8 @@ fn root_store() -> Arc<RootStore> {
 fn real_client_hello() -> Vec<u8> {
     let mut recorder = Recorder { sent_by_peer: Cursor::new(Vec::new()), written: Vec::new() };
     let _ = TlsStream::connect(&mut recorder, "localhost", &ClientConfig::new(root_store()));
+    let record_length = u16::from_be_bytes([recorder.written[3], recorder.written[4]]) as usize;
+    recorder.written.truncate(RECORD_HEADER_LENGTH + record_length);
     recorder.written
 }
 
@@ -234,7 +237,7 @@ fn parsers_survive_mutated_input() {
         let _ = TlsStream::accept(Recorder { sent_by_peer: Cursor::new(records), written: Vec::new() }, &config);
     });
     campaign.run("ClientHello message", |mutator| {
-        let mut message = client_hello[5..].to_vec();
+        let mut message = client_hello[RECORD_HEADER_LENGTH..].to_vec();
         mutator.mutate(&mut message);
         let _ = TlsStream::accept(Recorder { sent_by_peer: Cursor::new(plaintext_records(HANDSHAKE, &message)), written: Vec::new() }, &config);
     });
