@@ -1,4 +1,3 @@
--- Loop invariants.
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
@@ -6,33 +5,30 @@ from RattleGenerated.Prelude use length, true, ℕ, ◌++◌, ◌≡◌, ◌≤�
 from Rattle.splice.crate.given use append-given, fits-given, merge-given, sorted-given, splice-given
 use Rattle.splice.specs as specs
 
--- What is left of the pieces fits from where the last one ended.
 abbrev pub fits {𝓁} : fits-given {𝓁, _}
 fits = record {
-  loop-p = λ now. specs.fits 0 now.len now.pieces.now ≡ specs.fits now.pos now.len now.p-iterator;
+  loop-piece = λ now. specs.fits 0 now.text_length now.pieces.now ≡ specs.fits now.position now.text_length now.piece-iterator;
 }
 
--- What is written, and the splice of what is left, are the splice of the whole.
 abbrev pub splice {𝓁} : splice-given {𝓁, _}
 splice = record {
-  loop-p = λ now.
-    (now.out ++ specs.splice_from now.text.now now.pos now.p-iterator ≡ specs.splice_from now.text.now 0 now.pieces.now)
-    × (specs.fits now.pos (length now.text.now) now.p-iterator ≡ true)
-    × (now.pos ≤ length now.text.now);
+  loop-piece = λ now.
+    (now.spliced ++ specs.splice_from now.text.now now.position now.piece-iterator ≡ specs.splice_from now.text.now 0 now.pieces.now)
+    × (specs.fits now.position (length now.text.now) now.piece-iterator ≡ true)
+    × (now.position ≤ length now.text.now);
 }
 
 abbrev pub append {𝓁} : append-given {𝓁, _}
 append = record {
-  loop-b = λ now. now.out.old ++ now.b-iterator ≡ now.args.out.old ++ now.bytes.now;
+  loop-byte = λ now. now.destination.old ++ now.byte-iterator ≡ now.args.destination.old ++ now.bytes.now;
 }
 
 abbrev pub sorted {𝓁} : sorted-given {𝓁, _}
 sorted = record {
-  loop-x = λ now. specs.sorted_from 0 now.spans.now ≡ specs.sorted_from now.pos now.x-iterator;
+  loop-span = λ now. specs.sorted_from 0 now.spans.now ≡ specs.sorted_from now.position now.span-iterator;
 }
 
--- What is written, and the merge of `cur` with what is left, are the merge of the whole.
 abbrev pub merge {𝓁} : merge-given {𝓁, _}
 merge = record {
-  loop-x = λ now. now.out ++ specs.merge_into now.cur now.x-iterator ≡ specs.merge now.spans.now;
+  loop-span = λ now. now.merged ++ specs.merge_into now.current now.span-iterator ≡ specs.merge now.spans.now;
 }

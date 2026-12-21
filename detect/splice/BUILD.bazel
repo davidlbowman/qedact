@@ -1,7 +1,5 @@
 load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 
-# Redaction's last step, proved: detections merged so that each is covered, and the text
-# rewritten with each covered span replaced by its label.
 rattle_library(
     name = "splice",
     visibility = ["//visibility:public"],

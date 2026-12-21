@@ -13,7 +13,6 @@ pub mod Merge
 
 pub ruleset default_tactic = (auto, append-nil, append_assoc, elements, lengths)
 
--- The code gives the spec's merge, so the spec's theorem covers it.
 pub merge-returns-clause-covers {𝓁} : merge-returns-clause-covers-goal {𝓁}
 merge-returns-clause-covers known sorted i s e h =
   let same : known.borrow-push-2.new ≡ merge known.args.spans.now = grind_qf in

@@ -1,5 +1,3 @@
--- Merging covers: of spans sorted by start, each lies inside one of the merged spans.
-
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, false, leb, ltb, max, refl, true, ℕ, ◌&&◌, ◌<◌,
@@ -8,64 +6,57 @@ from Rattle.splice.specs use covered, merge, merge_into, sorted_from
 from native.List use get_elem?
 from std.Path use ap, sym, ◌∙◌
 
--- A list that holds a span holds every span inside it.
 pub covered-narrow : (s e s2 e2 : ℕ) (ys : List (ℕ × ℕ)) → covered s e ys ≡ true → s ≤ s2 → e2 ≤ e
     → covered s2 e2 ys ≡ true
 covered-narrow s e s2 e2 [] h a b = h
 covered-narrow s e s2 e2 (y ∷ rest) h a b = grind (covered-narrow s e s2 e2 rest)
 
--- A list that holds a span still does with another in front.
 pub covered-cons : (s e : ℕ) (y : ℕ × ℕ) (ys : List (ℕ × ℕ)) → covered s e ys ≡ true
     → covered s e (y ∷ ys) ≡ true
 covered-cons s e y ys h = grind
 
--- Sorted from a later start is sorted from an earlier one.
 pub sorted-weaken : (a b : ℕ) (xs : List (ℕ × ℕ)) → a ≤ b → sorted_from b xs ≡ true
     → sorted_from a xs ≡ true
 sorted-weaken a b [] le h = refl
 sorted-weaken a b (x ∷ rest) le h = grind
 
--- What `merge_into cur rest` gives holds `cur`, and each span of `rest`.
 abbrev pub Covers : ℕ × ℕ → List (ℕ × ℕ) → Type 0
-Covers cur rest =
-  (covered cur.0 cur.1 (merge_into cur rest) ≡ true)
-  × ((i s e : ℕ) → get_elem? rest i ≡ Some (s, e) → covered s e (merge_into cur rest) ≡ true)
+Covers current rest =
+  (covered current.0 current.1 (merge_into current rest) ≡ true)
+  × ((i s e : ℕ) → get_elem? rest i ≡ Some (s, e) → covered s e (merge_into current rest) ≡ true)
 
--- A list that holds `x` and each span of `rest` holds each span of `x ∷ rest`.
 pub at-cons : (x : ℕ × ℕ) (rest ys : List (ℕ × ℕ)) → covered x.0 x.1 ys ≡ true
     → ((i s e : ℕ) → get_elem? rest i ≡ Some (s, e) → covered s e ys ≡ true)
     → (i s e : ℕ) → get_elem? (x ∷ rest) i ≡ Some (s, e) → covered s e ys ≡ true
 at-cons x rest ys hx hr zero s e h = cc
 at-cons x rest ys hx hr (suc i) s e h = hr i s e h
 
--- One step of merging, by whether `x` overlaps `cur`, given what the rest gives.
-pub into-step : (cur x : ℕ × ℕ) (rest : List (ℕ × ℕ)) → sorted_from cur.0 (x ∷ rest) ≡ true
-    → (sorted_from cur.0 rest ≡ true → Covers (cur.0, max cur.1 x.1) rest)
+pub into-step : (current x : ℕ × ℕ) (rest : List (ℕ × ℕ)) → sorted_from current.0 (x ∷ rest) ≡ true
+    → (sorted_from current.0 rest ≡ true → Covers (current.0, max current.1 x.1) rest)
     → (sorted_from x.0 rest ≡ true → Covers x rest)
-    → (b : Bool) → ltb x.0 cur.1 ≡ b → Covers cur (x ∷ rest)
-into-step cur x rest sorted grown next true overlaps =
-  let le : cur.0 ≤ x.0 = grind in
+    → (b : Bool) → ltb x.0 current.1 ≡ b → Covers current (x ∷ rest)
+into-step current x rest sorted grown next true overlaps =
+  let le : current.0 ≤ x.0 = grind in
   let tail : sorted_from x.0 rest ≡ true = grind in
-  let ih = grown (sorted-weaken cur.0 x.0 rest le tail) in
-  let merged = merge_into (cur.0, max cur.1 x.1) rest in
+  let ih = grown (sorted-weaken current.0 x.0 rest le tail) in
+  let merged = merge_into (current.0, max current.1 x.1) rest in
   rw overlaps
-    ( covered-narrow cur.0 (max cur.1 x.1) cur.0 cur.1 merged ih.0 omega grind
-    , at-cons x rest merged (covered-narrow cur.0 (max cur.1 x.1) x.0 x.1 merged ih.0 le grind) ih.1 )
-into-step cur x rest sorted grown next false apart =
+    ( covered-narrow current.0 (max current.1 x.1) current.0 current.1 merged ih.0 omega grind
+    , at-cons x rest merged (covered-narrow current.0 (max current.1 x.1) x.0 x.1 merged ih.0 le grind) ih.1 )
+into-step current x rest sorted grown next false apart =
   let tail : sorted_from x.0 rest ≡ true = grind in
   let ih = next tail in
-  let written = cur ∷ merge_into x rest in
+  let written = current ∷ merge_into x rest in
   rw apart
     ( grind
-    , at-cons x rest written (covered-cons x.0 x.1 cur (merge_into x rest) ih.0)
-        (λ i s e h. covered-cons s e cur (merge_into x rest) (ih.1 i s e h)) )
+    , at-cons x rest written (covered-cons x.0 x.1 current (merge_into x rest) ih.0)
+        (λ i s e h. covered-cons s e current (merge_into x rest) (ih.1 i s e h)) )
 
-pub into-covers : (cur : ℕ × ℕ) (rest : List (ℕ × ℕ)) → sorted_from cur.0 rest ≡ true → Covers cur rest
-into-covers cur [] sorted = (grind, λ i s e h. cc)
-into-covers cur (x ∷ rest) sorted =
-  into-step cur x rest sorted (into-covers (cur.0, max cur.1 x.1) rest) (into-covers x rest) (ltb x.0 cur.1) refl
+pub into-covers : (current : ℕ × ℕ) (rest : List (ℕ × ℕ)) → sorted_from current.0 rest ≡ true → Covers current rest
+into-covers current [] sorted = (grind, λ i s e h. cc)
+into-covers current (x ∷ rest) sorted =
+  into-step current x rest sorted (into-covers (current.0, max current.1 x.1) rest) (into-covers x rest) (ltb x.0 current.1) refl
 
--- The theorem: of sorted spans, each lies inside a merged one.
 pub merge-covers : (xs : List (ℕ × ℕ)) → sorted_from 0 xs ≡ true
     → (i s e : ℕ) → get_elem? xs i ≡ Some (s, e) → covered s e (merge xs) ≡ true
 merge-covers [] sorted i s e h = cc
