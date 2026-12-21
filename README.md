@@ -81,11 +81,24 @@ Context words raise scores, as Presidio's enhancer does. The port was compared w
 
 **The regex engine**, `detect/regex`, is linear-time. A lazy DFA finds where a match can start, and a Pike VM finds its bounds. A pattern like `(a+)+$` can't stall it.
 
-**The policy**, `qedact/qedact.toml`, sets:
-- which keys are redacted whole, and which are left alone (only identity the deployment sets, like `service.name`);
-- the score thresholds;
-- the models and how their labels map to entities;
-- which detections are ignored. By default these are organizations, which aren't among HIPAA's identifiers and are the models' most common false positive.
+**The policy**, `qedact/qedact.toml`, decides what is scanned and what counts. Every string in every trace, log and metric is scanned unless the policy says otherwise.
+
+- `[keys] redact`: patterns for attribute keys whose whole value is replaced with `<REDACTED>`, whatever it holds. Their names say they carry identifiers, so qedact doesn't rely on detection for them.
+  - Each pattern must match the whole key.
+  - Nested keys are matched alone: in `patient = {mrn = ...}`, both `patient` and `mrn` match.
+  - The shipped list covers keys with a word like `patient`, `mrn`, `ssn`, `dob`, `email`, `phone`, `zip` or `member_id` as a dotted, dashed or underscored part; a key that is just `address` (but not `server.address`, a host name); OpenTelemetry's `enduser.*`, `user.*`, `client.address` and peer addresses; and headers that carry credentials or identities.
+- `[keys] skip`: keys left as they are. Only identity the deployment sets, like `service.name`, never something the app writes, since an app can put PHI under any key it uses.
+- `[detect]`:
+  - `score_threshold`, the lowest score that counts (0.4), and `min_length`, below which text isn't scanned (3).
+  - `ignore_entities`: found but not redacted. By default `ORGANIZATION`, which isn't among HIPAA's identifiers and is the models' most common false positive (a clinic's own name, a vendor, a lab panel like `CMP`), and `MISC`, the general model's catch-all.
+  - `template_cache` (default 100000): most telemetry repeats a few hundred log lines with different ids, so the models read each shape once. A text with its digit runs, hex ids and UUIDs masked is a template, and a text whose template was read reuses that reading, its hits moved to where its own runs fall. `0` makes the models read every text.
+  - `gate = { known_after = 0, words = 200000 }`, off by default: when `known_after` is set, a text whose words all appeared in at least that many texts the models read, none of them inside an entity, skips the models. It remembers `words` words.
+- `[detect.entity_thresholds]`: per-entity thresholds. `URL = 0.6`, because a dotted name like `clinic.lab_results` scores 0.5 as a URL, and a URL with a scheme 0.6.
+- `[detect.keys] entities`: attribute keys are scanned only for kinds with an unambiguous shape, like emails and SSNs. A name model's guess would rename the attribute, and keys rarely hold PHI.
+- `[[detect.models]]`: the name models, which find what has no fixed shape: names, places, and loosely written dates and ids. Each catches names the other misses.
+  - `path` is inside `QEDACT_MODELS`; `labels` maps the model's labels to entities; `low_scores` scales down labels the model over-uses, as Presidio does for the Stanford model's `ID`.
+  - `precision` is `"int16"`, the default, which rounds the dense layers to 16-bit integers and is faster, or `"f32"`, exactly as trained.
+  - The shipped models are Stanford's clinical de-identification model, trained on radiology reports, and a general model trained on news, for names in prose that isn't clinical.
 
 ### How much it catches
 
@@ -152,7 +165,9 @@ Each is also linked to the trace and span it came from.
 
 ## Try it
 
-You need Docker, Bazel (`bazelisk`), and the Rattle compiler, built once by `scripts/build-rattle.sh`.
+You need Docker, Bazel (`bazelisk`), and the Rattle compiler, built once by `scripts/build-rattle.sh`. Its first build takes 4–6 hours and 32 GiB of memory; later runs rebuild from the compiler already built. Rattle's bootstrap needs GNU coreutils: on Ubuntu 25.10 and later, which default to uutils, the script puts GNU's on `PATH` from the `gnu-coreutils` package.
+
+`scripts/build.sh` copies the host's CA bundle into the image, as the roots an `https://` upstream is checked against; set `CA_BUNDLE` to use another.
 
 ```sh
 ./scripts/fetch-models.sh         # the two models, about 830 MB, checked by sha256
@@ -250,6 +265,7 @@ The code is grouped by what it does. Every folder with a `BUILD.bazel` is one Ra
 ```
 qedact/          the service: takes OTLP, redacts, forwards, reports findings
   qedact.toml      the policy
+  redaction/       one request's texts, their redaction and its findings, shared with loadtest
 detect/          what finds PHI
   patterns/        Presidio's recognizers, ported
   ner/             BERT inference for the two models
@@ -267,19 +283,23 @@ io/              reading and writing
 demo/            the test harness
   generator/       sends a clinic's telemetry with synthetic PHI
   leakcheck/       searches the backend for anything that leaked
-  synth/           the synthetic patients both of those share
+  synth/           the synthetic patients both of those share, and OTLP value builders
   eval/            a labeled, held-out corpus and scorer: leak rate, false alarms
   loadtest/        realistic traffic, against the engine or a running qedact
+  random/          the seeded SplitMix64 every demo tool draws from
+  cli/             flag parsing, settings and failure for the demo tools
 deploy/grafana/  the dashboard and alert
 scripts/         build, fetch the models, run the leak check, build Rattle
 compose.yaml     the demo stack
 third_party/rattle/   the Rattle compiler, a submodule
-editors/         Rattle support for Neovim
+editors/         Rattle support for Neovim (scripts/install-nvim.sh)
 ```
 
 A crate's code is in `src/`; the service's is at the top of `qedact/`. Where a crate is proved, its specs are in `specs/` and its proofs in `proofs/`.
 
 ## Development
+
+For Neovim with LazyVim, `scripts/install-nvim.sh` builds tree-sitter parsers for Rattle and AnTT into Neovim's site folder, links `antt` for its language server once the Rattle build has made it, and links `editors/nvim/rattle.lua` into the LazyVim plugins. It needs `tree-sitter` 0.25 or later, Node and a C compiler; run it again to update. AnTT's language server reads the nearest `antt-project.json`, so a crate's `proofs/` resolve their imports only where one is present.
 
 ```sh
 bazel test //...                  # every crate's tests; building them checks the proofs

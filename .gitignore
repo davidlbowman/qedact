@@ -1,17 +1,11 @@
-# Rust
-/target/
-
-# Bazel
 /bazel-*
 /MODULE.bazel.lock
 /dist/
 
-# Local build helpers and logs
 /third_party/.gnu-coreutils/
 /third_party/logs/
 
 .env
 
-# Generated tree-sitter parser
 /editors/tree-sitter-rattle/src/
 /models/

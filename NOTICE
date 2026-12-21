@@ -1,0 +1,53 @@
+QEDact
+Copyright 2026 the QEDact authors.
+
+QEDact ports, bundles or reproduces work from the projects below. Their copyright notices and
+licenses apply to the parts that come from them.
+
+Microsoft Presidio (MIT License, Copyright (c) Microsoft Corporation)
+  detect/patterns ports Presidio's pattern recognizers: their entities, regular expressions,
+  scores, context words, checksum validations and LemmaContextAwareEnhancer. detect/ner and
+  detect/engine reproduce Presidio's TransformersNlpEngine handling of model output, and the
+  label mapping of the Stanford de-identification model.
+  https://github.com/microsoft/presidio
+
+spaCy (MIT License, Copyright (c) 2016-2024 ExplosionAI GmbH, 2016 spaCy GmbH, 2015 Matthew Honnibal)
+  detect/patterns/src/stop_words.txt is spaCy's English stop word list, and
+  detect/ner/src/spacy_exceptions.txt its English tokenizer exceptions. detect/patterns and
+  detect/ner follow the rules of spaCy 3.8's English tokenizer, including its URL pattern.
+  https://github.com/explosion/spaCy
+
+Hugging Face Transformers and Tokenizers (Apache License 2.0, Copyright The Hugging Face Team)
+  detect/ner reproduces BertTokenizerFast's WordPiece tokenization and the token-classification
+  pipeline's aggregation strategies.
+  https://github.com/huggingface/transformers
+
+Google libphonenumber (Apache License 2.0, Copyright (C) 2009 The Libphonenumber Authors)
+  detect/patterns/src/phone/metadata_*.tsv are derived from libphonenumber's phone number
+  metadata, which detect/patterns uses to find and validate phone numbers.
+  https://github.com/google/libphonenumber
+
+Public Suffix List (Mozilla Public License 2.0)
+  detect/patterns/src/public_suffixes_*.txt are the Public Suffix List, unmodified in content.
+  Its source is available at https://publicsuffix.org/list/public_suffix_list.dat.
+
+Unicode Character Database (Unicode License v3, Copyright (c) 1991-2024 Unicode, Inc.)
+  detect/ner/src/tables.rs holds character tables derived from Unicode 16.0's character
+  database.
+  https://www.unicode.org/license.txt
+
+Project Wycheproof (Apache License 2.0, Copyright Google LLC)
+  io/crypto/src/vectors are test vectors from Project Wycheproof, used by io/crypto's tests.
+  https://github.com/C2SP/wycheproof
+
+RFC 8448, Example Handshake Traces for TLS 1.3 (IETF Trust; code components under the Revised BSD License)
+  io/tls/src/rfc8448_simple.txt is the trace from RFC 8448 section 3, used by io/tls's tests.
+  https://www.rfc-editor.org/rfc/rfc8448
+
+Rattle (Apache License 2.0)
+  The compiler, its standard library, and the verified deflate codec that io/gzip wraps come
+  from Rattle, in third_party/rattle as a submodule.
+
+The name models are not part of this repository. scripts/fetch-models.sh downloads
+dslim/bert-base-NER and StanfordAIMI/stanford-deidentifier-base from Hugging Face; each model
+card states the model's license.

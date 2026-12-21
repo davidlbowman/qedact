@@ -1,5 +1,3 @@
-"""qedact: verified OTLP redaction, in Rattle."""
-
 module(name = "qedact")
 
 bazel_dep(name = "rattle")

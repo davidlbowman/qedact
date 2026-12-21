@@ -1,12 +1,3 @@
-# The qedact demo: generator -> qedact -> LGTM. Everything but LGTM is Rattle.
-#   ./scripts/fetch-models.sh && ./scripts/build.sh
-#   docker compose up -d           Grafana is at http://localhost:3000 (GRAFANA_PORT to change)
-#   ./scripts/leakcheck.sh         one run, then a search of the backend for its planted PHI
-# QEDACT_MODE=flag reports findings without redacting anything, to see what leaks.
-#
-# Two networks keep the paths narrow: apps reach only qedact (ingest), and only qedact and the
-# leak checker reach the backend (egress).
-
 services:
   lgtm:
     image: grafana/otel-lgtm:0.44.0

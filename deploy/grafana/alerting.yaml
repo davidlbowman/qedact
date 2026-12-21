@@ -1,5 +1,3 @@
-# Fires when qedact redacts anything: something is logging PHI or PII, and it should be fixed at
-# the source. Add a contact point and notification policy to send it somewhere.
 apiVersion: 1
 groups:
   - orgId: 1

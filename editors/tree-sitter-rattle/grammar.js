@@ -1,15 +1,5 @@
-/**
- * Rattle: tree-sitter-rust, plus Rattle's contracts and ghost items.
- *
- * Text inside a contract's braces is AnTT. It is one `antt` node, nested braces and all, which
- * `queries/injections.scm` hands to the AnTT grammar.
- *
- * TREE_SITTER_RUST names the folder of tree-sitter-rust to extend (scripts/install-nvim.sh sets it).
- */
-
 const rust = require((process.env.TREE_SITTER_RUST || 'tree-sitter-rust') + '/grammar');
 
-// As tree-sitter-rust has them.
 const PREC = { unary: 12 };
 
 function sepBy1(sep, rule) {
@@ -19,9 +9,7 @@ function sepBy1(sep, rule) {
 module.exports = grammar(rust, {
   name: 'rattle',
 
-
   rules: {
-    // `requires { P }`, `ensures name { Q }`, `total_if { .. }` and the like, before the body.
     function_item: ($, original) => seq(
       optional($.visibility_modifier),
       optional($.function_modifiers),
@@ -48,7 +36,6 @@ module.exports = grammar(rust, {
       ';',
     ),
 
-    // `<level l, T>`: Rattle's level parameters, beside Rust's.
     type_parameters: $ => prec(1, seq(
       '<',
       sepBy1(',', seq(
@@ -67,7 +54,6 @@ module.exports = grammar(rust, {
 
     level_parameter: $ => seq('level', field('name', $.identifier)),
 
-    // `where l >= 1`: a bound on a level, beside Rust's predicates.
     where_clause: $ => prec.right(seq(
       'where',
       optional(seq(
@@ -84,7 +70,6 @@ module.exports = grammar(rust, {
 
     function_modifiers: $ => repeat1(choice('async', 'default', 'const', 'unsafe', 'final', $.extern_modifier)),
 
-    // `&pin mut T`
     reference_type: $ => seq(
       '&',
       optional($.lifetime),
@@ -108,11 +93,9 @@ module.exports = grammar(rust, {
         optional(field('name', $.identifier)),
         $.antt_block,
       ),
-      // `logic l`, which names the level that the clauses' logic is at.
       seq(field('kind', alias('logic', $.clause_keyword)), field('name', $.identifier)),
     ),
 
-    // A struct's ghost field: `ghost even: { n % 2 ≡ 0 },`
     field_declaration: ($, original) => choice(
       original,
       seq('ghost', field('name', $._field_identifier), ':', $.antt_block),
@@ -120,8 +103,6 @@ module.exports = grammar(rust, {
 
     _declaration_statement: ($, original) => choice(original, $.ghost_item, $.ghost_member, $.prove_statement),
 
-    // `ghost { from .. use .. };`, an impl's `ghost Value = { ℕ };`, and a trait's
-    // `ghost holds: { Self → Type 0 };`, with a default after `=`.
     ghost_item: $ => seq(
       'ghost',
       optional(seq(
@@ -134,7 +115,6 @@ module.exports = grammar(rust, {
     ),
     ghost_member: $ => seq('ghost', field('name', $.identifier), ':', field('type', $.antt_block), ';'),
 
-    // `prove! { P };`
     prove_statement: $ => seq('prove', '!', $.antt_block, ';'),
 
     antt_block: $ => seq('{', optional(alias($._antt_body, $.antt)), '}'),
