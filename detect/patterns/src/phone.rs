@@ -5,15 +5,11 @@ use std::collections::HashMap;
 
 use regex::{Regex, Span};
 
-use crate::recognizer::remove_duplicates;
-use crate::Hit;
+use crate::recognizer::{remove_duplicates, Finder, Found, Recognizer};
 
 use metadata::{Metadata, Region};
 use parse::{Number, Parser, Prepared};
 
-pub const ENTITY: &str = "PHONE_NUMBER";
-pub const CONTEXT_WORDS: &[&str] = &["phone", "number", "telephone", "cell", "cellphone", "mobile", "call"];
-const RECOGNIZER_NAME: &str = "PhoneRecognizer";
 const SCORE: f64 = 0.4;
 const REGIONS: [&str; 8] = ["US", "GB", "DE", "FR", "IL", "IN", "CA", "BR"];
 const MAX_TRIES: usize = 65535;
@@ -160,7 +156,12 @@ fn skip_leading_chars(text: &str, at: usize, leading_chars_left: usize) -> Optio
     if starts_with_digit(&text[at..]) { Some(at) } else { None }
 }
 
-pub struct PhoneRecognizer {
+pub fn phone_number() -> Recognizer {
+    let context_words = ["phone", "number", "telephone", "cell", "cellphone", "mobile", "call"];
+    Recognizer::with_finder("PhoneRecognizer", "PHONE_NUMBER", &context_words, Finder::Phone(PhoneFinder::new()))
+}
+
+pub struct PhoneFinder {
     metadata: Metadata,
     parser: Parser,
     extension_at_start: Regex,
@@ -172,11 +173,11 @@ pub struct PhoneRecognizer {
     inner_number_splitters: Vec<(Regex, fn(char) -> bool)>,
 }
 
-impl PhoneRecognizer {
-    pub fn new() -> PhoneRecognizer {
+impl PhoneFinder {
+    fn new() -> PhoneFinder {
         let not_bracket = format!("[^{OPENING_BRACKETS}{CLOSING_BRACKETS}]");
         let (open, close) = (OPENING_BRACKETS, CLOSING_BRACKETS);
-        PhoneRecognizer {
+        PhoneFinder {
             metadata: Metadata::new(),
             parser: Parser::new(),
             extension_at_start: compile(&format!(r"(?i)\A(?:{})", extension_pattern(false))),
@@ -200,7 +201,7 @@ impl PhoneRecognizer {
         }
     }
 
-    pub fn analyze(&self, text: &str, hits: &mut Vec<Hit>) {
+    pub fn find(&self, text: &str) -> Vec<Found> {
         let mut found = Vec::new();
         let mut memo = ScanMemo::default();
         for region_id in REGIONS {
@@ -208,11 +209,11 @@ impl PhoneRecognizer {
             let mut scan = RegionScan { phone: self, text, region, tries_left: MAX_TRIES, memo: &mut memo };
             let mut from = 0;
             while let Some((start, end)) = scan.find_from(from) {
-                found.push(Hit { start, end, entity: ENTITY, score: SCORE, recognizer: RECOGNIZER_NAME });
+                found.push(Found { start, end, score: SCORE });
                 from = end;
             }
         }
-        hits.extend(remove_duplicates(found));
+        remove_duplicates(found)
     }
 
     fn candidate_end(&self, text: &str, start: usize) -> Option<usize> {
@@ -280,7 +281,7 @@ struct ScanMemo {
 }
 
 struct RegionScan<'a> {
-    phone: &'a PhoneRecognizer,
+    phone: &'a PhoneFinder,
     text: &'a str,
     region: &'a Region,
     tries_left: usize,
@@ -440,9 +441,7 @@ mod tests {
     use super::*;
 
     fn spans(text: &str) -> Vec<Span> {
-        let mut hits = Vec::new();
-        PhoneRecognizer::new().analyze(text, &mut hits);
-        hits.iter().map(|hit| (hit.start, hit.end)).collect()
+        PhoneFinder::new().find(text).iter().map(|found| (found.start, found.end)).collect()
     }
 
     #[test]

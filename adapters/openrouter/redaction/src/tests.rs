@@ -301,3 +301,20 @@ fn restores_every_text_of_a_streamed_delta_and_a_mid_stream_error() {
     let output = String::from_utf8(SseRestorer::new(&redaction.restoration).push(error.as_bytes())).unwrap();
     assert!(output.contains(&format!("bad input {SSN}")), "{output}");
 }
+
+#[test]
+fn a_type_the_policy_defines_gets_stand_ins_and_can_be_blocked_like_any_other() {
+    let detector = Detector::patterns_only(100);
+    let policy = Policy::parse("[[detect.types]]\nname = 'BADGE'\npatterns = ['\\bB-\\d{4}\\b']\nkeys = ['badge_id']\n").unwrap();
+    let key = key();
+    let body = r#"{"model":"x","messages":[{"role":"user","content":"who has B-1234?"},{"role":"tool","tool_call_id":"c","content":"{\"badgeId\": 4417}"}]}"#;
+    let inspect = |rules: &PromptRules| {
+        let inspection = Inspection { policy: &policy, detector: &detector, rules, mode: Mode::Redact, key: &key, caller: Caller { app: "desk", instance: "qedact-0" } };
+        redact_chat(body.as_bytes(), &inspection).unwrap()
+    };
+    let redaction = inspect(&PromptRules::default());
+    let forwarded = String::from_utf8(redaction.body).unwrap();
+    assert!(forwarded.contains("who has [BADGE_") && forwarded.contains(r#"{\"badgeId\": \"[BADGE_"#) && !forwarded.contains("4417"), "{forwarded}");
+    let blocking = PromptRules { block: vec!["BADGE".to_string()], ..PromptRules::default() };
+    assert_eq!(inspect(&blocking).blocked, vec!["BADGE".to_string()]);
+}

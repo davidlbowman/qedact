@@ -1,8 +1,11 @@
 use json::Value;
 use regex::{Regex, RegexSet};
 
-use crate::keyed::key_spellings;
+use crate::keyed::{key_spellings, keyed_value_hits};
+use crate::settings_values::{boolean, number, refuse_unknown_keys, share, string_array, table_members, whole_number};
 use crate::slot_evidence::SlotSettings;
+use crate::types::{self, DefinedType};
+use patterns::Recognizers;
 use strict::IdShapes;
 
 const DEFAULT_SCORE_THRESHOLD: f64 = 0.4;
@@ -51,6 +54,8 @@ pub struct Gate {
 }
 
 pub struct Policy {
+    pub recognizers: Recognizers,
+    whole_value_keys: Vec<(String, RegexSet)>,
     redact_keys: RegexSet,
     skip_keys: RegexSet,
     pub score_threshold: f64,
@@ -68,59 +73,6 @@ pub struct Policy {
     pub strict_shapes: IdShapes,
 }
 
-fn string_array(value: Option<&Value>, setting: &str) -> Result<Vec<String>, String> {
-    let Some(value) = value else { return Ok(Vec::new()) };
-    let not_strings = || format!("{setting} must be an array of strings");
-    let items = value.as_array().ok_or_else(not_strings)?;
-    items.iter().map(|item| item.as_str().map(str::to_string).ok_or_else(not_strings)).collect()
-}
-
-fn table_members<'a>(value: Option<&'a Value>, setting: &str) -> Result<&'a [(String, Value)], String> {
-    match value {
-        None => Ok(&[]),
-        Some(Value::Object(members)) => Ok(members.as_slice()),
-        Some(_) => Err(format!("{setting} must be a table")),
-    }
-}
-
-fn number(value: &Value, setting: &str) -> Result<f64, String> {
-    value.as_f64().ok_or_else(|| format!("{setting} must be a number"))
-}
-
-fn whole_number(value: Option<&Value>, setting: &str, default: usize) -> Result<usize, String> {
-    match value {
-        Some(value) => value.as_u64().map(|number| number as usize).ok_or_else(|| format!("{setting} must be a whole number")),
-        None => Ok(default),
-    }
-}
-
-fn share(value: Option<&Value>, setting: &str, default: f64) -> Result<f64, String> {
-    let Some(value) = value else { return Ok(default) };
-    let share = number(value, setting)?;
-    if (0.0..=1.0).contains(&share) {
-        Ok(share)
-    } else {
-        Err(format!("{setting} must be between 0 and 1"))
-    }
-}
-
-fn boolean(value: Option<&Value>, setting: &str, default: bool) -> Result<bool, String> {
-    match value {
-        None => Ok(default),
-        Some(Value::Bool(flag)) => Ok(*flag),
-        Some(_) => Err(format!("{setting} must be true or false")),
-    }
-}
-
-fn refuse_unknown_keys(value: Option<&Value>, setting: &str, allowed: &[&str]) -> Result<(), String> {
-    for (key, _) in table_members(value, setting)? {
-        if !allowed.contains(&key.as_str()) {
-            return Err(format!("{setting}: unknown key {key}"));
-        }
-    }
-    Ok(())
-}
-
 fn full_match_set(patterns: &[String], setting: &str) -> Result<RegexSet, String> {
     let mut anchored = Vec::with_capacity(patterns.len());
     for pattern in patterns {
@@ -136,7 +88,7 @@ fn key_set(keys: Option<&Value>, name: &str) -> Result<RegexSet, String> {
     full_match_set(&string_array(keys.and_then(|keys| keys.get(name)), &setting)?, &setting)
 }
 
-fn key_name_set(patterns: &[String], setting: &str) -> Result<RegexSet, String> {
+pub fn key_name_set(patterns: &[String], setting: &str) -> Result<RegexSet, String> {
     let with_any_prefix: Vec<String> = patterns.iter().map(|pattern| format!("(?:.*_)?(?:{pattern})")).collect();
     full_match_set(&with_any_prefix, setting)
 }
@@ -214,8 +166,21 @@ fn parse_models(models: Option<&Value>) -> Result<Vec<Model>, String> {
     models.iter().map(parse_model).collect()
 }
 
+fn entity_named_by_key<'a>(keys_by_entity: &'a [(String, RegexSet)], key: &str) -> Option<&'a str> {
+    if keys_by_entity.is_empty() {
+        return None;
+    }
+    key_spellings(key)
+        .iter()
+        .find_map(|spelling| keys_by_entity.iter().find(|(_, keys)| keys.is_full_match_any(spelling)).map(|(entity, _)| entity.as_str()))
+}
+
 impl Policy {
     pub fn parse(text: &str) -> Result<Policy, String> {
+        Policy::parse_with_files(text, &|path| Err(format!("{path}: no files can be read here")))
+    }
+
+    pub fn parse_with_files(text: &str, read_file: &dyn Fn(&str) -> Result<String, String>) -> Result<Policy, String> {
         let file = toml::parse(text).map_err(|error| format!("line {}: {}", error.line, error.reason))?;
         refuse_unknown_keys(Some(&file), "the policy", &["keys", "detect", "owners", "prompts"])?;
         let keys = file.get("keys");
@@ -224,7 +189,7 @@ impl Policy {
         refuse_unknown_keys(
             detect,
             "[detect]",
-            &["mode", "score_threshold", "min_length", "ignore_entities", "entity_thresholds", "keys", "keyed_values", "models", "template_cache", "gate", "slots", "strict"],
+            &["mode", "score_threshold", "min_length", "ignore_entities", "entity_thresholds", "keys", "keyed_values", "models", "template_cache", "gate", "slots", "strict", "types"],
         )?;
         let setting = |name: &str| detect.and_then(|detect| detect.get(name));
         refuse_unknown_keys(setting("keys"), "[detect.keys]", &["entities"])?;
@@ -237,7 +202,21 @@ impl Policy {
         for (entity, threshold) in table_members(setting("entity_thresholds"), "[detect.entity_thresholds]")? {
             entity_thresholds.push((entity.clone(), number(threshold, entity)?));
         }
-        Ok(Policy {
+        let models = parse_models(setting("models"))?;
+        let model_entities: Vec<&str> = models.iter().flat_map(|model| model.labels.iter().map(|(_, entity)| entity.as_str())).collect();
+        let defined_types = types::parse_types(setting("types"), read_file)?;
+        let mut ignore_entities = string_array(setting("ignore_entities"), "ignore_entities")?;
+        ignore_entities.extend(defined_types.iter().filter(|defined| !defined.enabled).map(|defined| defined.definition.entity.clone()));
+        let is_ignored = |entity: &str| ignore_entities.iter().any(|ignored| ignored == entity);
+        let recognizers = types::recognizers_with(&defined_types, &model_entities, &is_ignored)?;
+        let mut whole_value_keys = Vec::new();
+        for defined in defined_types.iter().filter(|defined| !defined.keys.is_empty() && !is_ignored(&defined.definition.entity)) {
+            let entity = &defined.definition.entity;
+            whole_value_keys.push((entity.clone(), key_name_set(&defined.keys, &format!("detect.types {entity}: keys"))?));
+        }
+        let policy = Policy {
+            recognizers,
+            whole_value_keys,
             redact_keys: key_set(keys, "redact")?,
             skip_keys: key_set(keys, "skip")?,
             score_threshold: match setting("score_threshold") {
@@ -245,11 +224,11 @@ impl Policy {
                 None => DEFAULT_SCORE_THRESHOLD,
             },
             entity_thresholds,
-            ignore_entities: string_array(setting("ignore_entities"), "ignore_entities")?,
+            ignore_entities,
             key_entities: string_array(setting("keys").and_then(|keys| keys.get("entities")), "detect.keys.entities")?,
             keyed_values: parse_keyed_values(setting("keyed_values"))?,
             min_length: whole_number(setting("min_length"), "min_length", 0)?,
-            models: parse_models(setting("models"))?,
+            models,
             template_cache: whole_number(setting("template_cache"), "template_cache", DEFAULT_TEMPLATE_CACHE)?,
             gate: Gate {
                 known_after: whole_number(gate_setting("known_after"), "gate.known_after", 0)?,
@@ -259,7 +238,33 @@ impl Policy {
             slots: parse_slots(setting("slots"))?,
             strict_allowed_keys,
             strict_shapes,
-        })
+        };
+        for defined in defined_types.iter().filter(|defined| !policy.ignores(&defined.definition.entity)) {
+            policy.check_examples(defined)?;
+        }
+        Ok(policy)
+    }
+
+    fn check_examples(&self, defined: &DefinedType) -> Result<(), String> {
+        let entity = defined.definition.entity.as_str();
+        for example in &defined.must_match {
+            if example.len() < self.min_length {
+                return Err(format!("detect.types {entity}: must_match {example:?} is shorter than min_length, so it's never scanned"));
+            }
+            if !self.finds(entity, example) {
+                return Err(format!("detect.types {entity}: must_match {example:?} isn't found with a score that counts"));
+            }
+        }
+        match defined.must_not_match.iter().find(|example| self.finds(entity, example)) {
+            Some(example) => Err(format!("detect.types {entity}: must_not_match {example:?} is found")),
+            None => Ok(()),
+        }
+    }
+
+    fn finds(&self, entity: &str, text: &str) -> bool {
+        let is_found = |found: &str, score: f64| found == entity && self.accepts(found, score);
+        self.recognizers.scan(text).iter().any(|hit| is_found(hit.entity, hit.score))
+            || keyed_value_hits(text, &patterns::keyed_values(text), self).iter().any(|hit| is_found(&hit.entity, hit.score))
     }
 
     pub fn ignores(&self, entity: &str) -> bool {
@@ -267,7 +272,11 @@ impl Policy {
     }
 
     pub fn redacts_key(&self, key: &str) -> bool {
-        self.redact_keys.is_full_match_any(key)
+        self.redact_keys.is_full_match_any(key) || self.entity_of_whole_value(key).is_some()
+    }
+
+    pub fn entity_of_whole_value(&self, key: &str) -> Option<&str> {
+        entity_named_by_key(&self.whole_value_keys, key)
     }
 
     pub fn skips_key(&self, key: &str) -> bool {
@@ -279,9 +288,7 @@ impl Policy {
     }
 
     pub fn keyed_value_entity(&self, key: &str) -> Option<&str> {
-        key_spellings(key).iter().find_map(|spelling| {
-            self.keyed_values.iter().find(|(_, keys)| keys.is_full_match_any(spelling)).map(|(entity, _)| entity.as_str())
-        })
+        self.entity_of_whole_value(key).or_else(|| entity_named_by_key(&self.keyed_values, key))
     }
 
     pub fn is_strict(&self) -> bool {

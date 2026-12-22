@@ -20,13 +20,17 @@ pub struct Configuration {
 
 pub const DEFAULT_HEALTH_LISTEN: &str = "127.0.0.1:13133";
 
+pub fn policy_path() -> String {
+    settings::text_or("QEDACT_POLICY", "/etc/qedact/qedact.toml")
+}
+
 impl Configuration {
     pub fn from_environment() -> Result<Configuration, String> {
         Ok(Configuration {
             otlp: otlp_adapter::Settings::from_environment()?,
             prompts: openrouter_adapter::Settings::from_environment()?,
             mode: mode()?,
-            policy_path: settings::text_or("QEDACT_POLICY", "/etc/qedact/qedact.toml"),
+            policy_path: policy_path(),
             codeowners_path: settings::text("QEDACT_CODEOWNERS"),
             models_folder: settings::text_or("QEDACT_MODELS", "/models"),
             cache_size: settings::number("QEDACT_CACHE", 100_000)?,

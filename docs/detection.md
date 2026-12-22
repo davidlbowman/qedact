@@ -25,11 +25,13 @@
   - claim, prescription, prior authorization and referral numbers;
   - medical licenses (DEA checksum);
 - qedact's own:
-  - **MRNs.** These have no standard shape, so this recognizer is site-specific; edit it to match yours.
+  - **MRNs.** These have no standard shape. If yours differ, [set your own format](custom-data-types.md) in the policy.
   - **ZIP codes**, after a state's code or name, or near words like "zip".
   - **Street addresses** whole: the house number, the street, and an apartment, suite or unit.
   - **Usernames** in home folders (`/home/…`, `/Users/…`, `C:\Users\…`), LDAP `uid=` and `cn=`, and @mentions. Shared accounts like `root`, `postgres` and `ubuntu` are left alone.
   - **ISO date-times** whole, such as `2024-02-18T12:00:00`, which Presidio's date pattern cuts short.
+
+**Your own types.** The policy can define more types, and change or turn off any of these; see [adding your own data types](custom-data-types.md). Built-in and defined types are the same thing in the code: a name, patterns or words, context words and a check.
 
 **Values under sensitive keys in text.** A log line often says what it holds: `mrn=G47-41535`, `"memberId":"MBR113"`, `rx: RX-0420`, `MRN 9124-7449`, `WHERE last_name = 'Tran'`, or an `INSERT`'s columns and values. `[detect.keyed_values]` in the policy names the entity for each key, and the value after it is redacted whatever its shape.
 - A key matches in any spelling (`patientId`, `patient_id` and `patient.id` are one key) and with any prefix (`patient_mrn` is an `mrn`). In a dotted key, the last part counts alone too, so `patient.first` is a `first`.

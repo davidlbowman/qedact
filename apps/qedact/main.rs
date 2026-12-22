@@ -1,3 +1,4 @@
+mod check;
 mod configuration;
 #[cfg(test)]
 mod shipped_policy_tests;
@@ -15,7 +16,7 @@ use service::Service;
 use telemetry::log::{self, fail, Field};
 use telemetry::metrics::Metrics;
 
-use configuration::{Configuration, DEFAULT_HEALTH_LISTEN};
+use configuration::{policy_path, Configuration, DEFAULT_HEALTH_LISTEN};
 
 const USAGE: &str = "qedact: finds, redacts and reports PHI and PII in OTLP telemetry and in AI chat requests.
 
@@ -65,7 +66,9 @@ The prompt adapter, a proxy for OpenRouter-style chat completions (off unless li
   QEDACT_PROMPT_MAX_BODY_MIB the largest chat request (32)
 
 SIGHUP reloads the policy. SIGTERM and SIGINT stop taking requests, drain, and exit.
-qedact healthcheck exits 0 if the qedact on this host is ready.";
+qedact healthcheck exits 0 if the qedact on this host is ready.
+qedact check validates a policy and shows what it finds in text on standard input; see
+qedact check --help.";
 
 const HEALTH_LISTENER_THREADS: usize = 2;
 const SUBSCRIBED_SIGNALS: [Signal; 3] = [Signal::Terminate, Signal::Interrupt, Signal::Hangup];
@@ -84,6 +87,9 @@ struct Timings {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("check") {
+        return check::check(std::env::args().skip(2), policy_path());
+    }
     if std::env::args().skip(1).any(|argument| argument == "-h" || argument == "--help") {
         println!("{USAGE}");
         return;

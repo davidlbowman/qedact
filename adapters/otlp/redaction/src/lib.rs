@@ -16,6 +16,10 @@ pub fn split_embedded_json(text: &str) -> Option<(&str, Value)> {
     Some((&text[..start], value))
 }
 
+fn label_of_key(policy: &Policy, key: Option<&str>) -> String {
+    key.and_then(|key| policy.entity_of_whole_value(key)).map_or_else(|| REDACTED.to_string(), |entity| format!("<{entity}>"))
+}
+
 fn key_rule(policy: &Policy, key: &str) -> KeyRule {
     if policy.redacts_key(key) {
         KeyRule::Redact
@@ -150,7 +154,9 @@ impl<'a> Redactor<'a> {
     }
 
     fn record_sensitive_key(&mut self, context: &Context, field: &str) {
-        self.record(context, field, SENSITIVE_KEY_ENTITY, SENSITIVE_KEY_DETECTOR, 1, 1.0);
+        let defined_entity = engine::key_of_field(field).and_then(|key| self.policy.entity_of_whole_value(key));
+        let (entity, detector) = defined_entity.map_or((SENSITIVE_KEY_ENTITY, SENSITIVE_KEY_DETECTOR), |entity| (entity, engine::POLICY_RECOGNIZER));
+        self.record(context, field, entity, detector, 1, 1.0);
     }
 
     fn redacted_even_when_flagging(&self, text: &str) -> String {
@@ -199,10 +205,13 @@ impl<'a> Redactor<'a> {
                     let member_field = format!("{field}[{key}]");
                     if !self.policy.redacts_key(key) {
                         changed |= self.apply_to_json(member, &member_field, context);
-                    } else if !is_already_empty(member) {
+                        continue;
+                    }
+                    let label = label_of_key(self.policy, Some(key));
+                    if !is_already_empty(member, &label) {
                         self.record_sensitive_key(context, &member_field);
                         if self.redacts() {
-                            *member = Value::String(REDACTED.to_string());
+                            *member = Value::String(label);
                             changed = true;
                         }
                     }
@@ -214,10 +223,10 @@ impl<'a> Redactor<'a> {
     }
 }
 
-fn is_already_empty(value: &Value) -> bool {
+fn is_already_empty(value: &Value, label: &str) -> bool {
     match value {
         Value::Null => true,
-        Value::String(text) => text.is_empty() || text == REDACTED,
+        Value::String(text) => text.is_empty() || text == label,
         _ => false,
     }
 }
@@ -248,7 +257,7 @@ impl<'a> Visitor for Redactor<'a> {
     fn redaction(&mut self, context: &Context, field: &str) -> Option<String> {
         self.record_sensitive_key(context, field);
         if self.redacts() {
-            Some(REDACTED.to_string())
+            Some(label_of_key(self.policy, engine::key_of_field(field)))
         } else {
             None
         }
@@ -335,5 +344,20 @@ mod tests {
         let rewritten = otlp::rewrite(Signal::Logs, &request, &mut redactor).unwrap();
         assert!(!String::from_utf8_lossy(&rewritten).contains("clinic"));
         assert_eq!(redactor.into_findings().values().map(|finding| finding.count).sum::<u64>(), 5);
+    }
+
+    #[test]
+    fn a_defined_type_names_every_value_under_its_keys_whatever_it_holds() {
+        use super::{Detector, Mode};
+        let policy = Policy::parse("[[detect.types]]\nname = 'BADGE'\nkeys = ['badge(_id)?']\n").unwrap();
+        let mut record = LogRecord::new(1);
+        record.body(r#"door {"badgeId": 4417, "door": "east"}"#).string_attribute("badge.id", "blue one").int_attribute("staff.badge", 4417);
+        let request = logs_request(&Resource::new(), &Scope::unnamed(), &[record]);
+        let redaction = super::redact_request(&policy, &Detector::patterns_only(0), Signal::Logs, &request, Mode::Redact).unwrap();
+        let redacted = String::from_utf8_lossy(&redaction.body).to_string();
+        assert!(redacted.contains(r#"door {"badgeId":"<BADGE>","door":"east"}"#) && !redacted.contains("blue one"), "{redacted}");
+        assert_eq!(redacted.matches("<BADGE>").count(), 3);
+        assert!(redaction.findings.keys().all(|key| key.entity == "BADGE" && key.detector == engine::POLICY_RECOGNIZER));
+        assert_eq!(redaction.findings.len(), 3);
     }
 }

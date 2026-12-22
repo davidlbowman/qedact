@@ -44,17 +44,21 @@ impl TextOrigin {
     }
 
     fn attribute_key(&self) -> Option<&str> {
-        let mut rest = self.field.as_str();
-        while let Some(close) = rest.rfind(']') {
-            let open = rest[..close].rfind('[')?;
-            let key = &rest[open + 1..close];
-            if !key.is_empty() {
-                return Some(key);
-            }
-            rest = &rest[..open];
-        }
-        None
+        key_of_field(&self.field)
     }
+}
+
+pub fn key_of_field(field: &str) -> Option<&str> {
+    let mut rest = field;
+    while let Some(close) = rest.rfind(']') {
+        let open = rest[..close].rfind('[')?;
+        let key = &rest[open + 1..close];
+        if !key.is_empty() {
+            return Some(key);
+        }
+        rest = &rest[..open];
+    }
+    None
 }
 
 struct LoadedModel {
@@ -83,7 +87,6 @@ struct Learning {
 }
 
 pub struct Detector {
-    recognizers: patterns::Recognizers,
     event_times: patterns::EventTimes,
     models: Vec<LoadedModel>,
     cache: Mutex<RecentCache<CachedAnswer>>,
@@ -117,7 +120,6 @@ impl Detector {
 
     fn with_models(models: Vec<LoadedModel>, cache: usize, template_cache: usize, gate_words: usize) -> Detector {
         Detector {
-            recognizers: patterns::Recognizers::new(),
             event_times: patterns::EventTimes::new(),
             models,
             cache: Mutex::new(RecentCache::new(cache)),
@@ -170,7 +172,7 @@ impl Detector {
             let mut cache = self.cache.lock().unwrap();
             let mut learning = self.learning.lock().unwrap();
             for (&i, scan) in unanswered.iter().zip(found) {
-                let is_event_time = |hit: &Hit| scan.event_times.iter().any(|&span| lies_within_event_time(&texts[i], hit, span));
+                let is_event_time = |hit: &Hit| hit.detector != patterns::POLICY_RECOGNIZER && scan.event_times.iter().any(|&span| lies_within_event_time(&texts[i], hit, span));
                 let accepted = merge(
                     scan.hits.into_iter().filter(|hit| policy.accepts(&hit.entity, hit.score) && is_plausible(&texts[i], hit) && !is_event_time(hit)).collect(),
                 );
@@ -279,7 +281,7 @@ impl Detector {
     }
 
     fn scan_patterns(&self, text: &str, policy: &Policy) -> PatternScan {
-        let mut hits: Vec<Hit> = self
+        let mut hits: Vec<Hit> = policy
             .recognizers
             .scan(text)
             .into_iter()

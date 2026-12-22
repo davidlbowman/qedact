@@ -1,7 +1,6 @@
 mod address;
 mod bitcoin;
 mod context;
-mod custom;
 mod generic;
 mod iban;
 mod ip_address;
@@ -9,50 +8,55 @@ mod keyed;
 mod phone;
 mod public_suffixes;
 mod recognizer;
+mod records;
 mod text_facts;
 mod timestamps;
+mod type_definition;
 mod us;
 mod usernames;
+mod word_list;
 
 pub use context::stop_words;
 pub use keyed::{keyed_values, KeyedValue, Separator};
 pub use timestamps::EventTimes;
+pub use type_definition::{TypeDefinition, TypePattern, POLICY_RECOGNIZER};
 pub use usernames::is_shared_account;
 
-use recognizer::Recognizer;
+use context::ContextEnhancer;
+use public_suffixes::PublicSuffixes;
+use recognizer::{Found, Recognizer};
+use text_facts::TextFacts;
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Hit {
+pub struct Hit<'a> {
     pub start: usize,
     pub end: usize,
-    pub entity: &'static str,
+    pub entity: &'a str,
     pub score: f64,
-    pub recognizer: &'static str,
+    pub recognizer: &'a str,
 }
 
 pub struct Recognizers {
-    pattern_recognizers: Vec<Recognizer>,
-    iban: iban::IbanRecognizer,
-    phone: phone::PhoneRecognizer,
-    public_suffixes: public_suffixes::PublicSuffixes,
-    context: context::ContextEnhancer,
+    recognizers: Vec<Recognizer>,
+    public_suffixes: PublicSuffixes,
+    context: ContextEnhancer,
 }
 
 impl Recognizers {
     pub fn new() -> Recognizers {
-        let mut recognizers = Recognizers::presidio_only();
-        recognizers.pattern_recognizers.extend([
+        let mut built_in = Recognizers::presidio_only();
+        built_in.recognizers.extend([
             address::street_address(),
             address::zip_code_after_state_name(),
             usernames::usernames(),
             usernames::directory_common_names(),
             timestamps::iso_date_times(),
         ]);
-        recognizers
+        built_in
     }
 
     pub fn presidio_only() -> Recognizers {
-        let pattern_recognizers = vec![
+        let recognizers = vec![
             generic::email_address(),
             generic::ip_address(),
             generic::url(),
@@ -73,49 +77,43 @@ impl Recognizers {
             us::prior_authorization_number(),
             us::referral_number(),
             us::medical_license(),
-            custom::medical_record_number(),
-            custom::us_zip_code(),
+            records::medical_record_number(),
+            records::us_zip_code(),
+            iban::iban(),
+            phone::phone_number(),
         ];
-        Recognizers {
-            pattern_recognizers,
-            iban: iban::IbanRecognizer::new(),
-            phone: phone::PhoneRecognizer::new(),
-            public_suffixes: public_suffixes::PublicSuffixes::new(),
-            context: context::ContextEnhancer::new(),
-        }
+        Recognizers { recognizers, public_suffixes: PublicSuffixes::new(), context: ContextEnhancer::new() }
     }
 
-    pub fn scan(&self, text: &str) -> Vec<Hit> {
-        let facts = text_facts::TextFacts::of(text);
+    pub fn define(&mut self, definition: &TypeDefinition) -> Result<(), String> {
+        let context_words: Vec<String> = definition.context_words.iter().flat_map(|word| self.context.forms_to_match(word)).collect();
+        definition.apply_to(&mut self.recognizers, &context_words)
+    }
+
+    pub fn remove(&mut self, entity: &str) {
+        self.recognizers.retain(|recognizer| recognizer.entity != entity);
+    }
+
+    pub fn scan(&self, text: &str) -> Vec<Hit<'_>> {
+        let facts = TextFacts::of(text);
         let mut hits = Vec::new();
-        let mut context_words_of_hits: Vec<&'static [&'static str]> = Vec::new();
-        for recognizer in &self.pattern_recognizers {
-            recognizer.analyze(text, &facts, &self.public_suffixes, &mut hits);
-            context_words_of_hits.resize(hits.len(), recognizer.context_words);
-        }
-        if facts.has_digit {
-            self.iban.analyze(text, &mut hits);
-            context_words_of_hits.resize(hits.len(), iban::CONTEXT_WORDS);
-            self.phone.analyze(text, &mut hits);
-            context_words_of_hits.resize(hits.len(), phone::CONTEXT_WORDS);
+        let mut context_words_of_hits: Vec<&[String]> = Vec::new();
+        for recognizer in &self.recognizers {
+            for Found { start, end, score } in recognizer.find(text, &facts, &self.public_suffixes) {
+                hits.push(Hit { start, end, entity: &recognizer.entity, score, recognizer: &recognizer.name });
+                context_words_of_hits.push(&recognizer.context_words);
+            }
         }
         self.context.enhance(text, &mut hits, &context_words_of_hits);
-        hits.sort_by(|left, right| {
-            left.start.cmp(&right.start).then(left.end.cmp(&right.end)).then(left.entity.cmp(right.entity))
-        });
+        hits.sort_by(|left, right| left.start.cmp(&right.start).then(left.end.cmp(&right.end)).then(left.entity.cmp(right.entity)));
         hits
     }
 
-    pub fn entities(&self) -> Vec<&'static str> {
-        let mut entities: Vec<&'static str> = Vec::new();
-        let all = self
-            .pattern_recognizers
-            .iter()
-            .map(|recognizer| recognizer.entity)
-            .chain([iban::ENTITY, phone::ENTITY]);
-        for entity in all {
-            if !entities.contains(&entity) {
-                entities.push(entity);
+    pub fn entities(&self) -> Vec<&str> {
+        let mut entities: Vec<&str> = Vec::new();
+        for recognizer in &self.recognizers {
+            if !entities.contains(&recognizer.entity.as_str()) {
+                entities.push(&recognizer.entity);
             }
         }
         entities

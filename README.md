@@ -108,6 +108,7 @@ A crate's code is in `src/`; a binary's is at the top of its folder. Where a cra
 - [The OTLP adapter](docs/adapters/otlp.md): how a request is read, rewritten and forwarded, and what happens when the upstream is down.
 - [The OpenRouter adapter](docs/adapters/openrouter.md): a proxy in front of an AI provider: stand-ins, blocking, streamed replies restored.
 - [Detection](docs/detection.md): the models, the recognizers, templates and slots, strict mode, and the telemetry model.
+- [Adding your own data types](docs/custom-data-types.md): a new kind of identifier in a few lines of the policy, tried with `qedact check`.
 - [Configuration](docs/configuration.md): the policy, reloads, who owns a finding, and every setting.
 - [Evaluation](docs/evaluation.md) and [comparison](docs/comparison.md): how much it catches, and against what.
 - [Operations](docs/operations.md): running it for real, flagging, metrics, Kubernetes, stopping.

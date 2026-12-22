@@ -17,8 +17,8 @@ fn is_shared_account_or_host_name(name: &str) -> bool {
     is_shared_account(name) || looks_like_host_name
 }
 
-fn recognizer(name: &'static str, patterns: Vec<Pattern>, is_not_a_person: fn(&str) -> bool) -> Recognizer {
-    Recognizer { name, entity: "PERSON", patterns, context_words: &[], check: Check::DropIfInvalid(is_not_a_person) }
+fn recognizer(name: &str, patterns: Vec<Pattern>, is_not_a_person: fn(&str) -> bool) -> Recognizer {
+    Recognizer::new(name, "PERSON", patterns, &[], Check::DropIfInvalid(is_not_a_person))
 }
 
 pub fn usernames() -> Recognizer {

@@ -96,7 +96,8 @@ fn finds_what_presidio_finds() {
 
 #[test]
 fn lists_each_entity_once() {
-    let entities = Recognizers::presidio_only().entities();
+    let recognizers = Recognizers::presidio_only();
+    let entities = recognizers.entities();
     assert_eq!(entities.len(), 24);
     for entity in ["EMAIL_ADDRESS", "PHONE_NUMBER", "IBAN_CODE", "US_SSN", "MEDICAL_RECORD_NUMBER", "US_ZIP_CODE"] {
         assert!(entities.contains(&entity), "{entity}");
@@ -116,9 +117,9 @@ fn can_be_shared_between_threads() {
     assert_eq!(found, (recognizers.scan("ssn 536-90-4399").len(), recognizers.scan("call (202) 555-0147 now").len()));
 }
 
-fn found_beyond_presidio(text: &str) -> Vec<(&str, &'static str)> {
+fn found_beyond_presidio<'a>(recognizers: &'a Recognizers, text: &'a str) -> Vec<(&'a str, &'a str)> {
     let names = ["StreetAddressRecognizer", "UsZipAfterStateNameRecognizer", "UsernameRecognizer", "DirectoryCommonNameRecognizer", "IsoDateTimeRecognizer"];
-    Recognizers::new()
+    recognizers
         .scan(text)
         .into_iter()
         .filter(|hit| names.contains(&hit.recognizer) && hit.score >= 0.4)
@@ -128,6 +129,7 @@ fn found_beyond_presidio(text: &str) -> Vec<(&str, &'static str)> {
 
 #[test]
 fn finds_whole_street_addresses_with_their_units() {
+    let recognizers = Recognizers::new();
     for address in [
         "10686 Elmhurst Ter Suite 502",
         "11535 North Sycamore Hollow St #536",
@@ -139,41 +141,108 @@ fn finds_whole_street_addresses_with_their_units() {
         "7078 N 4th Pl",
     ] {
         let text = format!("ship to {address}, Pueblo CO");
-        assert_eq!(found_beyond_presidio(&text), vec![(address, "LOCATION")], "{text}");
+        assert_eq!(found_beyond_presidio(&recognizers, &text), vec![(address, "LOCATION")], "{text}");
     }
 }
 
 #[test]
 fn finds_zip_codes_after_state_names() {
-    assert_eq!(found_beyond_presidio("Cheyenne, Wyoming 82098"), vec![("82098", "US_ZIP_CODE")]);
-    assert_eq!(found_beyond_presidio("Fargo, North Dakota, 58159-1234"), vec![("58159-1234", "US_ZIP_CODE")]);
+    let recognizers = Recognizers::new();
+    assert_eq!(found_beyond_presidio(&recognizers, "Cheyenne, Wyoming 82098"), vec![("82098", "US_ZIP_CODE")]);
+    assert_eq!(found_beyond_presidio(&recognizers, "Fargo, North Dakota, 58159-1234"), vec![("58159-1234", "US_ZIP_CODE")]);
 }
 
 #[test]
 fn leaves_counts_and_ports_that_are_not_addresses() {
+    let recognizers = Recognizers::new();
     for text in ["processed 3 records in the way it should", "listening on port 8443", "worker pid 13240 exited", "build 6247 on ap-southeast-2"] {
-        assert_eq!(found_beyond_presidio(text), vec![], "{text}");
+        assert_eq!(found_beyond_presidio(&recognizers, text), vec![], "{text}");
     }
 }
 
 #[test]
 fn finds_usernames_in_home_folders_directories_and_mentions() {
-    assert_eq!(found_beyond_presidio("reading /home/codycrowley93/exports/patients.csv"), vec![("codycrowley93", "PERSON")]);
-    assert_eq!(found_beyond_presidio(r"C:\Users\youssef_halabi\AppData\Local"), vec![("youssef_halabi", "PERSON")]);
-    assert_eq!(found_beyond_presidio("bind uid=jdoe,ou=people,dc=example"), vec![("jdoe", "PERSON")]);
-    assert_eq!(found_beyond_presidio("member cn=Ada Okafor,ou=staff"), vec![("Ada Okafor", "PERSON")]);
-    assert_eq!(found_beyond_presidio("@b.yilmaz please review"), vec![("@b.yilmaz", "PERSON")]);
+    let recognizers = Recognizers::new();
+    assert_eq!(found_beyond_presidio(&recognizers, "reading /home/codycrowley93/exports/patients.csv"), vec![("codycrowley93", "PERSON")]);
+    assert_eq!(found_beyond_presidio(&recognizers, r"C:\Users\youssef_halabi\AppData\Local"), vec![("youssef_halabi", "PERSON")]);
+    assert_eq!(found_beyond_presidio(&recognizers, "bind uid=jdoe,ou=people,dc=example"), vec![("jdoe", "PERSON")]);
+    assert_eq!(found_beyond_presidio(&recognizers, "member cn=Ada Okafor,ou=staff"), vec![("Ada Okafor", "PERSON")]);
+    assert_eq!(found_beyond_presidio(&recognizers, "@b.yilmaz please review"), vec![("@b.yilmaz", "PERSON")]);
 }
 
 #[test]
 fn leaves_shared_accounts_host_names_and_sql_parameters() {
+    let recognizers = Recognizers::new();
     for text in ["cd /home/ubuntu/app", "cn=api.example.com,o=Example", "ping @here now", "EXEC find @first='Ann'"] {
-        assert_eq!(found_beyond_presidio(text), vec![], "{text}");
+        assert_eq!(found_beyond_presidio(&recognizers, text), vec![], "{text}");
     }
 }
 
 #[test]
 fn finds_iso_date_times_whole() {
-    assert_eq!(found_beyond_presidio("surgery scheduled for 2023-03-10T13:00:00"), vec![("2023-03-10T13:00:00", "DATE_TIME")]);
-    assert_eq!(found_beyond_presidio("build v2023-03-10T13:00:00"), vec![]);
+    let recognizers = Recognizers::new();
+    assert_eq!(found_beyond_presidio(&recognizers, "surgery scheduled for 2023-03-10T13:00:00"), vec![("2023-03-10T13:00:00", "DATE_TIME")]);
+    assert_eq!(found_beyond_presidio(&recognizers, "build v2023-03-10T13:00:00"), vec![]);
+}
+
+fn definition(entity: &str) -> TypeDefinition {
+    TypeDefinition {
+        entity: entity.to_string(),
+        replaces_built_in: false,
+        patterns: Vec::new(),
+        words: Vec::new(),
+        case_sensitive: false,
+        checksum: None,
+        context_words: Vec::new(),
+        score: None,
+    }
+}
+
+fn pattern(regex: &str, score: Option<f64>) -> TypePattern {
+    TypePattern { regex: regex.to_string(), score }
+}
+
+fn found_as<'a>(recognizers: &Recognizers, entity: &str, text: &'a str) -> Vec<(&'a str, f64)> {
+    let of_entity = |hit: &Hit| hit.entity == entity;
+    recognizers.scan(text).into_iter().filter(of_entity).map(|hit| (&text[hit.start..hit.end], (hit.score * 100.0).round() / 100.0)).collect()
+}
+
+#[test]
+fn a_defined_type_is_found_by_pattern_word_checksum_and_context() {
+    let mut recognizers = Recognizers::presidio_only();
+    let badge = TypeDefinition {
+        patterns: vec![pattern(r"\bB-\d{4}\b", None), pattern(r"\b\d{4}\b", Some(0.1))],
+        words: vec!["front desk".to_string()],
+        context_words: vec!["badges".to_string()],
+        ..definition("BADGE")
+    };
+    recognizers.define(&badge).unwrap();
+    assert_eq!(found_as(&recognizers, "BADGE", "b-1234 at the Front  Desk"), vec![("b-1234", 0.9), ("Front  Desk", 0.9)]);
+    assert_eq!(found_as(&recognizers, "BADGE", "badge is 7731"), vec![("7731", 0.45)]);
+    let card = TypeDefinition { patterns: vec![pattern(r"\bLC-\d{4}\b", None)], checksum: Some("luhn".to_string()), ..definition("LOYALTY") };
+    recognizers.define(&card).unwrap();
+    assert_eq!(found_as(&recognizers, "LOYALTY", "LC-1230 and LC-1231"), vec![("LC-1230", 0.9)]);
+}
+
+#[test]
+fn a_definition_changes_replaces_or_adds_to_a_built_in_type() {
+    let mut recognizers = Recognizers::presidio_only();
+    recognizers.define(&TypeDefinition { score: Some(0.2), ..definition("UUID") }).unwrap();
+    assert_eq!(found_as(&recognizers, "UUID", "0922b7d0-f04e-4634-8d17-0466b5f57b94"), vec![("0922b7d0-f04e-4634-8d17-0466b5f57b94", 0.2)]);
+    recognizers.define(&TypeDefinition { context_words: vec!["folder".to_string()], ..definition("MEDICAL_RECORD_NUMBER") }).unwrap();
+    assert_eq!(found_as(&recognizers, "MEDICAL_RECORD_NUMBER", "folder 4821937"), vec![("4821937", 0.45)]);
+    let own_format = TypeDefinition { replaces_built_in: true, patterns: vec![pattern(r"\bK\d{3}\b", None)], ..definition("MEDICAL_RECORD_NUMBER") };
+    recognizers.define(&own_format).unwrap();
+    assert_eq!(found_as(&recognizers, "MEDICAL_RECORD_NUMBER", "MRN 69766848 K123"), vec![("K123", 0.9)]);
+    recognizers.remove("UUID");
+    assert!(!recognizers.entities().contains(&"UUID"));
+}
+
+#[test]
+fn a_definition_with_a_bad_pattern_or_checksum_is_refused_with_the_reason() {
+    let mut recognizers = Recognizers::presidio_only();
+    let bad_pattern = TypeDefinition { patterns: vec![pattern("(", None)], ..definition("X") };
+    assert!(recognizers.define(&bad_pattern).unwrap_err().starts_with("pattern \"(\""));
+    let bad_checksum = TypeDefinition { patterns: vec![pattern("a", None)], checksum: Some("crc".to_string()), ..definition("X") };
+    assert!(recognizers.define(&bad_checksum).unwrap_err().contains("npi"));
 }
