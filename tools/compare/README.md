@@ -44,9 +44,9 @@ On the held-out test set (2,000 texts, 2,341 labeled values), four cores:
 
 | System | Leak | Missed | Partial | False alarms per 1,000 | Texts/s | Per core |
 |---|---:|---:|---:|---:|---:|---:|
-| qedact | **1.9%** | 1.5% | 0.4% | 297 | 54.9 | 13.7 |
-| qedact, one at a time | 1.9% | 1.5% | 0.4% | 297 | 28.8 | 7.2 |
-| qedact strict | **0.3%** | 0.0% | 0.3% | 2,976 | 56.3 | 14.1 |
+| qedact | **1.9%** | 1.5% | 0.4% | 207 | 54.9 | 13.7 |
+| qedact, one at a time | 1.9% | 1.5% | 0.4% | 207 | 28.8 | 7.2 |
+| qedact strict | **0.3%** | 0.0% | 0.3% | 2,938 | 56.3 | 14.1 |
 | Presidio with Stanford's and dslim's models | 11.9% | 6.9% | 5.0% | 617 | 14.6 | 3.6 |
 | Presidio with Stanford's and dslim's models, batched | 11.9% | 6.9% | 5.0% | 617 | 14.2 | 3.6 |
 | Presidio defaults | 31.4% | 23.4% | 8.0% | 688 | 244.8 | 61.2 |
@@ -96,17 +96,15 @@ The stream's texts nearly all carry PHI, so the template cache saves little on i
 
 ## What the numbers say
 
-- **qedact leaks least of the detectors that leave text readable:** 1.9% against Presidio's 11.9% with Stanford's and dslim's models, Philter's 19.1%, GLiNER's 24.2% and Presidio's defaults at 31.4%. It raises half the false alarms of Presidio and a third of Philter's.
+- **qedact leaks least of the detectors that leave text readable:** 1.9% against Presidio's 11.9% with Stanford's and dslim's models, Philter's 19.1%, GLiNER's 24.2% and Presidio's defaults at 31.4%. It raises a third of the false alarms of Presidio and under a quarter of Philter's.
 - **The port is faithful, and the gain is qedact's own.** Presidio running Stanford's and dslim's models leaks 11.9%, which is what qedact leaked with them before its keyed values, whole addresses, usernames and timestamp rules. With those rules and the same two models qedact leaked 5.0%; the multilingual model it fine-tuned on telemetry brought that to 1.9%.
 - **Names in non-Latin scripts:** on the test set's 67 such values, qedact leaks none, GLiNER's multilingual model 6.0%, and qedact with dslim's English model leaked 65.7%.
 - **Speed against Presidio with the BERT models:** 3.8× faster with every text read (2.0× one text at a time), and 236× faster on realistic telemetry once qedact has seen some traffic. Cold, on the first 20 requests, it is 24× faster.
 - **Speed against Presidio's defaults:** qedact is 5.5× faster on warmed-up telemetry, but Presidio's spaCy model reads a text 8× faster than qedact's two BERT models do, so on texts qedact must read in full, Presidio's defaults are faster. They leak sixteen times as much.
 - **Where others win:**
-  - GLiNER raises fewer false alarms: 241 against 297.
   - Philter catches more of the record numbers and member ids that have no key beside them (7.1% and 3.3% leaked against 19.1% and 10.0%). Like qedact's strict mode, it redacts every word it can't show is safe, at 903 false alarms per 1,000 texts.
-  - scrubadub raises fewer false alarms (240).
   - The Collector's processors are thousands of times faster, being a few regexes, and raise almost no false alarms. They leak about 90%, because nothing in them looks for names, places, dates or record numbers.
-- **Strict mode** leaks 0.3% where Philter leaks 19.1%, at a cost of 2,976 false alarms against Philter's 903.
+- **Strict mode** leaks 0.3% where Philter leaks 19.1%, at a cost of 2,938 false alarms against Philter's 903.
 
 ## Caveats
 

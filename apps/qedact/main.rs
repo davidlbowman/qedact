@@ -1,4 +1,5 @@
 mod adapters;
+mod check;
 mod configuration;
 #[cfg(test)]
 mod shipped_policy_tests;
@@ -15,7 +16,7 @@ use telemetry::log::{self, fail, Field};
 use telemetry::metrics::Metrics;
 
 use adapters::{prompt_formats, Adapters};
-use configuration::{Configuration, DEFAULT_HEALTH_LISTEN};
+use configuration::{policy_path, Configuration, DEFAULT_HEALTH_LISTEN};
 
 const USAGE: &str = "qedact: finds, redacts and reports PHI and PII in OTLP telemetry and in AI prompts.
 
@@ -55,7 +56,9 @@ Settings, from the environment:
   QEDACT_NO_FINDING_LOGS     set to send no findings upstream";
 
 const USAGE_OF_SIGNALS: &str = "SIGHUP reloads the policy. SIGTERM and SIGINT stop taking requests, drain, and exit.
-qedact healthcheck exits 0 if the qedact on this host is ready.";
+qedact healthcheck exits 0 if the qedact on this host is ready.
+qedact check validates a policy and shows what it finds in text on standard input; see
+qedact check --help.";
 
 const HEALTH_LISTENER_THREADS: usize = 2;
 const SUBSCRIBED_SIGNALS: [Signal; 3] = [Signal::Terminate, Signal::Interrupt, Signal::Hangup];
@@ -73,6 +76,9 @@ struct Timings {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("check") {
+        return check::check(std::env::args().skip(2), policy_path());
+    }
     if std::env::args().skip(1).any(|argument| argument == "-h" || argument == "--help") {
         println!("{USAGE}\n\n{}\n\n{USAGE_OF_SIGNALS}", prompt_adapter::usage(&prompt_formats()));
         return;

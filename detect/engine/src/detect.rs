@@ -7,6 +7,7 @@ use crate::batcher::Batcher;
 use crate::gate::Vocabulary;
 use crate::keyed::{is_placeholder, keyed_value_hits};
 use crate::log_templates::{Gap, TemplateMatch, TemplateMiner};
+use crate::machine_names::{is_titlecase, with_whole_numbers, MachineShapes};
 use crate::policy::{Model, Policy};
 use crate::recency::RecentCache;
 use crate::slot_evidence::SlotEvidence;
@@ -15,7 +16,8 @@ use crate::unverified::UnverifiedTokens;
 
 const LONGEST_CACHED_TEXT: usize = 2048;
 const FEWEST_PHONE_NUMBER_DIGITS: usize = 7;
-const SLOT_DETECTOR: &str = "SlotEvidence";
+const SHORTEST_LABELLED_IDENTIFIER: usize = 5;
+pub const SLOT_DETECTOR: &str = "SlotEvidence";
 const SCOPE_SEPARATOR: char = '\u{1f}';
 const LABELLED_SLOT_SCORE: f64 = 0.85;
 const SHORTEST_PLURAL_STEM: usize = 3;
@@ -44,17 +46,21 @@ impl TextOrigin {
     }
 
     fn attribute_key(&self) -> Option<&str> {
-        let mut rest = self.field.as_str();
-        while let Some(close) = rest.rfind(']') {
-            let open = rest[..close].rfind('[')?;
-            let key = &rest[open + 1..close];
-            if !key.is_empty() {
-                return Some(key);
-            }
-            rest = &rest[..open];
-        }
-        None
+        key_of_field(&self.field)
     }
+}
+
+pub fn key_of_field(field: &str) -> Option<&str> {
+    let mut rest = field;
+    while let Some(close) = rest.rfind(']') {
+        let open = rest[..close].rfind('[')?;
+        let key = &rest[open + 1..close];
+        if !key.is_empty() {
+            return Some(key);
+        }
+        rest = &rest[..open];
+    }
+    None
 }
 
 struct LoadedModel {
@@ -74,6 +80,7 @@ struct PatternScan {
 struct CachedAnswer {
     hits: Vec<Hit>,
     template_revision: Option<(u64, u64)>,
+    strict_origin: Option<TextOrigin>,
 }
 
 struct Learning {
@@ -83,8 +90,8 @@ struct Learning {
 }
 
 pub struct Detector {
-    recognizers: patterns::Recognizers,
     event_times: patterns::EventTimes,
+    machine_shapes: MachineShapes,
     models: Vec<LoadedModel>,
     cache: Mutex<RecentCache<CachedAnswer>>,
     template_answers: Mutex<RecentCache<(Slots, Vec<Hit>)>>,
@@ -117,8 +124,8 @@ impl Detector {
 
     fn with_models(models: Vec<LoadedModel>, cache: usize, template_cache: usize, gate_words: usize) -> Detector {
         Detector {
-            recognizers: patterns::Recognizers::new(),
             event_times: patterns::EventTimes::new(),
+            machine_shapes: MachineShapes::new(),
             models,
             cache: Mutex::new(RecentCache::new(cache)),
             template_answers: Mutex::new(RecentCache::new(template_cache)),
@@ -148,10 +155,10 @@ impl Detector {
         {
             let mut cache = self.cache.lock().unwrap();
             let learning = self.learning.lock().unwrap();
-            for (answer, text) in answers.iter_mut().zip(texts) {
+            for (i, (answer, text)) in answers.iter_mut().zip(texts).enumerate() {
                 if text.len() < policy.min_length {
                     *answer = Some(Vec::new());
-                } else if let Some(cached) = cache.get(text).filter(|cached| learning.is_current(cached)) {
+                } else if let Some(cached) = cache.get(text).filter(|cached| learning.is_current(cached) && cached.strict_origin == strict_origin(policy, origins.get(i))) {
                     *answer = Some(cached.hits);
                     stats.cached += 1;
                 }
@@ -163,14 +170,16 @@ impl Detector {
             let mut found: Vec<PatternScan> = unanswered.iter().map(|&i| self.scan_patterns(&texts[i], policy)).collect();
             if !self.models.is_empty() {
                 let unanswered_texts: Vec<&str> = unanswered.iter().map(|&i| texts[i].as_str()).collect();
-                for (scan, model_hits) in found.iter_mut().zip(self.model_hits(&unanswered_texts, policy, &mut stats)) {
-                    scan.hits.extend(model_hits);
+                let model_hits = self.model_hits(&unanswered_texts, policy, &mut stats);
+                for ((scan, text), guesses) in found.iter_mut().zip(&unanswered_texts).zip(model_hits) {
+                    let is_explained = |guess: &Hit| self.machine_shapes.explain(text, guess) || is_a_label(text, guess, policy);
+                    scan.hits.extend(guesses.into_iter().filter(|guess| !is_explained(guess)).map(|guess| with_whole_numbers(text, guess)));
                 }
             }
             let mut cache = self.cache.lock().unwrap();
             let mut learning = self.learning.lock().unwrap();
             for (&i, scan) in unanswered.iter().zip(found) {
-                let is_event_time = |hit: &Hit| scan.event_times.iter().any(|&span| lies_within_event_time(&texts[i], hit, span));
+                let is_event_time = |hit: &Hit| hit.detector != patterns::POLICY_RECOGNIZER && scan.event_times.iter().any(|&span| lies_within_event_time(&texts[i], hit, span));
                 let accepted = merge(
                     scan.hits.into_iter().filter(|hit| policy.accepts(&hit.entity, hit.score) && is_plausible(&texts[i], hit) && !is_event_time(hit)).collect(),
                 );
@@ -178,7 +187,7 @@ impl Detector {
                     let lesson = Lesson { text: &texts[i], origin: origins.get(i), strict_safe_spans: &scan.strict_safe_spans, policy };
                     learning.apply(lesson, accepted, &mut stats)
                 } else {
-                    CachedAnswer { hits: accepted, template_revision: None }
+                    CachedAnswer { hits: accepted, template_revision: None, strict_origin: None }
                 };
                 if texts[i].len() <= LONGEST_CACHED_TEXT {
                     cache.put(&texts[i], learned.clone());
@@ -279,7 +288,7 @@ impl Detector {
     }
 
     fn scan_patterns(&self, text: &str, policy: &Policy) -> PatternScan {
-        let mut hits: Vec<Hit> = self
+        let mut hits: Vec<Hit> = policy
             .recognizers
             .scan(text)
             .into_iter()
@@ -291,6 +300,10 @@ impl Detector {
         let strict_safe_spans = if policy.is_strict() { strict_safe_spans(&keyed_values, &event_times, policy) } else { Vec::new() };
         PatternScan { hits, event_times, strict_safe_spans }
     }
+}
+
+fn strict_origin(policy: &Policy, origin: Option<&TextOrigin>) -> Option<TextOrigin> {
+    policy.is_strict().then(|| origin.cloned().unwrap_or_default())
 }
 
 struct Lesson<'a> {
@@ -327,7 +340,7 @@ impl Learning {
             added.extend(accepted);
             merge(added)
         };
-        CachedAnswer { hits, template_revision }
+        CachedAnswer { hits, template_revision, strict_origin: strict_origin(policy, origin) }
     }
 
     fn infer_from_slots(&mut self, text: &str, template: &TemplateMatch, accepted: &[Hit], policy: &Policy) -> Vec<Hit> {
@@ -351,7 +364,7 @@ impl Learning {
 
     fn labelled_slot_entity(&self, text: &str, template: &TemplateMatch, index: usize, policy: &Policy) -> Option<(String, f64)> {
         let gap = &template.gaps[index];
-        let is_open_identifier = gap.has_digit && self.evidence.is_open(template.signature, index, &policy.slots);
+        let is_open_identifier = gap.has_digit && gap.end - gap.start >= SHORTEST_LABELLED_IDENTIFIER && self.evidence.is_open(template.signature, index, &policy.slots);
         let label_position = gap.tokens.0.checked_sub(1)?;
         if !is_open_identifier || !template.static_positions[label_position] {
             return None;
@@ -417,9 +430,24 @@ fn strict_safe_spans(keyed_values: &[patterns::KeyedValue], event_times: &[(usiz
     spans
 }
 
+fn is_a_label(text: &str, guess: &Hit, policy: &Policy) -> bool {
+    let guessed = &text[guess.start..guess.end];
+    matches!(guess.entity.as_str(), "PERSON" | "LOCATION")
+        && guessed.chars().all(char::is_alphabetic)
+        && !is_titlecase(guessed)
+        && (policy.recognizers.is_context_word(guessed) || policy.keyed_value_entity(guessed).is_some())
+}
+
 fn is_plausible(text: &str, hit: &Hit) -> bool {
-    let digits = || text[hit.start..hit.end].chars().filter(char::is_ascii_digit).count();
-    hit.start < hit.end && (hit.entity != "PHONE_NUMBER" || digits() >= FEWEST_PHONE_NUMBER_DIGITS)
+    let value = &text[hit.start..hit.end];
+    let is_followed_by_a_letter = || text[hit.end..].starts_with(char::is_alphabetic);
+    let is_inside_a_path = || text[..hit.start].ends_with('/') && !text[..hit.start].ends_with("//");
+    match hit.entity.as_str() {
+        _ if value.is_empty() => false,
+        "PHONE_NUMBER" => value.chars().filter(char::is_ascii_digit).count() >= FEWEST_PHONE_NUMBER_DIGITS && !value.ends_with(char::is_alphabetic) && !is_followed_by_a_letter(),
+        "URL" => value.contains("://") || !(is_followed_by_a_letter() || is_inside_a_path()),
+        _ => true,
+    }
 }
 
 fn lies_within_event_time(text: &str, hit: &Hit, (start, end): (usize, usize)) -> bool {
@@ -492,6 +520,24 @@ mod tests {
     }
 
     #[test]
+    fn a_short_number_after_a_sensitive_label_is_a_count() {
+        let detector = Detector::patterns_only(0);
+        let policy = Policy::parse("[detect.keyed_values]\nPERSON = ['last']").unwrap();
+        for days in 300..312 {
+            assert!(values_found(&detector, &format!("appointments in the last {days} days"), &policy).is_empty());
+        }
+    }
+
+    #[test]
+    fn labels_measurements_and_file_names_are_not_values() {
+        let policy = Policy::parse("[detect.keyed_values]\nPERSON = ['patient']").unwrap();
+        let is_label = |text: &str| is_a_label(text, &hit(0, text.len(), "PERSON", 0.9), &policy);
+        assert!(is_label("SSN") && is_label("patient") && !is_label("Mobile") && !is_label("Okafor"));
+        assert!(!is_plausible("404 4861ms", &hit(0, 8, "PHONE_NUMBER", 0.9)) && is_plausible("212 555 0123", &hit(0, 12, "PHONE_NUMBER", 0.9)));
+        assert!(!is_plausible("urllib3/pool.py", &hit(8, 15, "URL", 0.9)) && is_plausible("see https://pool.py", &hit(12, 19, "URL", 0.9)));
+    }
+
+    #[test]
     fn a_slot_the_detectors_mostly_find_is_redacted_where_they_miss_it() {
         let detector = Detector::patterns_only(0);
         let policy = Policy::parse("").unwrap();
@@ -516,6 +562,18 @@ mod tests {
         assert_eq!(values_found(&detector, "E1058347", &policy), vec![("E1058347".to_string(), UNVERIFIED_ENTITY.to_string())]);
         let named = values_found(&detector, "seen ada@example.org today", &policy);
         assert!(named.contains(&("ada@example.org".to_string(), "EMAIL_ADDRESS".to_string())), "{named:?}");
+    }
+
+    #[test]
+    fn a_strict_answer_is_not_reused_for_another_field() {
+        let policy = Policy::parse("[detect]\nmode = 'strict'").unwrap();
+        let from = |field: &str| TextOrigin { service: "clinic-api".to_string(), field: field.to_string() };
+        let texts = ["E1058347".to_string()];
+        let detector = Detector::patterns_only(100);
+        let hits_in = |field: &str| detector.analyze_from(&texts, &[from(field)], &policy).0.remove(0).len();
+        assert_eq!(hits_in("resource.attributes[host.name]"), 0);
+        assert_eq!(hits_in("span.attributes[visit.code]"), 1);
+        assert_eq!(hits_in("resource.attributes[host.name]"), 0);
     }
 
     #[test]

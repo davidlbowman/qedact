@@ -10,6 +10,7 @@ pub use parse::Flags;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Weak};
 
 use matcher::{next_char_boundary, Cache, Compiled, Dfa, FindOptions, Search, UNSET};
 
@@ -25,10 +26,10 @@ pub struct Error {
 pub struct Regex {
     compiled: Compiled,
     capture_count: usize,
-    dfa_cache_key: usize,
+    identity: Arc<usize>,
 }
 
-static NEXT_DFA_CACHE_KEY: AtomicUsize = AtomicUsize::new(0);
+static NEXT_IDENTITY: AtomicUsize = AtomicUsize::new(0);
 
 impl Regex {
     pub fn new(pattern: &str) -> Result<Regex, Error> {
@@ -38,7 +39,7 @@ impl Regex {
     pub fn with_flags(pattern: &str, flags: Flags) -> Result<Regex, Error> {
         let (node, capture_count) = parse::parse(pattern, flags)?;
         let compiled = compile::compile(&simplify::simplify(node))?;
-        Ok(Regex { compiled, capture_count, dfa_cache_key: NEXT_DFA_CACHE_KEY.fetch_add(1, Ordering::Relaxed) })
+        Ok(Regex { compiled, capture_count, identity: Arc::new(NEXT_IDENTITY.fetch_add(1, Ordering::Relaxed)) })
     }
 
     pub fn is_match(&self, text: &str) -> bool {
@@ -99,20 +100,39 @@ impl Regex {
     }
 
     fn successive_matches(&self, text: &str, slot_count: usize, cache: &mut ThreadCache) -> Vec<Vec<usize>> {
-        let dfa = cache.dfas_by_regex.entry(self.dfa_cache_key).or_insert_with(|| Dfa::new(&self.compiled.main));
-        matcher::successive_matches(&self.compiled, text.as_bytes(), slot_count, dfa, &mut cache.matcher)
+        let (dfa, matcher_cache) = cache.for_regex(self);
+        matcher::successive_matches(&self.compiled, text.as_bytes(), slot_count, dfa, matcher_cache)
     }
 
     fn find(&self, text: &str, start: usize, any_match_will_do: bool, cache: &mut ThreadCache, slots: &mut [usize]) -> bool {
-        let dfa = cache.dfas_by_regex.entry(self.dfa_cache_key).or_insert_with(|| Dfa::new(&self.compiled.main));
+        let (dfa, matcher_cache) = cache.for_regex(self);
         let options = FindOptions { start, forbid_empty_match_at: None, text_is_new_to_cache: true, any_match_will_do };
-        matcher::find(&self.compiled, text.as_bytes(), options, dfa, &mut cache.matcher, slots)
+        matcher::find(&self.compiled, text.as_bytes(), options, dfa, matcher_cache, slots)
     }
+}
+
+struct CachedDfa {
+    regex: Weak<usize>,
+    dfa: Option<Dfa>,
 }
 
 struct ThreadCache {
     matcher: Cache,
-    dfas_by_regex: HashMap<usize, Option<Dfa>>,
+    dfas_by_regex: HashMap<usize, CachedDfa>,
+}
+
+impl ThreadCache {
+    fn for_regex(&mut self, regex: &Regex) -> (&mut Option<Dfa>, &mut Cache) {
+        let identity = *regex.identity;
+        if !self.dfas_by_regex.contains_key(&identity) {
+            self.dfas_by_regex.retain(|_, cached| cached.regex.strong_count() > 0);
+        }
+        let cached = self
+            .dfas_by_regex
+            .entry(identity)
+            .or_insert_with(|| CachedDfa { regex: Arc::downgrade(&regex.identity), dfa: Dfa::new(&regex.compiled.main) });
+        (&mut cached.dfa, &mut self.matcher)
+    }
 }
 
 thread_local! {

@@ -37,11 +37,11 @@ Leaks are the sensitive values that got through. Each test set is labeled, made 
 
 | | Leaked | False alarms per 1,000 texts |
 |---|---:|---:|
-| **QEDact, telemetry** | **1.9%** | **297** |
-| QEDact, telemetry, strict mode | 0.3% | 2,976 |
+| **QEDact, telemetry** | **1.9%** | **207** |
+| QEDact, telemetry, strict mode | 0.3% | 2,938 |
 | Presidio 2.2 with BERT models, telemetry | 11.9% | 617 |
 | OTel Collector `redaction` processor, telemetry | 91.2% | 4 |
-| **QEDact, AI prompts** | **1.9%** | **241** |
+| **QEDact, AI prompts** | **1.7%** | **104** |
 
 - **Weakest spot:** record numbers with nothing nearby to say what they are. About one in five gets through.
 - **Speed:** with every text read by the models, it's 3.8 times faster than Presidio with BERT models on the same four cores. Telemetry repeats itself, so in practice most of it is much faster. A new prompt adds about 30 ms at 200 bytes, 0.2 s at 2 KB and 1.6 s at 20 KB ([measured on 24 cores](docs/adapters/openrouter.md#what-it-costs)); text it has already seen adds about a millisecond.
@@ -104,6 +104,7 @@ QEDact is written in [Rattle](https://github.com/anthropics/rattle), a Rust dial
 - [The OpenRouter adapter](docs/adapters/openrouter.md): a proxy in front of an AI provider: stand-ins, blocking, streamed replies restored.
 - [Adding an input](docs/adding-an-input.md): another AI provider's API in one description, or a whole new adapter.
 - [Detection](docs/detection.md): the models, the recognizers, templates and slots, strict mode, and the telemetry model.
+- [Adding your own data types](docs/custom-data-types.md): a new kind of identifier in a few lines of the policy, tried with `qedact check`.
 - [Configuration](docs/configuration.md): the policy, reloads, who owns a finding, and every setting.
 - [Evaluation](docs/evaluation.md) and [comparison](docs/comparison.md): how much it catches, and against what.
 - [Operations](docs/operations.md): running it for real, flagging, metrics, Kubernetes, stopping.

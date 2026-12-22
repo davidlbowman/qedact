@@ -3,8 +3,10 @@ use std::collections::BTreeMap;
 use random::SplitMix64;
 
 use crate::names::{self, Origin};
+use crate::attributes::{self, FIELD_SEPARATOR};
 use crate::prompts;
 use crate::templates::{self, Category};
+use crate::tool_definitions;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Span {
@@ -1006,6 +1008,22 @@ pub fn generate_prompts(split: Split, seed: u64, total: usize) -> Vec<Item> {
     items.into_iter().map(|item| Item { field: prompts::field_for(&item.category).to_string(), ..item }).collect()
 }
 
+pub fn generate_attributes(split: Split, seed: u64, total: usize) -> Vec<Item> {
+    let items = generate_from(attributes::CATEGORIES, split, seed, total);
+    items.into_iter().map(split_off_field).map(|item| Item { field: attributes::field_for(&item.field), ..item }).collect()
+}
+
+pub fn generate_tool_definitions(split: Split, seed: u64, total: usize) -> Vec<Item> {
+    generate_from(tool_definitions::CATEGORIES, split, seed, total).into_iter().map(split_off_field).collect()
+}
+
+fn split_off_field(item: Item) -> Item {
+    let (field, text) = item.text.split_once(FIELD_SEPARATOR).unwrap_or_else(|| panic!("{} names no field", item.id));
+    let offset = field.len() + FIELD_SEPARATOR.len();
+    let spans = item.spans.iter().map(|span| Span { start: span.start - offset, end: span.end - offset, ..span.clone() }).collect();
+    Item { field: field.to_string(), text: text.to_string(), spans, ..item }
+}
+
 fn generate_from(categories: &[Category], split: Split, seed: u64, total: usize) -> Vec<Item> {
     let mut items = Vec::new();
     let total_weight: u64 = categories.iter().map(|category| category.weight).sum();
@@ -1183,7 +1201,10 @@ mod tests {
 
     #[test]
     fn only_negative_categories_have_no_labels() {
-        for item in generate(Split::Test, 5, 400) {
+        let attributes = generate_attributes(Split::Test, 5, 400);
+        let tool_definitions = generate_tool_definitions(Split::Test, 5, 400);
+        assert!(attributes.iter().chain(&tool_definitions).all(|item| !item.field.is_empty() && !item.text.is_empty()));
+        for item in generate(Split::Test, 5, 400).into_iter().chain(attributes).chain(tool_definitions) {
             if item.category.starts_with("neg_") {
                 assert!(item.spans.is_empty(), "{} has labels", item.id);
             } else {

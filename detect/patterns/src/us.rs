@@ -7,12 +7,12 @@ const MBI_LETTER: &str = "[ACDEFGHJKMNPQRTUVWXY]";
 const MBI_LETTER_OR_DIGIT: &str = "[0-9ACDEFGHJKMNPQRTUVWXY]";
 
 fn unchecked(
-    name: &'static str,
-    entity: &'static str,
+    name: &str,
+    entity: &str,
     patterns: Vec<Pattern>,
-    context_words: &'static [&'static str],
+    context_words: &[&str],
 ) -> Recognizer {
-    Recognizer { name, entity, patterns, context_words, check: Check::None }
+    Recognizer::new(name, entity, patterns, context_words, Check::None)
 }
 
 fn after_label(labels: &str, number: &str, score: f64, words: &'static [&'static str]) -> Pattern {
@@ -21,19 +21,19 @@ fn after_label(labels: &str, number: &str, score: f64, words: &'static [&'static
 
 pub fn ssn() -> Recognizer {
     let has_dash = Prerequisite::AnyByte(b"-");
-    Recognizer {
-        name: "UsSsnRecognizer",
-        entity: "US_SSN",
-        patterns: vec![
+    Recognizer::new(
+        "UsSsnRecognizer",
+        "US_SSN",
+        vec![
             Pattern::new(r"\b([0-9]{5})-([0-9]{4})\b", 0.05, has_dash),
             Pattern::new(r"\b([0-9]{3})-([0-9]{6})\b", 0.05, has_dash),
             Pattern::new(r"\b(([0-9]{3})-([0-9]{2})-([0-9]{4}))\b", 0.05, has_dash),
             Pattern::new(r"\b[0-9]{9}\b", 0.05, Prerequisite::AnyDigit),
             Pattern::new(r"\b([0-9]{3})[- .]([0-9]{2})[- .]([0-9]{4})\b", 0.5, Prerequisite::AnyDigit),
         ],
-        context_words: &["social", "security", "ssn", "ssns", "ssid"],
-        check: Check::DropIfInvalid(|text| checksums::is_invalid_ssn(text.as_bytes())),
-    }
+        &["social", "security", "ssn", "ssns", "ssid"],
+        Check::DropIfInvalid(|text| checksums::is_invalid_ssn(text.as_bytes())),
+    )
 }
 
 pub fn itin() -> Recognizer {
@@ -177,15 +177,15 @@ pub fn referral_number() -> Recognizer {
 }
 
 pub fn medical_license() -> Recognizer {
-    Recognizer {
-        name: "MedicalLicenseRecognizer",
-        entity: "MEDICAL_LICENSE",
-        patterns: vec![Pattern::new(
+    Recognizer::new(
+        "MedicalLicenseRecognizer",
+        "MEDICAL_LICENSE",
+        vec![Pattern::new(
             r"[abcdefghjklmprstuxABCDEFGHJKLMPRSTUX]{1}[a-zA-Z]{1}\d{7}|[abcdefghjklmprstuxABCDEFGHJKLMPRSTUX]{1}9\d{7}",
             0.4,
             Prerequisite::AnyDigit,
         )],
-        context_words: &["medical", "certificate", "DEA"],
-        check: Check::ScoreOneIfValid(|text| checksums::is_valid_dea_number(text.as_bytes())),
-    }
+        &["medical", "certificate", "DEA"],
+        Check::ScoreOneIfValid(|text| checksums::is_valid_dea_number(text.as_bytes())),
+    )
 }

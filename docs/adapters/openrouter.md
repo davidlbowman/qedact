@@ -107,12 +107,13 @@ The Grafana dashboard has a row for them. Logs give counts, outcomes and timings
 
 | | |
 |---|---|
-| leak rate | 1.9% of values not fully covered (1.2% missed, 0.7% partly) |
-| false alarms | 240.8 per 1000 texts |
-| tool results | 0.0% leak, 430 false alarms per 1000 (mostly resource UUIDs) |
+| leak rate | 1.7% of values not fully covered (1.2% missed, 0.5% partly) |
+| false alarms | 104 per 1000 texts (241 with every UUID redacted and machine names guessed at) |
+| tool results | 0.0% leak, 125 false alarms per 1000 |
+| tool definitions, schemas, metadata | 5.1% leak, 161 false alarms per 1000, on `corpus/tools-test.jsonl` |
 | what leaks | MRNs with no label beside them, as `Progress note for … (8373814)`; datetimes at the start of a line, read as log timestamps |
 
-`make eval-prompts` compares against `baseline-prompts-test.json`.
+`make eval-prompts` compares against `baseline-prompts-test.json`, and `make eval-tools` does the same for tool definitions, metadata and machine-written tool results.
 
 `make leakcheck-prompts` sends synthetic chat requests through the adapter in compose to `tools/mock-llm`, whole and streamed, with PHI in messages, tool calls and results, tool descriptions, metadata, `stop`, predictions, reasoning and refusals, and fails if any planted value reached mock-llm or a reply came back without its originals. `make leakcheck-prompts-flag` checks that flag mode fails it. Both are in `make verify`.
 

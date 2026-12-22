@@ -49,7 +49,7 @@ pub fn describe(models: &[Model]) -> Coverage {
         (
             "full",
             "The full default set is loaded: pattern rules and both language models.",
-            "On our synthetic test set, 1.9% of sensitive values still leaked, with 297 false alarms per 1,000 texts.",
+            "On our synthetic test set, 1.9% of sensitive values still leaked, with 207 false alarms per 1,000 texts.",
             None,
         )
     } else if has(CLINICAL) && has(UNTUNED) {

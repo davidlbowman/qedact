@@ -208,3 +208,16 @@ fn falls_back_to_the_pike_vm_when_dfa_states_exceed_the_limit() {
     text.push('c');
     assert_finds(r"a[ab]{13}c", "", &text, &[(2986, 3001)]);
 }
+
+#[test]
+fn a_dropped_regex_leaves_no_table_of_states_behind() {
+    let cached = || with_thread_cache(|cache| cache.dfas_by_regex.len());
+    let kept = Regex::new("kept").unwrap();
+    assert!(kept.is_match("kept"));
+    let before = cached();
+    for _ in 0..10 {
+        assert!(Regex::new("dropped").unwrap().is_match("dropped"));
+    }
+    assert!(kept.is_match("kept"));
+    assert!(cached() <= before + 1);
+}
