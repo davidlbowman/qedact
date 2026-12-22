@@ -29,6 +29,145 @@ pub const FAMILIES: &[Family] = &[
     Family { weight: 4, header_percent: 0, templates: BARE },
     Family { weight: 5, header_percent: 20, templates: TRANSLATED },
     Family { weight: 45, header_percent: 50, templates: NEGATIVE },
+    Family { weight: 12, header_percent: 25, templates: IDENTIFIED },
+    Family { weight: 9, header_percent: 10, templates: ADDRESSES },
+    Family { weight: 9, header_percent: 20, templates: CONTACTS },
+    Family { weight: 10, header_percent: 20, templates: DATED },
+    Family { weight: 14, header_percent: 0, templates: REQUESTS_TO_ASSISTANTS },
+    Family { weight: 8, header_percent: 25, templates: SHORT_NAMES },
+    Family { weight: 14, header_percent: 0, templates: CLEAN_REQUESTS },
+];
+
+const IDENTIFIED: &[&str] = &[
+    "chart ‹record› reopened by ‹handle›",
+    "‹person› (‹record›) arrived, ‹event_clock›",
+    "Visit summary, ‹person› (‹record›)\nSubjective: ‹complaint›\nObjective: afebrile\nAssessment: ‹condition›",
+    "‹person›, chart no. ‹record›, ‹birth_date›",
+    "records ‹record› and ‹record› describe one person",
+    "MRN ‹record› not in master index",
+    "mrn: ‹record›",
+    "\"mrn\":\"‹record›\",\"encounter\":\"‹hex8›\"",
+    "‹record›",
+    "patient ‹record› admitted ‹care_date›",
+    "GET /charts/‹record›/timeline ‹http_status› ‹number›ms",
+    "GET /fhir/R4/Patient/‹record›?_format=json ‹http_status›",
+    "coverage ‹record› terminated for ‹person›",
+    "subscriber no. ‹record› is not eligible on ‹care_date›",
+    "claim ‹record› denied, ‹person› notified",
+    "refill ‹record› ready, ‹medication› ‹dose› mg",
+    "specimen for ‹person› / ‹record› hemolyzed, recollect",
+    "ssn on file ends in ‹digits2›‹digits2›, member ‹record›",
+    "link ‹record› -> ‹record› (‹person›)",
+    "WHERE chart_number = '‹record›' AND born = '‹birth_date›'",
+];
+
+const ADDRESSES: &[&str] = &[
+    "‹street›, ‹city›, ‹state_code› ‹zip›",
+    "ship meter to ‹person›, ‹street›, ‹city› ‹state_code› ‹zip›",
+    "‹person›\n‹street›\n‹city›, ‹state_code› ‹zip›",
+    "‹PERSON_UPPER›\n‹STREET_UPPER›\n‹CITY_UPPER› ‹state_code› ‹zip›",
+    "home visit at ‹street›, ‹city› on ‹care_date›",
+    "geocoder: no match for \"‹street›, ‹city›\"",
+    "closest clinic to ‹street›, ‹city› opens at ‹clock›",
+    "line1=\"‹street›\" town=\"‹city›\" zip=‹zip›",
+    "{\"line\":[\"‹street›\"],\"city\":\"‹city›\",\"state\":\"‹state_code›\",\"postalCode\":\"‹zip›\"}",
+    "send ‹medication› to the branch in ‹city›",
+    "‹person› moved to ‹street›, ‹city› ‹state_code›, effective ‹care_date›",
+    "courier could not find ‹street› in ‹city›",
+    "from=\"‹street›\" to=\"‹street›\" editor=‹handle›",
+];
+
+const CONTACTS: &[&str] = &[
+    "left voicemail at ‹any_phone› for ‹person›",
+    "sms to ‹any_phone› undelivered, carrier code ‹number›",
+    "cell ‹any_phone›, work ‹any_phone›",
+    "‹person› (‹any_phone›) wants a callback about ‹complaint›",
+    "tel=‹any_phone› ext=‹small›‹digits2›",
+    "{\"system\":\"phone\",\"value\":\"‹any_phone›\",\"use\":\"home\"}",
+    "fax ‹any_phone› busy, retry ‹small›",
+    "‹care_date› ‹event_clock› ‹person› rang from ‹any_phone› with ‹symptom›",
+    "‹any_phone›",
+    "next of kin: ‹person›, ‹any_phone›, ‹relationship›",
+];
+
+const DATED: &[&str] = &[
+    "‹care_date› ‹event_clock› ‹person› phoned about ‹complaint›",
+    "‹care_date›T‹event_clock› triage call from ‹person›, reports ‹symptom›",
+    "Intake ‹care_date› ‹event_clock›: ‹person›, ‹complaint› for two days",
+    "file ‹family›_‹given›_results_‹compact_date›.pdf attached",
+    "scan-‹family›-‹compact_date›.tiff queued for ocr",
+    "admitted=‹care_date› discharged=‹care_date› ward=‹desk›",
+    "VALUES ('‹person›', '‹birth_date›', '‹care_date› at ‹clock›')",
+    "born ‹birth_date›, seen ‹care_date›",
+    "date of birth ‹birth_date› does not match ‹birth_date›",
+    "‹person›, d.o.b. ‹birth_date›, lives in ‹city›",
+    "surgery on ‹care_date› at ‹clock› with ‹honorific_family›",
+    "‹birth_date› ‹person› ‹record›",
+    "{\"visits\":[{\"on\":\"‹care_date›\",\"with\":\"‹honorific_family›\",\"state\":\"kept\"}]}",
+    "last seen ‹care_date›; next due ‹care_date›",
+    "expired ‹care_date› ‹event_clock›, family of ‹person› informed",
+];
+
+const REQUESTS_TO_ASSISTANTS: &[&str] = &[
+    "Write a letter to ‹person› explaining the ‹panel› results from ‹care_date›.",
+    "Can you turn this into a referral? ‹person›, ‹birth_date›, ‹condition›, on ‹medication›.",
+    "Rewrite politely:\n\n‹honorific_family›,\nplease see ‹person›, date of birth ‹birth_date›, about ‹complaint›. Reach me on ‹any_phone›.",
+    "Tidy these jottings:\n\n‹person› ‹small›‹digits1›M, h/o ‹condition›, ‹bait›\n‹complaint› since ‹care_date›\ntakes ‹medication› ‹dose› mg ‹frequency›",
+    "Draft home care steps for ‹person›, who lives at ‹street›, ‹city› ‹state_code› ‹zip›.",
+    "What should ‹person› ask about ‹condition› after the visit on ‹care_date›?",
+    "Is ‹medication› safe for my ‹relationship› ‹given›, who has ‹condition›?",
+    "Turn the call log into bullets.\n\n‹care_date› ‹event_clock› ‹person› (‹any_phone›): ‹symptom›\nHome: ‹street›, ‹city›",
+    "Full name: ‹person›\nBorn: ‹birth_date›\nChart: ‹record›\nReason: ‹complaint›\nPast history: ‹condition›, ‹bait›\nMedicines: ‹medication› ‹dose› mg",
+    "Why does this query return nothing?\n\nSELECT * FROM ‹table› WHERE last = '‹family›' AND chart = '‹record›'",
+    "Translate for the family of ‹native›: the ‹panel› is ‹flag›.",
+    "Which clinic would you suggest to ‹person› for ‹symptom› since ‹care_date›?",
+    "Explain this failure:\n\n‹exception›: no active plan for ‹person› (‹record›)\n    at ‹package›.‹class›.‹method›(‹class›.java:‹number›)",
+    "He was discharged on ‹care_date› to ‹street›, ‹city› ‹state_code› ‹zip›, and will see ‹honorific_family› soon.",
+    "{\"patient\":{\"name\":\"‹person›\",\"born\":\"‹birth_date›\"},\"bookings\":[{\"when\":\"‹care_date›\",\"doctor\":\"‹honorific_family›\"}]}",
+];
+
+const SHORT_NAMES: &[&str] = &[
+    "Hello ‹given›, thanks for your payment",
+    "hey ‹given›! the parcel is on its way",
+    "@‹handle› can you open ‹given›'s results",
+    "cc @‹handle›: ‹given›'s form is unsigned",
+    "‹FAMILY_UPPER›, ‹given› / bed ‹small›",
+    "‹FAMILY_UPPER›, ‹given_initial›. waiting in ‹door›",
+    "fwd: ‹family›, ‹given_initial›.",
+    "attending=‹family› resident=‹family›",
+    "session opened: ‹handle›",
+    "‹handle› signed in",
+    "member ‹FAMILY_UPPER›, ‹given› unknown to payer",
+    "open '/srv/drop/‹handle›/scan_front.png': permission denied",
+    "holder '‹PERSON_UPPER›' declined",
+    "triage board: ‹PERSON_UPPER›, ‹small›‹digits1›, ‹complaint›, level ‹small›",
+    "‹given› and ‹given› share a room",
+    "assigned to ‹given›",
+];
+
+const CLEAN_REQUESTS: &[&str] = &[
+    "Summarize the difference between ‹condition› and ‹condition› for a student.",
+    "Does ‹symptom› come from ‹medication› ‹dose› mg ‹frequency›?",
+    "Which guideline covers ‹bait› and ‹bait›?",
+    "Write a unit test for ‹class_name›.‹method_name› that covers ‹constant›.",
+    "Why would ‹library› ‹version› raise ‹exception› in ‹function›?",
+    "Explain ‹algorithm› and when to prefer ‹algorithm›.",
+    "Compare ‹brand› and ‹brand› for a clinic that needs a new ‹product_word›.",
+    "How do I tell ‹complaint› from ‹symptom› in triage?",
+    "Refactor this:\n\nfn ‹snake_name›(‹snake_name›: &str) -> usize {\n    ‹snake_name›.len()\n}",
+    "SELECT ‹column›, count(*) FROM ‹table› GROUP BY ‹column›; -- why is it slow?",
+    "Is ‹medication› usually taken with ‹medication› for ‹condition›?",
+    "Set ‹lower_camel_name› to ‹number› and ‹lower_camel_name› to ‹constant› in the yaml.",
+    "{\"tool\":\"‹snake_name›\",\"arguments\":{\"limit\":‹number›,\"cursor\":\"‹hex8›\"}}",
+    "trace_id=‹uuid› span=‹hex8› ‹service› ok",
+    "request ‹uuid› took ‹number›ms",
+    "order ‹number›‹digits2› shipped, sku ‹hex8›",
+    "commit ‹hex8›‹hex8› by ci on ‹event_date›",
+    "Physical exam findings in ‹bait›, ranked by how specific they are.",
+    "Past history, review of systems and plan: which order should the note use?",
+    "‹symptom› or ‹complaint› with ‹condition›: when to call a doctor?",
+    "batch ‹number›‹number› reconciled, ‹small› rejected",
+    "GET /api/v1/‹table›/‹uuid› ‹http_status› ‹number›ms",
 ];
 
 const APPLICATION: &[&str] = &[
@@ -308,3 +447,10 @@ pub const CODES: &[&str] = &["G20", "F02.80", "K50.90", "E05.00", "C81.90"];
 pub const HTTP_METHODS: &[&str] = &["GET", "POST", "PUT", "DELETE", "PATCH"];
 pub const HTTP_STATUSES: &[&str] = &["200", "201", "204", "400", "404", "409", "500", "503"];
 pub const RESERVED_DOMAINS: &[&str] = &["example.org", "example.net", "example.com"];
+
+pub const STREET_NAMES: &[&str] = &[
+    "Larkspur", "Quarry", "Copperfield", "Sandpiper", "Mulberry", "Wren", "Thistle", "Old Post", "Saddleback", "Birchwood", "Kestrel", "Foxglove", "Millrace",
+    "Cannery", "Orchard Hill", "Stonegate", "Harvest Moon", "Bluebonnet", "Ferry Landing", "Pinecone", "Church", "Station",
+];
+pub const STREET_KINDS: &[&str] = &["Street", "St", "Avenue", "Ave", "Road", "Rd", "Lane", "Ln", "Drive", "Dr", "Court", "Ct", "Blvd", "Way", "Circle", "Terrace", "Pl"];
+pub const STATE_CODES: &[&str] = &["OH", "IN", "KS", "TX", "CA", "MT", "WY", "ME", "OR", "WA", "ID", "FL", "GA", "AZ", "NM", "MO", "PA", "NY", "MI", "NC"];

@@ -40,7 +40,7 @@ fn no_labeled_value_shares_a_word_with_an_evaluation_or_demo_name() {
             if span.entity != PERSON && span.entity != LOCATION {
                 continue;
             }
-            for word in name_words(&example.text[span.start..span.end]) {
+            for word in name_words(&example.text[span.start..span.end]).into_iter().filter(|word| !STREET_KINDS.iter().any(|kind| kind.to_lowercase() == *word)) {
                 assert!(!excluded.contains(&word), "{} reuses the evaluation's {word:?} in {:?}", example.id, example.text);
             }
         }

@@ -254,6 +254,10 @@ pub const CITIES: &[&str] = &[
     "Brno", "Lyon", "Porto", "Bologna", "Utrecht", "Malmö", "Tampere", "Izmir", "Pune", "Chennai", "Lahore", "Dhaka", "Kathmandu", "Cebu",
     "Osaka", "Busan", "Chengdu", "Hangzhou", "Da Nang", "Medellín", "Guadalajara", "Valparaíso", "Córdoba", "Curitiba", "Fresnillo",
     "Rockford", "Peoria", "Evansville", "Waco", "Abilene", "Yuma", "Ogden", "Eugene", "Salem", "Modesto", "Stockton",
+    "Baton Rouge", "Sioux Falls", "Las Cruces", "Santa Fe", "Bowling Green", "Corpus Christi", "Des Moines", "Winston-Salem", "King of Prussia",
+    "L'Aquila", "Val-d'Or", "Villeneuve-d'Ascq", "Martha's Vineyard", "Fond du Lac", "Terre Haute", "Eau Claire", "Wilkes-Barre", "Port St. Lucie",
+    "Ho Chi Minh City", "St. Cloud", "Overland Park", "Chattanooga", "Duluth", "Kalamazoo", "Shreveport", "Lubbock", "Reno", "Provo", "Flagstaff",
+    "Akron", "Dayton", "Erie", "Scranton", "Rochester", "Yonkers", "Worcester", "Hartford", "Dover", "Biloxi", "Mobile", "Tulsa", "Wichita", "Ames",
 ];
 
 pub const COUNTRIES: &[&str] = &["Ghana", "Kenya", "Nigeria", "Peru", "Chile", "Poland", "Portugal", "Vietnam", "Nepal", "Ethiopia", "Jordan", "Lebanon", "Morocco", "Ukraine", "Colombia"];

@@ -14,6 +14,10 @@ pub const DATE_TIME: &str = "DATE_TIME";
 pub const LOCATION: &str = "LOCATION";
 pub const ORGANIZATION: &str = "ORGANIZATION";
 pub const PHONE_NUMBER: &str = "PHONE_NUMBER";
+pub const RECORD_NUMBER: &str = "MEDICAL_RECORD_NUMBER";
+
+const JOINED_PERCENT_OF_EXAMPLES: u64 = 8;
+const MOST_JOINED_PARTS: u64 = 14;
 
 const NATIVE_PERCENT_OF_PEOPLE: u64 = 20;
 const MONTH_NAMES: &[&str] = &["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -289,6 +293,17 @@ impl Builder<'_> {
                 (place, Some(LOCATION))
             }
             "organization" => (self.random.pick(ORGANIZATIONS).to_string(), Some(ORGANIZATION)),
+            "record" => (record_number(self.random), Some(RECORD_NUMBER)),
+            "compact_date" => {
+                let (year, month, day) = (self.random.between(2019, 2031), self.random.between(1, 12), self.random.between(1, 28));
+                (format!("{year}{month:02}{day:02}"), Some(DATE_TIME))
+            }
+            "CITY_UPPER" => (self.random.pick(&self.pools.cities).to_uppercase(), Some(LOCATION)),
+            "FAMILY_UPPER" => (self.name_part(false).to_uppercase(), Some(PERSON)),
+            "street" => (street(self.random), Some(LOCATION)),
+            "STREET_UPPER" => (street(self.random).to_uppercase(), Some(LOCATION)),
+            "zip" => (self.random.digits(5), Some(LOCATION)),
+            "any_phone" => (any_phone(self.random), Some(PHONE_NUMBER)),
             "phone" => (format!("+1-{}-555-01{}", self.random.between(201, 989), self.random.digits(2)), Some(PHONE_NUMBER)),
             other => (noise(other, self.random), None),
         };
@@ -296,16 +311,55 @@ impl Builder<'_> {
     }
 }
 
+fn record_number(random: &mut SplitMix64) -> String {
+    match random.below(8) {
+        0 => random.digits(6),
+        1 => format!("{}{}", random.between(1, 9), random.digits(7)),
+        2 => format!("{}{}", random.between(1, 9), random.digits(8)),
+        3 => format!("{}-{}", random.digits(4), random.digits(4)),
+        4 => format!("{}{}-{}", random.uppercase_letters(1), random.digits(2), random.digits(5)),
+        5 => format!("{}{}", random.uppercase_letters(1), random.digits(7)),
+        6 => format!("{}{}", random.uppercase_letters(2), random.digits(6)),
+        _ => format!("{}-{}", random.uppercase_letters(2), random.digits(8)),
+    }
+}
+
+fn street(random: &mut SplitMix64) -> String {
+    let direction = if random.percent_chance(25) { format!("{} ", random.pick(&["N", "S", "E", "W", "SE", "North"])) } else { String::new() };
+    let unit = match random.below(5) {
+        0 => format!(" Apt {}", random.between(1, 40)),
+        1 => format!(", Unit {}", random.uppercase_letters(1)),
+        _ => String::new(),
+    };
+    format!("{} {direction}{} {}{unit}", random.between(2, 19999), random.pick(STREET_NAMES), random.pick(STREET_KINDS))
+}
+
+fn any_phone(random: &mut SplitMix64) -> String {
+    let (area, line) = (random.between(201, 989), random.digits(2));
+    match random.below(8) {
+        0 => format!("({area}) 555-01{line}"),
+        1 => format!("({area})555-01{line}"),
+        2 => format!("{area}-555-01{line}"),
+        3 => format!("{area}.555.01{line}"),
+        4 => format!("{area} 555 01{line}"),
+        5 => format!("{area}55501{line}"),
+        6 => format!("+44 20 7946 09{line}"),
+        _ => format!("+1-{area}-555-01{line}"),
+    }
+}
+
 fn personal_date(random: &mut SplitMix64, first_year: u64, last_year: u64) -> String {
     let (year, month, day) = (random.between(first_year, last_year), random.between(1, 12), random.between(1, 28));
     let month_name = MONTH_NAMES[month as usize - 1];
-    match random.below(7) {
-        0 => format!("{year}-{month:02}-{day:02}"),
+    match random.below(10) {
+        0 | 7 => format!("{year}-{month:02}-{day:02}"),
         1 => format!("{month:02}/{day:02}/{year}"),
         2 => format!("{day:02}.{month:02}.{year}"),
         3 => format!("{day} {} {year}", &month_name[..3]),
         4 => format!("{month_name} {day}, {year}"),
         5 => format!("{year}{month:02}{day:02}"),
+        8 => format!("{} {day:02}, {year}", &month_name[..3]),
+        9 => format!("{day} {} {year}", month_name[..3].to_uppercase()),
         _ => format!("{month}/{day}/{}", year % 100),
     }
 }
@@ -385,6 +439,8 @@ fn noise(slot: &str, random: &mut SplitMix64) -> String {
         "digits2" => random.digits(2),
         "amount" => format!("{}.{}", random.between(1, 4000), random.digits(2)),
         "hex8" => random.hex_digits(8),
+        "uuid" => format!("{}-{}-4{}-a{}-{}", random.hex_digits(8), random.hex_digits(4), random.hex_digits(3), random.hex_digits(3), random.hex_digits(12)),
+        "state_code" => pick(random, STATE_CODES),
         "thread" => format!("T-{}", random.hex_digits(6)),
         "desk" => random.uppercase_letters(1),
         "ip" => format!("10.{}.{}.{}", random.below(256), random.below(256), random.between(1, 254)),
@@ -428,17 +484,26 @@ pub fn generate(seed: u64, count: usize, id_prefix: &str) -> Vec<Example> {
     let mut random = SplitMix64::new(seed);
     let mut examples = Vec::with_capacity(count);
     for index in 0..count {
-        let family_index = pick_family(&mut random);
-        let family = &FAMILIES[family_index];
-        let template = *random.pick(family.templates);
-        let with_header = random.percent_chance(family.header_percent);
-        let header = *random.pick(HEADERS);
+        let parts = if random.percent_chance(JOINED_PERCENT_OF_EXAMPLES) { random.between(2, MOST_JOINED_PARTS) } else { 1 };
+        let separator = *random.pick(&["\n", "\n\n", " "]);
         let mut builder = Builder { pools: &pools, random: &mut random, text: String::new(), spans: Vec::new(), unused_name_parts: None };
-        if with_header {
-            builder.fill(header);
+        let mut first_family = None;
+        for part in 0..parts {
+            let family_index = pick_family(builder.random);
+            let family = &FAMILIES[family_index];
+            if part > 0 {
+                builder.push(separator, None);
+            }
+            builder.unused_name_parts = None;
+            if builder.random.percent_chance(family.header_percent) {
+                let header = *builder.random.pick(HEADERS);
+                builder.fill(header);
+            }
+            let template = *builder.random.pick(family.templates);
+            builder.fill(template);
+            first_family.get_or_insert(family_index);
         }
-        builder.fill(template);
-        examples.push(Example { id: format!("{id_prefix}-{index:06}"), family: family_index, text: builder.text, spans: builder.spans });
+        examples.push(Example { id: format!("{id_prefix}-{index:06}"), family: first_family.unwrap_or(0), text: builder.text, spans: builder.spans });
     }
     examples
 }
