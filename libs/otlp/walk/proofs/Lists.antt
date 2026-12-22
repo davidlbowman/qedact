@@ -1,0 +1,67 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, inl, inr, length, refl, take, true, ℕ, ◌++◌, ◌+◌,
+    ◌∷◌, ◌≡◌, ◌<◌, ◌≤◌, ◌⊎◌
+from Rattle.otlp_walk.specs use last, last_or, merged, numbered, prepend, prepend_all, records, records_at, records_from
+from Rattle.otlp_walk.types use Record
+from Rattle.otlp_walk.crate.proofs.Wire use field-within, option-cases
+use Rattle.protobuf.specs as wire
+from native.List use lengths
+from std.Path use ap, sym, ◌∙◌
+from std.List use append-nil, append_assoc
+
+pub last_or-last : (rest : List Record) → last_or None rest ≡ last rest
+last_or-last [] = refl
+last_or-last (first ∷ []) = refl
+last_or-last (first ∷ second ∷ rest) = last_or-last (second ∷ rest)
+
+pub prepend_all-snoc : (done : List Record) (next : Record) (rest : Option (List Record))
+    → prepend_all (done ++ [ next ]) rest ≡ prepend_all done (prepend next rest)
+prepend_all-snoc [] next rest = refl
+prepend_all-snoc (first ∷ done) next rest = grind_qf (prepend_all-snoc done next rest)
+
+pub prepend_all-none : (done : List Record) → prepend_all done None ≡ None
+prepend_all-none [] = refl
+prepend_all-none (first ∷ done) = grind_qf (prepend_all-none done)
+
+pub prepend_all-some : (done rest : List Record) → prepend_all done (Some rest) ≡ Some (done ++ rest)
+prepend_all-some [] rest = refl
+prepend_all-some (first ∷ done) rest = grind_qf (prepend_all-some done rest)
+
+abbrev pub read_from : ℕ → wire.Field → Record
+read_from at found =
+  record { number = found.0; wire = found.1; varint = found.2; start = at; payload_start = at + found.3; «end» = at + found.4 }
+
+pub records_from-fuel : (fuel other at : ℕ) (bytes : List ℕ)
+    → length bytes ≤ fuel → length bytes ≤ other → records_from fuel at bytes ≡ records_from other at bytes
+records_from-fuel fuel other at [] short enough = refl
+records_from-fuel zero other at (byte ∷ rest) short enough = absurd omega
+records_from-fuel (suc fuel) zero at (byte ∷ rest) short enough = absurd omega
+records_from-fuel (suc fuel) (suc other) at (byte ∷ rest) short enough =
+  elim (option-cases (wire.field (byte ∷ rest))) [
+    | inl none ↦ grind (none)
+    | inr some ↦
+        let within = field-within (byte ∷ rest) some.0 (some.1) in
+        let fewer : length (drop some.0.4 (byte ∷ rest)) ≤ fuel = grind (within, lengths, short) in
+        let less : length (drop some.0.4 (byte ∷ rest)) ≤ other = grind (within, lengths, enough) in
+        let same = records_from-fuel fuel other (at + some.0.4) (drop some.0.4 (byte ∷ rest)) fewer less in
+        rw (some.1) (ap (λ later. prepend (read_from at some.0) later) same)
+  ]
+
+pub records-after-first : (at : ℕ) (bytes : List ℕ) (found : wire.Field) → wire.field bytes ≡ Some found
+    → 0 < length bytes
+    → records_at at bytes ≡ prepend (read_from at found) (records_at (at + found.4) (drop found.4 bytes))
+records-after-first at [] found read left = absurd omega
+records-after-first at (byte ∷ rest) found read left =
+  let within = field-within (byte ∷ rest) found read in
+  let fewer : length (drop found.4 (byte ∷ rest)) ≤ length rest = grind (within, lengths) in
+  let same = records_from-fuel (length rest) (length (drop found.4 (byte ∷ rest))) (at + found.4) (drop found.4 (byte ∷ rest)) fewer omega in
+  rw read (ap (λ later. prepend (read_from at found) later) same)
+
+pub records-unread : (at : ℕ) (bytes : List ℕ) → wire.field bytes ≡ None → 0 < length bytes → records_at at bytes ≡ None
+records-unread at [] unread left = absurd omega
+records-unread at (byte ∷ rest) unread left = grind (unread)
+
+pub numbered-snoc : (number : ℕ) (found : List Record) (rest : List Record) (first : Record)
+    → first.number ≡ number → (found ++ [ first ]) ++ numbered number rest ≡ found ++ numbered number (first ∷ rest)
+numbered-snoc number found rest first same = grind (append_assoc, same)

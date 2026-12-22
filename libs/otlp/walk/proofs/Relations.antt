@@ -1,0 +1,50 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use Bool, List, Option, Some, [], refl, ℕ, ◌++◌, ◌-◌, ◌∷◌, ◌≡◌
+from Rattle.otlp_walk.specs use Chosen, Each, FieldIn, Message, Nested_in, Value_in, Walk, last, last_run, records, schema
+from Rattle.otlp_walk.types use KeyRule, MessageType, Record, Slot
+from std.List use append-nil, append_assoc
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub each-finished : {State Item : Type 0} (Step : Item → Walk State) (all left : List Item) (start now after : State) (written : List ℕ)
+    → ((final : State) (more : List ℕ) → Each Step left now more final → Each Step all start (written ++ more) final)
+    → left ≡ [] → after ≡ now → Each Step all start written after
+each-finished Step all left start now after written rest finished same =
+  let last_step : Each Step left now [] after = rw finished (same, refl) in
+  subst (λ bytes. Each Step all start bytes after) (append-nil written) (rest after [] last_step)
+
+pub each-advanced : {State Item : Type 0} (Step : Item → Walk State) (all left : List Item) (first : Item) (later : List Item)
+    (start now next : State) (written added longer : List ℕ)
+    → ((final : State) (more : List ℕ) → Each Step left now more final → Each Step all start (written ++ more) final)
+    → left ≡ first ∷ later → Step first now added next → longer ≡ written ++ added
+    → (final : State) (more : List ℕ) → Each Step later next more final → Each Step all start (longer ++ more) final
+each-advanced Step all left first later start now next written added longer rest split step grown final more following =
+  let whole_step : Each Step left now (added ++ more) final = rw split (next, added, more, refl, step, following) in
+  let regrouped : written ++ (added ++ more) ≡ longer ++ more = rw grown (sym (append_assoc written added more)) in
+  subst (λ bytes. Each Step all start bytes final) regrouped (rest final (added ++ more) whole_step)
+
+mod _ {State : Type 0} (asked : State → Slot → List ℕ → Option (List ℕ) → State) (ruled : State → List ℕ → KeyRule → Type 0) where
+
+  pub value-step : (nesting : ℕ) (scan : Bool) (input : List ℕ) (found : List Record) (before after : State) (added : List ℕ)
+      → ¬ (nesting ≡ 0) → records input ≡ Some found
+      → Chosen (Value_in asked ruled (nesting - 1)) asked ruled scan input (last_run [] found) (last (last_run [] found)) before added after
+      → Value_in asked ruled nesting scan input before added after
+  value-step zero scan input found before after added positive read chosen = absurd (positive refl)
+  value-step (suc nesting) scan input found before after added positive read chosen =
+    let same : suc nesting - 1 ≡ nesting = omega in
+    ( found
+    , read
+    , subst (λ inner. Chosen (Value_in asked ruled inner) asked ruled scan input (last_run [] found) (last (last_run [] found)) before added after) same chosen
+    )
+
+  pub message-step : (nesting height : ℕ) (message_type : MessageType) (input : List ℕ) (found : List Record)
+      (before after : State) (added : List ℕ)
+      → ¬ (height ≡ 0) → records input ≡ Some found
+      → Each (FieldIn (Message asked ruled nesting (height - 1)) asked ruled nesting input found) (schema message_type) before added after
+      → Message asked ruled nesting height message_type input before added after
+  message-step nesting zero message_type input found before after added positive read each = absurd (positive refl)
+  message-step nesting (suc height) message_type input found before after added positive read each =
+    let same : suc height - 1 ≡ height = omega in
+    ( found
+    , read
+    , subst (λ inner. Each (FieldIn (Message asked ruled nesting inner) asked ruled nesting input found) (schema message_type) before added after) same each
+    )
