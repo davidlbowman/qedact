@@ -9,6 +9,7 @@
   - Nested keys are matched alone: in `patient = {mrn = ...}`, both `patient` and `mrn` match.
   - The shipped list covers keys with a word like `patient`, `mrn`, `ssn`, `dob`, `email`, `phone`, `zip` or `member_id` as a dotted, dashed or underscored part; a key that is just `address` (but not `server.address`, a host name); OpenTelemetry's `enduser.*`, `user.*`, `client.address` and peer addresses; and headers that carry credentials or identities.
 - `[keys] skip`: keys left as they are. Only identity the deployment sets, like `service.name`, never something the app writes, since an app can put PHI under any key it uses.
+- `[keys] machine_names`: keys whose values name code or infrastructure, such as `db.system.name`, `http.route`, `k8s.pod.name` and `code.function.name`. Their values are still scanned, and whatever a pattern finds is redacted, but a name model's guess at part of one word there doesn't count; [detection](detection.md) has the exact rule. If your code writes raw paths into `http.route`, or puts people's names in pod names, take that key out of the list. `code.location` stands for the source location that findings carry.
 - `[detect]`:
   - `score_threshold`, the lowest score that counts (0.4), and `min_length`, below which text isn't scanned (3).
   - `ignore_entities`: found but not redacted. By default `ORGANIZATION`, which isn't among HIPAA's identifiers and is the models' most common false positive (a clinic's own name, a vendor, a lab panel like `CMP`), and `MISC`, the general model's catch-all.

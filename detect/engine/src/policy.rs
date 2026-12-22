@@ -1,10 +1,13 @@
 use json::Value;
 use regex::{Regex, RegexSet};
 
+use crate::detect::{key_of_field, SLOT_DETECTOR};
 use crate::keyed::{key_spellings, keyed_value_hits};
+use crate::machine_names::is_part_of_a_name;
 use crate::settings_values::{boolean, number, refuse_unknown_keys, share, string_array, table_members, whole_number};
 use crate::slot_evidence::SlotSettings;
 use crate::types::{self, DefinedType};
+use hits::Hit;
 use patterns::Recognizers;
 use strict::IdShapes;
 
@@ -58,6 +61,7 @@ pub struct Policy {
     whole_value_keys: Vec<(String, RegexSet)>,
     redact_keys: RegexSet,
     skip_keys: RegexSet,
+    machine_name_keys: RegexSet,
     pub score_threshold: f64,
     entity_thresholds: Vec<(String, f64)>,
     ignore_entities: Vec<String>,
@@ -184,7 +188,7 @@ impl Policy {
         let file = toml::parse(text).map_err(|error| format!("line {}: {}", error.line, error.reason))?;
         refuse_unknown_keys(Some(&file), "the policy", &["keys", "detect", "owners", "prompts"])?;
         let keys = file.get("keys");
-        refuse_unknown_keys(keys, "[keys]", &["redact", "skip"])?;
+        refuse_unknown_keys(keys, "[keys]", &["redact", "skip", "machine_names"])?;
         let detect = file.get("detect");
         refuse_unknown_keys(
             detect,
@@ -219,6 +223,7 @@ impl Policy {
             whole_value_keys,
             redact_keys: key_set(keys, "redact")?,
             skip_keys: key_set(keys, "skip")?,
+            machine_name_keys: key_set(keys, "machine_names")?,
             score_threshold: match setting("score_threshold") {
                 Some(threshold) => number(threshold, "score_threshold")?,
                 None => DEFAULT_SCORE_THRESHOLD,
@@ -281,6 +286,18 @@ impl Policy {
 
     pub fn skips_key(&self, key: &str) -> bool {
         self.skip_keys.is_full_match_any(key)
+    }
+
+    fn holds_machine_names(&self, field: &str) -> bool {
+        self.machine_name_keys.is_full_match_any(key_of_field(field).unwrap_or(field))
+    }
+
+    pub fn hits_that_count_in(&self, field: &str, text: &str, hits: &[Hit]) -> Vec<Hit> {
+        if hits.is_empty() || !self.holds_machine_names(field) {
+            return hits.to_vec();
+        }
+        let is_guess = |hit: &Hit| hit.detector == SLOT_DETECTOR || self.models.iter().any(|model| model.name == hit.detector);
+        hits.iter().filter(|hit| !(is_guess(hit) && is_part_of_a_name(text, hit))).cloned().collect()
     }
 
     pub fn accepts_in_key(&self, entity: &str) -> bool {

@@ -22,7 +22,7 @@ and its hits, each a start and end in bytes with an entity and a score.
                  traffic is learned
   --sample N     score only N texts, spread evenly through the corpus, always the same ones
   --prompts      scan as the prompt adapter does: texts cut into pieces, JSON kept whole, values
-                 under sensitive keys redacted; for corpus/prompts-*.jsonl";
+                 under sensitive keys redacted; for corpus/prompts-*.jsonl and tools-*.jsonl";
 
 const CONTEXT_BYTES_AROUND_A_MISS: usize = 80;
 
@@ -187,7 +187,9 @@ fn analyze_batch(options: &Options, detector: &Detector, policy: &Policy, batch:
     let texts: Vec<String> = batch.iter().map(|item| item.text.clone()).collect();
     let origins: Vec<TextOrigin> = batch.iter().map(|item| TextOrigin { service: String::new(), field: item.field.clone() }).collect();
     if !options.prompts {
-        return detector.analyze_from(&texts, &origins, policy);
+        let (hits, stats) = detector.analyze_from(&texts, &origins, policy);
+        let counting = batch.iter().zip(hits).map(|(item, hits)| policy.hits_that_count_in(&item.field, &item.text, &hits)).collect();
+        return (counting, stats);
     }
     let (scanned, stats) = prompt_redaction::scan::analyze(policy, detector, &texts, &origins);
     (scanned.into_iter().map(|text| text.hits).collect(), stats)

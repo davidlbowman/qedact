@@ -3,6 +3,7 @@ mod detect;
 mod gate;
 mod keyed;
 mod log_templates;
+mod machine_names;
 mod policy;
 mod recency;
 mod settings_values;

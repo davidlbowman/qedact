@@ -13,7 +13,7 @@
 | Of locations | 2.7% |
 | Of prescription, claim and referral numbers | 0% |
 | Of MRNs and member ids | 19% and 10%, most of them with no key beside them |
-| False alarms | 297 per 1,000 texts (296 before, 555 before keyed values), 37 of them dates |
+| False alarms | 207 per 1,000 texts (297 before machine names and UUIDs were told apart, 555 before keyed values), 36 of them dates |
 
 Those texts are scored one by one, so nothing learned from templates shows. Real telemetry repeats, so `make_corpus --stream` writes 10,000 texts of the held-out templates, shuffled, each template coming back with new values, and the detector runs over them in order:
 

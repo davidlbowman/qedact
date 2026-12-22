@@ -109,6 +109,11 @@ impl Recognizers {
         hits
     }
 
+    pub fn is_context_word(&self, word: &str) -> bool {
+        let word = word.to_lowercase();
+        self.recognizers.iter().any(|recognizer| recognizer.context_words.contains(&word))
+    }
+
     pub fn entities(&self) -> Vec<&str> {
         let mut entities: Vec<&str> = Vec::new();
         for recognizer in &self.recognizers {

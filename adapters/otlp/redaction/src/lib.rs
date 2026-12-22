@@ -161,14 +161,15 @@ impl<'a> Redactor<'a> {
 
     fn redacted_even_when_flagging(&self, text: &str) -> String {
         match self.hits_by_text.get(text) {
-            Some(hits) if !hits.is_empty() => engine::redact(text, hits),
-            _ => text.to_string(),
+            Some(hits) => engine::redact(text, &self.policy.hits_that_count_in(CODE_LOCATION_FIELD, text, hits)),
+            None => text.to_string(),
         }
     }
 
     fn apply_hits(&mut self, text: &str, field: &str, context: &Context, in_key: bool) -> Option<String> {
         let found = self.hits_by_text.get(text)?;
-        let hits: Vec<Hit> = found.iter().filter(|hit| !in_key || self.policy.accepts_in_key(&hit.entity)).cloned().collect();
+        let mut hits = self.policy.hits_that_count_in(field, text, found);
+        hits.retain(|hit| !in_key || self.policy.accepts_in_key(&hit.entity));
         if hits.is_empty() {
             return None;
         }

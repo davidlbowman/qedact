@@ -136,6 +136,25 @@ These work with your names and the built-in ones alike (see [configuration](conf
 - `[detect.keyed_values]`: keys that usually hold a type. Weaker than `keys`: placeholders and shared account names are left alone, and it applies to `key=value` in text only.
 - `[prompts] block` and `flag`: refuse a chat request that holds the type, or let it through with a finding.
 
+### UUIDs
+
+A random UUID says nothing about a person by itself, and redacting one breaks the links between traces, tool calls and their results. So the shipped policy turns the type off:
+
+```toml
+[[detect.types]]
+name = "UUID"
+enabled = false
+```
+
+A UUID is still redacted where something says whose it is: under a key in `[keys] redact`, such as `patient.id`, or after one in `[detect.keyed_values]`, as in `patient_id=…`. If your UUIDs identify people elsewhere, remove the entry to redact every one, or replace it to redact only those near certain words:
+
+```toml
+[[detect.types]]
+name = "UUID"
+score = 0.1
+context = ["patient", "chart", "member"]
+```
+
 ## Good to know
 
 - When two types match the same text, the higher score names it. It is redacted either way.

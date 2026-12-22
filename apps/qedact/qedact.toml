@@ -14,6 +14,21 @@ skip = [
     'deployment\.environment(\.name)?',
     'telemetry\.(sdk|distro)\..*',
 ]
+machine_names = [
+    'code\..*',
+    '(exception|error)\.type',
+    'db\.(system|name|operation|namespace|collection|query\.summary|client\.connection)(\..*)?',
+    'http\.(route|method|flavor|scheme|request\.method)',
+    'url\.(scheme|template)',
+    '(rpc|network\.protocol|faas|cloud|k8s|container|os|otel)\..*',
+    'messaging\.(system|operation|destination|consumer|client)(\..*)?',
+    'host\.(arch|type|image\..*)',
+    'process\.(runtime\..*|executable\.name)',
+    'graphql\.operation\.(name|type)',
+    'feature_flag\.key',
+    'event\.name',
+    '(peer\.service|service\.peer\.name)',
+]
 
 [detect]
 score_threshold = 0.4
@@ -32,6 +47,10 @@ US_SSN = ['ssn', 'social_security(_(number|num|no))?']
 DATE_TIME = ['dob', 'birth_?date', 'date_of_birth', 'birthday', 'dod', 'date_of_death', 'death_date', 'admit(ted)?(_date)?', 'admission_date', 'discharge(d)?(_date)?', 'service_date', 'visit_date', 'date_of_service']
 LOCATION = ['address(_line_?[0-9])?', 'line_?[12]', 'street(_address)?', 'city', 'town', 'county']
 US_ZIP_CODE = ['zip(_?code)?', 'postal(_?code)?', 'postcode']
+
+[[detect.types]]
+name = "UUID"
+enabled = false
 
 [detect.entity_thresholds]
 URL = 0.6

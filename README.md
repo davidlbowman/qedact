@@ -22,7 +22,7 @@ On the held-out test set of [`tools/eval`](tools/eval/README.md), 2,000 labeled 
 
 | | Leak | False alarms per 1,000 texts |
 |---|---:|---:|
-| qedact | **1.9%** | 297 |
+| qedact | **1.9%** | 207 |
 | qedact, strict mode | **0.3%** | 2,976 |
 | Presidio 2.2 with Stanford's and dslim's models | 11.9% | 617 |
 | OTel Collector `redaction` processor | 91.2% | 4 |

@@ -31,6 +31,13 @@
   - **Usernames** in home folders (`/home/…`, `/Users/…`, `C:\Users\…`), LDAP `uid=` and `cn=`, and @mentions. Shared accounts like `root`, `postgres` and `ubuntu` are left alone.
   - **ISO date-times** whole, such as `2024-02-18T12:00:00`, which Presidio's date pattern cuts short.
 
+**What only machines write isn't a person.** The name models read `ap-southeast-2` as a place and `java.lang` as a person. A guess of theirs is dropped when the text around it has a shape no person's name or address has:
+- a cloud region, an IANA time zone, a UUID, a workload's generated name, or a package path that ends in a class;
+- less than half of a longer word, or only punctuation;
+- a label rather than a value: a word such as `SSN` or `MBI` that names a type, or one of the policy's keyed-value keys. A capitalized one, like the city of Mobile, still counts.
+
+Under the policy's [`[keys] machine_names`](configuration.md), such as `db.system.name`, `http.route` and `code.function.name`, a guess inside one word of the value is dropped too, so `check_eligibility` stays whole there and in the source location of findings. These still count in such a value: everything a pattern finds, a name written with a space, a capitalized word alone, `Ada_Okafor`, a user's home folder, and a word with a long number. A lowercase name joined into an identifier, as in `export_ada_okafor`, can't be told from code and is left. No rule here touches what patterns find.
+
 **Your own types.** The policy can define more types, and change or turn off any of these; see [adding your own data types](custom-data-types.md). Built-in and defined types are the same thing in the code: a name, patterns or words, context words and a check.
 
 **Values under sensitive keys in text.** A log line often says what it holds: `mrn=G47-41535`, `"memberId":"MBR113"`, `rx: RX-0420`, `MRN 9124-7449`, `WHERE last_name = 'Tran'`, or an `INSERT`'s columns and values. `[detect.keyed_values]` in the policy names the entity for each key, and the value after it is redacted whatever its shape.
@@ -111,7 +118,7 @@ The script prints whether the model it made is bit for bit the one measured here
 |---|---:|---:|---:|---:|---:|
 | Stanford + dslim, before | 5.0% | 6.9% | 65.7% | 296 | 55.6 |
 | Stanford + multilingual, as it comes | 3.1% | 2.8% | 10.4% | 282 | 55.4 |
-| Stanford + multilingual fine-tuned, **the default** | **1.9%** | **0.5%** | **0%** | 297 | 54.2 |
+| Stanford + multilingual fine-tuned, **the default** | **1.9%** | **0.5%** | **0%** | 297 (207 now) | 54.2 |
 | multilingual fine-tuned alone | 5.6% | 4.4% | 1.5% | 134 | 106.9 |
 
 The fine-tuned model alone is twice as fast, with half the false alarms, but it leaks more names, dates, phones and record numbers than the pair: Stanford's clinical model catches those. To use it, drop Stanford's `[[detect.models]]` entry from the policy. It was tuned only on dev: the hard negatives were added after dev showed it calling code words names. The test split was run once, to report.
