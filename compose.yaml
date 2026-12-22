@@ -62,6 +62,26 @@ services:
       interval: 5s
     networks: [egress]
 
+  playground:
+    image: qedact
+    entrypoint: ["/usr/bin/playground"]
+    cpus: 2
+    environment:
+      PLAYGROUND_LISTEN: 0.0.0.0:14880
+      PLAYGROUND_POLICY: /etc/qedact/qedact.toml
+      PLAYGROUND_MODELS: /models
+    volumes:
+      - ./models:/models:ro
+    ports:
+      - "127.0.0.1:${PLAYGROUND_PORT:-14880}:14880"
+    read_only: true
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "/usr/bin/playground", "healthcheck"]
+      interval: 5s
+      start_period: 60s
+    profiles: [playground]
+
   leakcheck:
     image: qedact
     entrypoint: ["/usr/bin/leakcheck"]

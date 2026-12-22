@@ -1,0 +1,19 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "example_format",
+    const_eval = True,
+    test_deps = [
+        "//adapters/prompts/redaction:prompt_redaction",
+        "//adapters/prompts/testing:prompt_testing",
+        "//libs/http",
+    ],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//adapters/prompts/format:prompt_format",
+        "//libs/json",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(name = "tests", crate = ":example_format")

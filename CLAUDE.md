@@ -1,11 +1,11 @@
 # qedact
 
-qedact finds, redacts and flags PHI and PII that was sent by accident: in OpenTelemetry telemetry (adapters/otlp) and in AI prompts (adapters/openrouter). It is written entirely in Rattle, a Rust dialect with proofs in AnTT. The only exception is the LGTM backend of the demo. README.md is the overview and docs/ has the detail.
+qedact finds, redacts and flags PHI and PII that was sent by accident: in OpenTelemetry telemetry (adapters/otlp) and in AI prompts (adapters/prompts). It is written entirely in Rattle, a Rust dialect with proofs in AnTT. The only exception is the LGTM backend of the demo. README.md is the overview and docs/ has the detail.
 
 ## Layout
 
 - `apps/qedact`: the service. It turns adapters on from its config.
-- `adapters/`: one input protocol each.
+- `adapters/`: one input protocol each. `adapters/prompts/formats/` describes the JSON APIs the prompt proxy speaks. docs/adding-an-input.md says how to add either.
 - `core/`: what every adapter shares: policy, findings, metrics, owners, redact, flag or block.
 - `detect/`: the engine, patterns, models and regex. `detect/splice` is proved.
 - `libs/`: protocols and formats. `libs/protobuf` and `libs/tls/frame` are proved.

@@ -1,0 +1,21 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "prompt_testing",
+    const_eval = True,
+    visibility = ["//adapters/prompts:__subpackages__"],
+    deps = [
+        "//adapters/prompts:prompt_adapter",
+        "//adapters/prompts/format:prompt_format",
+        "//adapters/prompts/redaction:prompt_redaction",
+        "//core/detection",
+        "//core/findings",
+        "//core/service",
+        "//core/telemetry",
+        "//detect/engine",
+        "//libs/http",
+        "//libs/json",
+        "//libs/otlp",
+        "@rattle//library/std",
+    ],
+)

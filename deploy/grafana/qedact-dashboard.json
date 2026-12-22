@@ -192,10 +192,7 @@
             "uid": "loki"
           },
           "expr": "sort_desc(sum by (qedact_entity) (sum_over_time({service_name=\"qedact\"} | unwrap qedact_count [$__range])))",
-          "legendFormat": "{{qedact_entity}}",
-          "queryType": "instant",
-          "instant": true,
-          "range": false
+          "legendFormat": "{{qedact_entity}}"
         }
       ],
       "options": {
@@ -229,11 +226,8 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sort_desc(sum by (qedact_owner_team) (sum_over_time({service_name=\"qedact\"} | unwrap qedact_count [$__range])))",
-          "legendFormat": "{{qedact_owner_team}}",
-          "queryType": "instant",
-          "instant": true,
-          "range": false
+          "expr": "sort_desc(sum by (team) (sum_over_time({service_name=\"qedact\"} | label_format team=`{{if .qedact_owner_team}}{{.qedact_owner_team}}{{else}}no owner{{end}}` | unwrap qedact_count [$__range])))",
+          "legendFormat": "{{team}}"
         }
       ],
       "options": {
@@ -296,7 +290,8 @@
               "qedact_signal": "Signal",
               "qedact_field": "Field",
               "qedact_entity": "Kind",
-              "Value": "Redactions"
+              "Value": "Redactions",
+              "Value #A": "Redactions"
             },
             "indexByName": {
               "qedact_owner_team": 0,
@@ -305,7 +300,8 @@
               "qedact_signal": 3,
               "qedact_field": 4,
               "qedact_entity": 5,
-              "Value": 6
+              "Value": 6,
+              "Value #A": 6
             }
           }
         }
@@ -315,6 +311,83 @@
           {
             "displayName": "Redactions",
             "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Team"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Service"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 140
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Logged at"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 400
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Signal"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Kind"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 270
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Redactions"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
           }
         ]
       }

@@ -31,7 +31,17 @@ Names leak 0.5% of the time, names in non-Latin scripts not at all. With every t
 
 ## Try it
 
-You need Docker, Bazel (`bazelisk`), and the Rattle compiler, built once by `scripts/build-rattle.sh` (see [the demo](docs/demo.md) for what that takes).
+You need Bazel (`bazelisk`) and the Rattle compiler, built once by `scripts/build-rattle.sh`. **That first build takes 4 to 6 hours and 32 GiB of memory**, and nothing here runs without it. There are no prebuilt binaries yet.
+
+**See it work.** One command starts a local page, without Docker:
+
+```sh
+make demo          # then open http://127.0.0.1:14880
+```
+
+Paste a log line, a note or a prompt, and the page shows what gets redacted, which detector found it and why. The text stays on your machine and is never logged or stored. It works at once with the pattern rules alone, which miss most names and places. `make models` adds two language models, and `make train` tunes one of them for the accuracy above. The page says which are loaded. More in [the playground](docs/playground.md).
+
+**Run the whole pipeline.** This needs Docker too:
 
 ```sh
 make models        # the models, about 1.5 GB, checked by sha256
@@ -48,15 +58,21 @@ If ports 3000, 4318 or 4317 are taken, set `GRAFANA_PORT`, `QEDACT_PORT` and `QE
 Each top-level folder answers one question: what runs, what plugs in, what is shared, and what is tooling. Every folder with a `BUILD.bazel` is one Rattle crate.
 
 ```
+apps/playground/      a local page to paste text into and see what gets redacted
 apps/qedact/          the service binary: settings, startup, and the adapters it runs
   qedact.toml           the policy
 adapters/             one per kind of input
   otlp/                 OTLP in and out: the handlers, the sending queue, retries, the upstream
     redaction/            one request's texts, their redaction and its findings, shared with the tools
-  openrouter/           an inline proxy for OpenRouter-style chat completions, with stand-ins
-    redaction/            a chat request's texts, their stand-ins, and the reply put back
+  prompts/              an inline proxy in front of an AI provider, with stand-ins
+    format/               what the proxy has to be told about a provider's API
+    formats/openrouter/   that description for OpenRouter-style chat completions
+    formats/example/      a small made-up API, for the tests and the guide
+    redaction/            a request's texts, their stand-ins, and the reply put back
     request_texts/        the proved walk over a request's texts, and their rewriting
     stand_ins/            the proved naming of stand-ins and their restoring
+    testing/              what a format's tests share
+  example/              a small adapter for plain-text notes, for the tests and the guide
 core/                 shared by every adapter
   service/              the running service: mode, health, metrics, findings reports, reloads, draining
   detection/            the policy and models in use, reloaded whole
@@ -107,10 +123,12 @@ A crate's code is in `src/`; a binary's is at the top of its folder. Where a cra
 - [Architecture](docs/architecture.md): core and adapters, what an adapter does, and what is proved.
 - [The OTLP adapter](docs/adapters/otlp.md): how a request is read, rewritten and forwarded, and what happens when the upstream is down.
 - [The OpenRouter adapter](docs/adapters/openrouter.md): a proxy in front of an AI provider: stand-ins, blocking, streamed replies restored.
+- [Adding an input](docs/adding-an-input.md): another AI provider's API in one description, or a whole new adapter.
 - [Detection](docs/detection.md): the models, the recognizers, templates and slots, strict mode, and the telemetry model.
 - [Configuration](docs/configuration.md): the policy, reloads, who owns a finding, and every setting.
 - [Evaluation](docs/evaluation.md) and [comparison](docs/comparison.md): how much it catches, and against what.
 - [Operations](docs/operations.md): running it for real, flagging, metrics, Kubernetes, stopping.
+- [The playground](docs/playground.md): paste text and see what gets redacted.
 - [The demo](docs/demo.md): the generator, the leak checker and the hostile tricks.
 - [Security and limits](docs/security.md): what it doesn't do, and the TLS review.
 - [Development](docs/development.md): `make check` and `make verify`.
