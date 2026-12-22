@@ -34,9 +34,9 @@ pub const FAMILIES: &[Family] = &[
     Family { weight: 9, header_percent: 20, templates: CONTACTS },
     Family { weight: 10, header_percent: 20, templates: DATED },
     Family { weight: 14, header_percent: 0, templates: REQUESTS_TO_ASSISTANTS },
-    Family { weight: 8, header_percent: 25, templates: SHORT_NAMES },
+    Family { weight: 12, header_percent: 25, templates: SHORT_NAMES },
     Family { weight: 14, header_percent: 0, templates: CLEAN_REQUESTS },
-    Family { weight: 16, header_percent: 25, templates: LONE_NAMES },
+    Family { weight: 34, header_percent: 20, templates: LONE_NAMES },
     Family { weight: 22, header_percent: 20, templates: TECHNICAL },
     Family { weight: 12, header_percent: 10, templates: CLINICAL_NUMBERS },
 ];
@@ -57,6 +57,31 @@ const LONE_NAMES: &[&str] = &[
     "dear ‹given›, your refund is ready",
     "‹given_lower› asked to change the time",
     "ask ‹given_lower› to sign",
+    "Night summary: ‹given› ate well and walked twice, call ‹person› if worse",
+    "‹given› takes ‹medication› ‹dose› mg without trouble; ‹person› sees them again ‹care_date›",
+    "‹given› has had ‹symptom› since monday",
+    "{\"by\":\"‹person›\",\"comment\":\"‹given› still has ‹symptom›\"}",
+    "patient: ‹family›",
+    "pat=‹given›",
+    "name ‹family›",
+    "‹family›",
+    "‹given›",
+    "‹given_lower›",
+    "‹person_lower›",
+    "‹PERSON_UPPER›",
+    "Patient (‹person_lower›) refuses ‹medication› ‹dose› mg, bp ‹number›",
+    "Patient (‹person›) skipped ‹medication› twice",
+    "pt ‹person› has ‹symptom› for ‹small› days, history of ‹condition›",
+    "REQUESTED_BY=‹PERSON_UPPER›",
+    "OWNER=‹PERSON_UPPER› STATE=open",
+    "welcome back ‹given_lower›! two new messages",
+    "post returned for ‹person›: ‹street›, ‹city›",
+    "parcel for ‹person› at ‹street›",
+    "callback from ‹person› about moving a refill to ‹city›",
+    "session started for ‹handle›",
+    "merged by ‹handle› into main",
+    "find?q=‹person_url›+‹birth_date›",
+    "PayerFault: member ‹FAMILY_UPPER›, ‹given› is not covered (id ‹record›)",
 ];
 
 const TECHNICAL: &[&str] = &[
@@ -520,7 +545,7 @@ pub const RESERVED_DOMAINS: &[&str] = &["example.org", "example.net", "example.c
 
 pub const STREET_NAMES: &[&str] = &[
     "Larkspur", "Quarry", "Copperfield", "Sandpiper", "Mulberry", "Wren", "Thistle", "Old Post", "Saddleback", "Birchwood", "Kestrel", "Foxglove", "Millrace",
-    "Cannery", "Orchard Hill", "Stonegate", "Harvest Moon", "Bluebonnet", "Ferry Landing", "Pinecone", "Church", "Station",
+    "Cannery", "Stonegate", "Harvest Moon", "Bluebonnet", "Ferry Landing", "Pinecone", "Church", "Station",
 ];
 pub const STREET_KINDS: &[&str] = &["Street", "St", "Avenue", "Ave", "Road", "Rd", "Lane", "Ln", "Drive", "Dr", "Court", "Ct", "Blvd", "Way", "Circle", "Terrace", "Pl"];
 pub const STATE_CODES: &[&str] = &["OH", "IN", "KS", "TX", "CA", "MT", "WY", "ME", "OR", "WA", "ID", "FL", "GA", "AZ", "NM", "MO", "PA", "NY", "MI", "NC"];

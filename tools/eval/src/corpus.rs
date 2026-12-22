@@ -31,6 +31,7 @@ pub struct Item {
 pub enum Split {
     Dev,
     Test,
+    HeldOut,
 }
 
 impl Split {
@@ -38,6 +39,7 @@ impl Split {
         match self {
             Split::Dev => "dev",
             Split::Test => "test",
+            Split::HeldOut => "held-out",
         }
     }
 }
@@ -287,7 +289,7 @@ impl<'a> Filler<'a> {
 
     fn format_index(&mut self, count: usize) -> usize {
         match self.split {
-            Split::Test => self.random.below(count as u64) as usize,
+            Split::Test | Split::HeldOut => self.random.below(count as u64) as usize,
             Split::Dev => {
                 let allowed: Vec<usize> = (0..count).filter(|index| count < 4 || !is_held_out_of_dev(*index)).collect();
                 *self.random.pick(&allowed)
@@ -295,16 +297,20 @@ impl<'a> Filler<'a> {
         }
     }
 
+    fn origins(&self) -> &'static [Origin] {
+        if self.split == Split::HeldOut { names::HELD_OUT_ORIGINS } else { names::ORIGINS }
+    }
+
     fn pick_origin(&mut self) -> &'static Origin {
-        let total: u64 = names::ORIGINS.iter().map(|origin| origin.weight_percent).sum();
+        let total: u64 = self.origins().iter().map(|origin| origin.weight_percent).sum();
         let mut remaining = self.random.below(total);
-        for origin in names::ORIGINS {
+        for origin in self.origins() {
             if remaining < origin.weight_percent {
                 return origin;
             }
             remaining -= origin.weight_percent;
         }
-        &names::ORIGINS[0]
+        &self.origins()[0]
     }
 
     fn new_person(&mut self, kind: PersonKind) -> Person {
@@ -575,7 +581,8 @@ impl<'a> Filler<'a> {
                 self.person_slot(&person, if slot == "name_hyph" { "name" } else { "last" })
             }
             "native" => {
-                let (name, script) = *self.random.pick(names::NATIVE_SCRIPT_NAMES);
+                let names = if self.split == Split::HeldOut { names::HELD_OUT_NATIVE_SCRIPT_NAMES } else { names::NATIVE_SCRIPT_NAMES };
+                let (name, script) = *self.random.pick(names);
                 vec![person_name(name, &format!("script:{script}"))]
             }
             "dob" => {
@@ -990,7 +997,7 @@ pub fn usable_templates(category: &Category, split: Split) -> Vec<&'static str> 
         .templates
         .iter()
         .enumerate()
-        .filter(|(index, _)| split == Split::Test || !is_held_out_of_dev(*index))
+        .filter(|(index, _)| split != Split::Dev || !is_held_out_of_dev(*index))
         .map(|(_, template)| *template)
         .collect()
 }

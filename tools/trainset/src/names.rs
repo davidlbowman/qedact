@@ -2,6 +2,7 @@ pub struct LatinOrigin {
     pub given: &'static [&'static str],
     pub family: &'static [&'static str],
     pub family_name_first_percent: u64,
+    pub weight: usize,
 }
 
 pub struct NativeScript {
@@ -34,6 +35,7 @@ pub const LATIN_ORIGINS: &[LatinOrigin] = &[
             "Powell", "Patterson", "Butler", "Simmons", "Foster", "Bryant",
         ],
         family_name_first_percent: 0,
+        weight: 1,
     },
     LatinOrigin {
         given: &[
@@ -49,6 +51,7 @@ pub const LATIN_ORIGINS: &[LatinOrigin] = &[
             "Villalobos", "Zapata", "Zúñiga", "Bermúdez", "Sánchez Ortega", "de la Fuente",
         ],
         family_name_first_percent: 0,
+        weight: 1,
     },
     LatinOrigin {
         given: &[
@@ -62,6 +65,7 @@ pub const LATIN_ORIGINS: &[LatinOrigin] = &[
             "Okafor", "Onyango", "Osei", "Sithole", "Wambui", "Zulu", "Mahlangu", "Banda", "Phiri", "Chanda", "Mwale", "Tembo", "Oyelaran",
         ],
         family_name_first_percent: 0,
+        weight: 1,
     },
     LatinOrigin {
         given: &[
@@ -75,6 +79,7 @@ pub const LATIN_ORIGINS: &[LatinOrigin] = &[
             "Tiwari", "Varma", "Yadav", "Bhandari", "Karki", "Dasgupta", "Mahajan", "Bhattarai",
         ],
         family_name_first_percent: 0,
+        weight: 1,
     },
     LatinOrigin {
         given: &[
@@ -88,6 +93,7 @@ pub const LATIN_ORIGINS: &[LatinOrigin] = &[
             "Bae", "Hwang", "Jeon", "Kwon", "Moon", "Ryu", "Seo",
         ],
         family_name_first_percent: 35,
+        weight: 1,
     },
     LatinOrigin {
         given: &[
@@ -101,6 +107,7 @@ pub const LATIN_ORIGINS: &[LatinOrigin] = &[
             "Mazur", "Pawlak", "Sikora", "Zieliński", "Novák", "Procházka", "Kučera", "Veselý", "Horvat", "Babić", "Đorđević", "Ilić",
         ],
         family_name_first_percent: 0,
+        weight: 1,
     },
     LatinOrigin {
         given: &[
@@ -113,6 +120,7 @@ pub const LATIN_ORIGINS: &[LatinOrigin] = &[
             "Mohammadi", "Najafi", "Rostami", "Sadeghi", "Yazdani",
         ],
         family_name_first_percent: 0,
+        weight: 1,
     },
     LatinOrigin {
         given: &[
@@ -130,6 +138,58 @@ pub const LATIN_ORIGINS: &[LatinOrigin] = &[
             "Erdem", "Güneş", "Koç", "Öztürk", "Polat", "Tekin", "Yıldız", "Tuilagi", "Faleolo", "Vaifale", "Moala",
         ],
         family_name_first_percent: 0,
+        weight: 1,
+    },
+    LatinOrigin {
+        given: &[
+            "Amber", "Angel", "Art", "Aspen", "Basil", "Blaze", "Bliss", "Buddy", "Candy", "Chance", "Charity", "Chip", "Christian", "Clay",
+            "Cliff", "Colt", "Crystal", "Daisy", "Destiny", "Drew", "Duke", "Earl", "Ebony", "Ginger", "Guy", "Harmony", "Heath", "Holly",
+            "Honey", "Ivory", "Jack", "Jade", "Jay", "Jewel", "Justice", "Lance", "Lily", "Major", "Max", "May", "Melody", "Mercy", "Misty",
+            "Nick", "Olive", "Opal", "Patience", "Pearl", "Pierce", "Poppy", "Prince", "Ray", "Red", "Reed", "Rob", "Rocky", "Rusty", "Sage",
+            "Sandy", "Skip", "Sky", "Sonny", "Star", "Sterling", "Sue", "Tad", "Terry", "Trinity", "Wren", "Woody", "Ace", "August",
+            "Victor", "Norm", "Gene", "Herb", "Rod", "Dot", "Bud", "Autumn", "Brook", "Dusty", "Sunny", "Buck", "Royal", "Echo", "Ember",
+            "Raven", "Robbie", "Jean", "Tawny", "Carmine", "Faye", "Tate", "Case", "Rex", "Bee",
+        ],
+        family: &[
+            "Barber", "Bass", "Bean", "Berry", "Best", "Bird", "Bishop", "Black", "Bond", "Bridges", "Brooks", "Burns", "Bush", "Butcher",
+            "Carpenter", "Church", "Close", "Cotton", "Day", "English", "Farmer", "Fields", "Fish", "Flowers", "Ford", "French", "Glass",
+            "Gold", "Golden", "Good", "Gray", "Hardy", "Head", "House", "Knight", "Lamb", "Lane", "Law", "Love", "Mills", "Money", "Moody",
+            "Noble", "Parks", "Poole", "Pope", "Porter", "Post", "Powers", "Rivers", "Shields", "Short", "Silver", "Singer", "Sparks",
+            "Speed", "Steel", "Strong", "Swift", "Temple", "Wall", "Waters", "Weeks", "Wise", "Wolf", "Wood", "Workman", "Free", "Self",
+            "Pace", "Pack", "Peak", "Pool", "Rush", "Salmon", "Savage", "Shell", "Sweet", "Tower", "Trout", "Way", "Wild", "Worth", "Batt",
+            "Branch", "Cash", "Dollar", "Drinkwater", "Early", "Grimes", "Hart", "Lovelace", "Pike", "Pond", "Pratt", "Read", "Rowe",
+            "Sayers", "Tanner", "Weaver",
+        ],
+        family_name_first_percent: 0,
+        weight: 3,
+    },
+    LatinOrigin {
+        given: &[
+            "Li", "Yi", "Bin", "Fang", "Lei", "Na", "Ping", "Shan", "Tao", "Xue", "Ying", "Yun", "Zhen", "Chen", "Eun", "Jin", "Ji-woo",
+            "Sun-hee", "Tae", "Yuri", "Ken", "Mai", "Nao", "Rei", "Yui", "Cuong", "Dat", "Hai", "Hoa", "Khoa", "Lam", "Long", "Nhi", "Son",
+            "Thu", "Tien", "Trinh", "Tu", "Uyen", "Yen",
+        ],
+        family: &[
+            "Bi", "Bo", "Cui", "Dai", "Dong", "Du", "Fu", "Hou", "Jin", "Kuang", "Lai", "Lau", "Leung", "Lo", "Mo", "Ng", "Ou", "Qi", "Qin",
+            "Qiu", "Ren", "Shao", "Shen", "Su", "Tan", "Teo", "Tian", "Tong", "Tsai", "Wan", "Wei", "Wong", "Wu", "Xia", "Xiao", "Xue",
+            "Yan", "Yao", "Ye", "Yin", "Yip", "Zheng", "Zhong", "Baek", "Cha", "Gil", "Jo", "Joo", "Ma", "Noh", "Pyo", "Won", "Yu", "Chu",
+            "Doan", "Kieu", "La", "Luu", "Quach", "Ta", "Thai", "To", "Trinh", "Vuong",
+        ],
+        family_name_first_percent: 40,
+        weight: 2,
+    },
+    LatinOrigin {
+        given: &[
+            "Aidan", "Bridget", "Cormac", "Deirdre", "Finn", "Gwen", "Kieran", "Maura", "Nora", "Patrick", "Roisin", "Sean", "Una", "Brigid",
+            "Declan", "Eileen", "Fergus", "Oonagh", "Donal", "Colleen",
+        ],
+        family: &[
+            "O'Brien", "O'Neill", "O'Hara", "O'Leary", "O'Malley", "O'Rourke", "O'Keefe", "O'Reilly", "O'Dowd", "O'Grady", "D'Arcy",
+            "D'Ambrosio", "D'Cruz", "M'Baye", "McCarthy", "McBride", "McGrath", "McCoy", "McLaughlin", "McDaniel", "MacLeod", "Fitzgerald",
+            "St. Clair", "Bennett-Lowe",
+        ],
+        family_name_first_percent: 0,
+        weight: 1,
     },
 ];
 

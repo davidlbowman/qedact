@@ -67,10 +67,10 @@ pub fn excluded_words() -> HashSet<String> {
             words.insert(characters[1..].iter().collect::<String>());
         }
     };
-    for origin in evaluation::names::ORIGINS {
+    for origin in evaluation::names::ORIGINS.iter().chain(evaluation::names::HELD_OUT_ORIGINS) {
         origin.first.iter().chain(origin.last.iter()).for_each(|name| add(name));
     }
-    for (name, _) in evaluation::names::NATIVE_SCRIPT_NAMES {
+    for (name, _) in evaluation::names::NATIVE_SCRIPT_NAMES.iter().chain(evaluation::names::HELD_OUT_NATIVE_SCRIPT_NAMES) {
         add(name);
     }
     for (city, _, _) in evaluation::names::CITIES {
@@ -108,7 +108,10 @@ impl Pools {
     fn new() -> Pools {
         let excluded = excluded_words();
         let clean = |names: &[&'static str]| names.iter().copied().filter(|name| is_clean(name, &excluded)).collect::<Vec<_>>();
-        let latin = LATIN_ORIGINS.iter().map(|origin: &LatinOrigin| (clean(origin.given), clean(origin.family), origin.family_name_first_percent)).collect();
+        let latin = LATIN_ORIGINS
+            .iter()
+            .flat_map(|origin: &LatinOrigin| std::iter::repeat((clean(origin.given), clean(origin.family), origin.family_name_first_percent)).take(origin.weight))
+            .collect();
         let native = NATIVE_SCRIPTS.iter().map(|script| (script, clean(script.given), clean(script.family))).collect();
         let (cities, countries) = (clean(CITIES), clean(COUNTRIES));
         Pools { latin, native, cities, countries, excluded }
@@ -167,8 +170,10 @@ impl Person {
         let given = ascii_fold(&self.given);
         let family = ascii_fold(&self.family);
         let initial = given.chars().next().map(String::from).unwrap_or_default();
-        match random.below(7) {
+        match random.below(9) {
             0 => format!("{given}.{family}"),
+            7 => format!("{given}-{family}"),
+            8 => format!("{given}{}", &family[..family.len().min(1)]),
             1 => format!("{initial}{family}"),
             2 => format!("{given}{}", &family[..family.len().min(1)]),
             3 => format!("{given}_{family}"),
@@ -528,7 +533,7 @@ pub fn generate(seed: u64, count: usize, id_prefix: &str) -> Vec<Example> {
 pub fn evaluation_words() -> HashSet<String> {
     use evaluation::corpus::{generate, generate_attributes, generate_prompts, generate_tool_definitions, Split};
     let mut words = HashSet::new();
-    for split in [Split::Dev, Split::Test] {
+    for split in [Split::Dev, Split::Test, Split::HeldOut] {
         for make in [generate, generate_prompts, generate_attributes, generate_tool_definitions] {
             for item in make(split, EVALUATION_SEED, EVALUATION_TEXTS) {
                 words.extend(item.text.to_lowercase().split(|character: char| !character.is_alphanumeric()).map(String::from));
