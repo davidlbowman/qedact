@@ -73,7 +73,7 @@ pub fn ip_address() -> Recognizer {
 pub fn url() -> Recognizer {
     let host_and_path = include_str!("url_base.txt");
     let mentions_http = Prerequisite::AnyWord(&["http"]);
-    Recognizer::new(
+    Recognizer::unchecked(
         "UrlRecognizer",
         "URL",
         vec![
@@ -83,7 +83,6 @@ pub fn url() -> Recognizer {
             Pattern::new(&format!(r#"(?i)["']({host_and_path})["']"#), 0.5, Prerequisite::AnyByte(b"\"'")),
         ],
         &["url", "website", "link"],
-        Check::None,
     )
 }
 
@@ -112,12 +111,11 @@ pub fn date_time() -> Recognizer {
         date(format!(r"{MONTH_NUMBER}/\d{{4}}"), 0.2),
         date(format!(r"{MONTH_NUMBER}/\d{{2}}"), 0.1),
     ];
-    Recognizer::new(
+    Recognizer::unchecked(
         "DateRecognizer",
         "DATE_TIME",
         patterns,
         &["date", "birthday"],
-        Check::None,
     )
 }
 

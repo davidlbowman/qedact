@@ -1,7 +1,7 @@
-use crate::recognizer::{Check, Pattern, Prerequisite, Recognizer};
+use crate::recognizer::{Pattern, Prerequisite, Recognizer};
 
 pub fn medical_record_number() -> Recognizer {
-    Recognizer::new(
+    Recognizer::unchecked(
         "MrnRecognizer",
         "MEDICAL_RECORD_NUMBER",
         vec![
@@ -9,12 +9,11 @@ pub fn medical_record_number() -> Recognizer {
             Pattern::new(r"\b\d{6,10}\b", 0.1, Prerequisite::AnyDigit),
         ],
         &["mrn", "medical", "record", "patient", "chart", "pt"],
-        Check::None,
     )
 }
 
 pub fn lettered_or_hyphenated_record_number() -> Recognizer {
-    Recognizer::new(
+    Recognizer::unchecked(
         "RecordNumberRecognizer",
         "MEDICAL_RECORD_NUMBER",
         vec![
@@ -22,12 +21,11 @@ pub fn lettered_or_hyphenated_record_number() -> Recognizer {
             Pattern::new(r"\b(?!(?:19|20)\d\d-(?:19|20)\d\d\b)(?:(?-i:[A-Z])\d{2,3}|\d{3,4})-\d{4,6}\b(?!-\d)", 0.1, Prerequisite::AnyDigit),
         ],
         &["mrn", "patient", "record", "chart"],
-        Check::None,
     )
 }
 
 pub fn us_zip_code() -> Recognizer {
-    Recognizer::new(
+    Recognizer::unchecked(
         "UsZipRecognizer",
         "US_ZIP_CODE",
         vec![
@@ -39,6 +37,5 @@ pub fn us_zip_code() -> Recognizer {
             Pattern::new(r"\b\d{5}(?:-\d{4})?\b", 0.05, Prerequisite::AnyDigit),
         ],
         &["zip", "zipcode", "postal", "postcode", "address"],
-        Check::None,
     )
 }

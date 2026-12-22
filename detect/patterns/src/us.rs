@@ -6,15 +6,6 @@ const MBI_DIGIT: &str = "[0-9]";
 const MBI_LETTER: &str = "[ACDEFGHJKMNPQRTUVWXY]";
 const MBI_LETTER_OR_DIGIT: &str = "[0-9ACDEFGHJKMNPQRTUVWXY]";
 
-fn unchecked(
-    name: &str,
-    entity: &str,
-    patterns: Vec<Pattern>,
-    context_words: &[&str],
-) -> Recognizer {
-    Recognizer::new(name, entity, patterns, context_words, Check::None)
-}
-
 fn after_label(labels: &str, number: &str, score: f64, words: &'static [&'static str]) -> Pattern {
     Pattern::new(&format!(r"(?<=\b{labels}{GAP_AFTER_LABEL}){number}"), score, Prerequisite::AnyWord(words))
 }
@@ -38,7 +29,7 @@ pub fn ssn() -> Recognizer {
 
 pub fn itin() -> Recognizer {
     let group = ITIN_GROUP_NUMBER;
-    unchecked(
+    Recognizer::unchecked(
         "UsItinRecognizer",
         "US_ITIN",
         vec![
@@ -51,7 +42,7 @@ pub fn itin() -> Recognizer {
 }
 
 pub fn driver_license() -> Recognizer {
-    unchecked(
+    Recognizer::unchecked(
         "UsLicenseRecognizer",
         "US_DRIVER_LICENSE",
         vec![
@@ -67,7 +58,7 @@ pub fn driver_license() -> Recognizer {
 }
 
 pub fn passport() -> Recognizer {
-    unchecked(
+    Recognizer::unchecked(
         "UsPassportRecognizer",
         "US_PASSPORT",
         vec![
@@ -79,7 +70,7 @@ pub fn passport() -> Recognizer {
 }
 
 pub fn bank_number() -> Recognizer {
-    unchecked(
+    Recognizer::unchecked(
         "UsBankRecognizer",
         "US_BANK_NUMBER",
         vec![Pattern::new(r"\b[0-9]{8,17}\b", 0.05, Prerequisite::AnyDigit)],
@@ -89,7 +80,7 @@ pub fn bank_number() -> Recognizer {
 
 pub fn medicare_beneficiary_id() -> Recognizer {
     let (digit, letter, either) = (MBI_DIGIT, MBI_LETTER, MBI_LETTER_OR_DIGIT);
-    unchecked(
+    Recognizer::unchecked(
         "UsMbiRecognizer",
         "US_MBI",
         vec![
@@ -109,7 +100,7 @@ pub fn medicare_beneficiary_id() -> Recognizer {
 }
 
 pub fn health_insurance_member_id() -> Recognizer {
-    unchecked(
+    Recognizer::unchecked(
         "UsHealthInsuranceMemberIdRecognizer",
         "US_HEALTH_INSURANCE_MEMBER_ID",
         vec![Pattern::new(
@@ -122,7 +113,7 @@ pub fn health_insurance_member_id() -> Recognizer {
 }
 
 pub fn member_id_near_coverage() -> Recognizer {
-    unchecked(
+    Recognizer::unchecked(
         "MemberIdNearCoverageRecognizer",
         "US_HEALTH_INSURANCE_MEMBER_ID",
         vec![Pattern::new(r"\b(?-i:[A-Z]{1,4})-?\d{8,11}(?:-\d\d)?\b", 0.1, Prerequisite::AnyDigit)],
@@ -131,7 +122,7 @@ pub fn member_id_near_coverage() -> Recognizer {
 }
 
 pub fn prior_authorization_number() -> Recognizer {
-    unchecked(
+    Recognizer::unchecked(
         "UsPriorAuthorizationNumberRecognizer",
         "US_PRIOR_AUTHORIZATION_NUMBER",
         vec![
@@ -148,7 +139,7 @@ pub fn prior_authorization_number() -> Recognizer {
 }
 
 pub fn claim_number() -> Recognizer {
-    unchecked(
+    Recognizer::unchecked(
         "UsClaimNumberRecognizer",
         "US_CLAIM_NUMBER",
         vec![
@@ -161,7 +152,7 @@ pub fn claim_number() -> Recognizer {
 
 pub fn prescription_number() -> Recognizer {
     let number = r"(?:RX-?)?\d{6,12}\b";
-    unchecked(
+    Recognizer::unchecked(
         "UsPrescriptionNumberRecognizer",
         "US_PRESCRIPTION_NUMBER",
         vec![
@@ -174,7 +165,7 @@ pub fn prescription_number() -> Recognizer {
 }
 
 pub fn referral_number() -> Recognizer {
-    unchecked(
+    Recognizer::unchecked(
         "UsReferralNumberRecognizer",
         "US_REFERRAL_NUMBER",
         vec![

@@ -115,6 +115,10 @@ impl Recognizer {
         Recognizer::with_finder(name, entity, context_words, Finder::Patterns { patterns, check })
     }
 
+    pub fn unchecked(name: &str, entity: &str, patterns: Vec<Pattern>, context_words: &[&str]) -> Recognizer {
+        Recognizer::new(name, entity, patterns, context_words, Check::None)
+    }
+
     pub fn with_finder(name: &str, entity: &str, context_words: &[&str], finder: Finder) -> Recognizer {
         Recognizer {
             name: name.to_string(),

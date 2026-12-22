@@ -68,11 +68,16 @@ fn end_of_key(bytes: &[u8], start: usize) -> usize {
     end
 }
 
-fn skip_blanks(bytes: &[u8], mut position: usize) -> usize {
-    while position < bytes.len() && matches!(bytes[position], b' ' | b'\t') {
-        position += 1;
-    }
-    position
+fn skip(bytes: &[u8], start: usize, is_skipped: fn(&u8) -> bool) -> usize {
+    start + bytes.iter().skip(start).take_while(|&byte| is_skipped(byte)).count()
+}
+
+fn skip_blanks(bytes: &[u8], start: usize) -> usize {
+    skip(bytes, start, |byte| matches!(byte, b' ' | b'\t'))
+}
+
+fn skip_whitespace(bytes: &[u8], start: usize) -> usize {
+    skip(bytes, start, u8::is_ascii_whitespace)
 }
 
 fn value_after_key(text: &str, key_start: usize, key_end: usize) -> Option<KeyedValue<'_>> {
@@ -169,13 +174,6 @@ fn sql_insert_values(text: &str) -> Vec<KeyedValue<'_>> {
         }
     }
     found
-}
-
-fn skip_whitespace(bytes: &[u8], mut position: usize) -> usize {
-    while position < bytes.len() && bytes[position].is_ascii_whitespace() {
-        position += 1;
-    }
-    position
 }
 
 fn column_list_before(text: &str, values_at: usize) -> Option<Vec<(usize, usize)>> {

@@ -327,15 +327,26 @@ impl<'a> Parser<'a> {
         Ok(node)
     }
 
+    fn eat_perl_class(&mut self) -> Option<PerlClass> {
+        let class = match self.peek()? {
+            'd' => PerlClass::Digit,
+            'D' => PerlClass::NotDigit,
+            'w' => PerlClass::Word,
+            'W' => PerlClass::NotWord,
+            's' => PerlClass::Space,
+            'S' => PerlClass::NotSpace,
+            _ => return None,
+        };
+        self.cursor += 1;
+        Some(class)
+    }
+
     fn escape(&mut self) -> Result<Node, Error> {
+        if let Some(class) = self.eat_perl_class() {
+            return Ok(self.perl_class(class));
+        }
         let Some(character) = self.peek() else { return Err(self.error("bad escape (end of pattern)")) };
         let node = match character {
-            'd' => self.perl_class(PerlClass::Digit),
-            'D' => self.perl_class(PerlClass::NotDigit),
-            'w' => self.perl_class(PerlClass::Word),
-            'W' => self.perl_class(PerlClass::NotWord),
-            's' => self.perl_class(PerlClass::Space),
-            'S' => self.perl_class(PerlClass::NotSpace),
             'b' => Node::Assertion(Assertion::WordBoundary),
             'B' => Node::Assertion(Assertion::NotWordBoundary),
             'A' => Node::Assertion(Assertion::TextStart),
@@ -436,20 +447,15 @@ impl<'a> Parser<'a> {
     }
 
     fn set_escape(&mut self) -> Result<SetItem, Error> {
-        let class = match self.peek() {
-            Some('d') => PerlClass::Digit,
-            Some('D') => PerlClass::NotDigit,
-            Some('w') => PerlClass::Word,
-            Some('W') => PerlClass::NotWord,
-            Some('s') => PerlClass::Space,
-            Some('S') => PerlClass::NotSpace,
+        if let Some(class) = self.eat_perl_class() {
+            return Ok(SetItem::Perl(class));
+        }
+        match self.peek() {
             Some('b') => {
                 self.cursor += 1;
-                return Ok(SetItem::Char('\u{8}'));
+                Ok(SetItem::Char('\u{8}'))
             }
-            _ => return Ok(SetItem::Char(self.escaped_char()?)),
-        };
-        self.cursor += 1;
-        Ok(SetItem::Perl(class))
+            _ => Ok(SetItem::Char(self.escaped_char()?)),
+        }
     }
 }

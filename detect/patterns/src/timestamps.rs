@@ -1,6 +1,6 @@
 use regex::{Flags, Regex, Span};
 
-use crate::recognizer::{Check, Pattern, Prerequisite, Recognizer};
+use crate::recognizer::{Pattern, Prerequisite, Recognizer};
 
 const MONTH: &str = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)";
 const WEEKDAY: &str = r"(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)";
@@ -75,12 +75,11 @@ fn follows_personal_date_word(before: &str) -> bool {
 }
 
 pub fn iso_date_times() -> Recognizer {
-    Recognizer::new(
+    Recognizer::unchecked(
         "IsoDateTimeRecognizer",
         "DATE_TIME",
         vec![Pattern::new(&format!(r"(?<![0-9A-Za-z_.:/-]){ISO_DATE_TIME}(?![\w:])"), 0.6, Prerequisite::AnyByte(b"-"))],
         &[],
-        Check::None,
     )
 }
 
