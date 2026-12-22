@@ -1,5 +1,9 @@
 QEDact
-Copyright 2026 the QEDact authors.
+Copyright 2026 David Bowman
+https://github.com/davidlbowman/qedact
+
+QEDact is licensed under the Apache License 2.0 (see LICENSE). If you distribute it, or anything
+built from it, keep this notice so that its author is credited.
 
 QEDact ports, bundles or reproduces work from the projects below. Their copyright notices and
 licenses apply to the parts that come from them.

@@ -115,3 +115,7 @@ A crate's code is in `src/`; a binary's is at the top of its folder. Where a cra
 - [Security and limits](docs/security.md): what it doesn't do, and the TLS review.
 - [Development](docs/development.md): `make check` and `make verify`.
 - [Tooling](docs/tooling.md): language servers, `tools/dev/check`, the lint and the crate map.
+
+## License
+
+[Apache 2.0](LICENSE). Use it for anything, including commercially. If you distribute it or something built from it, keep the [NOTICE](NOTICE) file, which credits David Bowman and the projects QEDact builds on.
