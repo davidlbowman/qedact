@@ -13,20 +13,23 @@ It's off unless `QEDACT_PROMPT_LISTEN` is set. Point the app's base URL at it, a
 | `GET /healthz`, `GET /readyz` | qedact's health |
 | anything else | 404, as an OpenAI-style error |
 
-Upstream it sends `Authorization`, `HTTP-Referer`, `X-Title`, `Accept`, `Content-Type: application/json` and `Accept-Encoding: identity`, over the same TLS client and CA bundle (`QEDACT_CA_FILE`) as the OTLP upstream. A body that isn't a chat request gets a 400; an unreachable provider, a 502. The provider's own errors come back with their status, restored.
+Upstream it sends `Authorization`, `X-Title`, the origin alone of `HTTP-Referer` (its path and query can name a patient), `Accept`, `Content-Type: application/json` and `Accept-Encoding: identity`, over the same TLS client and CA bundle (`QEDACT_CA_FILE`) as the OTLP upstream. A body that isn't a chat request gets a 400; an unreachable provider, a 502. The provider's own errors come back with their status, restored.
 
 ## What it reads
 
-The body is parsed as JSON. These are scanned:
+The body is parsed as JSON, and every string in it is scanned, wherever it is, unless its place is on a short list. So a field that OpenRouter adds next year is scanned without a change here, and so is the second of two members with the same name.
 
-- `messages[].content`, a string or an array of parts. A `text` part is scanned; an `image_url`, `file` or `input_audio` part can't be, and is an **attachment**.
-- `messages[].tool_calls[].function.arguments`, a JSON string: it's parsed and read as `key: value` lines, so each value is scanned with its key beside it, and values under sensitive keys (`[keys] redact` in the policy) are redacted whole, as for telemetry.
-- tool results (`role: tool` content), JSON or not, the same way;
-- `messages[].reasoning`, `messages[].name`, the top-level `prompt` and `user`.
+What isn't scanned is listed in `adapters/openrouter/redaction/src/fields.rs`:
 
-Every other field, `model`, `temperature`, `tools`, `response_format` and the rest, is forwarded untouched. A request with nothing found is forwarded byte for byte.
+- `EXEMPT_PATHS`: control fields, such as `.model`, `.messages[].role`, `.provider.order[]` and each `type`, and the encrypted `data` and `signature` of `reasoning_details`;
+- `ATTACHMENT_PATHS`: the payloads of images, audio, video and files, which can't be scanned and count as **attachments**, also when a `text` part carries one or an assistant message replays one. The rest of such a part, a `filename` for one, is scanned;
+- `HARMLESS_WORDS`: a text that is exactly one of these, such as `string` or `auto`, plus the names of members in the request's own tool and response schemas, so a schema's `required` list stays in step with its `properties`.
 
-Findings carry the field they came from, as `messages[user].content`, `messages[assistant].tool_calls[].arguments` or `messages[tool].content`, and the calling app: the `X-Title` header, else the `HTTP-Referer` host, else `unnamed-app`. The `user` field isn't used for attribution, since it may itself be an email; it is scanned instead.
+A text that is itself JSON, as `tool_calls[].function.arguments` and most tool results are, is read as `key: value` lines, so each value is scanned with its key beside it, and values under sensitive keys (`[keys] redact` in the policy) are redacted whole, as for telemetry.
+
+Two things in a request aren't scanned: the names of its members, and numbers outside a JSON text. A request with nothing found is forwarded byte for byte.
+
+Findings carry the field they came from, as `messages[user].content`, `messages[assistant].tool_calls[].function.arguments` or `tools[].function.description`, with `*` for a name qedact doesn't know, and the calling app: the `X-Title` header, else the `HTTP-Referer` host, else `unnamed-app`. The `user` field isn't used for attribution, since it may itself be an email; it is scanned instead.
 
 Long texts are scanned in pieces of at most 1536 bytes, cut at lines and then spaces, so each piece fits the detector's cache. A conversation resends its history every turn, and the history's pieces come back from the cache instead of being read again.
 
@@ -38,9 +41,9 @@ Each value is replaced by a stand-in, readable and plainly fake:
 Please write a reminder for [PERSON_75762A], born [DATE_TIME_91B5EC]. Call [PHONE_NUMBER_DE3E80].
 ```
 
-- The form is `[ENTITY_HEX]`: the entity, then the first 6 hex digits of HMAC-SHA256(key, entity, 0, the value lowercased with its whitespace collapsed). In `user` and `name`, where brackets don't belong, it's bare: `EMAIL_ADDRESS_B448A9`.
+- The form is `[ENTITY_HEX]`: the entity, then the first 6 hex digits of HMAC-SHA256(key, entity, 0, the value lowercased with its whitespace collapsed). In names and ids, such as `user`, `name` and `tool_call_id`, where brackets don't belong, it's bare: `EMAIL_ADDRESS_B448A9`.
 - The same value gets the same stand-in in every message and every turn, with no state kept, so the model can follow who is who across a conversation.
-- If two values in one request would share a stand-in, the second gets two more digits, until they differ.
+- Two different values in one request never share a stand-in: the second gets two more digits, until they differ. `Maria Lopez` and `MARIA LOPEZ` are two values here, `PERSON_75762A` and `PERSON_75762ADE`, so each comes back as it was written and the model can still see that they belong together.
 - A value under a sensitive key takes the entity the detectors found in it, or `SENSITIVE_KEY` if they found none.
 - Inside JSON, a stand-in is written as a JSON string, so tool arguments and tool results stay valid JSON; a number becomes `"[ENTITY_HEX]"`.
 
@@ -53,7 +56,19 @@ Stand-ins are linkable on purpose: while the key lasts, the provider can tell th
 The provider's reply is restored with the map built from this request's own stand-ins, and nothing else: a stand-in from another request, or one the model made up, is left as it is.
 
 - **Whole replies:** every string in the JSON is restored; `tool_calls[].function.arguments` is restored with JSON escaping, so the arguments stay valid JSON.
-- **Streamed replies** (`"stream": true`): the upstream's server-sent events are relayed as they arrive, `: OPENROUTER PROCESSING` keep-alives and `data: [DONE]` included. In each choice's `delta.content`, `delta.reasoning` and tool call arguments, qedact holds back the tail of a delta that could be the start of a stand-in, at most a stand-in's length, and sends it with the next delta, so a stand-in split across events is still put back. What's held at a `finish_reason` is sent in that event; anything left at `[DONE]` goes in one more event just before it.
+- **Streamed replies** (`"stream": true`): the upstream's server-sent events are relayed as they arrive, `: OPENROUTER PROCESSING` keep-alives and `data: [DONE]` included. In each choice's `content`, `reasoning`, `refusal`, `audio.transcript`, `reasoning_details` and tool call arguments, qedact holds back the tail of a delta that could be the start of a stand-in, at most a stand-in's length, and sends it with the next delta, so a stand-in split across events is still put back. What's held at a `finish_reason` is sent in that event; anything left at `[DONE]` goes in one more event just before it. An `error` in the middle of a stream is restored too.
+
+## What is proved
+
+`adapters/openrouter/request_texts` and `adapters/openrouter/stand_ins` do the walking, rewriting, naming and restoring, and their contracts are proved, for every input:
+
+- **Every text reaches the scanner.** The texts read from a request are all its strings, and the ones handed to the scanner are all of them but those whose path or word the lists above exempt.
+- **What was detected doesn't go upstream.** Each text in the forwarded request is the original with the detected ranges replaced. Any other text of the same length that differs only inside those ranges gives the same forwarded text, for the same replacements, so nothing of the detected bytes is left in it.
+- **Two values never share a stand-in** within a request, and a stand-in once given stays.
+- **Restoring gives back the originals.** A reply made of plain text and stand-ins comes back with exactly the originals in their places, and nothing else changed. A streamed reply, however it's cut, is restored to the same text as the whole one.
+- **These steps can't panic.** That matters because a panic ends the whole process.
+
+Not proved: that the detectors find everything (see the leak rate below); that a stand-in says nothing about its value, which rests on HMAC; and the code between the proved parts, in `adapters/openrouter/redaction`: turning detections into ranges, reading JSON inside a text, and the server-sent events. That code is tested.
 
 ## Policy
 
@@ -99,7 +114,7 @@ The Grafana dashboard has a row for them. Logs give counts, outcomes and timings
 
 `make eval-prompts` compares against `baseline-prompts-test.json`.
 
-`make leakcheck-prompts` sends synthetic chat requests through the adapter in compose to `tools/mock-llm`, whole and streamed, with PHI in every field above, and fails if any planted value reached mock-llm or a reply came back without its originals. `make leakcheck-prompts-flag` checks that flag mode fails it. Both are in `make verify`.
+`make leakcheck-prompts` sends synthetic chat requests through the adapter in compose to `tools/mock-llm`, whole and streamed, with PHI in messages, tool calls and results, tool descriptions, metadata, `stop`, predictions, reasoning and refusals, and fails if any planted value reached mock-llm or a reply came back without its originals. `make leakcheck-prompts-flag` checks that flag mode fails it. Both are in `make verify`.
 
 ## What it costs
 
@@ -107,18 +122,20 @@ The Grafana dashboard has a row for them. Logs give counts, outcomes and timings
 
 | size | requests | text | added p50 | added p99 |
 |---|---|---|---|---|
-| 200 B | 300 | fresh | 65 | 106 |
-| 200 B | 300 | repeat | 0.15 | 0.34 |
-| 2 KB | 200 | fresh | 502 | 703 |
-| 2 KB | 200 | repeat | 0.23 | 0.33 |
-| 20 KB | 60 | fresh | 1983 | 3156 |
-| 20 KB | 60 | repeat | 1.1 | 1.5 |
-| 100 KB | 20 | fresh | 11646 | 16175 |
-| 100 KB | 20 | repeat | 12.6 | 22.1 |
+| 200 B | 30 | fresh | 30 | 35 |
+| 200 B | 30 | repeat | 0.2 | 0.4 |
+| 2 KB | 20 | fresh | 195 | 230 |
+| 2 KB | 20 | repeat | 0.25 | 0.55 |
+| 20 KB | 6 | fresh | 1564 | 1579 |
+| 20 KB | 6 | repeat | 1.1 | 1.4 |
+| 100 KB | 2 | fresh | 7636 | 8819 |
+| 100 KB | 2 | repeat | 9.5 | 9.0 |
+
+These are from a short run (`--scale 10`) with other work on the machine, so take the p99 as rough.
 
 mock-llm itself answers in under 1 ms at every size.
 
-A repeat is the same body again, as a conversation resends its history: its pieces come from the cache, and the added time is parsing, splicing and restoring. Fresh text is all model time, about 0.1 to 0.25 ms a byte: the name models read each new piece in full. In a conversation only the newest message is fresh, so a turn costs what its new text costs. A 100 KB paste of new text adds seconds.
+A repeat is the same body again, as a conversation resends its history: its pieces come from the cache, and the added time is parsing, splicing and restoring. Fresh text is all model time, about 0.08 to 0.15 ms a byte: the name models read each new piece in full. In a conversation only the newest message is fresh, so a turn costs what its new text costs. A 100 KB paste of new text adds seconds.
 
 ## mock-llm
 
@@ -134,4 +151,4 @@ curl -s localhost:14791/received
 
 To use a real provider, set `QEDACT_PROMPT_UPSTREAM=https://openrouter.ai/api/v1` and a key of your own in `QEDACT_PROMPT_KEY`.
 
-The request and reply shapes follow OpenRouter's published chat completions API, which is OpenAI's: roles `system`, `developer`, `user`, `assistant` and `tool`; content parts `text`, `image_url`, `file` and `input_audio`; `tool_calls` with JSON-string arguments; server-sent events ending in `data: [DONE]`.
+The request and reply shapes were checked against [OpenRouter's API reference](https://openrouter.ai/docs/api-reference/overview) in December 2026: its request fields, its content parts (`text`, `image_url`, `input_audio`, `video_url`, `file`), its errors, and its stream, with keep-alive comments, `data: [DONE]` and errors inside a chunk. `every_text_field_of_the_api_reference_is_scanned`, in `redaction/src/tests.rs`, has a case for each field that holds text.
