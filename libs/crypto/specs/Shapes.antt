@@ -1,0 +1,4 @@
+from RattleGenerated.Prelude use List, length, ℕ, ◌≡◌
+
+abbrev pub Coordinates : (size : ℕ) (x y z : List ℕ) → Type 0
+Coordinates size x y z = (length x ≡ size) × (length y ≡ size) × (length z ≡ size)

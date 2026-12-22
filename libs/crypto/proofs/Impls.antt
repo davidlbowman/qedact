@@ -1,0 +1,10 @@
+from RattleGenerated.Prelude use ℕ, ◌<◌, ◌≤◌
+
+pub sha2-impl-Digest-for-Sha256-sizes_are_ordered : (0 < 32) × (32 ≤ 64) × (64 ≤ 128)
+sha2-impl-Digest-for-Sha256-sizes_are_ordered = (omega, omega, omega)
+
+pub sha2-impl-Digest-for-Sha384-sizes_are_ordered : (0 < 48) × (48 ≤ 128) × (128 ≤ 128)
+sha2-impl-Digest-for-Sha384-sizes_are_ordered = (omega, omega, omega)
+
+pub sha2-impl-Digest-for-Sha512-sizes_are_ordered : (0 < 64) × (64 ≤ 128) × (128 ≤ 128)
+sha2-impl-Digest-for-Sha512-sizes_are_ordered = (omega, omega, omega)

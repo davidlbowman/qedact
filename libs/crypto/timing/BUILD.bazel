@@ -1,0 +1,7 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "timing",
+    o3 = True,
+    deps = ["//libs/crypto", "@rattle//library/std"],
+)

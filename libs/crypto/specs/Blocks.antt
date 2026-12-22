@@ -1,0 +1,26 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, [], bit_and, bit_xor, cond, drop, length, ltb, take, ℕ, ⊤, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌
+from native.List use get_or, replicate
+from std.List use map
+
+abbrev pub AllOfLength : ℕ → List (List ℕ) → Type 0
+AllOfLength _ [] = ⊤
+AllOfLength size (block ∷ blocks) = (length block ≡ size) × AllOfLength size blocks
+
+abbrev pub concatenated : List (List ℕ) → List ℕ
+concatenated [] = []
+concatenated (block ∷ blocks) = block ++ concatenated blocks
+
+abbrev pub Runs : {State : Type 0} → (State → List ℕ → State → Type 0) → State → List (List ℕ) → State → Type 0
+Runs Step start [] end = end ≡ start
+Runs {State} Step start (block ∷ blocks) end = (next : State) × Step start block next × Runs Step next blocks end
+
+pub record Consumed {State : Type 0} (Step : State → List ℕ → State → Type 0) (size : ℕ) (start : State) (message : List ℕ) (state : State) (rest : List ℕ) : Type 0 where
+  pub blocks : List (List ℕ)
+  pub are_whole : AllOfLength size blocks
+  pub make_message : message ≡ concatenated blocks ++ rest
+  pub run : Runs Step start blocks state
+
+abbrev pub Absorbed : {State : Type 0} → (State → List ℕ → State → Type 0) → (size : ℕ) → State → (message : List ℕ) → State → (pending : List ℕ) → (filled : ℕ) → Type 0
+Absorbed Step size start message state pending filled = Consumed Step size start message state (take filled pending)

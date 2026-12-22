@@ -1,0 +1,63 @@
+#![dialect(Rust)]
+
+ghost { from Rattle.crypto.specs.Blocks use Absorbed };
+
+pub(crate) trait Compression<const SIZE: usize> {
+    ghost Step: { Self → List ℕ → Self → Type 0 };
+
+    fn compress(&mut self, block: &[u8])
+        requires { length block.now ≡ SIZE }
+        ensures { Step self.old block.now self.new };
+}
+
+#[derive(Clone)]
+pub(crate) struct BlockBuffer<State, const SIZE: usize> {
+    pub(crate) state: State,
+    pending: [u8; SIZE],
+    filled: usize,
+    ghost within: { filled < SIZE },
+}
+
+impl<State: Compression<SIZE>, const SIZE: usize> BlockBuffer<State, SIZE> {
+    #[never_panics]
+    pub(crate) fn new(state: State) -> BlockBuffer<State, SIZE>
+        requires { 0 < SIZE }
+        ensures { Absorbed State-Compression.Step SIZE state [] result.state result.pending result.filled }
+    {
+        BlockBuffer { state, pending: [0; SIZE], filled: 0 }
+    }
+
+    #[never_panics]
+    pub(crate) fn absorb(&mut self, data: &[u8])
+        ensures {
+            (start : State) (message : List ℕ)
+            → Absorbed State-Compression.Step SIZE start message self.old.state self.old.pending self.old.filled
+            → Absorbed State-Compression.Step SIZE start (message ++ data.now) self.new.state self.new.pending self.new.filled
+        }
+    {
+        let mut rest = data;
+        if self.filled > 0 {
+            let take = (SIZE - self.filled).min(rest.len());
+            self.pending[self.filled..self.filled + take].copy_from_slice(&rest[..take]);
+            rest = &rest[take..];
+            if self.filled + take < SIZE {
+                self.filled += take;
+                return;
+            }
+            self.state.compress(&self.pending);
+        }
+        while rest.len() >= SIZE {
+            self.state.compress(&rest[..SIZE]);
+            rest = &rest[SIZE..];
+        }
+        self.pending[..rest.len()].copy_from_slice(rest);
+        self.filled = rest.len();
+    }
+
+    #[never_panics]
+    pub(crate) fn pending(&self) -> &[u8]
+        ensures { length result.now < SIZE }
+    {
+        &self.pending[..self.filled]
+    }
+}

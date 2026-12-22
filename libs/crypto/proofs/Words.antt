@@ -1,0 +1,79 @@
+from Prim.Native.Nat use suc, zero
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
+from Rattle.core.specs.Numbers.Bits use big_endian, of_big_endian
+from Rattle.crypto.specs.Sha256 use
+    add, added, block_words, extended, lower_sigma_0, lower_sigma_1, next_word, round, round_constants, rounds,
+    word_bytes, working_of, Working
+from RattleGenerated.Prelude use
+    List, None, Some, [], drop, length, refl, take, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌
+from native.List use elements, get_elem?, get_or, lengths, set, take-nil
+from std.List use append-nil, append_assoc
+from std.Path use ap, sym, ◌∙◌
+
+pub value_at : (list : List ℕ) (i x : ℕ) → get_elem? list i ≡ Some x → get_or list i 0 ≡ x
+value_at [] _ _ found = cc
+value_at (first ∷ _) zero x found = cc
+value_at (_ ∷ rest) (suc i) x found = value_at rest i x found
+
+pub written_prefix : (list : List ℕ) (i x : ℕ) → i < length list → take (suc i) (set list i x) ≡ take i list ++ [ x ]
+written_prefix [] _ _ below = absurd (omega only below)
+written_prefix (_ ∷ rest) zero _ _ = refl
+written_prefix (first ∷ rest) (suc i) x below = ap (λ it. first ∷ it) (written_prefix rest i x (omega only below))
+
+pub four_at : (list : List ℕ) (i a b c d : ℕ) → get_elem? list i ≡ Some a → get_elem? list (i + 1) ≡ Some b
+    → get_elem? list (i + 2) ≡ Some c → get_elem? list (i + 3) ≡ Some d → take 4 (drop i list) ≡ [ a, b, c, d ]
+four_at list i a b c d at_a at_b at_c at_d =
+    ap (λ it. take 4 it) (drop_next list i at_a)
+    ∙ ap (λ it. a ∷ take 3 it) (drop_next list (i + 1) at_b)
+    ∙ ap (λ it. a ∷ b ∷ take 2 it) (ap (λ n. drop n list) {y = i + 2} omega ∙ drop_next list (i + 2) at_c)
+    ∙ ap (λ it. a ∷ b ∷ c ∷ take 1 it) (ap (λ n. drop n list) {y = i + 3} omega ∙ drop_next list (i + 3) at_d)
+
+pub next_block_word : (t : ℕ) (block : List ℕ) → block_words (suc t) block ≡ block_words t block ++ [ of_big_endian (take 4 (drop (4 * t) block)) ]
+unfolding block_words
+next_block_word t block = refl
+
+pub no_block_words : (block : List ℕ) → block_words 0 block ≡ []
+unfolding block_words
+no_block_words block = refl
+
+pub not_extended : (words : List ℕ) → extended 0 words ≡ words
+unfolding extended
+not_extended words = refl
+
+pub extended_once : (count : ℕ) (words : List ℕ) → extended (suc count) words ≡ extended count words ++ [ next_word (extended count words) ]
+unfolding extended
+extended_once count words = refl
+
+pub word_after : (list : List ℕ) (t two seven fifteen sixteen : ℕ) → 16 ≤ t → t ≤ length list
+    → get_elem? list (t - 2) ≡ Some two → get_elem? list (t - 7) ≡ Some seven
+    → get_elem? list (t - 15) ≡ Some fifteen → get_elem? list (t - 16) ≡ Some sixteen
+    → next_word (take t list) ≡ add (add (add (lower_sigma_1 two) seven) (lower_sigma_0 fifteen)) sixteen
+word_after list t two seven fifteen sixteen enough fits at_two at_seven at_fifteen at_sixteen =
+    let long : length (take t list) ≡ t = grind (lengths) in
+    let read : (back x : ℕ) → 0 < back → back ≤ 16 → get_elem? list (t - back) ≡ Some x → get_or (take t list) (length (take t list) - back) 0 ≡ x
+        = λ back x positive small found.
+          let inside : get_or (take t list) (t - back) 0 ≡ get_or list (t - back) 0 = grind (elements) in
+          ap (λ n. get_or (take t list) (n - back) 0) long ∙ inside ∙ value_at list (t - back) x found in
+    rw (read 2 two omega omega at_two, read 7 seven omega omega at_seven, read 15 fifteen omega omega at_fifteen, read 16 sixteen omega omega at_sixteen) refl
+
+pub no_rounds : (words : List ℕ) (working : Working) → rounds 0 words working ≡ working
+unfolding rounds
+no_rounds words working = refl
+
+pub one_more_round : (t : ℕ) (words : List ℕ) (working : Working)
+    → rounds (suc t) words working ≡ round (get_or round_constants t 0) (get_or words t 0) (rounds t words working)
+unfolding rounds
+one_more_round t words working = refl
+
+pub no_word_bytes : word_bytes [] ≡ []
+unfolding word_bytes
+no_word_bytes = refl
+
+pub first_word_bytes : (word : ℕ) (words : List ℕ) → word_bytes (word ∷ words) ≡ big_endian 4 word ++ word_bytes words
+unfolding word_bytes
+first_word_bytes word words = refl
+
+pub length-word_bytes : (words : List ℕ) → length (word_bytes words) ≡ 4 * length words
+unfolding word_bytes
+length-word_bytes [] = refl
+length-word_bytes (word ∷ words) = grind (lengths, length-word_bytes words)

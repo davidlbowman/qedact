@@ -1,0 +1,5 @@
+from RattleGenerated.Prelude use List, [], ℕ, ◌++◌, ◌∷◌
+
+abbrev pub joined : {Part : Type 0} (bytes_of : Part → List ℕ) → List Part → List ℕ
+joined _ [] = []
+joined bytes_of (part ∷ parts) = bytes_of part ++ joined bytes_of parts

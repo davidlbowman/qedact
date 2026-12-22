@@ -1,0 +1,92 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Authentication ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_clones, equal_copies
+from Rattle.core.specs.Traits.Clone use Appends, Equal, or_itself
+from Rattle.crypto.crate.needs use
+    hmac-impl-Hmac-D-mac_parts-loop-part-preserved-goal,
+    hmac-block_key-returns-goal, hmac-impl-Hash-mac-returns-clause-of_sha256-goal, hmac-impl-Hmac-D-new-returns-goal,
+    hmac-impl-Hmac-D-update-returns-goal
+from Rattle.crypto.specs.Hmac use IsBlockKey, IsHmac, hmac_sha256, padded_key, xored
+from Rattle.crypto.specs.Joined use joined
+from Rattle.crypto.specs.Sha256 use sha256
+from RattleGenerated.Prelude use
+    List, [], cond, false, inl, inr, length, ltb, refl, take, true, ℕ, ◌++◌, ◌-◌, ◌∷◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from native.List use lengths, replicate, take_of_length-le
+from std.List use append-nil, append_assoc
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub equal_copied_appends : {old originals new : List ℕ} → Appends (or_itself Equal) old originals new → new ≡ old ++ originals
+equal_copied_appends {old = old} {originals = originals} (clones, all, whole) =
+    whole ∙ ap (λ added. old ++ added) (equal_copies originals clones all)
+
+pub hmac-block_key-returns {𝓁} : hmac-block_key-returns-goal {𝓁}
+hmac-block_key-returns generics known =
+    let size : ℕ = generics.D-Digest.BLOCK_SIZE in
+    let key : List ℕ = known.args.key.now in
+    let short_key : List ℕ = known.if-len-BLOCK_SIZE.block in
+    let resized : known.borrow-resize.new ≡ take size short_key ++ replicate (size - length short_key) 0 =
+      equal_copied_appends known.resize.ensures.value in
+    let whole : length short_key ≤ size → known.borrow-resize.new ≡ short_key ++ replicate (size - length short_key) 0 =
+      λ fits. resized ∙ ap (λ it. it ++ replicate (size - length short_key) 0) (take_of_length-le short_key fits) in
+    elim known.if-len-BLOCK_SIZE.branch [
+      inl way ↦
+        let long : size < length key = omega (way.if-len-BLOCK_SIZE.is, known.len.ensures.value) in
+        ( short_key
+        , λ _. subst (λ it. generics.D-Digest.IsHash key it) (sym way.block-is) way.digest-block.ensures.hashed
+        , λ short. absurd (omega (long, short))
+        , whole (omega (ap (λ it. length it) way.block-is, way.digest-block.ensures.sized, generics.D-Digest.sizes_are_ordered)))
+    | inr way ↦
+        let same : short_key ≡ key = way.block-is ∙ equal_clones key way.to_vec-block.result way.to_vec-block.ensures.value in
+        let short : length key ≤ size = omega (way.if-len-BLOCK_SIZE.is, known.len.ensures.value) in
+        ( short_key, λ long. absurd (omega (long, short)), λ _. same, whole (omega (ap (λ it. length it) same, short))) ]
+
+pub hmac-impl-Hmac-D-new-returns {𝓁} : hmac-impl-Hmac-D-new-returns-goal {𝓁}
+hmac-impl-Hmac-D-new-returns generics known =
+    let block : List ℕ = known.block_key-block.result in
+    let inner_data : known.deref-2.result.now ≡ xored 0x36 block ++ [] = grind only (known.deref-2.ensures.value, known.masked.ensures.value, known.deref.ensures.value, append-nil) in
+    let outer_data : known.deref-4.result.now ≡ xored 0x5c block = grind only (known.deref-4.ensures.value, known.masked-2.ensures.value, known.deref-3.ensures.value) in
+    (block, known.block_key-block.ensures.value
+    , subst (λ it. generics.D-Digest.Holds known.borrow-update.new it) inner_data (known.update.ensures.value [] known.new-inner.ensures.value)
+    , subst (λ it. generics.D-Digest.Holds known.borrow-update-2.new it) outer_data (known.update-2.ensures.value [] known.new-outer.ensures.value))
+
+pub hmac-impl-Hmac-D-update-returns {𝓁} : hmac-impl-Hmac-D-update-returns-goal {𝓁}
+hmac-impl-Hmac-D-update-returns generics known key text held =
+    rw known.end-self (held.0, held.1
+    , subst (λ it. generics.D-Digest.Holds known.borrow-update.new it) (append_assoc (xored 0x36 held.0) text known.args.data.now) (known.update.ensures.value _ held.2)
+    , held.3)
+
+sha256_block_key : (key block_key : List ℕ) → IsBlockKey (λ message hash. hash ≡ sha256 message) 64 key block_key → block_key ≡ padded_key key
+unfolding padded_key
+sha256_block_key key block_key (short_key, hashed, copied, padded) =
+    let cases : (64 < length key) ⊎ (length key ≤ 64) = omega in
+    elim cases [
+      inl long ↦
+        let test : ltb 64 (length key) ≡ true = grind in
+        padded ∙ rw (test, hashed long) refl
+    | inr short ↦
+        let test : ltb 64 (length key) ≡ false = grind in
+        padded ∙ rw (test, copied short) refl ]
+
+pub is_hmac_sha256 : (key text result : List ℕ) → IsHmac (λ message hash. hash ≡ sha256 message) 64 key text result → result ≡ hmac_sha256 key text
+unfolding hmac_sha256
+is_hmac_sha256 key text result (block_key, inner, is_block_key, inner_hash, outer_hash) =
+    outer_hash ∙ ap (λ it. sha256 (xored 0x5c block_key ++ it)) inner_hash
+    ∙ ap (λ it. sha256 (xored 0x5c it ++ sha256 (xored 0x36 it ++ text))) (sha256_block_key key block_key is_block_key)
+
+pub hmac-impl-Hash-mac-returns-clause-of_sha256 {𝓁} : hmac-impl-Hash-mac-returns-clause-of_sha256-goal {𝓁}
+hmac-impl-Hash-mac-returns-clause-of_sha256 known is_sha256 =
+    elim known.match-self.branch [
+      inl way ↦ way.value-is ∙ is_hmac_sha256 known.args.key.now known.args.data.now way.mac.result way.mac.ensures.value
+    | inr (inl way) ↦ absurd (cc only (way.in-Sha384.is, is_sha256))
+    | inr (inr way) ↦ absurd (cc only (way.in-Sha512.is, is_sha256)) ]
+
+pub hmac-impl-Hmac-D-mac_parts-loop-part-preserved {𝓁} : hmac-impl-Hmac-D-mac_parts-loop-part-preserved-goal {𝓁}
+hmac-impl-Hmac-D-mac_parts-loop-part-preserved generics known =
+    let invariant = known.loop-part.invariant in
+    let part : List ℕ = known.in-Some.field-0.now.now in
+    let first : known.loop-part.part-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new = grind_qf only (known.next.ensures.value, known.in-Some.is) in
+    let after = known.update.ensures.value known.args.key.now invariant.0 invariant.2 in
+    ( invariant.0 ++ part
+    , append_assoc invariant.0 part (joined (λ it. it.now) known.borrow-next.new) ∙ ap (λ it. invariant.0 ++ joined (λ it. it.now) it) (sym first) ∙ invariant.1
+    , after)

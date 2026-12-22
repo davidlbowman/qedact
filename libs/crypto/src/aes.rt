@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use crate::constant_time;
 use crate::secret::wipe;
 use crate::words::{load_u32_le, load_u64_be};
@@ -9,6 +11,7 @@ const ROUND_CONSTANTS: [u32; 10] = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x
 
 type Block = [u8; BLOCK_SIZE];
 
+#[never_panics]
 fn sub_bytes(q: &mut [u64; 8]) {
     let x0 = q[7];
     let x1 = q[6];
@@ -149,26 +152,36 @@ fn sub_bytes(q: &mut [u64; 8]) {
     q[0] = s7;
 }
 
-fn swap_bit_groups(q: &mut [u64; 8], low_mask: u64, high_mask: u64, shift: u32, x: usize, y: usize) {
+#[never_panics]
+fn swap_bit_groups(q: &mut [u64; 8], low_mask: u64, high_mask: u64, shift: u32, x: usize, y: usize)
+    requires { (shift < 64) × (x < 8) × (y < 8) }
+{
     let a = q[x];
     let b = q[y];
     q[x] = (a & low_mask) | ((b & low_mask) << shift);
     q[y] = ((a & high_mask) >> shift) | (b & high_mask);
 }
 
+#[never_panics]
 fn orthogonalize(q: &mut [u64; 8]) {
-    for (x, y) in [(0, 1), (2, 3), (4, 5), (6, 7)] {
-        swap_bit_groups(q, 0x5555555555555555, 0xAAAAAAAAAAAAAAAA, 1, x, y);
-    }
-    for (x, y) in [(0, 2), (1, 3), (4, 6), (5, 7)] {
-        swap_bit_groups(q, 0x3333333333333333, 0xCCCCCCCCCCCCCCCC, 2, x, y);
-    }
-    for (x, y) in [(0, 4), (1, 5), (2, 6), (3, 7)] {
-        swap_bit_groups(q, 0x0F0F0F0F0F0F0F0F, 0xF0F0F0F0F0F0F0F0, 4, x, y);
-    }
+    swap_bit_groups(q, 0x5555555555555555, 0xAAAAAAAAAAAAAAAA, 1, 0, 1);
+    swap_bit_groups(q, 0x5555555555555555, 0xAAAAAAAAAAAAAAAA, 1, 2, 3);
+    swap_bit_groups(q, 0x5555555555555555, 0xAAAAAAAAAAAAAAAA, 1, 4, 5);
+    swap_bit_groups(q, 0x5555555555555555, 0xAAAAAAAAAAAAAAAA, 1, 6, 7);
+    swap_bit_groups(q, 0x3333333333333333, 0xCCCCCCCCCCCCCCCC, 2, 0, 2);
+    swap_bit_groups(q, 0x3333333333333333, 0xCCCCCCCCCCCCCCCC, 2, 1, 3);
+    swap_bit_groups(q, 0x3333333333333333, 0xCCCCCCCCCCCCCCCC, 2, 4, 6);
+    swap_bit_groups(q, 0x3333333333333333, 0xCCCCCCCCCCCCCCCC, 2, 5, 7);
+    swap_bit_groups(q, 0x0F0F0F0F0F0F0F0F, 0xF0F0F0F0F0F0F0F0, 4, 0, 4);
+    swap_bit_groups(q, 0x0F0F0F0F0F0F0F0F, 0xF0F0F0F0F0F0F0F0, 4, 1, 5);
+    swap_bit_groups(q, 0x0F0F0F0F0F0F0F0F, 0xF0F0F0F0F0F0F0F0, 4, 2, 6);
+    swap_bit_groups(q, 0x0F0F0F0F0F0F0F0F, 0xF0F0F0F0F0F0F0F0, 4, 3, 7);
 }
 
-fn interleave_in(words: &[u32]) -> (u64, u64) {
+#[never_panics]
+fn interleave_in(words: &[u32]) -> (u64, u64)
+    requires { length words.now ≡ 4 }
+{
     let mut spread = [words[0] as u64, words[1] as u64, words[2] as u64, words[3] as u64];
     for word in spread.iter_mut() {
         *word |= *word << 16;
@@ -179,7 +192,10 @@ fn interleave_in(words: &[u32]) -> (u64, u64) {
     (spread[0] | (spread[2] << 8), spread[1] | (spread[3] << 8))
 }
 
-fn interleave_out(words: &mut [u32], q0: u64, q1: u64) {
+#[never_panics]
+fn interleave_out(words: &mut [u32], q0: u64, q1: u64)
+    requires { length words.old ≡ 4 }
+{
     let mut gathered = [q0 & 0x00FF00FF00FF00FF, q1 & 0x00FF00FF00FF00FF, (q0 >> 8) & 0x00FF00FF00FF00FF, (q1 >> 8) & 0x00FF00FF00FF00FF];
     for word in gathered.iter_mut() {
         *word |= *word >> 8;
@@ -190,6 +206,7 @@ fn interleave_out(words: &mut [u32], q0: u64, q1: u64) {
     }
 }
 
+#[never_panics]
 fn sub_word(word: u32) -> u32 {
     let mut q = [0u64; 8];
     q[0] = word as u64;
@@ -199,12 +216,16 @@ fn sub_word(word: u32) -> u32 {
     q[0] as u32
 }
 
-fn add_round_key(q: &mut [u64; 8], round_key: &[u64]) {
+#[never_panics]
+fn add_round_key(q: &mut [u64; 8], round_key: &[u64])
+    requires { length round_key.now ≡ 8 }
+{
     for i in 0..8 {
         q[i] ^= round_key[i];
     }
 }
 
+#[never_panics]
 fn shift_rows(q: &mut [u64; 8]) {
     for i in 0..8 {
         let x = q[i];
@@ -218,10 +239,12 @@ fn shift_rows(q: &mut [u64; 8]) {
     }
 }
 
+#[never_panics]
 fn swap_halves(x: u64) -> u64 {
     x.rotate_left(32)
 }
 
+#[never_panics]
 fn mix_columns(q: &mut [u64; 8]) {
     let [q0, q1, q2, q3, q4, q5, q6, q7] = *q;
     let r0 = q0.rotate_right(16);
@@ -242,7 +265,11 @@ fn mix_columns(q: &mut [u64; 8]) {
     q[7] = q6 ^ r6 ^ r7 ^ swap_halves(q7 ^ r7);
 }
 
-fn expand_key_schedule(key: &[u8], rounds: usize) -> Vec<u32> {
+#[never_panics]
+fn expand_key_schedule(key: &[u8], rounds: usize) -> Vec<u32>
+    requires { (rounds ≤ 14) × (length key.now ≡ 4 * (rounds - 6)) × (10 ≤ rounds) }
+    ensures { length result ≡ 4 * (rounds + 1) }
+{
     let key_words = key.len() / 4;
     let schedule_words = (rounds + 1) * 4;
     let mut schedule = vec![0u32; schedule_words];
@@ -263,7 +290,10 @@ fn expand_key_schedule(key: &[u8], rounds: usize) -> Vec<u32> {
     schedule
 }
 
-fn bitsliced_round_key(words: &[u32]) -> [u64; 8] {
+#[never_panics]
+fn bitsliced_round_key(words: &[u32]) -> [u64; 8]
+    requires { length words.now ≡ 4 }
+{
     let (a, b) = interleave_in(words);
     let mut q = [a, a, a, a, b, b, b, b];
     orthogonalize(&mut q);
@@ -272,9 +302,9 @@ fn bitsliced_round_key(words: &[u32]) -> [u64; 8] {
         (q[4] & 0x1111111111111111) | (q[5] & 0x2222222222222222) | (q[6] & 0x4444444444444444) | (q[7] & 0x8888888888888888),
     ];
     let mut round_key = [0u64; 8];
-    for (half, word) in compressed.iter().enumerate() {
+    for half in 0..2 {
         for bit in 0..4 {
-            let spread = (word >> bit) & 0x1111111111111111;
+            let spread = (compressed[half] >> bit) & 0x1111111111111111;
             round_key[4 * half + bit] = (spread << 4).wrapping_sub(spread);
         }
     }
@@ -285,10 +315,14 @@ fn bitsliced_round_key(words: &[u32]) -> [u64; 8] {
 pub(crate) struct Aes {
     rounds: usize,
     round_keys: Vec<u64>,
+    ghost keyed: { (rounds ≤ 14) × (length round_keys ≡ 8 * (rounds + 1)) },
 }
 
 impl Aes {
-    pub(crate) fn new(key: &[u8]) -> Aes {
+    #[never_panics]
+    pub(crate) fn new(key: &[u8]) -> Aes
+        requires { (length key.now ≡ 16) ⊎ (length key.now ≡ 24) ⊎ (length key.now ≡ 32) }
+    {
         let rounds = match key.len() {
             16 => 10,
             24 => 12,
@@ -297,16 +331,21 @@ impl Aes {
         };
         let schedule = expand_key_schedule(key, rounds);
         let mut round_keys = Vec::with_capacity(schedule.len() * 2);
-        for words in schedule.chunks(4) {
-            round_keys.extend_from_slice(&bitsliced_round_key(words));
+        for round in 0..rounds + 1 {
+            round_keys.extend_from_slice(&bitsliced_round_key(&schedule[4 * round..4 * round + 4]));
         }
         Aes { rounds, round_keys }
     }
 
-    fn round_key(&self, round: usize) -> &[u64] {
+    #[never_panics]
+    fn round_key(&self, round: usize) -> &[u64]
+        requires { round ≤ self.now.rounds }
+        ensures { length result.now ≡ 8 }
+    {
         &self.round_keys[round * 8..round * 8 + 8]
     }
 
+    #[never_panics]
     fn encrypt_bitsliced(&self, q: &mut [u64; 8]) {
         add_round_key(q, self.round_key(0));
         for round in 1..self.rounds {
@@ -320,6 +359,7 @@ impl Aes {
         add_round_key(q, self.round_key(self.rounds));
     }
 
+    #[never_panics]
     fn encrypt_lanes(&self, blocks: &mut [Block; LANES]) {
         let mut words = [0u32; 16];
         for lane in 0..LANES {
@@ -344,6 +384,7 @@ impl Aes {
         }
     }
 
+    #[never_panics]
     pub(crate) fn encrypt_block(&self, block: &Block) -> Block {
         let mut blocks = [*block, [0; BLOCK_SIZE], [0; BLOCK_SIZE], [0; BLOCK_SIZE]];
         self.encrypt_lanes(&mut blocks);
@@ -351,6 +392,7 @@ impl Aes {
     }
 }
 
+#[never_panics]
 fn carryless_multiply(x: u64, y: u64) -> u64 {
     let x0 = x & 0x1111111111111111;
     let x1 = x & 0x2222222222222222;
@@ -368,6 +410,7 @@ fn carryless_multiply(x: u64, y: u64) -> u64 {
     (z0 & 0x1111111111111111) | (z1 & 0x2222222222222222) | (z2 & 0x4444444444444444) | (z3 & 0x8888888888888888)
 }
 
+#[never_panics]
 fn reverse_bits(mut x: u64) -> u64 {
     x = ((x & 0x5555555555555555) << 1) | ((x >> 1) & 0x5555555555555555);
     x = ((x & 0x3333333333333333) << 2) | ((x >> 2) & 0x3333333333333333);
@@ -378,6 +421,7 @@ fn reverse_bits(mut x: u64) -> u64 {
 }
 
 impl Drop for Aes {
+    #[never_panics]
     fn drop(&mut self) {
         wipe(&mut self.round_keys);
     }
@@ -392,11 +436,15 @@ struct Ghash {
 }
 
 impl Ghash {
+    #[never_panics]
     fn new(hash_key: &Block) -> Ghash {
         Ghash { h1: load_u64_be(&hash_key[0..8]), h0: load_u64_be(&hash_key[8..16]), y0: 0, y1: 0 }
     }
 
-    fn absorb_block(&mut self, block: &[u8]) {
+    #[never_panics]
+    fn absorb_block(&mut self, block: &[u8])
+        requires { length block.now ≡ 16 }
+    {
         let (h0, h1) = (self.h0, self.h1);
         let h0r = reverse_bits(h0);
         let h1r = reverse_bits(h1);
@@ -435,14 +483,19 @@ impl Ghash {
         self.y1 = v3;
     }
 
+    #[never_panics]
     fn absorb_padded(&mut self, data: &[u8]) {
-        for chunk in data.chunks(BLOCK_SIZE) {
+        let mut rest = data;
+        while !rest.is_empty() {
             let mut block = [0u8; BLOCK_SIZE];
-            block[..chunk.len()].copy_from_slice(chunk);
+            let taken = rest.len().min(BLOCK_SIZE);
+            block[..taken].copy_from_slice(&rest[..taken]);
             self.absorb_block(&block);
+            rest = &rest[taken..];
         }
     }
 
+    #[never_panics]
     fn finish(&self) -> Block {
         let mut digest = [0u8; BLOCK_SIZE];
         digest[..8].copy_from_slice(&self.y1.to_be_bytes());
@@ -451,6 +504,7 @@ impl Ghash {
     }
 }
 
+#[never_panics]
 fn counter_block(nonce: &[u8; 12], counter: u32) -> Block {
     let mut block = [0u8; BLOCK_SIZE];
     block[..12].copy_from_slice(nonce);
@@ -465,12 +519,14 @@ pub struct AesGcm {
 }
 
 impl Drop for AesGcm {
+    #[never_panics]
     fn drop(&mut self) {
         wipe(&mut self.hash_key);
     }
 }
 
 impl Drop for Ghash {
+    #[never_panics]
     fn drop(&mut self) {
         self.h0 = 0;
         self.h1 = 0;
@@ -479,12 +535,16 @@ impl Drop for Ghash {
 }
 
 impl AesGcm {
-    pub fn new(key: &[u8]) -> AesGcm {
+    #[never_panics]
+    pub fn new(key: &[u8]) -> AesGcm
+        requires { (length key.now ≡ 16) ⊎ (length key.now ≡ 24) ⊎ (length key.now ≡ 32) }
+    {
         let aes = Aes::new(key);
         let hash_key = aes.encrypt_block(&[0u8; BLOCK_SIZE]);
         AesGcm { aes, hash_key }
     }
 
+    #[never_panics]
     fn apply_keystream_returning_tag_mask(&self, nonce: &[u8; 12], data: &mut [u8]) -> Block {
         let mut tag_mask = [0u8; BLOCK_SIZE];
         let mut counter: u32 = 1;
@@ -505,7 +565,7 @@ impl AesGcm {
             };
             first_batch = false;
             for key_block in keystream {
-                let end = (offset + BLOCK_SIZE).min(data.len());
+                let end = offset + (data.len() - offset).min(BLOCK_SIZE);
                 for (byte, key_byte) in data[offset..end].iter_mut().zip(key_block.iter()) {
                     *byte ^= key_byte;
                 }
@@ -515,13 +575,14 @@ impl AesGcm {
         tag_mask
     }
 
+    #[never_panics]
     fn tag(&self, aad: &[u8], ciphertext: &[u8], tag_mask: &Block) -> Block {
         let mut ghash = Ghash::new(&self.hash_key);
         ghash.absorb_padded(aad);
         ghash.absorb_padded(ciphertext);
         let mut bit_lengths = [0u8; BLOCK_SIZE];
-        bit_lengths[..8].copy_from_slice(&((aad.len() as u64) * 8).to_be_bytes());
-        bit_lengths[8..].copy_from_slice(&((ciphertext.len() as u64) * 8).to_be_bytes());
+        bit_lengths[..8].copy_from_slice(&(aad.len() as u64).wrapping_mul(8).to_be_bytes());
+        bit_lengths[8..].copy_from_slice(&(ciphertext.len() as u64).wrapping_mul(8).to_be_bytes());
         ghash.absorb_block(&bit_lengths);
         let mut tag = ghash.finish();
         for i in 0..TAG_SIZE {
@@ -530,6 +591,7 @@ impl AesGcm {
         tag
     }
 
+    #[never_panics]
     pub fn seal(&self, nonce: &[u8; 12], aad: &[u8], plaintext: &[u8]) -> Vec<u8> {
         let mut sealed = plaintext.to_vec();
         let tag_mask = self.apply_keystream_returning_tag_mask(nonce, &mut sealed);
@@ -538,6 +600,7 @@ impl AesGcm {
         sealed
     }
 
+    #[never_panics]
     pub fn open(&self, nonce: &[u8; 12], aad: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
         if sealed.len() < TAG_SIZE {
             return None;

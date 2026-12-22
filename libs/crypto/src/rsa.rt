@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use crate::bignum::{self, Modulus};
 use crate::sha2::Hash;
 
@@ -13,20 +15,29 @@ pub struct RsaPublicKey {
     modulus_size: usize,
     pub bits: usize,
     exponent: Vec<u8>,
+    ghost sized: { (1024 ≤ bits) × (bits ≤ 8192) × (8 * modulus_size < bits + 8) × (bits ≤ 8 * modulus_size) },
 }
 
+#[never_panics]
 fn strip_leading_zeros(bytes: &[u8]) -> &[u8] {
-    let start = bytes.iter().position(|&byte| byte != 0).unwrap_or(bytes.len());
+    let mut start = 0;
+    while start < bytes.len() && bytes[start] == 0 {
+        start += 1;
+    }
     &bytes[start..]
 }
 
+#[never_panics]
 fn is_acceptable_exponent(exponent: &[u8]) -> bool {
     let is_odd = matches!(exponent.last(), Some(&last) if last & 1 == 1);
     let is_one = exponent.len() == 1 && exponent[0] == 1;
     is_odd && !is_one && exponent.len() <= MAX_EXPONENT_BYTES
 }
 
-fn digest_info_prefix(hash: Hash) -> &'static [u8] {
+#[never_panics]
+fn digest_info_prefix(hash: Hash) -> &'static [u8]
+    ensures { length result.now ≡ 19 }
+{
     match hash {
         Hash::Sha256 => &[0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20],
         Hash::Sha384 => &[0x30, 0x41, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02, 0x05, 0x00, 0x04, 0x30],
@@ -34,20 +45,25 @@ fn digest_info_prefix(hash: Hash) -> &'static [u8] {
     }
 }
 
-fn mgf1(hash: Hash, seed: &[u8], length: usize) -> Vec<u8> {
-    let mut mask = Vec::with_capacity(length + hash.output_size());
+#[never_panics]
+fn mgf1(hash: Hash, seed: &[u8], size: usize) -> Vec<u8>
+    requires { size ≤ 1024 }
+    ensures { length result ≡ size }
+{
+    let mut mask = Vec::with_capacity(size + hash.output_size());
     let mut counter: u32 = 0;
-    while mask.len() < length {
+    while mask.len() < size {
         let mut input = seed.to_vec();
         input.extend_from_slice(&counter.to_be_bytes());
         mask.extend(hash.digest(&input));
         counter += 1;
     }
-    mask.truncate(length);
+    mask.truncate(size);
     mask
 }
 
 impl RsaPublicKey {
+    #[never_panics]
     pub fn new(modulus: &[u8], exponent: &[u8]) -> Option<RsaPublicKey> {
         let modulus = strip_leading_zeros(modulus);
         let limbs = modulus.len().div_ceil(8);
@@ -67,7 +83,10 @@ impl RsaPublicKey {
         Some(RsaPublicKey { modulus: Modulus::new(&modulus), modulus_size: bits.div_ceil(8), bits, exponent: exponent.to_vec() })
     }
 
-    fn encoded_message(&self, signature: &[u8]) -> Option<Vec<u8>> {
+    #[never_panics]
+    fn encoded_message(&self, signature: &[u8]) -> Option<Vec<u8>>
+        ensures { (encoded : List ℕ) → result ≡ Some encoded → length encoded ≡ self.now.modulus_size }
+    {
         if signature.len() != self.modulus_size {
             return None;
         }
@@ -79,6 +98,7 @@ impl RsaPublicKey {
         Some(bignum::to_big_endian(&self.modulus.from_montgomery(&raised), self.modulus_size))
     }
 
+    #[never_panics]
     pub fn verify_pkcs1(&self, hash: Hash, message: &[u8], signature: &[u8]) -> bool {
         let Some(encoded) = self.encoded_message(signature) else {
             return false;
@@ -90,13 +110,14 @@ impl RsaPublicKey {
             return false;
         }
         let mut expected = vec![0u8, 1];
-        expected.extend(std::iter::repeat(0xffu8).take(self.modulus_size - digest_info_length - 3));
+        expected.resize(self.modulus_size - digest_info_length - 1, 0xff);
         expected.push(0);
         expected.extend_from_slice(prefix);
         expected.extend_from_slice(&digest);
         expected == encoded
     }
 
+    #[never_panics]
     pub fn verify_pss(&self, hash: Hash, message: &[u8], signature: &[u8], salt_length: usize) -> bool {
         let Some(full_encoded) = self.encoded_message(signature) else {
             return false;
@@ -112,10 +133,10 @@ impl RsaPublicKey {
             &full_encoded[..]
         };
         let hash_length = hash.output_size();
-        let Some(shortest_encoding) = hash_length.checked_add(salt_length).and_then(|length| length.checked_add(2)) else {
+        let Some(salted_length) = salt_length.checked_add(hash_length + 2) else {
             return false;
         };
-        if encoded_length < shortest_encoding || encoded[encoded_length - 1] != PSS_TRAILER {
+        if encoded_length < salted_length || encoded[encoded_length - 1] != PSS_TRAILER {
             return false;
         }
         let data_block_length = encoded_length - hash_length - 1;
@@ -126,7 +147,10 @@ impl RsaPublicKey {
             return false;
         }
         let mask = mgf1(hash, encoded_hash, data_block_length);
-        let mut data_block: Vec<u8> = masked_data_block.iter().zip(mask.iter()).map(|(byte, mask_byte)| byte ^ mask_byte).collect();
+        let mut data_block = masked_data_block.to_vec();
+        for i in 0..data_block.len() {
+            data_block[i] ^= mask[i];
+        }
         if unused_top_bits > 0 {
             data_block[0] &= 0xff >> unused_top_bits;
         }

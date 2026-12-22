@@ -1,0 +1,154 @@
+#![dialect(Rust)]
+
+ghost { from Rattle.crypto.specs.Hmac use HoldsText, IsBlockKey, IsHmac, hmac_sha256, xored };
+ghost { from Rattle.crypto.specs.Joined use joined };
+
+use crate::sha2::{Digest, Hash, Sha256, Sha384, Sha512};
+
+const INNER_PAD: u8 = 0x36;
+const OUTER_PAD: u8 = 0x5c;
+
+#[derive(Clone)]
+pub struct Hmac<D: Digest> {
+    inner: D,
+    outer: D,
+}
+
+#[never_panics]
+fn block_key<D: Digest>(key: &[u8]) -> Vec<u8>
+    ensures { IsBlockKey D-Digest.IsHash D-Digest.BLOCK_SIZE key.now result }
+{
+    let mut block = if key.len() > D::BLOCK_SIZE { D::digest(key) } else { key.to_vec() };
+    block.resize(D::BLOCK_SIZE, 0);
+    block
+}
+
+#[never_panics]
+fn masked(block: &[u8], pad: u8) -> Vec<u8>
+    ensures { result ≡ xored pad block.now }
+{
+    let mut masked = Vec::with_capacity(block.len());
+    for &byte in block {
+        masked.push(byte ^ pad);
+    }
+    masked
+}
+
+impl<D: Digest> Hmac<D> {
+    #[never_panics]
+    pub fn new(key: &[u8]) -> Hmac<D>
+        ensures { HoldsText D-Digest.Holds D-Digest.IsHash D-Digest.BLOCK_SIZE result.inner result.outer key.now [] }
+    {
+        let block = block_key::<D>(key);
+        let mut inner = D::new();
+        inner.update(&masked(&block, INNER_PAD));
+        let mut outer = D::new();
+        outer.update(&masked(&block, OUTER_PAD));
+        Hmac { inner, outer }
+    }
+
+    #[never_panics]
+    pub fn update(&mut self, data: &[u8])
+        ensures {
+            (key text : List ℕ) → HoldsText D-Digest.Holds D-Digest.IsHash D-Digest.BLOCK_SIZE self.old.inner self.old.outer key text
+            → HoldsText D-Digest.Holds D-Digest.IsHash D-Digest.BLOCK_SIZE self.new.inner self.new.outer key (text ++ data.now)
+        }
+    {
+        self.inner.update(data);
+    }
+
+    #[never_panics]
+    pub fn finish(self) -> Vec<u8>
+        ensures sized { length result ≡ D-Digest.OUTPUT_SIZE }
+        ensures authenticates {
+            (key text : List ℕ) → HoldsText D-Digest.Holds D-Digest.IsHash D-Digest.BLOCK_SIZE self.inner self.outer key text
+            → IsHmac D-Digest.IsHash D-Digest.BLOCK_SIZE key text result
+        }
+    {
+        let Hmac { inner, mut outer } = self;
+        outer.update(&inner.finish());
+        outer.finish()
+    }
+
+    #[never_panics]
+    pub fn mac(key: &[u8], data: &[u8]) -> Vec<u8>
+        ensures { IsHmac D-Digest.IsHash D-Digest.BLOCK_SIZE key.now data.now result }
+    {
+        let mut hmac = Hmac::<D>::new(key);
+        hmac.update(data);
+        hmac.finish()
+    }
+
+    #[never_panics]
+    pub fn mac_parts(key: &[u8], parts: &[&[u8]]) -> Vec<u8>
+        ensures { IsHmac D-Digest.IsHash D-Digest.BLOCK_SIZE key.now (joined (λ part. part.now) parts.now) result }
+    {
+        let mut hmac = Hmac::<D>::new(key);
+        for part in parts {
+            hmac.update(part);
+        }
+        hmac.finish()
+    }
+}
+
+#[never_panics]
+pub fn hkdf_extract<D: Digest>(salt: &[u8], input_key_material: &[u8]) -> Vec<u8> {
+    let zeros = vec![0u8; D::OUTPUT_SIZE];
+    Hmac::<D>::mac(if salt.is_empty() { &zeros } else { salt }, input_key_material)
+}
+
+#[never_panics]
+pub fn hkdf_expand<D: Digest>(pseudorandom_key: &[u8], info: &[u8], output_length: usize) -> Vec<u8>
+    requires { output_length ≤ 255 * D-Digest.OUTPUT_SIZE }
+    ensures expanded { length result ≡ output_length }
+{
+    let keyed = Hmac::<D>::new(pseudorandom_key);
+    let mut output = Vec::with_capacity(output_length);
+    let mut previous: Vec<u8> = Vec::new();
+    let mut counter = 1u8;
+    while output.len() < output_length {
+        let mut block = keyed.clone();
+        block.update(&previous);
+        block.update(info);
+        block.update(&[counter]);
+        previous = block.finish();
+        let take = (output_length - output.len()).min(previous.len());
+        output.extend_from_slice(&previous[..take]);
+        counter = counter.wrapping_add(1);
+    }
+    output
+}
+
+impl Hash {
+    #[never_panics]
+    pub fn mac(self, key: &[u8], data: &[u8]) -> Vec<u8>
+        ensures of_sha256 { self ≡ types.Sha256 → result ≡ hmac_sha256 key.now data.now }
+    {
+        match self {
+            Hash::Sha256 => Hmac::<Sha256>::mac(key, data),
+            Hash::Sha384 => Hmac::<Sha384>::mac(key, data),
+            Hash::Sha512 => Hmac::<Sha512>::mac(key, data),
+        }
+    }
+
+    #[never_panics]
+    pub fn hkdf_extract(self, salt: &[u8], input_key_material: &[u8]) -> Vec<u8> {
+        match self {
+            Hash::Sha256 => hkdf_extract::<Sha256>(salt, input_key_material),
+            Hash::Sha384 => hkdf_extract::<Sha384>(salt, input_key_material),
+            Hash::Sha512 => hkdf_extract::<Sha512>(salt, input_key_material),
+        }
+    }
+
+    #[never_panics]
+    pub fn hkdf_expand(self, pseudorandom_key: &[u8], info: &[u8], output_length: usize) -> Vec<u8>
+        requires { output_length ≤ 8160 }
+        ensures expanded { length result ≡ output_length }
+    {
+        match self {
+            Hash::Sha256 => hkdf_expand::<Sha256>(pseudorandom_key, info, output_length),
+            Hash::Sha384 => hkdf_expand::<Sha384>(pseudorandom_key, info, output_length),
+            Hash::Sha512 => hkdf_expand::<Sha512>(pseudorandom_key, info, output_length),
+        }
+    }
+}

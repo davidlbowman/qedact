@@ -139,9 +139,11 @@ fn chacha20_poly1305_passes_wycheproof() {
 #[test]
 fn aes_matches_fips_197() {
     let block: [u8; 16] = from_hex("00112233445566778899aabbccddeeff").try_into().unwrap();
-    let aes128 = Aes::new(&from_hex("000102030405060708090a0b0c0d0e0f"));
+    let key128: [u8; 16] = from_hex("000102030405060708090a0b0c0d0e0f").try_into().unwrap();
+    let aes128 = Aes::new(&key128);
     assert_eq!(hex_of(&aes128.encrypt_block(&block)), "69c4e0d86a7b0430d8cdb78070b4c55a");
-    let aes256 = Aes::new(&from_hex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"));
+    let key256: [u8; 32] = from_hex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f").try_into().unwrap();
+    let aes256 = Aes::new(&key256);
     assert_eq!(hex_of(&aes256.encrypt_block(&block)), "8ea2b7ca516745bfeafc49904b496089");
 }
 
@@ -149,7 +151,9 @@ fn aes_matches_fips_197() {
 fn aes_gcm_passes_wycheproof() {
     check_all(&vec![include_str!("vectors/aes_gcm_0.txt")], 133, |_, case| {
         let fields = &case.fields;
-        let gcm = AesGcm::new(&fields[0]);
+        let key: &[u8] = &fields[0];
+        assert!(key.len() == 16 || key.len() == 24 || key.len() == 32);
+        let gcm = AesGcm::new(key);
         let nonce: [u8; 12] = fields[1].clone().try_into().unwrap();
         check_aead(case.verdict, "aes-gcm", |sealed| gcm.open(&nonce, &fields[2], sealed), || gcm.seal(&nonce, &fields[2], &fields[3]), fields);
     });

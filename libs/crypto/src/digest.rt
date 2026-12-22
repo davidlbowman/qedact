@@ -1,0 +1,27 @@
+pub trait Digest: Clone + Drop {
+    const OUTPUT_SIZE: usize;
+    const BLOCK_SIZE: usize;
+    ghost Holds: { Self → List ℕ → Type 0 };
+    ghost IsHash: { List ℕ → List ℕ → Type 0 };
+    ghost sizes_are_ordered: { (0 < OUTPUT_SIZE) × (OUTPUT_SIZE ≤ BLOCK_SIZE) × (BLOCK_SIZE ≤ 128) };
+
+    fn new() -> Self
+        ensures { Holds result [] };
+
+    fn update(&mut self, data: &[u8])
+        ensures { (message : List ℕ) → Holds self.old message → Holds self.new (message ++ data.now) };
+
+    fn finish(self) -> Vec<u8>
+        ensures sized { length result ≡ OUTPUT_SIZE }
+        ensures hashed { (message : List ℕ) → Holds self message → IsHash message result };
+
+    #[never_panics]
+    final fn digest(data: &[u8]) -> Vec<u8>
+        ensures sized { length result ≡ Self-Digest.OUTPUT_SIZE }
+        ensures hashed { Self-Digest.IsHash data.now result }
+    {
+        let mut hasher = Self::new();
+        hasher.update(data);
+        hasher.finish()
+    }
+}

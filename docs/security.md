@@ -52,7 +52,7 @@
 
 **How it was tested:**
 - **Fuzzing.** A seeded mutation fuzzer in `libs/tls`'s tests mutates ClientHellos, ServerHellos, the encrypted server flight (both before and after it's signed), post-handshake records, X.509 chains and PEM keys. Three campaigns, about 17 minutes and 57 million cases in all, found no panic, hang or slow case; the slowest case took 78 ms. Each unit-test run repeats 480 cases. To run longer, set `QEDACT_FUZZ_SECONDS_PER_TARGET` and `QEDACT_FUZZ_SEED`.
-- **Timing.** `bazel run //libs/crypto:timing` is a dudect-style test. It compares a fixed secret against random ones for each secret-dependent primitive. At 10× scale on a loaded 32-core machine, every primitive stayed under |t| = 4.5, the level below which no leak is detected:
+- **Timing.** `bazel run //libs/crypto/timing` is a dudect-style test. It compares a fixed secret against random ones for each secret-dependent primitive. At 10× scale on a loaded 32-core machine, every primitive stayed under |t| = 4.5, the level below which no leak is detected:
   - AES-GCM, ChaCha20-Poly1305 and tag comparison;
   - HMAC;
   - X25519;

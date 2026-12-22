@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use crate::bignum::{self, Modulus};
 use crate::constant_time;
 use crate::secret::wipe;
@@ -8,7 +10,10 @@ const LOW_51_BITS: u64 = (1 << 51) - 1;
 const SIXTEEN_P: [u64; 5] = [36028797018963664, 36028797018963952, 36028797018963952, 36028797018963952, 36028797018963952];
 const X25519_BASE_U: u8 = 9;
 const A24: u64 = 121665;
-const GROUP_ORDER_HEX: &str = "1000000000000000000000000000000014def9dea2f79cd65812631a5cf5d3ed";
+const GROUP_ORDER: [u64; 4] = [0x5812631a5cf5d3ed, 0x14def9dea2f79cd6, 0x0000000000000000, 0x1000000000000000];
+const EDWARDS_D: FieldElement = FieldElement([0x34dca135978a3, 0x1a8283b156ebd, 0x5e7a26001c029, 0x739c663a03cbb, 0x52036cee2b6ff]);
+const EDWARDS_TWO_D: FieldElement = FieldElement([0x69b9426b2f159, 0x35050762add7a, 0x3cf44c0038052, 0x6738cc7407977, 0x2406d9dc56dff]);
+const SQRT_MINUS_ONE: FieldElement = FieldElement([0x61b274a0ea0b0, 0x0d5a5fc8f189d, 0x7ef5e9cbd0c60, 0x78595a6804c9e, 0x2b8324804fc1d]);
 const SCALAR_SIZE: usize = 32;
 const SIGNATURE_SIZE: usize = 64;
 
@@ -21,21 +26,23 @@ impl FieldElement {
     const ZERO: FieldElement = FieldElement([0; 5]);
     const ONE: FieldElement = FieldElement([1, 0, 0, 0, 0]);
 
+    #[never_panics]
     fn from_small(value: u64) -> FieldElement {
         FieldElement([value, 0, 0, 0, 0])
     }
 
+    #[never_panics]
     fn from_bytes(bytes: &[u8; 32]) -> FieldElement {
-        let load = |offset: usize| load_u64_le(&bytes[offset..]);
         FieldElement([
-            load(0) & LOW_51_BITS,
-            (load(6) >> 3) & LOW_51_BITS,
-            (load(12) >> 6) & LOW_51_BITS,
-            (load(19) >> 1) & LOW_51_BITS,
-            (load(24) >> 12) & LOW_51_BITS,
+            load_u64_le(&bytes[0..]) & LOW_51_BITS,
+            (load_u64_le(&bytes[6..]) >> 3) & LOW_51_BITS,
+            (load_u64_le(&bytes[12..]) >> 6) & LOW_51_BITS,
+            (load_u64_le(&bytes[19..]) >> 1) & LOW_51_BITS,
+            (load_u64_le(&bytes[24..]) >> 12) & LOW_51_BITS,
         ])
     }
 
+    #[never_panics]
     fn reduce_weakly(mut l: [u64; 5]) -> FieldElement {
         let c0 = l[0] >> 51;
         let c1 = l[1] >> 51;
@@ -55,6 +62,7 @@ impl FieldElement {
         FieldElement(l)
     }
 
+    #[never_panics]
     pub(crate) fn to_bytes(&self) -> [u8; 32] {
         let mut l = FieldElement::reduce_weakly(self.0).0;
         let mut q = (l[0].wrapping_add(19)) >> 51;
@@ -85,6 +93,7 @@ impl FieldElement {
         s
     }
 
+    #[never_panics]
     fn add(&self, b: &FieldElement) -> FieldElement {
         let mut l = [0u64; 5];
         for i in 0..5 {
@@ -93,6 +102,7 @@ impl FieldElement {
         FieldElement::reduce_weakly(l)
     }
 
+    #[never_panics]
     fn sub(&self, b: &FieldElement) -> FieldElement {
         let mut l = [0u64; 5];
         for i in 0..5 {
@@ -101,26 +111,28 @@ impl FieldElement {
         FieldElement::reduce_weakly(l)
     }
 
+    #[never_panics]
     fn neg(&self) -> FieldElement {
         FieldElement::ZERO.sub(self)
     }
 
+    #[never_panics]
     pub(crate) fn mul(&self, b: &FieldElement) -> FieldElement {
         let a = &self.0;
         let b = &b.0;
-        let m = |x: u64, y: u64| (x as u128).wrapping_mul(y as u128);
         let b1 = b[1].wrapping_mul(19);
         let b2 = b[2].wrapping_mul(19);
         let b3 = b[3].wrapping_mul(19);
         let b4 = b[4].wrapping_mul(19);
-        let c0 = m(a[0], b[0]).wrapping_add(m(a[4], b1)).wrapping_add(m(a[3], b2)).wrapping_add(m(a[2], b3)).wrapping_add(m(a[1], b4));
-        let c1 = m(a[1], b[0]).wrapping_add(m(a[0], b[1])).wrapping_add(m(a[4], b2)).wrapping_add(m(a[3], b3)).wrapping_add(m(a[2], b4));
-        let c2 = m(a[2], b[0]).wrapping_add(m(a[1], b[1])).wrapping_add(m(a[0], b[2])).wrapping_add(m(a[4], b3)).wrapping_add(m(a[3], b4));
-        let c3 = m(a[3], b[0]).wrapping_add(m(a[2], b[1])).wrapping_add(m(a[1], b[2])).wrapping_add(m(a[0], b[3])).wrapping_add(m(a[4], b4));
-        let c4 = m(a[4], b[0]).wrapping_add(m(a[3], b[1])).wrapping_add(m(a[2], b[2])).wrapping_add(m(a[1], b[3])).wrapping_add(m(a[0], b[4]));
+        let c0 = widening_multiply(a[0], b[0]).wrapping_add(widening_multiply(a[4], b1)).wrapping_add(widening_multiply(a[3], b2)).wrapping_add(widening_multiply(a[2], b3)).wrapping_add(widening_multiply(a[1], b4));
+        let c1 = widening_multiply(a[1], b[0]).wrapping_add(widening_multiply(a[0], b[1])).wrapping_add(widening_multiply(a[4], b2)).wrapping_add(widening_multiply(a[3], b3)).wrapping_add(widening_multiply(a[2], b4));
+        let c2 = widening_multiply(a[2], b[0]).wrapping_add(widening_multiply(a[1], b[1])).wrapping_add(widening_multiply(a[0], b[2])).wrapping_add(widening_multiply(a[4], b3)).wrapping_add(widening_multiply(a[3], b4));
+        let c3 = widening_multiply(a[3], b[0]).wrapping_add(widening_multiply(a[2], b[1])).wrapping_add(widening_multiply(a[1], b[2])).wrapping_add(widening_multiply(a[0], b[3])).wrapping_add(widening_multiply(a[4], b4));
+        let c4 = widening_multiply(a[4], b[0]).wrapping_add(widening_multiply(a[3], b[1])).wrapping_add(widening_multiply(a[2], b[2])).wrapping_add(widening_multiply(a[1], b[3])).wrapping_add(widening_multiply(a[0], b[4]));
         FieldElement::carry_wide([c0, c1, c2, c3, c4])
     }
 
+    #[never_panics]
     fn carry_wide(c: [u128; 5]) -> FieldElement {
         let mut out = [0u64; 5];
         let c1 = c[1].wrapping_add(c[0] >> 51);
@@ -139,10 +151,12 @@ impl FieldElement {
         FieldElement(out)
     }
 
+    #[never_panics]
     fn square(&self) -> FieldElement {
         self.mul(self)
     }
 
+    #[never_panics]
     fn square_times(&self, times: usize) -> FieldElement {
         let mut x = *self;
         for _ in 0..times {
@@ -151,6 +165,7 @@ impl FieldElement {
         x
     }
 
+    #[never_panics]
     fn power_2_250_minus_1_and_11(&self) -> (FieldElement, FieldElement) {
         let t0 = self.square();
         let t1 = t0.square().square();
@@ -175,39 +190,34 @@ impl FieldElement {
         (t19, t3)
     }
 
+    #[never_panics]
     fn invert(&self) -> FieldElement {
         let (t19, t3) = self.power_2_250_minus_1_and_11();
         t19.square_times(5).mul(&t3)
     }
 
+    #[never_panics]
     fn power_p_minus_5_over_8(&self) -> FieldElement {
         let (t19, _) = self.power_2_250_minus_1_and_11();
         self.mul(&t19.square_times(2))
     }
 
-    fn power_by_public_exponent(&self, little_endian_exponent: &[u8; 32]) -> FieldElement {
-        let mut result = FieldElement::ONE;
-        for i in (0..256).rev() {
-            result = result.square();
-            if (little_endian_exponent[i / 8] >> (i % 8)) & 1 == 1 {
-                result = result.mul(self);
-            }
-        }
-        result
-    }
-
+    #[never_panics]
     fn is_zero(&self) -> bool {
         self.to_bytes().iter().all(|&byte| byte == 0)
     }
 
+    #[never_panics]
     fn sign_bit(&self) -> u8 {
         self.to_bytes()[0] & 1
     }
 
+    #[never_panics]
     fn equals(&self, other: &FieldElement) -> bool {
         constant_time::equal(&self.to_bytes(), &other.to_bytes())
     }
 
+    #[never_panics]
     fn conditional_swap(a: &mut FieldElement, b: &mut FieldElement, swap: u64) {
         let mask = 0u64.wrapping_sub(swap);
         for i in 0..5 {
@@ -217,6 +227,7 @@ impl FieldElement {
         }
     }
 
+    #[never_panics]
     fn select(mask: u64, a: &FieldElement, b: &FieldElement) -> FieldElement {
         let mut chosen = [0u64; 5];
         for i in 0..5 {
@@ -226,6 +237,12 @@ impl FieldElement {
     }
 }
 
+#[never_panics]
+fn widening_multiply(x: u64, y: u64) -> u128 {
+    (x as u128).wrapping_mul(y as u128)
+}
+
+#[never_panics]
 fn clamp(scalar: &Scalar) -> Scalar {
     let mut clamped = *scalar;
     clamped[0] &= 248;
@@ -234,6 +251,7 @@ fn clamp(scalar: &Scalar) -> Scalar {
     clamped
 }
 
+#[never_panics]
 pub fn x25519(scalar: &[u8; 32], u: &[u8; 32]) -> [u8; 32] {
     let k = clamp(scalar);
     let x1 = FieldElement::from_bytes(u);
@@ -243,7 +261,8 @@ pub fn x25519(scalar: &[u8; 32], u: &[u8; 32]) -> [u8; 32] {
     let mut z3 = FieldElement::ONE;
     let mut swap = 0u64;
     let a24 = FieldElement::from_small(A24);
-    for t in (0..255).rev() {
+    for step in 0..255 {
+        let t = 254 - step;
         let bit = ((k[t / 8] >> (t % 8)) & 1) as u64;
         swap ^= bit;
         FieldElement::conditional_swap(&mut x2, &mut x3, swap);
@@ -268,6 +287,7 @@ pub fn x25519(scalar: &[u8; 32], u: &[u8; 32]) -> [u8; 32] {
     x2.mul(&z2.invert()).to_bytes()
 }
 
+#[never_panics]
 pub fn x25519_base(scalar: &[u8; 32]) -> [u8; 32] {
     let mut base = [0u8; 32];
     base[0] = X25519_BASE_U;
@@ -284,43 +304,31 @@ struct EdwardsPoint {
 
 const IDENTITY: EdwardsPoint = EdwardsPoint { x: FieldElement::ZERO, y: FieldElement::ONE, z: FieldElement::ONE, t: FieldElement::ZERO };
 
-struct Ed25519Constants {
-    d: FieldElement,
-    two_d: FieldElement,
-    sqrt_minus_one: FieldElement,
-    base: EdwardsPoint,
-    group_order: Modulus,
+const BASE_POINT: EdwardsPoint = EdwardsPoint {
+    x: FieldElement([0x62d608f25d51a, 0x412a4b4f6592a, 0x75b7171a4b31d, 0x1ff60527118fe, 0x216936d3cd6e5]),
+    y: FieldElement([0x6666666666658, 0x4cccccccccccc, 0x1999999999999, 0x3333333333333, 0x6666666666666]),
+    z: FieldElement::ONE,
+    t: FieldElement([0x68ab3a5b7dda3, 0x00eea2a5eadbb, 0x2af8df483c27e, 0x332b375274732, 0x67875f0fd78b7]),
+};
+
+struct GroupOrder {
+    modulus: Modulus,
+    ghost shaped: { length modulus.value ≡ 4 },
 }
 
-fn quarter_of_p_minus_one() -> [u8; 32] {
-    let mut exponent = [0xffu8; 32];
-    exponent[0] = 0xfb;
-    exponent[31] = 0x1f;
-    exponent
+#[never_panics]
+fn group_order() -> &'static Modulus
+    ensures { length result.now.value ≡ 4 }
+{
+    static CELL: std::sync::OnceLock<GroupOrder> = std::sync::OnceLock::new();
+    &CELL.get_or_init(|| GroupOrder { modulus: Modulus::new(&GROUP_ORDER) }).modulus
 }
 
-fn encoded_base_point() -> [u8; 32] {
-    let mut encoded = [0x66u8; 32];
-    encoded[0] = 0x58;
-    encoded
-}
-
-fn ed25519_constants() -> &'static Ed25519Constants {
-    static CELL: std::sync::OnceLock<Ed25519Constants> = std::sync::OnceLock::new();
-    CELL.get_or_init(|| {
-        let d = FieldElement::from_small(121665).neg().mul(&FieldElement::from_small(121666).invert());
-        let sqrt_minus_one = FieldElement::from_small(2).power_by_public_exponent(&quarter_of_p_minus_one());
-        let order = bignum::from_big_endian(&hex::decode(GROUP_ORDER_HEX).unwrap(), 4).unwrap();
-        let mut constants = Ed25519Constants { d, two_d: d.add(&d), sqrt_minus_one, base: IDENTITY, group_order: Modulus::new(&order) };
-        constants.base = decode_point(&constants, &encoded_base_point()).unwrap();
-        constants
-    })
-}
-
-fn add_points(p: &EdwardsPoint, q: &EdwardsPoint, two_d: &FieldElement) -> EdwardsPoint {
+#[never_panics]
+fn add_points(p: &EdwardsPoint, q: &EdwardsPoint) -> EdwardsPoint {
     let a = p.y.sub(&p.x).mul(&q.y.sub(&q.x));
     let b = p.y.add(&p.x).mul(&q.y.add(&q.x));
-    let c = p.t.mul(two_d).mul(&q.t);
+    let c = p.t.mul(&EDWARDS_TWO_D).mul(&q.t);
     let d = p.z.add(&p.z).mul(&q.z);
     let e = b.sub(&a);
     let f = d.sub(&c);
@@ -329,10 +337,12 @@ fn add_points(p: &EdwardsPoint, q: &EdwardsPoint, two_d: &FieldElement) -> Edwar
     EdwardsPoint { x: e.mul(&f), y: g.mul(&h), t: e.mul(&h), z: f.mul(&g) }
 }
 
+#[never_panics]
 fn negate_point(p: &EdwardsPoint) -> EdwardsPoint {
     EdwardsPoint { x: p.x.neg(), y: p.y, z: p.z, t: p.t.neg() }
 }
 
+#[never_panics]
 fn select_point(mask: u64, a: &EdwardsPoint, b: &EdwardsPoint) -> EdwardsPoint {
     EdwardsPoint {
         x: FieldElement::select(mask, &a.x, &b.x),
@@ -342,23 +352,26 @@ fn select_point(mask: u64, a: &EdwardsPoint, b: &EdwardsPoint) -> EdwardsPoint {
     }
 }
 
-fn multiply_point(scalar: &Scalar, point: &EdwardsPoint, two_d: &FieldElement) -> EdwardsPoint {
+#[never_panics]
+fn multiply_point(scalar: &Scalar, point: &EdwardsPoint) -> EdwardsPoint {
     let mut table = [IDENTITY; 16];
     for i in 1..16 {
-        table[i] = add_points(&table[i - 1], point, two_d);
+        table[i] = add_points(&table[i - 1], point);
     }
     let mut result = IDENTITY;
-    for window in (0..64).rev() {
+    for step in 0..64 {
+        let window = 63 - step;
         for _ in 0..4 {
-            result = add_points(&result, &result, two_d);
+            result = add_points(&result, &result);
         }
         let nibble = ((scalar[window / 2] >> (4 * (window % 2))) & 15) as u64;
         let chosen = constant_time::lookup(&table, nibble, select_point);
-        result = add_points(&result, &chosen, two_d);
+        result = add_points(&result, &chosen);
     }
     result
 }
 
+#[never_panics]
 fn encode_point(point: &EdwardsPoint) -> [u8; 32] {
     let z_inverse = point.z.invert();
     let x = point.x.mul(&z_inverse);
@@ -368,7 +381,8 @@ fn encode_point(point: &EdwardsPoint) -> [u8; 32] {
     encoded
 }
 
-fn decode_point(constants: &Ed25519Constants, encoded: &[u8; 32]) -> Option<EdwardsPoint> {
+#[never_panics]
+fn decode_point(encoded: &[u8; 32]) -> Option<EdwardsPoint> {
     let sign = encoded[31] >> 7;
     let mut y_bytes = *encoded;
     y_bytes[31] &= 127;
@@ -379,7 +393,7 @@ fn decode_point(constants: &Ed25519Constants, encoded: &[u8; 32]) -> Option<Edwa
     }
     let yy = y.square();
     let u = yy.sub(&FieldElement::ONE);
-    let v = constants.d.mul(&yy).add(&FieldElement::ONE);
+    let v = EDWARDS_D.mul(&yy).add(&FieldElement::ONE);
     let v3 = v.square().mul(&v);
     let v7 = v3.square().mul(&v);
     let mut x = u.mul(&v3).mul(&u.mul(&v7).power_p_minus_5_over_8());
@@ -388,7 +402,7 @@ fn decode_point(constants: &Ed25519Constants, encoded: &[u8; 32]) -> Option<Edwa
         if !vxx.equals(&u.neg()) {
             return None;
         }
-        x = x.mul(&constants.sqrt_minus_one);
+        x = x.mul(&SQRT_MINUS_ONE);
     }
     if x.is_zero() && sign == 1 {
         return None;
@@ -399,28 +413,34 @@ fn decode_point(constants: &Ed25519Constants, encoded: &[u8; 32]) -> Option<Edwa
     Some(EdwardsPoint { x, y, z: FieldElement::ONE, t: x.mul(&y) })
 }
 
-fn scalar_to_limbs(scalar: &Scalar) -> Vec<u64> {
+#[never_panics]
+fn scalar_to_limbs(scalar: &Scalar) -> Vec<u64>
+    ensures { length result ≡ 4 }
+{
     bignum::from_little_endian(scalar, 4).unwrap()
 }
 
+#[never_panics]
 fn scalar_from_limbs(limbs: &[u64]) -> Scalar {
     let mut scalar = [0u8; SCALAR_SIZE];
     scalar.copy_from_slice(&bignum::to_little_endian(limbs, SCALAR_SIZE));
     scalar
 }
 
-fn reduce_modulo_group_order(constants: &Ed25519Constants, little_endian: &[u8]) -> Scalar {
+#[never_panics]
+fn reduce_modulo_group_order(little_endian: &[u8]) -> Scalar {
     let mut big_endian = little_endian.to_vec();
     big_endian.reverse();
-    scalar_from_limbs(&constants.group_order.reduce_big_endian(&big_endian))
+    scalar_from_limbs(&group_order().reduce_big_endian(&big_endian))
 }
 
-fn hash_to_scalar(constants: &Ed25519Constants, parts: &[&[u8]]) -> Scalar {
+#[never_panics]
+fn hash_to_scalar(parts: &[&[u8]]) -> Scalar {
     let mut hasher = Sha512::new();
     for part in parts {
         hasher.update(part);
     }
-    reduce_modulo_group_order(constants, &hasher.finish())
+    reduce_modulo_group_order(&hasher.finish())
 }
 
 #[derive(Clone)]
@@ -431,6 +451,7 @@ pub struct Ed25519Key {
 }
 
 impl Drop for Ed25519Key {
+    #[never_panics]
     fn drop(&mut self) {
         wipe(&mut self.secret_scalar);
         wipe(&mut self.nonce_prefix);
@@ -438,24 +459,24 @@ impl Drop for Ed25519Key {
 }
 
 impl Ed25519Key {
+    #[never_panics]
     pub fn from_seed(seed: &[u8; 32]) -> Ed25519Key {
-        let constants = ed25519_constants();
         let expanded = Sha512::digest(seed);
         let mut scalar = [0u8; SCALAR_SIZE];
         scalar.copy_from_slice(&expanded[..32]);
         let scalar = clamp(&scalar);
         let mut nonce_prefix = [0u8; 32];
         nonce_prefix.copy_from_slice(&expanded[32..]);
-        let public = encode_point(&multiply_point(&scalar, &constants.base, &constants.two_d));
-        Ed25519Key { secret_scalar: reduce_modulo_group_order(constants, &scalar), nonce_prefix, public }
+        let public = encode_point(&multiply_point(&scalar, &BASE_POINT));
+        Ed25519Key { secret_scalar: reduce_modulo_group_order(&scalar), nonce_prefix, public }
     }
 
+    #[never_panics]
     pub fn sign(&self, message: &[u8]) -> [u8; SIGNATURE_SIZE] {
-        let constants = ed25519_constants();
-        let order = &constants.group_order;
-        let nonce = hash_to_scalar(constants, &[&self.nonce_prefix, message]);
-        let commitment = encode_point(&multiply_point(&nonce, &constants.base, &constants.two_d));
-        let challenge = hash_to_scalar(constants, &[&commitment, &self.public, message]);
+        let order = group_order();
+        let nonce = hash_to_scalar(&[&self.nonce_prefix, message]);
+        let commitment = encode_point(&multiply_point(&nonce, &BASE_POINT));
+        let challenge = hash_to_scalar(&[&commitment, &self.public, message]);
         let mut challenge_times_secret = vec![0u64; 4];
         order.montgomery_multiply(&mut challenge_times_secret, &order.to_montgomery(&scalar_to_limbs(&challenge)), &scalar_to_limbs(&self.secret_scalar));
         let mut response = vec![0u64; 4];
@@ -467,26 +488,26 @@ impl Ed25519Key {
     }
 }
 
+#[never_panics]
 pub fn ed25519_verify(public: &[u8], message: &[u8], signature: &[u8]) -> bool {
     if public.len() != 32 || signature.len() != SIGNATURE_SIZE {
         return false;
     }
-    let constants = ed25519_constants();
     let mut public_bytes = [0u8; 32];
     public_bytes.copy_from_slice(public);
-    let Some(public_point) = decode_point(constants, &public_bytes) else {
+    let Some(public_point) = decode_point(&public_bytes) else {
         return false;
     };
     let mut commitment = [0u8; 32];
     commitment.copy_from_slice(&signature[..32]);
     let mut response = [0u8; SCALAR_SIZE];
     response.copy_from_slice(&signature[32..]);
-    let response_is_reduced = bignum::less_than_mask(&scalar_to_limbs(&response), &constants.group_order.value) != 0;
-    if !response_is_reduced || decode_point(constants, &commitment).is_none() {
+    let response_is_reduced = bignum::less_than_mask(&scalar_to_limbs(&response), &group_order().value) != 0;
+    if !response_is_reduced || decode_point(&commitment).is_none() {
         return false;
     }
-    let challenge = hash_to_scalar(constants, &[&commitment, &public_bytes, message]);
-    let response_times_base = multiply_point(&response, &constants.base, &constants.two_d);
-    let challenge_times_negated_public = multiply_point(&challenge, &negate_point(&public_point), &constants.two_d);
-    encode_point(&add_points(&response_times_base, &challenge_times_negated_public, &constants.two_d)) == commitment
+    let challenge = hash_to_scalar(&[&commitment, &public_bytes, message]);
+    let response_times_base = multiply_point(&response, &BASE_POINT);
+    let challenge_times_negated_public = multiply_point(&challenge, &negate_point(&public_point));
+    encode_point(&add_points(&response_times_base, &challenge_times_negated_public)) == commitment
 }

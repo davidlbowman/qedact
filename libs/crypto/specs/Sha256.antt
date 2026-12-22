@@ -1,0 +1,114 @@
+from Rattle.core.specs.Numbers.Bits use big_endian, of_big_endian, rotate_right
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, [], bit_and, bit_xor, cond, drop, length, ltb, take, ℕ, ⊤, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌
+from native.List use get_or, replicate
+from std.List use map
+
+abbrev pub add : ℕ → ℕ → ℕ
+add x y = (x + y) % 2 ^ 32
+
+abbrev pub complement : ℕ → ℕ
+complement x = 2 ^ 32 - 1 - x
+
+abbrev pub rotr : (amount x : ℕ) → ℕ
+rotr amount x = rotate_right 32 x amount
+
+abbrev pub shr : (amount x : ℕ) → ℕ
+shr amount x = x / 2 ^ amount
+
+abbrev pub ch : (x y z : ℕ) → ℕ
+ch x y z = bit_xor (bit_and x y) (bit_and (complement x) z)
+
+abbrev pub maj : (x y z : ℕ) → ℕ
+maj x y z = bit_xor (bit_xor (bit_and x y) (bit_and x z)) (bit_and y z)
+
+abbrev pub upper_sigma_0 : ℕ → ℕ
+upper_sigma_0 x = bit_xor (bit_xor (rotr 2 x) (rotr 13 x)) (rotr 22 x)
+
+abbrev pub upper_sigma_1 : ℕ → ℕ
+upper_sigma_1 x = bit_xor (bit_xor (rotr 6 x) (rotr 11 x)) (rotr 25 x)
+
+abbrev pub lower_sigma_0 : ℕ → ℕ
+lower_sigma_0 x = bit_xor (bit_xor (rotr 7 x) (rotr 18 x)) (shr 3 x)
+
+abbrev pub lower_sigma_1 : ℕ → ℕ
+lower_sigma_1 x = bit_xor (bit_xor (rotr 17 x) (rotr 19 x)) (shr 10 x)
+
+abbrev pub round_constants : List ℕ
+round_constants = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2 ]
+
+abbrev pub initial_hash : List ℕ
+initial_hash = [ 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 ]
+
+abbrev pub zero_bytes : (message_length : ℕ) → ℕ
+zero_bytes message_length = (64 + 55 - message_length % 64) % 64
+
+abbrev pub padding : (message_length : ℕ) → List ℕ
+padding message_length = 0x80 ∷ replicate (zero_bytes message_length) 0 ++ big_endian 8 (8 * message_length)
+
+unfoldable pub parsed : (count : ℕ) → List ℕ → List (List ℕ)
+parsed zero _ = []
+parsed (suc count) message = take 64 message ∷ parsed count (drop 64 message)
+
+unfoldable pub block_words : (count : ℕ) → List ℕ → List ℕ
+block_words zero _ = []
+block_words (suc t) block = block_words t block ++ [ of_big_endian (take 4 (drop (4 * t) block)) ]
+
+abbrev pub next_word : List ℕ → ℕ
+next_word words =
+  let t = length words in
+  let w : ℕ → ℕ = λ index. get_or words index 0 in
+  add (add (add (lower_sigma_1 (w (t - 2))) (w (t - 7))) (lower_sigma_0 (w (t - 15)))) (w (t - 16))
+
+unfoldable pub extended : (count : ℕ) → List ℕ → List ℕ
+extended zero words = words
+extended (suc count) words = extended count words ++ [ next_word (extended count words) ]
+
+unfoldable pub schedule : (block : List ℕ) → List ℕ
+schedule block = extended 48 (block_words 16 block)
+
+abbrev pub Working : Type 0
+Working = ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ
+
+unfoldable pub round : (constant word : ℕ) → Working → Working
+round constant word (a, b, c, d, e, f, g, h) =
+  let t1 = add (add (add (add h (upper_sigma_1 e)) (ch e f g)) constant) word in
+  let t2 = add (upper_sigma_0 a) (maj a b c) in
+  (add t1 t2, a, b, c, add d t1, e, f, g)
+
+unfoldable pub rounds : (count : ℕ) → (words : List ℕ) → Working → Working
+rounds zero _ working = working
+rounds (suc t) words working = round (get_or round_constants t 0) (get_or words t 0) (rounds t words working)
+
+abbrev pub working_of : List ℕ → Working
+working_of hash = (get_or hash 0 0, get_or hash 1 0, get_or hash 2 0, get_or hash 3 0, get_or hash 4 0, get_or hash 5 0, get_or hash 6 0, get_or hash 7 0)
+
+abbrev pub added : List ℕ → Working → List ℕ
+added hash (a, b, c, d, e, f, g, h) = [
+    add a (get_or hash 0 0), add b (get_or hash 1 0), add c (get_or hash 2 0), add d (get_or hash 3 0),
+    add e (get_or hash 4 0), add f (get_or hash 5 0), add g (get_or hash 6 0), add h (get_or hash 7 0) ]
+
+unfoldable pub compressed : (hash block : List ℕ) → List ℕ
+compressed hash block = added hash (rounds 64 (schedule block) (working_of hash))
+
+unfoldable pub hashed_blocks : (hash : List ℕ) → List (List ℕ) → List ℕ
+hashed_blocks hash [] = hash
+hashed_blocks hash (block ∷ blocks) = hashed_blocks (compressed hash block) blocks
+
+unfoldable pub word_bytes : List ℕ → List ℕ
+word_bytes [] = []
+word_bytes (word ∷ words) = big_endian 4 word ++ word_bytes words
+
+unfoldable pub sha256 : List ℕ → List ℕ
+sha256 message =
+  let padded = message ++ padding (length message) in
+  word_bytes (hashed_blocks initial_hash (parsed (length padded / 64) padded))
