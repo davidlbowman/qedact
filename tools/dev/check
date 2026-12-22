@@ -26,6 +26,10 @@ trap 'rm -f "$output"' EXIT
 
 taskset -c 8-31 nice -n 10 bazel test --test_output=errors --noshow_progress "${targets[@]}" >"$output" 2>&1
 status=$?
+no_tests_to_run=4
+if [ $status -eq $no_tests_to_run ]; then
+    status=0
+fi
 
 if $full; then
     cat "$output"
