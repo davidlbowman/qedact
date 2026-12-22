@@ -11,6 +11,10 @@ const KEYWORDS_AFTER_HIT: usize = 1;
 
 const STOP_WORDS: &str = include_str!("stop_words.txt");
 
+pub fn stop_words() -> impl Iterator<Item = &'static str> {
+    STOP_WORDS.lines()
+}
+
 const SPACY_URL_PATTERN: &str = r"(?:(?:[\w\+\-\.]{2,})://)?(?:\S+(?::\S*)?@)?(?:(?!(?:10|127)(?:\.\d{1,3}){3})(?!(?:169\.254|192\.168)(?:\.\d{1,3}){2})(?!172\.(?:1[6-9]|2\d|3[0-1])(?:\.\d{1,3}){2})(?:[1-9]\d?|1\d\d|2[01]\d|22[0-3])(?:\.(?:1?\d{1,2}|2[0-4]\d|25[0-5])){2}(?:\.(?:[1-9]\d?|1\d\d|2[0-4]\d|25[0-4]))|(?:(?:[A-Za-z0-9\u00a1-\uffff][A-Za-z0-9\u00a1-\uffff_-]{0,62})?[A-Za-z0-9\u00a1-\uffff]\.)+(?:[a-z\u00df-\u00f6\u00f8-\u00ff]{2,63}))(?::\d{2,5})?(?:[/?#]\S*)?";
 
 pub struct ContextEnhancer {

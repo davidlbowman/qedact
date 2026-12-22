@@ -12,9 +12,12 @@ const PERSONAL_DATE_WORDS: &[&str] = &[
     "encounter", "procedure", "schedul", "seen", "servic", "surg", "visit",
 ];
 
+const MIDNIGHT_DATE_TIME: &str = r"\d{4}-\d{2}-\d{2}[T ]00:00(?::00(?:[.,]0{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})?(?![\d.,:])";
+
 pub struct EventTimes {
     log_header: Regex,
     machine_timestamp: Regex,
+    date_at_midnight: Regex,
 }
 
 fn machine_timestamp_shapes() -> String {
@@ -34,17 +37,22 @@ impl EventTimes {
         EventTimes {
             log_header: compile(&format!(r"^(?:{header_token}(?:[ \t]+|$))+")),
             machine_timestamp: compile(&format!(r"(?<![\w.:/-])(?:{shapes})(?![\w:])")),
+            date_at_midnight: compile(MIDNIGHT_DATE_TIME),
         }
     }
 
     pub fn spans(&self, text: &str) -> Vec<Span> {
-        let mut spans = self.log_header.find_all(text);
+        let mut spans: Vec<Span> = self.log_header.find_all(text).into_iter().filter(|&span| !self.holds_a_date_at_midnight(text, span)).collect();
         for (start, end) in self.machine_timestamp.find_all(text) {
-            if !follows_personal_date_word(&text[..start]) {
+            if !follows_personal_date_word(&text[..start]) && !self.holds_a_date_at_midnight(text, (start, end)) {
                 spans.push((start, end));
             }
         }
         spans
+    }
+
+    fn holds_a_date_at_midnight(&self, text: &str, (start, end): Span) -> bool {
+        self.date_at_midnight.is_match(&text[start..end])
     }
 }
 
@@ -95,8 +103,16 @@ mod tests {
             "INSERT INTO appointments (patient_name, starts_at) VALUES ('Ann Lee', '2026-11-14T07:15:00')",
             "1984-10-06 is the date of birth",
             "call 4255550143",
+            "EDD 2024-04-27T00:00:00Z",
+            "2019-10-06 00:00:00",
         ] {
             assert_eq!(event_times(text), Vec::<&str>::new(), "{text}");
         }
+    }
+
+    #[test]
+    fn a_date_serialized_at_midnight_is_a_date_not_an_event_time() {
+        let text = "[2025-07-03T23:15:32.219Z] [DEBUG] EDD 2024-05-22 00:00:00.000";
+        assert_eq!(event_times(text), vec!["[2025-07-03T23:15:32.219Z] [DEBUG] ", "2025-07-03T23:15:32.219Z"]);
     }
 }

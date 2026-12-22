@@ -14,6 +14,7 @@ mod us;
 mod usernames;
 mod validate;
 
+pub use context::stop_words;
 pub use keyed::{keyed_values, KeyedValue, Separator};
 pub use timestamps::EventTimes;
 pub use usernames::is_shared_account;
