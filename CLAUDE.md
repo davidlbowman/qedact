@@ -19,6 +19,7 @@ A crate's code is in `src/`, with `specs/` and `proofs/` beside it when it is pr
 - `make check`: build, prove and unit-test everything. Run it on every change.
 - `tools/dev/check //core/findings`: one package's build, proofs and tests. Every error comes out as `FILE:LINE:COLUMN: message`.
 - `make eval-quick`: 200 dev texts, while tuning detection. Tune on dev only.
+- `scripts/score.sh dev`: every dev set side by side with its baseline. `test` and `held-out` are for the final score only. The `tune-detection` skill has the whole loop.
 - `make verify`: once before a push. It runs check, eval on test against its baseline, then the leak checks (normal must pass, flag mode must fail).
 - `make lint`, `make crates`, `make deps TARGET=…`, `make rdeps TARGET=…`, `make rust-project`: see docs/tooling.md.
 
