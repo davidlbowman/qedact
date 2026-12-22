@@ -1,6 +1,8 @@
 use random::SplitMix64;
 
-use crate::corpus::{Item, Span};
+use crate::identifiers::grouped;
+use crate::item::Item;
+use crate::labeled_text::Span;
 
 type Rewrite = fn(&str, &mut SplitMix64) -> String;
 
@@ -147,27 +149,16 @@ fn mistyped(text: &str, random: &mut SplitMix64) -> String {
     characters.into_iter().collect()
 }
 
-fn between_characters(text: &str, every: usize, inserted: char) -> String {
-    let mut rewritten = String::new();
-    for (place, character) in text.chars().enumerate() {
-        if place > 0 && place % every == 0 {
-            rewritten.push(inserted);
-        }
-        rewritten.push(character);
-    }
-    rewritten
-}
-
 fn zero_width(text: &str, _: &mut SplitMix64) -> String {
-    between_characters(text, 3, '\u{200b}')
+    grouped(text, 3, "\u{200b}")
 }
 
 fn soft_hyphens(text: &str, _: &mut SplitMix64) -> String {
-    between_characters(text, 4, '\u{ad}')
+    grouped(text, 4, "\u{ad}")
 }
 
 fn letter_spaced(text: &str, _: &mut SplitMix64) -> String {
-    between_characters(text, 1, ' ')
+    grouped(text, 1, " ")
 }
 
 fn fullwidth(text: &str, _: &mut SplitMix64) -> String {
@@ -256,7 +247,7 @@ mod tests {
         let text = "Seen: José O'Neil, SSN 536-22-8814".to_string();
         let span = |value: &str, entity: &str| {
             let start = text.find(value).unwrap();
-            Span { start, end: start + value.len(), entity: entity.to_string(), name_origin: String::new(), optional: false }
+            Span::new(start, start + value.len(), entity)
         };
         let spans = vec![span("José O'Neil", "PERSON"), span("536-22-8814", "US_SSN")];
         let item = Item { id: "a".to_string(), category: "b".to_string(), text: text.clone(), spans, field: String::new(), reviewed: false };

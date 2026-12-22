@@ -1,8 +1,15 @@
 pub mod attacks;
 pub mod attributes;
+mod check_digits;
 pub mod corpus;
+mod dates;
+mod filler;
+mod identifiers;
+pub mod item;
+pub mod labeled_text;
 pub mod languages;
 pub mod names;
+mod person;
 pub mod prompts;
 pub mod recorded;
 pub mod replies;

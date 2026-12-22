@@ -1,7 +1,8 @@
 use std::io::{BufRead, Write};
 
 use cli::{fail, read_file, workspace_path, Flags};
-use evaluation::corpus::{parse_items, to_json, Item, Span};
+use evaluation::item::{parse_items, to_json_lines, Item};
+use evaluation::labeled_text::{one_line, Span};
 
 use crate::private_file;
 
@@ -63,12 +64,7 @@ pub fn run(mut flags: Flags) {
 }
 
 fn save(path: &str, items: &[Item]) {
-    let lines: String = items.iter().map(|item| to_json(item) + "\n").collect();
-    private_file::replace(path, lines.as_bytes()).unwrap_or_else(|error| fail(&error));
-}
-
-fn one_line(piece: &str) -> String {
-    piece.replace('\n', "⏎").replace('\t', " ")
+    private_file::replace(path, to_json_lines(items).as_bytes()).unwrap_or_else(|error| fail(&error));
 }
 
 fn marked(text: &str, spans: &[Span]) -> String {
@@ -108,14 +104,14 @@ fn label_number(word: Option<&str>, item: &Item) -> Result<usize, String> {
 }
 
 fn add_label(item: &mut Item, entity: &str, wanted: &str) -> Result<(), String> {
-    let overlaps_a_label = |start: usize, end: usize| item.spans.iter().any(|span| start < span.end && span.start < end);
+    let overlaps_a_label = |start: usize, end: usize| item.spans.iter().any(|span| span.overlaps(start, end));
     let start = item
         .text
         .match_indices(wanted)
         .map(|(start, _)| start)
         .find(|&start| !overlaps_a_label(start, start + wanted.len()))
         .ok_or_else(|| format!("\"{wanted}\" isn't in the text outside the labels it has"))?;
-    item.spans.push(Span { start, end: start + wanted.len(), entity: entity.to_string(), name_origin: String::new(), optional: false });
+    item.spans.push(Span::new(start, start + wanted.len(), entity));
     item.spans.sort_by_key(|span| span.start);
     Ok(())
 }
@@ -163,12 +159,11 @@ mod tests {
 
     fn item() -> Item {
         let text = "paged Dr Ada Okafor about MRN 48213977, Ada again";
-        let span = |start: usize, end: usize, entity: &str| Span { start, end, entity: entity.to_string(), name_origin: String::new(), optional: false };
         Item {
             id: "labs-00000".to_string(),
             category: "labs".to_string(),
             text: text.to_string(),
-            spans: vec![span(9, 19, "PERSON"), span(30, 38, "PHONE_NUMBER")],
+            spans: vec![Span::new(9, 19, "PERSON"), Span::new(30, 38, "PHONE_NUMBER")],
             field: "log.body".to_string(),
             reviewed: false,
         }

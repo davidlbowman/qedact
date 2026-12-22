@@ -2,14 +2,15 @@ use std::collections::BTreeMap;
 
 use engine::Hit;
 
-use crate::corpus::{Item, Span};
+use crate::item::Item;
+use crate::labeled_text::Span;
 
 pub fn counts_toward_coverage(character: char) -> bool {
     character.is_alphanumeric()
 }
 
-pub fn overlaps(hit: &Hit, span: &Span) -> bool {
-    hit.start < span.end && span.start < hit.end
+fn overlaps(hit: &Hit, span: &Span) -> bool {
+    span.overlaps(hit.start, hit.end)
 }
 
 pub fn coverage(text: &str, span: &Span, hits: &[Hit]) -> (usize, usize) {
@@ -91,6 +92,10 @@ fn ratio(numerator: usize, denominator: usize) -> f64 {
     } else {
         numerator as f64 / denominator as f64
     }
+}
+
+pub fn per_thousand(count: usize, texts: usize) -> f64 {
+    ratio(count * 1000, texts)
 }
 
 impl Counts {
@@ -220,7 +225,11 @@ impl Score {
     }
 
     pub fn per_thousand_texts(&self, count: usize) -> f64 {
-        ratio(count * 1000, self.texts)
+        per_thousand(count, self.texts)
+    }
+
+    pub fn category(&self, name: &str) -> (Counts, usize) {
+        (self.by_category.get(name).cloned().unwrap_or_default(), self.alarms_by_category.get(name).copied().unwrap_or(0))
     }
 
     pub fn date_alarm_count(&self) -> usize {
@@ -240,10 +249,6 @@ mod tests {
         Hit { start, end, entity: entity.to_string(), score: 0.9, detector: "test".to_string() }
     }
 
-    fn span(start: usize, end: usize, entity: &str) -> Span {
-        Span { start, end, entity: entity.to_string(), name_origin: String::new(), optional: false }
-    }
-
     fn item(text: &str, spans: Vec<Span>) -> Item {
         Item { id: "t".to_string(), category: "c".to_string(), text: text.to_string(), spans, field: String::new(), reviewed: true }
     }
@@ -251,7 +256,7 @@ mod tests {
     #[test]
     fn a_value_inside_a_hit_is_covered() {
         let text = "pt Jane Roe c/o chest pain";
-        let value = span(3, 11, "PERSON");
+        let value = Span::new(3, 11, "PERSON");
         assert_eq!(coverage(text, &value, &[hit(0, 11, "PERSON")]), (7, 7));
         assert_eq!(Outcome::of(7, 7), Outcome::Covered);
     }
@@ -259,7 +264,7 @@ mod tests {
     #[test]
     fn punctuation_between_hits_does_not_count() {
         let text = "seen Smith, John today";
-        let value = span(5, 16, "PERSON");
+        let value = Span::new(5, 16, "PERSON");
         let (covered, total) = coverage(text, &value, &[hit(5, 10, "PERSON"), hit(12, 16, "PERSON")]);
         assert_eq!((covered, total), (9, 9));
         assert_eq!(Outcome::of(covered, total), Outcome::Covered);
@@ -268,7 +273,7 @@ mod tests {
     #[test]
     fn a_value_half_covered_is_partial_and_leaks() {
         let text = "to maria.gonzalez@example.org";
-        let value = span(3, 29, "EMAIL_ADDRESS");
+        let value = Span::new(3, 29, "EMAIL_ADDRESS");
         let (covered, total) = coverage(text, &value, &[hit(3, 8, "PERSON")]);
         assert_eq!(covered, 5);
         assert_eq!(Outcome::of(covered, total), Outcome::Partial);
@@ -282,14 +287,14 @@ mod tests {
     #[test]
     fn a_value_no_hit_touches_is_missed() {
         let text = "MRN 00482913 ok";
-        let value = span(4, 12, "MEDICAL_RECORD_NUMBER");
+        let value = Span::new(4, 12, "MEDICAL_RECORD_NUMBER");
         assert_eq!(Outcome::of(coverage(text, &value, &[hit(13, 15, "PERSON")]).0, 8), Outcome::Missed);
     }
 
     #[test]
     fn hits_on_no_label_are_false_alarms() {
         let text = "Dr. Pepper restocked at 2026-03-14T09:00:00Z for Jane";
-        let spans = vec![span(49, 53, "PERSON")];
+        let spans = vec![Span::new(49, 53, "PERSON")];
         let hits = [hit(4, 10, "PERSON"), hit(24, 44, "DATE_TIME"), hit(49, 53, "PERSON")];
         let alarms = false_alarms(&spans, &hits);
         assert_eq!(alarms.len(), 2);
@@ -318,9 +323,9 @@ mod tests {
     #[test]
     fn optional_spans_neither_leak_nor_alarm() {
         let text = "Tucson, AZ 85719";
-        let mut state = span(8, 10, "LOCATION");
+        let mut state = Span::new(8, 10, "LOCATION");
         state.optional = true;
-        let spans = vec![span(0, 6, "LOCATION"), state, span(11, 16, "US_ZIP_CODE")];
+        let spans = vec![Span::new(0, 6, "LOCATION"), state, Span::new(11, 16, "US_ZIP_CODE")];
         let hits = [hit(0, 6, "LOCATION"), hit(8, 16, "US_ZIP_CODE")];
         let mut score = Score::default();
         score.add(0, &item(text, spans), &hits);
@@ -333,7 +338,7 @@ mod tests {
     fn the_wrong_entity_is_covered_but_mistyped() {
         let text = "id 4482019";
         let mut score = Score::default();
-        score.add(0, &item(text, vec![span(3, 10, "MEDICAL_RECORD_NUMBER")]), &[hit(3, 10, "US_BANK_NUMBER")]);
+        score.add(0, &item(text, vec![Span::new(3, 10, "MEDICAL_RECORD_NUMBER")]), &[hit(3, 10, "US_BANK_NUMBER")]);
         assert_eq!(score.overall.covered, 1);
         assert_eq!(score.overall.type_accuracy(), 0.0);
         assert_eq!(score.confusion.get(&("MEDICAL_RECORD_NUMBER".to_string(), "US_BANK_NUMBER".to_string())), Some(&1));

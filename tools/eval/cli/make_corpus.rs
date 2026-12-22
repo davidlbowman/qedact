@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use cli::{fail, workspace_path, Flags};
-use evaluation::corpus::{generate, generate_attacks, generate_attributes, generate_languages, generate_prompts, generate_replies, generate_stream, generate_tool_definitions, to_json, Item, Split};
+use evaluation::corpus::{generate, generate_attacks, generate_attributes, generate_languages, generate_prompts, generate_replies, generate_stream, generate_tool_definitions, Split};
+use evaluation::item::{to_json_lines, Item};
 
 const USAGE: &str = "make_corpus [--out DIR] [--check]
 make_corpus --stream dev|test --texts N --out FILE
@@ -76,18 +77,16 @@ fn main() {
     let mut any_differ = false;
     for (prefix, generator, split, seed, texts) in SPLITS {
         let items = generator(split, seed, texts);
-        let lines: String = items.iter().map(|item| to_json(item) + "\n").collect();
         let path = format!("{folder}/{prefix}{}.jsonl", split.name());
         if check_only {
-            if std::fs::read_to_string(&path).unwrap_or_default() == lines {
+            if std::fs::read_to_string(&path).unwrap_or_default() == to_json_lines(&items) {
                 println!("{path}: same as its seed gives");
             } else {
                 eprintln!("{path} differs from what its seed gives");
                 any_differ = true;
             }
         } else {
-            std::fs::write(&path, &lines).unwrap_or_else(|error| fail(&format!("{path}: {error}")));
-            print_tally(&path, &items);
+            write_corpus(&path, &items);
         }
     }
     if any_differ {
@@ -97,10 +96,12 @@ fn main() {
 
 fn write_stream(split: Split, texts: usize, path: &str) {
     let seed = STREAM_SEEDS.iter().find(|(seeded, _)| *seeded == split).map(|(_, seed)| *seed).unwrap_or_else(|| fail("no stream seed"));
-    let items = generate_stream(split, seed, texts);
-    let lines: String = items.iter().map(|item| to_json(item) + "\n").collect();
-    std::fs::write(path, &lines).unwrap_or_else(|error| fail(&format!("{path}: {error}")));
-    print_tally(path, &items);
+    write_corpus(path, &generate_stream(split, seed, texts));
+}
+
+fn write_corpus(path: &str, items: &[Item]) {
+    std::fs::write(path, to_json_lines(items)).unwrap_or_else(|error| fail(&format!("{path}: {error}")));
+    print_tally(path, items);
 }
 
 fn print_tally(path: &str, items: &[Item]) {

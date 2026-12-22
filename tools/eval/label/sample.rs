@@ -109,10 +109,7 @@ impl Sampler {
     pub fn take(mut self, max_texts: usize) -> Vec<Sampled> {
         let mut groups: Vec<(GroupKey, std::vec::IntoIter<Sampled>)> =
             std::mem::take(&mut self.groups).into_iter().map(|(key, group)| (key, group.kept.into_iter())).collect();
-        for last in (1..groups.len()).rev() {
-            let other = self.random.below(last as u64 + 1) as usize;
-            groups.swap(last, other);
-        }
+        self.random.shuffle(&mut groups);
         let mut taken: Vec<(GroupKey, Sampled)> = Vec::new();
         while taken.len() < max_texts {
             let before = taken.len();

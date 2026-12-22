@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use engine::Hit;
 use json::Value;
 
-use crate::corpus::Item;
+use crate::item::Item;
 
 pub struct RecordedDetections {
     pub system: String,
@@ -67,7 +67,7 @@ fn parse_hits(record: &Value) -> Result<Vec<Hit>, String> {
 #[cfg(test)]
 mod tests {
     use super::RecordedDetections;
-    use crate::corpus::from_json;
+    use crate::item::from_json;
 
     const ITEM: &str = r#"{"id":"a","category":"printf","text":"call Ana Díaz","spans":[{"start":5,"end":14,"entity":"PERSON"}]}"#;
 

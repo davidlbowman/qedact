@@ -1,6 +1,7 @@
 use cli::{fail, read_file, workspace_path, Flags};
 use engine::{merge, Detector, Hit, Policy};
-use evaluation::corpus::{to_json, Item, Span};
+use evaluation::item::{to_json_lines, Item};
+use evaluation::labeled_text::Span;
 
 use crate::inputs::{files_in, read_requests};
 use crate::sample::{Sampled, Sampler};
@@ -80,8 +81,7 @@ pub fn run(flags: Flags) {
         Detector::new(&policy, &workspace_path(&options.models), DETECTOR_CACHE).unwrap_or_else(|error| fail(&error))
     };
     let items = pre_labeled(&detector, &policy, &sampled);
-    let lines: String = items.iter().map(|item| to_json(item) + "\n").collect();
-    private_file::write_new(&workspace_path(&options.out), lines.as_bytes(), options.overwrite).unwrap_or_else(|error| fail(&error));
+    private_file::write_new(&workspace_path(&options.out), to_json_lines(&items).as_bytes(), options.overwrite).unwrap_or_else(|error| fail(&error));
     eprintln!("{PRIVACY_WARNING}");
     println!("wrote {} texts to {}, each marked unreviewed; next: label review {}", items.len(), options.out, options.out);
 }
@@ -100,10 +100,7 @@ fn pre_labeled(detector: &Detector, policy: &Policy, sampled: &[Sampled]) -> Vec
 
 fn item(index: usize, sampled: &Sampled, hits: Vec<Hit>) -> Item {
     let service = if sampled.origin.service.is_empty() { UNNAMED_SERVICE } else { sampled.origin.service.as_str() };
-    let spans = merge(hits)
-        .into_iter()
-        .map(|hit| Span { start: hit.start, end: hit.end, entity: hit.entity, name_origin: String::new(), optional: false })
-        .collect();
+    let spans = merge(hits).iter().map(|hit| Span::new(hit.start, hit.end, &hit.entity)).collect();
     Item {
         id: format!("{service}-{index:05}"),
         category: service.to_string(),

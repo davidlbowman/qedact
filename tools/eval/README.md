@@ -79,7 +79,7 @@ Offsets are bytes. A span may also have `"optional":true`. An item may also say 
 `bazel run //tools/eval:make_corpus` writes them all from fixed seeds. `--check` verifies that the committed files are what the seeds give.
 
 `make_corpus --stream dev|test --texts N --out FILE` writes a stream instead: N texts of one split's templates from their own seed, shuffled, so each template comes back many times with new values, as telemetry does. Run `eval` on it without `--read-all` to measure what the detector learns from repetition. Score with the shipped policy, then with `[detect.slots] enabled = false` added to a copy of it, to see what template slots add. On the test stream, slots take the leak rate from 0.6% to 0.4%, with false alarms at 214 and 216 per 1000 texts; strict mode leaks 0.1%.
-- The generator is `src/corpus.rs`, with templates in `src/templates.rs` and the lists in `src/names.rs`.
+- The generator is `src/corpus.rs`, with templates in `src/templates.rs` and the lists in `src/names.rs`. `src/filler.rs` fills a template's slots, and `src/identifiers.rs` and `src/dates.rs` make the numbers and dates in them.
 - Labels come from filling slots, so they are exact by construction.
 - **Test holds out some templates and formats.** Every fourth template of each category, and every fourth format of each value, is used only in test. Examples of held-out formats are `07.03.84`, `+1 212 555 0147` and `MRN0048213`. So tuning on dev isn't tuning on test.
 
