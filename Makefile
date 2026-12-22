@@ -18,9 +18,12 @@ help:
 	@echo "make verify       before a push: check, eval on test against its baseline, then the leak checks"
 	@echo "make eval         eval on the held-out test set, every text read, against baseline-test.json"
 	@echo "make eval-quick   eval on $(QUICK_TEXTS) texts of $(QUICK_SPLIT), the same ones every run, for a fast signal"
+	@echo "make eval-prompts eval the prompt adapter's scan on the held-out chat prompts, against baseline-prompts-test.json"
 	@echo "make image        build the binaries and the qedact image"
 	@echo "make up / down    start or remove the demo stack"
 	@echo "make leakcheck    one demo run through qedact, then a search of the backend for its PHI"
+	@echo "make leakcheck-prompts  synthetic chat requests through the prompt adapter, then a search of mock-llm for their PHI"
+	@echo "make bench-prompts      the latency the prompt adapter adds, by prompt size, against mock-llm on this machine"
 	@echo "make compare      run the other detectors on the same corpus (scripts/compare.sh)"
 	@echo "make models       fetch the models; make train fine-tunes the telemetry model"
 
@@ -40,6 +43,10 @@ eval-quick:
 	$(NICE) $(BAZEL) build //tools/eval:eval
 	$(NICE) $(EVAL) --corpus tools/eval/corpus/$(QUICK_SPLIT).jsonl --sample $(QUICK_TEXTS)
 
+eval-prompts:
+	$(NICE) $(BAZEL) build //tools/eval:eval
+	$(NICE) $(EVAL) --prompts --corpus tools/eval/corpus/prompts-test.jsonl --compare tools/eval/baseline-prompts-test.json
+
 image:
 	$(NICE) ./scripts/build.sh
 
@@ -57,7 +64,18 @@ leakcheck-flag:
 	@echo "flag mode failed the leak check, as it should"
 	docker compose up -d --wait qedact >/dev/null
 
-verify: check eval image leakcheck leakcheck-flag
+leakcheck-prompts:
+	./scripts/leakcheck-prompts.sh
+
+leakcheck-prompts-flag:
+	@if QEDACT_MODE=flag ./scripts/leakcheck-prompts.sh; then echo "flag mode passed the prompt leak check, so the check can't see leaks"; exit 1; fi
+	@echo "flag mode failed the prompt leak check, as it should"
+	docker compose up -d --wait qedact >/dev/null
+
+bench-prompts:
+	$(NICE) ./scripts/bench-prompts.sh
+
+verify: check eval eval-prompts image leakcheck leakcheck-flag leakcheck-prompts leakcheck-prompts-flag
 
 compare:
 	$(NICE) ./scripts/compare.sh

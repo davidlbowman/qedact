@@ -2,6 +2,9 @@
 !dist/qedact
 !dist/generator
 !dist/leakcheck
+!dist/mock-llm
+!dist/promptcheck
+!dist/promptload
 !dist/ca-certificates.crt
 !dist/state
 !apps/qedact/qedact.toml

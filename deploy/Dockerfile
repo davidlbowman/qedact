@@ -1,14 +1,14 @@
 FROM scratch
 ARG VERSION=0.2.0
 LABEL org.opencontainers.image.title="qedact" \
-      org.opencontainers.image.description="Finds, redacts and reports PHI and PII in OpenTelemetry telemetry" \
+      org.opencontainers.image.description="Finds, redacts and reports PHI and PII in OpenTelemetry telemetry and AI chat requests" \
       org.opencontainers.image.source="https://github.com/davidlbowman/qedact" \
       org.opencontainers.image.version="${VERSION}"
-COPY dist/qedact dist/generator dist/leakcheck /usr/bin/
+COPY dist/qedact dist/generator dist/leakcheck dist/mock-llm dist/promptcheck dist/promptload /usr/bin/
 COPY apps/qedact/qedact.toml /etc/qedact/qedact.toml
 COPY dist/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --chown=65534:65534 --chmod=0700 dist/state/ /var/lib/qedact/
 ENV QEDACT_QUEUE_DIR=/var/lib/qedact/queue
-EXPOSE 4317 4318
+EXPOSE 4317 4318 8790
 USER 65534:65534
 ENTRYPOINT ["/usr/bin/qedact"]

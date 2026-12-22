@@ -16,6 +16,9 @@ services:
       QEDACT_MODE: ${QEDACT_MODE:-redact}
       QEDACT_QUEUE: ${QEDACT_QUEUE:-memory}
       QEDACT_CODEOWNERS: /etc/qedact/owners/CODEOWNERS
+      QEDACT_PROMPT_LISTEN: 0.0.0.0:8790
+      QEDACT_PROMPT_UPSTREAM: ${QEDACT_PROMPT_UPSTREAM:-http://mock-llm:8791/api/v1}
+      QEDACT_PROMPT_KEY: ${QEDACT_PROMPT_KEY:-64656d6f2d6b65792d6e6f742d736563726574}
     volumes:
       - ${QEDACT_POLICY_FILE:-./apps/qedact/qedact.toml}:/etc/qedact/qedact.toml:ro
       - ./models:/models:ro
@@ -24,6 +27,7 @@ services:
     ports:
       - "127.0.0.1:${QEDACT_PORT:-4318}:4318"
       - "127.0.0.1:${QEDACT_GRPC_PORT:-4317}:4317"
+      - "127.0.0.1:${QEDACT_PROMPT_PORT:-14790}:8790"
     stop_grace_period: 15s
     cpus: 2
     healthcheck:
@@ -45,6 +49,19 @@ services:
       qedact:
         condition: service_healthy
 
+  mock-llm:
+    image: qedact
+    entrypoint: ["/usr/bin/mock-llm"]
+    cpus: 1
+    environment:
+      MOCK_LISTEN: 0.0.0.0:8791
+    ports:
+      - "127.0.0.1:${MOCK_LLM_PORT:-14791}:8791"
+    healthcheck:
+      test: ["CMD", "/usr/bin/mock-llm", "healthcheck"]
+      interval: 5s
+    networks: [egress]
+
   leakcheck:
     image: qedact
     entrypoint: ["/usr/bin/leakcheck"]
@@ -53,6 +70,16 @@ services:
       TEMPO_URL: http://lgtm:3200
       LOKI_URL: http://lgtm:3100
     networks: [egress]
+    profiles: [check]
+
+  promptcheck:
+    image: qedact
+    entrypoint: ["/usr/bin/promptcheck"]
+    cpus: 1
+    environment:
+      PROXY_URL: http://qedact:8790
+      MOCK_URL: http://mock-llm:8791
+    networks: [ingest, egress]
     profiles: [check]
 
 volumes:
