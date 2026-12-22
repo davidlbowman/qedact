@@ -5,16 +5,16 @@ use crate::error::{decode_error, illegal_parameter, unexpected_message, Alert, E
 use crate::handshake::*;
 use crate::keys::{CertifiedKey, CERTIFICATE_VERIFY_SCHEMES, OFFERED_SIGNATURE_SCHEMES};
 use crate::record::TlsStream;
-use crate::suite::{KeySchedule, Suite, TrafficKeys, TrafficSecrets, DEFAULT_SUITES};
+use crate::suite::{KeySchedule, Suite, TrafficSecrets, DEFAULT_SUITES};
 use crate::verify::{self, RootStore};
-
-const MAX_HOST_NAME_LENGTH: usize = 255;
-const MAX_COOKIE_LENGTH: usize = 1 << 14;
 use crate::x509::{self, Certificate};
 use crypto::constant_time;
 use crypto::sha2::Hash;
 use std::io::{Read, Write};
 use std::sync::Arc;
+
+const MAX_HOST_NAME_LENGTH: usize = 255;
+const MAX_COOKIE_LENGTH: usize = 1 << 14;
 
 #[derive(Clone)]
 pub struct ClientConfig {
@@ -64,27 +64,14 @@ impl ClientHello {
     fn encode(&self, config: &ClientConfig, host: &str) -> Vec<u8> {
         let mut writer = Writer::new();
         writer.u16(LEGACY_VERSION).bytes(&self.random).vector(1, &self.session_id);
-        writer.begin_vector(2);
-        for &suite in &config.suites {
-            writer.u16(suite);
-        }
-        writer.end_vector();
-        writer.vector(1, &[0]);
+        writer.u16_vector(2, &config.suites).vector(1, &[0]);
         writer.begin_vector(2);
         if sends_server_name(host) {
             writer.u16(EXTENSION_SERVER_NAME).begin_vector(2).begin_vector(2).u8(HOST_NAME).vector(2, host.as_bytes()).end_vector().end_vector();
         }
-        writer.u16(EXTENSION_SUPPORTED_VERSIONS).begin_vector(2).begin_vector(1).u16(TLS13).end_vector().end_vector();
-        writer.u16(EXTENSION_SUPPORTED_GROUPS).begin_vector(2).begin_vector(2);
-        for group in SUPPORTED_GROUPS {
-            writer.u16(group);
-        }
-        writer.end_vector().end_vector();
-        writer.u16(EXTENSION_SIGNATURE_ALGORITHMS).begin_vector(2).begin_vector(2);
-        for &scheme in OFFERED_SIGNATURE_SCHEMES {
-            writer.u16(scheme);
-        }
-        writer.end_vector().end_vector();
+        writer.u16(EXTENSION_SUPPORTED_VERSIONS).begin_vector(2).u16_vector(1, &[TLS13]).end_vector();
+        writer.u16(EXTENSION_SUPPORTED_GROUPS).begin_vector(2).u16_vector(2, &SUPPORTED_GROUPS).end_vector();
+        writer.u16(EXTENSION_SIGNATURE_ALGORITHMS).begin_vector(2).u16_vector(2, OFFERED_SIGNATURE_SCHEMES).end_vector();
         writer.u16(EXTENSION_KEY_SHARE).begin_vector(2).begin_vector(2);
         for (group, _, public) in &self.key_shares {
             writer.u16(*group).vector(2, public);
@@ -182,9 +169,7 @@ impl<S: Read + Write> TlsStream<S> {
         let hash = suite.hash;
         let schedule = KeySchedule::without_psk(hash, &shared_secret);
         let handshake_secrets = schedule.handshake_traffic_secrets(&transcript.hash(hash));
-        self.check_key_change_boundary()?;
-        self.read_keys = Some(TrafficKeys::new(suite, handshake_secrets.server.clone()));
-        self.write_keys = Some(TrafficKeys::new(suite, handshake_secrets.client.clone()));
+        self.change_traffic_keys(suite, &handshake_secrets.server, &handshake_secrets.client)?;
 
         self.receive_encrypted_extensions(host, config, &mut transcript)?;
         let certificate_request = self.receive_certificate_request(&mut transcript)?;
@@ -199,9 +184,7 @@ impl<S: Read + Write> TlsStream<S> {
         }
         let verify_data = schedule.finished_verify_data(&handshake_secrets.client, &transcript.hash(hash));
         self.send_handshake(&handshake_message(FINISHED, &verify_data))?;
-        self.check_key_change_boundary()?;
-        self.read_keys = Some(TrafficKeys::new(suite, application_secrets.server.clone()));
-        self.write_keys = Some(TrafficKeys::new(suite, application_secrets.client.clone()));
+        self.change_traffic_keys(suite, &application_secrets.server, &application_secrets.client)?;
         self.is_handshaking = false;
         Ok(())
     }

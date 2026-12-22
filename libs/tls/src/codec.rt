@@ -123,14 +123,22 @@ impl Writer {
         let (at, width) = self.open_vectors.pop().expect("end_vector without begin_vector");
         let length = self.output.len() - at - width;
         assert!(length < 1usize << (8 * width), "vector too long");
-        for i in 0..width {
-            self.output[at + i] = (length >> (8 * (width - 1 - i))) as u8;
+        for index in 0..width {
+            self.output[at + index] = (length >> (8 * (width - 1 - index))) as u8;
         }
         self
     }
 
     pub fn vector(&mut self, width: usize, contents: &[u8]) -> &mut Writer {
         self.begin_vector(width).bytes(contents).end_vector()
+    }
+
+    pub fn u16_vector(&mut self, width: usize, values: &[u16]) -> &mut Writer {
+        self.begin_vector(width);
+        for &value in values {
+            self.u16(value);
+        }
+        self.end_vector()
     }
 
     pub fn finish(self) -> Vec<u8> {

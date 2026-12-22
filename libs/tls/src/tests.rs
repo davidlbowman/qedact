@@ -4,8 +4,11 @@ use crate::error::{Alert, Error};
 use crate::handshake::*;
 use crate::keys::{CertifiedKey, PublicKey, SigningKey, RSA_PSS_RSAE_SHA256};
 use crate::pem;
-use crate::scripted_server::{first_client_hello, honest_server_response, plaintext_records, FlightEdits, ReactivePeer, whole_message_body};
 use crate::record::{TlsStream, HANDSHAKE};
+use crate::scripted_server::{
+    client_with_application_keys, first_client_hello, honest_server_response, leave_unchanged, plaintext_records, roots, server_config,
+    whole_message_body, FlightEdits, ReactivePeer, ScriptedPeer, CHAIN, LEAF_KEY, RECORD_HEADER_LENGTH, ROOT, UNIX_TIME_2026_12_21,
+};
 use crate::server::ServerConfig;
 use crate::suite::*;
 use crate::verify::{self, dns_name_matches, RootStore};
@@ -13,20 +16,16 @@ use crate::x509::{self, Certificate};
 use crate::ClientConfig;
 use crypto::curve25519::Ed25519Key;
 use crypto::sha2::Hash;
-use std::io::{Cursor, Read, Write};
+use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
 use std::time::Duration;
 
 const RFC8448_SIMPLE_TRACE: &str = include_str!("rfc8448_simple.txt");
-const ROOT: &str = include_str!("testdata/root.pem");
-const CHAIN: &str = include_str!("testdata/chain.pem");
-const LEAF_KEY: &str = include_str!("testdata/leaf.key.pem");
 const ED25519_CHAIN: &str = include_str!("testdata/ed_chain.pem");
 const ED25519_KEY: &str = include_str!("testdata/ed.key.pem");
 const EXPIRED_CHAIN: &str = include_str!("testdata/expired_chain.pem");
 const RSA_ROOT: &str = include_str!("testdata/rsa_root.pem");
-const UNIX_TIME_2026_12_21: i64 = 1798243200;
 const SOCKET_TIMEOUT: Duration = Duration::from_secs(20);
 
 fn trace_field(step: &str, field: &str, occurrence: usize) -> Vec<u8> {
@@ -45,34 +44,6 @@ fn assert_bytes_eq(actual: &[u8], expected: &[u8]) {
 
 fn assert_matches_trace(actual: &[u8], step: &str, field: &str, occurrence: usize) {
     assert_bytes_eq(actual, &trace_field(step, field, occurrence));
-}
-
-struct ScriptedPeer {
-    sent_by_peer: Cursor<Vec<u8>>,
-    written: Vec<u8>,
-}
-
-impl ScriptedPeer {
-    fn sending(bytes: Vec<u8>) -> ScriptedPeer {
-        ScriptedPeer { sent_by_peer: Cursor::new(bytes), written: Vec::new() }
-    }
-}
-
-impl Read for ScriptedPeer {
-    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        self.sent_by_peer.read(buffer)
-    }
-}
-
-impl Write for ScriptedPeer {
-    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
-        self.written.extend_from_slice(data);
-        Ok(data.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
 }
 
 fn split_handshake_messages(mut flight: &[u8]) -> Vec<Vec<u8>> {
@@ -122,13 +93,13 @@ fn key_schedule_and_server_flight_match_rfc8448() {
     assert_matches_trace(&handshake_secrets.server, "s hs traffic", "expanded", 0);
 
     let mut server_keys = TrafficKeys::new(suite, handshake_secrets.server.clone());
-    assert_matches_trace(&server_keys.iv, "server derive write traffic keys for handshake", "iv expanded", 0);
+    assert_matches_trace(&server_keys.initialization_vector, "server derive write traffic keys for handshake", "iv expanded", 0);
     let client_keys = TrafficKeys::new(suite, handshake_secrets.client.clone());
-    assert_matches_trace(&client_keys.iv, "server derive read traffic keys for handshake", "iv expanded", 0);
+    assert_matches_trace(&client_keys.initialization_vector, "server derive read traffic keys for handshake", "iv expanded", 0);
 
     let record = trace_field("server send handshake record", "complete record", 1);
     let flight = trace_field("server send handshake record", "payload", 1);
-    let inner_plaintext = server_keys.open(&record[..5], &record[5..]).unwrap();
+    let inner_plaintext = server_keys.open(&record[..RECORD_HEADER_LENGTH], &record[RECORD_HEADER_LENGTH..]).unwrap();
     let (content_type, plaintext) = inner_plaintext.split_last().unwrap();
     assert_bytes_eq(plaintext, &flight);
     assert_eq!(*content_type, HANDSHAKE);
@@ -168,14 +139,8 @@ fn key_schedule_and_server_flight_match_rfc8448() {
     assert_matches_trace(&client.get_ref().written, "client send handshake record", "complete record", 1);
 }
 
-fn client_with_application_keys(sent_by_server: Vec<u8>) -> TlsStream<ScriptedPeer> {
-    let suite = Suite::from_id(TLS_AES_128_GCM_SHA256).unwrap();
-    let mut client = TlsStream::new(ScriptedPeer::sending(sent_by_server), Role::Client);
-    client.is_change_cipher_spec_pending = false;
-    client.read_keys = Some(TrafficKeys::new(suite, trace_field("s ap traffic", "expanded", 0)));
-    client.write_keys = Some(TrafficKeys::new(suite, trace_field("c ap traffic", "expanded", 0)));
-    client.is_handshaking = false;
-    client
+fn client_reading_the_trace(sent_by_server: Vec<u8>) -> TlsStream<ScriptedPeer> {
+    client_with_application_keys(sent_by_server, &trace_field("s ap traffic", "expanded", 0), &trace_field("c ap traffic", "expanded", 0))
 }
 
 #[test]
@@ -183,7 +148,7 @@ fn application_records_match_rfc8448() {
     let mut sent_by_server = trace_field("server send handshake record", "complete record", 2);
     sent_by_server.extend(trace_field("server send application_data record", "complete record", 0));
     sent_by_server.extend(trace_field("server send alert record", "complete record", 0));
-    let mut client = client_with_application_keys(sent_by_server);
+    let mut client = client_reading_the_trace(sent_by_server);
     let mut received = Vec::new();
     client.read_to_end(&mut received).unwrap();
     assert_matches_trace(&received, "server send application_data record", "payload", 0);
@@ -195,7 +160,7 @@ fn application_records_match_rfc8448() {
 }
 
 fn fatal_error_after_reading(sent_by_server: Vec<u8>) -> TlsStream<ScriptedPeer> {
-    let mut client = client_with_application_keys(sent_by_server);
+    let mut client = client_reading_the_trace(sent_by_server);
     assert!(client.read(&mut [0u8; 100]).is_err());
     client
 }
@@ -217,14 +182,6 @@ fn bad_records_fail_the_connection_with_the_right_alert() {
 
     let plaintext_after_keys = vec![22, 3, 3, 0, 4, 1, 0, 0, 0];
     assert!(matches!(fatal_error_after_reading(plaintext_after_keys).fatal_error, Some(Error::Protocol(Alert::UnexpectedMessage, _))));
-}
-
-fn roots(bundles: &[&str]) -> Arc<RootStore> {
-    let mut store = RootStore::new();
-    for bundle in bundles {
-        store.add_pem(bundle).unwrap();
-    }
-    Arc::new(store)
 }
 
 fn parsed_chain(bundle: &str) -> Vec<Certificate> {
@@ -300,13 +257,6 @@ fn pkcs8_and_sec1_keys_load_and_sign_for_their_certificates() {
     assert!(ed25519_leaf.public_key.verifies_certificate_verify(ed25519.scheme(), b"hi", &ed25519.sign(b"hi")));
 }
 
-fn plaintext_handshake_record(record_version_minor: u8, message: Vec<u8>) -> Vec<u8> {
-    let mut record = vec![HANDSHAKE, 3, record_version_minor];
-    record.extend_from_slice(&(message.len() as u16).to_be_bytes());
-    record.extend(message);
-    record
-}
-
 fn tls12_server_hello(with_downgrade_sentinel: bool) -> Vec<u8> {
     let mut random = [7u8; RANDOM_LENGTH];
     if with_downgrade_sentinel {
@@ -314,7 +264,7 @@ fn tls12_server_hello(with_downgrade_sentinel: bool) -> Vec<u8> {
     }
     let mut writer = Writer::new();
     writer.u16(LEGACY_VERSION).bytes(&random).vector(1, &[]).u16(0xc02f).u8(0).vector(2, &[]);
-    plaintext_handshake_record(3, handshake_message(SERVER_HELLO, &writer.finish()))
+    plaintext_records(HANDSHAKE, &handshake_message(SERVER_HELLO, &writer.finish()))
 }
 
 #[test]
@@ -330,13 +280,11 @@ fn clients_refuse_downgrades_and_old_servers() {
 fn servers_refuse_clients_without_tls13() {
     let mut writer = Writer::new();
     writer.u16(LEGACY_VERSION).bytes(&[1u8; RANDOM_LENGTH]).vector(1, &[]).begin_vector(2).u16(0xc02f).end_vector().vector(1, &[0]);
-    let tls12_client_hello = plaintext_handshake_record(1, handshake_message(CLIENT_HELLO, &writer.finish()));
+    let mut tls12_client_hello = plaintext_records(HANDSHAKE, &handshake_message(CLIENT_HELLO, &writer.finish()));
+    let record_version_minor = &mut tls12_client_hello[2];
+    *record_version_minor = 1;
     let error = TlsStream::accept(ScriptedPeer::sending(tls12_client_hello), &server_config(CHAIN, LEAF_KEY)).err().unwrap();
     assert!(matches!(error, Error::Protocol(Alert::ProtocolVersion, _)), "{error}");
-}
-
-fn server_config(chain: &str, key: &str) -> ServerConfig {
-    ServerConfig::new(CertifiedKey { chain: pem::certificates(chain).unwrap(), key: SigningKey::from_pem(key).unwrap() })
 }
 
 type Handshake = Result<TlsStream<TcpStream>, Error>;
@@ -502,8 +450,6 @@ fn split_halves_read_and_write_from_two_threads_and_answer_key_updates() {
 fn connect_to_scripted_server(respond: impl FnMut(&[u8]) -> Vec<u8>) -> Result<TlsStream<ReactivePeer<impl FnMut(&[u8]) -> Vec<u8>>>, Error> {
     TlsStream::connect(ReactivePeer::new(respond), "localhost", &ClientConfig::new(roots(&[ROOT])))
 }
-
-fn leave_unchanged(_: &mut Vec<Vec<u8>>) {}
 
 fn with_flight_edited_before_signing(edit: impl Fn(&mut Vec<Vec<u8>>)) -> impl FnMut(&[u8]) -> Vec<u8> {
     move |from_client| {

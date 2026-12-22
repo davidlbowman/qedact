@@ -97,33 +97,21 @@ fn read_client_hello(body: &[u8]) -> Result<ClientOffer, Error> {
     let compression_methods = reader.vector(1)?;
     let extensions = if reader.is_empty() { Extensions::none() } else { Extensions::read(&mut reader)? };
     reader.finish()?;
-    let versions = match extensions.get(EXTENSION_SUPPORTED_VERSIONS) {
-        Some(data) => read_u16_list(data, 1)?,
-        None => Vec::new(),
-    };
+    let versions = extensions.get(EXTENSION_SUPPORTED_VERSIONS).map(|data| read_u16_list(data, 1)).transpose()?.unwrap_or_default();
     if !versions.contains(&TLS13) {
         return Err(Error::Protocol(Alert::ProtocolVersion, format!("the client doesn't offer TLS 1.3 (legacy version {legacy_version:#06x})")));
     }
     if compression_methods != [0] {
         return Err(illegal_parameter("compression offered"));
     }
-    let groups = match extensions.get(EXTENSION_SUPPORTED_GROUPS) {
-        Some(data) => read_u16_list(data, 2)?,
-        None => Vec::new(),
-    };
-    let key_shares = match extensions.get(EXTENSION_KEY_SHARE) {
-        Some(data) => read_key_shares(data, &groups)?,
-        None => Vec::new(),
-    };
+    let groups = extensions.get(EXTENSION_SUPPORTED_GROUPS).map(|data| read_u16_list(data, 2)).transpose()?.unwrap_or_default();
+    let key_shares = extensions.get(EXTENSION_KEY_SHARE).map(|data| read_key_shares(data, &groups)).transpose()?.unwrap_or_default();
     let Some(signature_algorithms) = extensions.get(EXTENSION_SIGNATURE_ALGORITHMS) else {
         return Err(Error::protocol(Alert::MissingExtension, "no signature_algorithms"));
     };
     let signature_schemes = read_u16_list(signature_algorithms, 2)?;
     let alpn = extensions.get(EXTENSION_ALPN).map(read_protocol_names).transpose()?;
-    let server_name = match extensions.get(EXTENSION_SERVER_NAME) {
-        Some(data) => read_server_name(data)?,
-        None => None,
-    };
+    let server_name = extensions.get(EXTENSION_SERVER_NAME).map(read_server_name).transpose()?.flatten();
     if extensions.get(EXTENSION_PRE_SHARED_KEY).is_some() && !extensions.is_last(EXTENSION_PRE_SHARED_KEY) {
         return Err(illegal_parameter("pre_shared_key not last"));
     }
@@ -233,9 +221,7 @@ impl<S: Read + Write> TlsStream<S> {
         if !constant_time::equal(&expected, handshake_body(&finished)) {
             return Err(Error::protocol(Alert::DecryptError, "the client's Finished is wrong"));
         }
-        self.check_key_change_boundary()?;
-        self.read_keys = Some(TrafficKeys::new(suite, application_secrets.client.clone()));
-        self.write_keys = Some(TrafficKeys::new(suite, application_secrets.server.clone()));
+        self.change_traffic_keys(suite, &application_secrets.client, &application_secrets.server)?;
         self.is_handshaking = false;
         Ok(())
     }

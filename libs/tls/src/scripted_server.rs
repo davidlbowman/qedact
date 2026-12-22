@@ -1,16 +1,48 @@
 use crate::codec::{handshake_body, handshake_message, Reader};
 use crate::handshake::*;
-use crate::keys::{SigningKey, ECDSA_P256_SHA256};
+use crate::keys::{CertifiedKey, SigningKey, ECDSA_P256_SHA256};
 use crate::pem;
-use crate::record::{APPLICATION_DATA, HANDSHAKE};
-use crate::server::{encrypted_extensions, server_hello, ServerHelloKeyShare};
+use crate::record::{TlsStream, APPLICATION_DATA, HANDSHAKE};
+use crate::server::{encrypted_extensions, server_hello, ServerConfig, ServerHelloKeyShare};
 use crate::suite::{KeySchedule, Suite, TrafficKeys, TLS_AES_128_GCM_SHA256};
+use crate::verify::RootStore;
 use std::io::{Cursor, Read, Write};
+use std::sync::Arc;
 
+pub const ROOT: &str = include_str!("testdata/root.pem");
 pub const CHAIN: &str = include_str!("testdata/chain.pem");
 pub const LEAF_KEY: &str = include_str!("testdata/leaf.key.pem");
+pub const UNIX_TIME_2026_12_21: i64 = 1798243200;
 const MAX_RECORD_PAYLOAD: usize = 1 << 14;
-const RECORD_HEADER_LENGTH: usize = 5;
+pub const RECORD_HEADER_LENGTH: usize = 5;
+
+pub struct ScriptedPeer {
+    sent_by_peer: Cursor<Vec<u8>>,
+    pub written: Vec<u8>,
+}
+
+impl ScriptedPeer {
+    pub fn sending(bytes: Vec<u8>) -> ScriptedPeer {
+        ScriptedPeer { sent_by_peer: Cursor::new(bytes), written: Vec::new() }
+    }
+}
+
+impl Read for ScriptedPeer {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        self.sent_by_peer.read(buffer)
+    }
+}
+
+impl Write for ScriptedPeer {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        self.written.extend_from_slice(data);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
 
 pub struct ReactivePeer<Respond: FnMut(&[u8]) -> Vec<u8>> {
     from_client: Vec<u8>,
@@ -43,6 +75,27 @@ impl<Respond: FnMut(&[u8]) -> Vec<u8>> Write for ReactivePeer<Respond> {
     fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
     }
+}
+
+pub fn roots(bundles: &[&str]) -> Arc<RootStore> {
+    let mut store = RootStore::new();
+    for bundle in bundles {
+        store.add_pem(bundle).unwrap();
+    }
+    Arc::new(store)
+}
+
+pub fn server_config(chain: &str, key: &str) -> ServerConfig {
+    ServerConfig::new(CertifiedKey { chain: pem::certificates(chain).unwrap(), key: SigningKey::from_pem(key).unwrap() })
+}
+
+pub fn client_with_application_keys(sent_by_server: Vec<u8>, read_secret: &[u8], write_secret: &[u8]) -> TlsStream<ScriptedPeer> {
+    let suite = Suite::from_id(TLS_AES_128_GCM_SHA256).unwrap();
+    let mut client = TlsStream::new(ScriptedPeer::sending(sent_by_server), Role::Client);
+    client.is_change_cipher_spec_pending = false;
+    client.change_traffic_keys(suite, read_secret, write_secret).unwrap();
+    client.is_handshaking = false;
+    client
 }
 
 pub struct ClientHelloSeen {
@@ -106,6 +159,8 @@ pub struct FlightEdits<'a> {
     pub before_signing: &'a mut dyn FnMut(&mut Vec<Vec<u8>>),
     pub after_signing: &'a mut dyn FnMut(&mut Vec<Vec<u8>>),
 }
+
+pub fn leave_unchanged(_: &mut Vec<Vec<u8>>) {}
 
 pub fn honest_server_response(from_client: &[u8], edits: FlightEdits) -> Vec<u8> {
     let client_hello = first_client_hello(from_client);

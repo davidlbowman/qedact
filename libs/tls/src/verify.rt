@@ -96,7 +96,6 @@ fn check_may_issue(issuer: &Certificate, certificate_authorities_below: usize) -
     Ok(())
 }
 
-
 #[never_panics]
 pub fn verify_chain<'a>(chain: &'a [Certificate], roots: &'a RootStore, time: i64, purpose: &[u8]) -> Result<Vec<&'a Certificate>, Error> {
     let Some(leaf) = chain.first() else {

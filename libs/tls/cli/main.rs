@@ -23,31 +23,31 @@ const DEFAULT_CA_FILE: &str = "/etc/ssl/certs/ca-certificates.crt";
 const SOCKET_TIMEOUT_SECONDS: u64 = 15;
 const QUIT: &[u8] = b"quit";
 
-fn option(args: &[String], name: &str) -> Option<String> {
-    args.iter().position(|arg| arg == name).and_then(|index| args.get(index + 1).cloned())
+fn option(arguments: &[String], name: &str) -> Option<String> {
+    arguments.iter().position(|argument| argument == name).and_then(|index| arguments.get(index + 1).cloned())
 }
 
-fn repeated_option(args: &[String], name: &str) -> Vec<String> {
-    args.windows(2).filter(|pair| pair[0] == name).map(|pair| pair[1].clone()).collect()
+fn repeated_option(arguments: &[String], name: &str) -> Vec<String> {
+    arguments.windows(2).filter(|pair| pair[0] == name).map(|pair| pair[1].clone()).collect()
 }
 
-fn alpn_protocols(args: &[String]) -> Vec<Vec<u8>> {
-    repeated_option(args, "--alpn").into_iter().map(String::into_bytes).collect()
+fn alpn_protocols(arguments: &[String]) -> Vec<Vec<u8>> {
+    repeated_option(arguments, "--alpn").into_iter().map(String::into_bytes).collect()
 }
 
 fn suite_id(hex_digits: &str) -> u16 {
     u16::from_str_radix(hex_digits, 16).unwrap_or(0)
 }
 
-fn count(args: &[String], default: usize) -> usize {
-    option(args, "--count").and_then(|count| count.parse().ok()).unwrap_or(default)
+fn count(arguments: &[String], default: usize) -> usize {
+    option(arguments, "--count").and_then(|count| count.parse().ok()).unwrap_or(default)
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    let result = match args.get(1).map(String::as_str) {
-        Some("client") => run_client(&args[2..]),
-        Some("server") => run_server(&args[2..]),
+    let arguments: Vec<String> = std::env::args().collect();
+    let result = match arguments.get(1).map(String::as_str) {
+        Some("client") => run_client(&arguments[2..]),
+        Some("server") => run_server(&arguments[2..]),
         Some("bench") => {
             bench();
             Ok(())
@@ -63,31 +63,31 @@ fn main() {
     }
 }
 
-fn client_config(args: &[String]) -> Result<ClientConfig, String> {
-    let ca_file = option(args, "--ca").unwrap_or_else(|| DEFAULT_CA_FILE.to_string());
+fn client_config(arguments: &[String]) -> Result<ClientConfig, String> {
+    let ca_file = option(arguments, "--ca").unwrap_or_else(|| DEFAULT_CA_FILE.to_string());
     let mut config = ClientConfig::new(Arc::new(RootStore::from_pem_file(&ca_file).map_err(|error| error.to_string())?));
-    config.alpn = alpn_protocols(args);
-    if let Some(suite) = option(args, "--suite") {
+    config.alpn = alpn_protocols(arguments);
+    if let Some(suite) = option(arguments, "--suite") {
         config.suites = vec![suite_id(&suite)];
     }
-    match option(args, "--group").as_deref() {
+    match option(arguments, "--group").as_deref() {
         Some("x25519") => config.key_share_groups = vec![X25519],
         Some("p256") => config.key_share_groups = vec![SECP256R1],
         Some("none") => config.key_share_groups = vec![],
         _ => {}
     }
-    if let (Some(chain), Some(key)) = (option(args, "--cert"), option(args, "--key")) {
+    if let (Some(chain), Some(key)) = (option(arguments, "--cert"), option(arguments, "--key")) {
         config.client_certificate = Some(CertifiedKey::from_pem_files(&chain, &key).map_err(|error| error.to_string())?);
     }
     Ok(config)
 }
 
-fn run_client(args: &[String]) -> Result<(), String> {
-    let host = args[0].clone();
-    let port: u16 = args[1].parse().map_err(|_| format!("bad port {}", args[1]))?;
-    let config = client_config(args)?;
-    let server_name = option(args, "--sni").unwrap_or_else(|| host.clone());
-    for _ in 0..count(args, 1) {
+fn run_client(arguments: &[String]) -> Result<(), String> {
+    let host = arguments[0].clone();
+    let port: u16 = arguments[1].parse().map_err(|_| format!("bad port {}", arguments[1]))?;
+    let config = client_config(arguments)?;
+    let server_name = option(arguments, "--sni").unwrap_or_else(|| host.clone());
+    for _ in 0..count(arguments, 1) {
         let socket = TcpStream::connect((host.as_str(), port)).map_err(|error| format!("connect: {error}"))?;
         socket.set_read_timeout(Some(Duration::from_secs(SOCKET_TIMEOUT_SECONDS))).unwrap();
         let started = Instant::now();
@@ -102,9 +102,9 @@ fn run_client(args: &[String]) -> Result<(), String> {
             handshake_time.as_millis(),
             stream.peer_certificates().len()
         );
-        match option(args, "--echo") {
+        match option(arguments, "--echo") {
             Some(text) => echo_once(&mut stream, &text)?,
-            None => fetch(&mut stream, &server_name, &option(args, "--path").unwrap_or_else(|| "/".to_string()))?,
+            None => fetch(&mut stream, &server_name, &option(arguments, "--path").unwrap_or_else(|| "/".to_string()))?,
         }
     }
     Ok(())
@@ -140,17 +140,17 @@ fn fetch(stream: &mut TlsStream<TcpStream>, server_name: &str, path: &str) -> Re
     Ok(())
 }
 
-fn run_server(args: &[String]) -> Result<(), String> {
-    let port: u16 = args[0].parse().map_err(|_| format!("bad port {}", args[0]))?;
-    let mut config = ServerConfig::from_pem_files(&args[1], &args[2]).map_err(|error| error.to_string())?;
-    config.alpn = alpn_protocols(args);
-    if let Some(suite) = option(args, "--suite") {
+fn run_server(arguments: &[String]) -> Result<(), String> {
+    let port: u16 = arguments[0].parse().map_err(|_| format!("bad port {}", arguments[0]))?;
+    let mut config = ServerConfig::from_pem_files(&arguments[1], &arguments[2]).map_err(|error| error.to_string())?;
+    config.alpn = alpn_protocols(arguments);
+    if let Some(suite) = option(arguments, "--suite") {
         config.suites = vec![suite_id(&suite)];
     }
     let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|error| error.to_string())?;
     eprintln!("listening on {port}");
     let mut served = 0;
-    while served < count(args, usize::MAX) {
+    while served < count(arguments, usize::MAX) {
         let Ok((socket, _)) = listener.accept() else { continue };
         served += 1;
         socket.set_read_timeout(Some(Duration::from_secs(SOCKET_TIMEOUT_SECONDS))).unwrap();

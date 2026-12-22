@@ -105,7 +105,7 @@ pub struct TrafficKeys {
     pub suite: Suite,
     pub secret: Vec<u8>,
     pub aead: Aead,
-    pub iv: [u8; NONCE_LENGTH],
+    pub initialization_vector: [u8; NONCE_LENGTH],
     pub sequence: u64,
 }
 
@@ -113,7 +113,7 @@ impl Drop for TrafficKeys {
     #[never_panics]
     fn drop(&mut self) {
         wipe(&mut self.secret);
-        wipe(&mut self.iv);
+        wipe(&mut self.initialization_vector);
     }
 }
 
@@ -121,8 +121,8 @@ impl TrafficKeys {
     #[never_panics]
     pub fn new(suite: Suite, secret: Vec<u8>) -> TrafficKeys {
         let key = expand_label(suite.hash, &secret, b"key", b"", suite.key_length);
-        let iv = expand_label(suite.hash, &secret, b"iv", b"", NONCE_LENGTH).try_into().expect("the IV is expanded to its length");
-        TrafficKeys { aead: Aead::new(&suite, &key), suite, secret, iv, sequence: 0 }
+        let initialization_vector = expand_label(suite.hash, &secret, b"iv", b"", NONCE_LENGTH).try_into().expect("the IV is expanded to its length");
+        TrafficKeys { aead: Aead::new(&suite, &key), suite, secret, initialization_vector, sequence: 0 }
     }
 
     #[never_panics]
@@ -133,10 +133,10 @@ impl TrafficKeys {
 
     #[never_panics]
     pub fn nonce(&self) -> [u8; NONCE_LENGTH] {
-        let mut nonce = self.iv;
+        let mut nonce = self.initialization_vector;
         let sequence = self.sequence.to_be_bytes();
-        for i in 0..sequence.len() {
-            nonce[NONCE_LENGTH - sequence.len() + i] ^= sequence[i];
+        for index in 0..sequence.len() {
+            nonce[NONCE_LENGTH - sequence.len() + index] ^= sequence[index];
         }
         nonce
     }

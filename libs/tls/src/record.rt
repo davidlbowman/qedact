@@ -70,11 +70,6 @@ impl SplitWriter {
         self.keys = self.keys.as_ref().map(TrafficKeys::next_generation);
         Ok(())
     }
-
-    #[never_panics]
-    fn is_due_for_key_update(&self) -> bool {
-        is_due_for_key_update(self.keys.as_ref())
-    }
 }
 
 #[never_panics]
@@ -320,6 +315,14 @@ impl<S: Read + Write> TlsStream<S> {
     }
 
     #[never_panics]
+    pub(crate) fn change_traffic_keys(&mut self, suite: Suite, read_secret: &[u8], write_secret: &[u8]) -> Result<(), Error> {
+        self.check_key_change_boundary()?;
+        self.read_keys = Some(TrafficKeys::new(suite, read_secret.to_vec()));
+        self.write_keys = Some(TrafficKeys::new(suite, write_secret.to_vec()));
+        Ok(())
+    }
+
+    #[never_panics]
     pub(crate) fn send_compatibility_change_cipher_spec(&mut self) -> Result<(), Error> {
         self.is_change_cipher_spec_pending = false;
         self.transport.write_all(&COMPATIBILITY_CHANGE_CIPHER_SPEC)?;
@@ -545,7 +548,7 @@ impl TlsWriter {
 impl Write for TlsWriter {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
         let mut writer = self.shared.lock().unwrap();
-        if writer.is_due_for_key_update() {
+        if is_due_for_key_update(writer.keys.as_ref()) {
             writer.send_key_update(false)?;
         }
         writer.send(APPLICATION_DATA, data)?;
