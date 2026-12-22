@@ -20,7 +20,8 @@ pub fn multiply_tile(rows: [&[f32]; TILE_ROWS], panel: &[f32], start: &[f32]) ->
     let [row0, row1, row2, row3, row4, row5] = rows.map(|row| &row[..inputs]);
     let [mut sums0, mut sums1, mut sums2, mut sums3, mut sums4, mut sums5] = [panel_row(start); TILE_ROWS];
     for input in 0..inputs {
-        let weights = panel_row(&panel[input * PANEL_WIDTH..(input + 1) * PANEL_WIDTH]);
+        let first_weight = input * PANEL_WIDTH;
+        let weights = panel_row(&panel[first_weight..first_weight + PANEL_WIDTH]);
         sums0 = add_scaled(sums0, row0[input], weights);
         sums1 = add_scaled(sums1, row1[input], weights);
         sums2 = add_scaled(sums2, row2[input], weights);

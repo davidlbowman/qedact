@@ -93,7 +93,7 @@ impl Linear {
             for tile_start in (0..row_count).step_by(TILE_ROWS) {
                 let row = |row: usize| if row < row_count { &input[row * inputs..(row + 1) * inputs] } else { &zeros[..] };
                 let products = multiply_tile(std::array::from_fn(|offset| row(tile_start + offset)), panel, bias);
-                for (row, product) in (tile_start..row_count).zip(products) {
+                for (row, product) in (tile_start..row_count).zip(&products) {
                     let start = row * self.outputs + first_column;
                     output[start..start + columns].copy_from_slice(&product[..columns]);
                 }
@@ -113,17 +113,39 @@ impl Linear {
         let weights_of = |column: usize| &self.int16_weights[column * inputs..(column + 1) * inputs];
         for panel_start in (0..self.outputs).step_by(PANEL_WIDTH) {
             let panel_end = self.outputs.min(panel_start + PANEL_WIDTH);
-            for tile_start in (0..row_count).step_by(INT16_TILE_ROWS) {
-                let tile = std::array::from_fn(|offset| rounded_row(tile_start + offset));
-                for first_column in (panel_start..panel_end).step_by(INT16_TILE_COLUMNS) {
-                    let sums = exact_int16_sums(tile, std::array::from_fn(|offset| weights_of(first_column + offset)));
-                    for (row, row_sums) in (tile_start..row_count).zip(sums) {
-                        for (column, sum) in (first_column..self.outputs).zip(row_sums) {
-                            let scale = row_scales[row] * self.int16_weight_scales[column];
-                            output[row * self.outputs + column] = sum as f32 * scale + self.padded_bias[column];
+            let mut tile_start = 0;
+            while tile_start < row_count {
+                let tile = [rounded_row(tile_start), rounded_row(tile_start + 1), rounded_row(tile_start + 2), rounded_row(tile_start + 3)];
+                let mut first_column = panel_start;
+                while first_column < panel_end {
+                    let (left_weights, right_weights) = (weights_of(first_column), weights_of(first_column + 1));
+                    let mut sums = [0i64; INT16_TILE_ROWS * INT16_TILE_COLUMNS];
+                    let mut chunk_start = 0;
+                    while chunk_start < inputs {
+                        let chunk = chunk_start..inputs.min(chunk_start + INPUTS_PER_EXACT_I32_SUM);
+                        let chunk_sums = int16_tile(
+                            [&tile[0][chunk.clone()], &tile[1][chunk.clone()], &tile[2][chunk.clone()], &tile[3][chunk.clone()]],
+                            &left_weights[chunk.clone()],
+                            &right_weights[chunk.clone()],
+                        );
+                        for (total, chunk_sum) in sums.iter_mut().zip(chunk_sums) {
+                            *total += chunk_sum as i64;
+                        }
+                        chunk_start = chunk.end;
+                    }
+                    for row in 0..INT16_TILE_ROWS.min(row_count - tile_start) {
+                        for offset in 0..INT16_TILE_COLUMNS {
+                            let column = first_column + offset;
+                            if column < self.outputs {
+                                let scale = row_scales[tile_start + row] * self.int16_weight_scales[column];
+                                let value = sums[row * INT16_TILE_COLUMNS + offset] as f32 * scale + self.padded_bias[column];
+                                output[(tile_start + row) * self.outputs + column] = value;
+                            }
                         }
                     }
+                    first_column += INT16_TILE_COLUMNS;
                 }
+                tile_start += INT16_TILE_ROWS;
             }
         }
     }
@@ -146,32 +168,25 @@ fn round_row_to_int16(row: &[f32], rounded: &mut [i16]) -> f32 {
     largest / LARGEST_ROUNDED_INPUT
 }
 
-fn exact_int16_sums(rows: [&[i16]; INT16_TILE_ROWS], weights: [&[i16]; INT16_TILE_COLUMNS]) -> [[i64; INT16_TILE_COLUMNS]; INT16_TILE_ROWS] {
+fn int16_tile(rows: [&[i16]; INT16_TILE_ROWS], left_weights: &[i16], right_weights: &[i16]) -> [i32; INT16_TILE_ROWS * INT16_TILE_COLUMNS] {
     let inputs = rows[0].len();
-    let mut totals = [[0i64; INT16_TILE_COLUMNS]; INT16_TILE_ROWS];
-    for chunk_start in (0..inputs).step_by(INPUTS_PER_EXACT_I32_SUM) {
-        let chunk = chunk_start..inputs.min(chunk_start + INPUTS_PER_EXACT_I32_SUM);
-        let sums = int16_tile(rows.map(|row| &row[chunk.clone()]), weights.map(|weights| &weights[chunk.clone()]));
-        for (total, sum) in totals.as_flattened_mut().iter_mut().zip(sums.as_flattened()) {
-            *total += *sum as i64;
-        }
-    }
-    totals
-}
-
-fn int16_tile(rows: [&[i16]; INT16_TILE_ROWS], weights: [&[i16]; INT16_TILE_COLUMNS]) -> [[i32; INT16_TILE_COLUMNS]; INT16_TILE_ROWS] {
-    let inputs = rows[0].len();
-    let (rows, weights) = (rows.map(|row| &row[..inputs]), weights.map(|weights| &weights[..inputs]));
-    let mut sums = [[0i32; INT16_TILE_COLUMNS]; INT16_TILE_ROWS];
+    let [row0, row1, row2, row3] = rows.map(|row| &row[..inputs]);
+    let (left_weights, right_weights) = (&left_weights[..inputs], &right_weights[..inputs]);
+    let (mut left0, mut left1, mut left2, mut left3) = (0i32, 0i32, 0i32, 0i32);
+    let (mut right0, mut right1, mut right2, mut right3) = (0i32, 0i32, 0i32, 0i32);
     for input in 0..inputs {
-        for row in 0..INT16_TILE_ROWS {
-            for column in 0..INT16_TILE_COLUMNS {
-                let product = (rows[row][input] as i32).wrapping_mul(weights[column][input] as i32);
-                sums[row][column] = sums[row][column].wrapping_add(product);
-            }
-        }
+        let (left_weight, right_weight) = (left_weights[input] as i32, right_weights[input] as i32);
+        let (value0, value1, value2, value3) = (row0[input] as i32, row1[input] as i32, row2[input] as i32, row3[input] as i32);
+        left0 = left0.wrapping_add(value0.wrapping_mul(left_weight));
+        right0 = right0.wrapping_add(value0.wrapping_mul(right_weight));
+        left1 = left1.wrapping_add(value1.wrapping_mul(left_weight));
+        right1 = right1.wrapping_add(value1.wrapping_mul(right_weight));
+        left2 = left2.wrapping_add(value2.wrapping_mul(left_weight));
+        right2 = right2.wrapping_add(value2.wrapping_mul(right_weight));
+        left3 = left3.wrapping_add(value3.wrapping_mul(left_weight));
+        right3 = right3.wrapping_add(value3.wrapping_mul(right_weight));
     }
-    sums
+    [left0, right0, left1, right1, left2, right2, left3, right3]
 }
 
 #[cfg(test)]
