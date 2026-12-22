@@ -1,10 +1,8 @@
 # Detection
 
-**Two BERT NER models** find names, places and dates in free text. Each one catches names the other misses.
-- [Stanford's clinical de-identification model](https://huggingface.co/StanfordAIMI/stanford-deidentifier-base) was trained on radiology reports. It's the one Presidio's own config recommends.
-- A multilingual model fine-tuned on telemetry: [`Davlan/bert-base-multilingual-cased-ner-hrl`](https://huggingface.co/Davlan/bert-base-multilingual-cased-ner-hrl), multilingual BERT trained on news in ten languages, which `tools/train` fine-tunes on synthetic logs. It reads names in scripts that the English vocabularies can't spell; see [the telemetry model](detection.md#the-telemetry-model).
+**A name model** finds names, places, organizations, dates, record numbers and phones in free text. It's a six-layer multilingual BERT that `tools/train` makes from a public one, so it reads names in any script; see [the telemetry model](detection.md#the-telemetry-model). The policy can list other models, and more than one.
 
-`detect/ner` runs them. It has the WordPiece tokenizer, the encoder on AVX2, Hugging Face's aggregation, and the spaCy token boundaries Presidio uses.
+`detect/ner` runs it. It has the WordPiece tokenizer, the encoder on AVX2, Hugging Face's aggregation, and the spaCy token boundaries Presidio uses.
 - On 394 test texts its tokens match transformers exactly. At full precision (`f32`), its scores are within 1e-5.
 - By default its dense layers use 16-bit integers, which is faster. Entities still match transformers on 98.7% of the texts, and the evaluation's leak rate is unchanged.
 - A log line takes about 3 ms of model time in a batch of 32.
@@ -73,53 +71,53 @@ Context words raise scores, as Presidio's enhancer does. The port was compared w
 
 ## The telemetry model
 
-qedact used to run Stanford's model with `dslim/bert-base-NER`, and both have English vocabularies. A name in another script is mostly unknown tokens to them, so it leaked: 65.7% of the test set's 67. Before fine-tuning, the share of unknown word pieces in the dev set's non-Latin names was:
+**One small model replaced two large ones.** qedact used to run every text through two 12-layer models: Stanford's clinical de-identification model, and [`Davlan/bert-base-multilingual-cased-ner-hrl`](https://huggingface.co/Davlan/bert-base-multilingual-cased-ner-hrl) fine-tuned on telemetry. The default is now one model with half the layers, which does about a quarter of the work.
 
-| Script | Stanford's vocabulary | dslim's |
-|---|---:|---:|
-| Arabic, Devanagari | 100% | 0% |
-| Hebrew | 100% | 13% |
-| Chinese | 90% | 70% |
-| Japanese | 50% | 50% |
-| Cyrillic | 20% | 0% |
-| Korean, Thai | 100% | 100% |
-
-[`Davlan/bert-base-multilingual-cased-ner-hrl`](https://huggingface.co/Davlan/bert-base-multilingual-cased-ner-hrl) is multilingual BERT, with a 119,547-piece vocabulary covering 104 languages, trained for NER on news in ten languages. It's a WordPiece BERT, so `detect/ner` runs it as it is. Used as it comes, in place of dslim's model, it cut the test leak rate from 5.0% to 3.1%, but Thai names still leaked, and it calls code words names. So qedact fine-tunes it on telemetry.
+It starts as layers 0, 2, 4, 6, 8 and 10 of the Davlan model, multilingual BERT trained for NER on news in ten languages. Its vocabulary has 119,547 pieces and covers 104 languages, where an English vocabulary turns most names in other scripts into unknown tokens. It says `PER`, `LOC`, `ORG`, `DATE` (birth and care dates; event timestamps are nothing), `ID` and `PHONE`.
 
 **Training is Rattle too.** `tools/train` has:
 - the backward pass of every layer: embeddings, LayerNorm, attention, GELU, the dense layers, and the classifier with cross-entropy;
 - AdamW with linear warmup and decay, gradient clipping and f32 master weights;
-- frozen layers, checkpoints that a run resumes from, and safetensors that `detect/ner` loads and runs in int16 like any other model.
+- steps split into eight shards, so that the weights come out bit for bit the same at any number of threads;
+- checkpoints that a run resumes from, and safetensors that `detect/ner` loads and runs in int16 like any other model.
 
 Its tests check every tensor's gradient against finite differences, and that its forward pass gives what `detect/ner` infers.
 
-**The training data is synthetic and disjoint from the evaluation.** `tools/trainset` writes 40,000 labeled telemetry lines with its own templates, names and places. A third of them are negatives: code identifiers, stack frames, enum states, SQL, drug names, eponyms, fonts and brands. Names come in fourteen non-Latin scripts and as Latin names with accents, lowercase and upper-case forms, lone surnames and given names, initials, family-name-first order, and usernames made from names.
-- Labels: `PER`, `LOC` and `ORG`, and `DATE` for birth and care dates, with B-/I- tags. Event timestamps are labeled as nothing.
-- Its tests check three things:
-  - no name or place word it labels is in `tools/eval`'s name lists or the demo's, matching words as written and with accents folded;
-  - no fragment of three words or more from `tools/eval`'s templates appears in its templates;
-  - none of its decoy terms appears in an eval template.
+**The training text is synthetic and disjoint from the evaluation.** `tools/trainset` writes two kinds:
+- 90,000 texts it labels itself: log lines, clinical notes, chat questions, tool results and joined records, from its own templates, names and places. A third have nothing to find: code identifiers, stack frames, enum states, SQL, drug names, fonts and brands. Names come in fourteen non-Latin scripts and as Latin names with accents, lowercase and upper-case forms, lone surnames and given names, initials, family-name-first order, and usernames.
+- 15,000 texts made of random words from Stanford's vocabulary, to teach what isn't a name. `label_with_teachers` labels them: nothing where Stanford's model finds nothing, an entity where the Davlan model agrees on it, and "ignore" where they differ.
 
-**Method.** One epoch: 571 steps of about 2,048 tokens. The embeddings and the lowest 6 of the 12 layers are frozen, so 42.5 million parameters are trained.
-- AdamW: peak learning rate 3e-5, 10% warmup, then linear decay to 0; weight decay 0.01 on weights but not biases or norms; gradients clipped to norm 1.0; seed 1.
-- On 4 cores it reads about 770 tokens/s, and takes 30 minutes.
-- Training loss falls from 0.71 at step 20 to under 0.005 by step 240.
+Its tests check that:
+- no name or place word it labels is in `tools/eval`'s name lists or the demo's;
+- no fragment of three words or more from `tools/eval`'s templates appears in its templates;
+- none of its decoy names appears in text the evaluation generates, and the vocabulary texts use no word the evaluation uses.
+
+**Method.** Two runs from the same start, one on the first kind of text and one on both, each stopped at step 450 of a one-epoch schedule, at about 4,096 tokens a step. The shipped weights are the mean of the two runs' weights, which did better on dev than either run alone.
+- AdamW: peak learning rate 5e-5, 10% warmup, then linear decay; weight decay 0.01 on weights but not biases or norms; gradients clipped to norm 1.0; seed 1.
+- In the policy, `find_above = 0.03` reports a word once any one label reaches 3%, because a missed name costs more than a false alarm, and `low_scores` holds `ID` below the rules, so that a claim number is called one and not just an id. Both were chosen on dev.
 
 To reproduce it:
 
 ```sh
-./scripts/train-model.sh    # fetches the base model if needed; TRAIN_THREADS (4)
+./scripts/train-model.sh    # fetches the public models if needed; TRAIN_THREADS (4)
 ```
 
 The script prints whether the model it made is bit for bit the one measured here. It resumes from its last checkpoint if stopped.
 
-**Results.** On the held-out test set, with every text read by the models, on four cores:
+**Results.** The two-model setup against the default, under the same rules. "Held-out" is a set with names used nowhere else, which the training text leaves out. It was scored once, after every setting was final.
 
-| Models | Leak | Of names | Non-Latin names | False alarms per 1,000 | Texts/s |
+| Set | Values | Leak, two models | Leak, default | False alarms per 1,000, two models | Default |
 |---|---:|---:|---:|---:|---:|
-| Stanford + dslim, before | 5.0% | 6.9% | 65.7% | 296 | 55.6 |
-| Stanford + multilingual, as it comes | 3.1% | 2.8% | 10.4% | 282 | 55.4 |
-| Stanford + multilingual fine-tuned, **the default** | **1.9%** (0.9% now) | **0.5%** | **0%** | 297 (205 now) | 54.2 |
-| multilingual fine-tuned alone | 5.6% | 4.4% | 1.5% | 134 | 106.9 |
+| held-out telemetry | 4,689 | 1.5% | **0.6%** | 210 | 204 |
+| held-out prompts | 4,235 | 0.7% | **0.7%** | 105 | 118 |
+| held-out attributes | 544 | 0.6% | **0.6%** | 77 | 43 |
+| held-out tool definitions | 473 | 3.6% | **3.2%** | 195 | 127 |
+| test telemetry | 2,341 | 0.9% | **0.6%** | 205 | 192 |
+| test prompts | 2,465 | 1.0% | **0.8%** | 106 | 137 |
+| test attributes | 421 | 0.7% | **0.5%** | 74 | 48 |
+| test tool definitions | 374 | 2.9% | **2.1%** | 162 | 119 |
 
-The fine-tuned model alone is twice as fast, with half the false alarms, but it leaks more names, dates, phones and record numbers than the pair: Stanford's clinical model catches those. To use it, drop Stanford's `[[detect.models]]` entry from the policy. It was tuned only on dev: the hard negatives were added after dev showed it calling code words names. The test split was run once, to report.
+- **Names:** on the four held-out sets the two models leaked 22 of 4,508 and the default leaks 10. On the four test sets each leaks 7 of 2,564: the default misses two more in telemetry and two fewer in prompts. Neither leaks a name in a non-Latin script.
+- **Worse than before:** clinical notes pasted into prompts get about three times the false alarms (192 per 1,000 against 60 on held-out), and dates in telemetry leak a little more (4 of 573 against 2 on held-out).
+- **Speed:** 224 texts/s on four cores against 55, and about a quarter of the added time on a new prompt.
+- An earlier version of this model was scored on test twice, and missed 1.6% of telemetry names there. It was retrained on more names that are also English words, short surnames, names with apostrophes and names standing alone, chosen from what dev missed.

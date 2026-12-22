@@ -28,7 +28,7 @@ help:
 	@echo "make leakcheck-clickhouse  synthetic rows through the ClickHouse adapter into a throwaway ClickHouse, then a search of it for their PHI"
 	@echo "make bench-prompts      the latency the prompt adapter adds, by prompt size, against mock-llm on this machine"
 	@echo "make compare      run the other detectors on the same corpus (scripts/compare.sh)"
-	@echo "make models       fetch the models; make train fine-tunes the telemetry model"
+	@echo "make models       fetch the models; make train makes the default model from them"
 
 demo:
 	$(NICE) ./scripts/demo.sh

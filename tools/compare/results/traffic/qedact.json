@@ -1,7 +1,7 @@
 {
   "system": "qedact",
-  "texts": 6338,
+  "texts": 6414,
   "cores": 4,
-  "texts_per_second": 447,
-  "texts_per_second_per_core": 111.75
+  "texts_per_second": 2279,
+  "texts_per_second_per_core": 569.75
 }

@@ -8,7 +8,7 @@ You need Docker, Bazel (`bazelisk`), and the Rattle compiler, built once by `scr
 
 ```sh
 ./scripts/fetch-models.sh         # the models, about 1.5 GB, checked by sha256
-./scripts/train-model.sh          # fine-tune the multilingual one on telemetry: half an hour on 4 cores
+./scripts/train-model.sh          # make the default model from them: about 40 minutes with TRAIN_THREADS=16
 ./scripts/build.sh                # build and prove everything, then the image
 docker compose up -d              # Grafana at http://localhost:3000
 ./scripts/leakcheck.sh            # one run through qedact, then a search for its PHI
