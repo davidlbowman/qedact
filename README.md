@@ -162,6 +162,28 @@ The weak spots are:
 
 Run `bazel run //demo/eval:eval -- --policy … --compare demo/eval/baseline-test.json` to see what a change does.
 
+### How it compares
+
+`scripts/compare.sh` runs other detectors over the same held-out texts on the same four cores, and scores each with the same scorer. The method, every number and the caveats are in [demo/compare](demo/compare/README.md).
+
+| On the held-out test set, four cores | Leak | False alarms per 1,000 | Texts/s |
+|---|---:|---:|---:|
+| qedact | **5.0%** | 296 | 55.0 |
+| qedact strict | **0.3%** | 2,974 | 54.4 |
+| Presidio 2.2 with qedact's two models | 11.9% | 617 | 14.6 |
+| Presidio 2.2 defaults (spaCy), batched | 31.4% | 688 | 456.7 |
+| Philter 1.0.3 | 19.1% | 903 | 200.8 |
+| GLiNER multi-PII | 24.2% | 241 | 7.2 |
+| scrubadub 2.0.1 | 53.8% | 240 | 265.4 |
+| OTel Collector `redaction` processor | 91.2% | 4 | 42,516 |
+
+- **Speed with the same models as Presidio.** When every text goes through the models, qedact is 3.8× faster than Presidio running them. On realistic telemetry, once it has seen some traffic, it is 184× faster: 3,353 texts/s against 18.2.
+- **Against Presidio's defaults.** spaCy reads a text 8× faster than qedact's two BERT models, but leaks six times as much.
+- **Where others do better:**
+  - GLiNER's multilingual model finds names in non-Latin scripts that qedact misses: 6% leak against 66%.
+  - Philter catches more of the record numbers that have no key beside them.
+- **The corpus is our own.** qedact's rules were tuned on its dev split, and the others ran untuned.
+
 ### What is proved
 
 Rattle checks proofs as part of the build, so a build that succeeds has proved these:
@@ -526,12 +548,13 @@ demo/            the test harness
   synth/           the synthetic patients both of those share, and OTLP value builders
   eval/            a labeled, held-out corpus and scorer: leak rate, false alarms
   loadtest/        realistic traffic, against the engine or a running qedact
+  compare/         Presidio, Philter, scrubadub, GLiNER and the Collector on the same corpus
   random/          the seeded SplitMix64 every demo tool draws from
   cli/             flag parsing, settings and failure for the demo tools
 deploy/grafana/  the dashboard, and the alert routed by owning team
 deploy/helm/     the Helm chart, as a gateway or a sidecar
 deploy/demo/     the demo's CODEOWNERS
-scripts/         build, fetch the models, run the leak check, build Rattle
+scripts/         build, fetch the models, run the leak check and the comparison, build Rattle
 compose.yaml     the demo stack
 third_party/rattle/   the Rattle compiler, a submodule
 editors/         Rattle support for Neovim (scripts/install-nvim.sh)

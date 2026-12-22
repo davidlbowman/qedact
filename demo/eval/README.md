@@ -30,6 +30,7 @@ NER_THREADS=8 ./bazel-bin/demo/eval/eval --read-all \
 | `--show-misses N` | prints N sample leaks and N false alarms, with the span marked `⟦…⟧` and the hits nearby |
 | `--read-all` | turns off the engine's shortcuts past the name models, the template cache and the gate, so the models read every text |
 | `--warmup FILE` | runs another corpus through the detector first, unscored, so the gate has seen traffic |
+| `--spans FILE` | scores another system's detections recorded in FILE instead of running qedact: JSON lines, the first naming the system and its texts_per_second, then one per text with its id and hits (byte offsets, entity, score); `demo/compare` writes these |
 
 - **Tune on dev, report on test.** Use `corpus/dev.jsonl` while changing detection, and `test.jsonl` to decide.
 - **Leave the cache off.** The detector runs with no cache, so throughput is the detector's own.
