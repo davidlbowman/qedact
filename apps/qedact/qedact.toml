@@ -61,5 +61,6 @@ entities = ["EMAIL_ADDRESS", "US_SSN", "PHONE_NUMBER", "CREDIT_CARD", "IP_ADDRES
 [[detect.models]]
 name = "multilingual-bert-ner-compact"
 path = "multilingual-bert-ner-compact"
-find_above = 0.05
+find_above = 0.02
+low_scores = { ID = 0.8 }
 labels = { PER = "PERSON", LOC = "LOCATION", ORG = "ORGANIZATION", DATE = "DATE_TIME", ID = "ID", PHONE = "PHONE_NUMBER" }
