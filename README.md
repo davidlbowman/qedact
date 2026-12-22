@@ -35,13 +35,13 @@ Leaks are the sensitive values that got through. Each test set is labeled, made 
 
 | | Leaked | False alarms per 1,000 texts |
 |---|---:|---:|
-| **QEDact, telemetry** | **1.9%** | **207** |
+| **QEDact, telemetry** | **1.1%** | **207** |
 | QEDact, telemetry, strict mode | 0.3% | 2,938 |
 | Presidio 2.2 with BERT models, telemetry | 11.9% | 617 |
 | OTel Collector `redaction` processor, telemetry | 91.2% | 4 |
-| **QEDact, AI prompts** | **1.7%** | **104** |
+| **QEDact, AI prompts** | **1.0%** | **105** |
 
-- **Weakest spot:** record numbers with nothing nearby to say what they are. About one in five gets through.
+- **Weakest spots, in telemetry:** insurance member IDs (8% leak) and record numbers in unusual formats (5%). If you know your formats, [add them to the policy](docs/custom-data-types.md).
 - **Speed:** with every text read by the models, it's 3.8 times faster than Presidio with BERT models on the same four cores. Telemetry repeats itself, so in practice most of it is much faster. A new prompt adds about 30 ms at 200 bytes, 0.2 s at 2 KB and 1.6 s at 20 KB ([measured on 24 cores](docs/adapters/openrouter.md#what-it-costs)); text it has already seen adds about a millisecond.
 - **Method and caveats:** [evaluation](docs/evaluation.md) and [comparison](docs/comparison.md).
 

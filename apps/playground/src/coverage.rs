@@ -49,21 +49,21 @@ pub fn describe(models: &[Model]) -> Coverage {
         (
             "full",
             "The full default set is loaded: pattern rules and both language models.",
-            "On our synthetic test set, 1.9% of sensitive values still leaked, with 207 false alarms per 1,000 texts.",
+            "On our synthetic test set, 1.1% of sensitive values still leaked, with 207 false alarms per 1,000 texts.",
             None,
         )
     } else if has(CLINICAL) && has(UNTUNED) {
         (
             "untuned",
             "Pattern rules and two language models, one of them not yet tuned.",
-            "On our synthetic test set this setup leaked 3.1% of sensitive values, and 10.4% of names in non-Latin scripts. The default, with the tuned model, leaked 1.9% and none.",
+            "On our synthetic test set this setup leaked 3.1% of sensitive values, and 10.4% of names in non-Latin scripts. The default, with the tuned model, leaked 1.1% and none.",
             Some(TRAIN),
         )
     } else {
         (
             "partial",
             "Pattern rules and only some of the default language models.",
-            "Expect more missed names, places and dates than with qedact's default, which leaked 1.9% of sensitive values on our synthetic test set.",
+            "Expect more missed names, places and dates than with qedact's default, which leaked 1.1% of sensitive values on our synthetic test set.",
             Some(FETCH_AND_TRAIN),
         )
     };

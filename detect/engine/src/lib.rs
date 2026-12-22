@@ -6,6 +6,7 @@ mod log_templates;
 mod machine_names;
 mod policy;
 mod recency;
+mod record_numbers;
 mod settings_values;
 mod slot_evidence;
 mod template;

@@ -13,6 +13,19 @@ pub fn medical_record_number() -> Recognizer {
     )
 }
 
+pub fn lettered_or_hyphenated_record_number() -> Recognizer {
+    Recognizer::new(
+        "RecordNumberRecognizer",
+        "MEDICAL_RECORD_NUMBER",
+        vec![
+            Pattern::new(r"\b(?-i:[A-Z]{1,3})-?\d{6,10}\b", 0.1, Prerequisite::AnyDigit),
+            Pattern::new(r"\b(?!(?:19|20)\d\d-(?:19|20)\d\d\b)(?:(?-i:[A-Z])\d{2,3}|\d{3,4})-\d{4,6}\b(?!-\d)", 0.1, Prerequisite::AnyDigit),
+        ],
+        &["mrn", "patient", "record", "chart"],
+        Check::None,
+    )
+}
+
 pub fn us_zip_code() -> Recognizer {
     Recognizer::new(
         "UsZipRecognizer",

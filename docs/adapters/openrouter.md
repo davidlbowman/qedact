@@ -107,11 +107,11 @@ The Grafana dashboard has a row for them. Logs give counts, outcomes and timings
 
 | | |
 |---|---|
-| leak rate | 1.7% of values not fully covered (1.2% missed, 0.5% partly) |
-| false alarms | 104 per 1000 texts (241 with every UUID redacted and machine names guessed at) |
+| leak rate | 1.0% of values not fully covered (0.7% missed, 0.3% partly) |
+| false alarms | 105 per 1000 texts (241 with every UUID redacted and machine names guessed at) |
 | tool results | 0.0% leak, 125 false alarms per 1000 |
-| tool definitions, schemas, metadata | 5.1% leak, 161 false alarms per 1000, on `corpus/tools-test.jsonl` |
-| what leaks | MRNs with no label beside them, as `Progress note for … (8373814)`; datetimes at the start of a line, read as log timestamps |
+| tool definitions, schemas, metadata | 2.9% leak, 161 false alarms per 1000, on `corpus/tools-test.jsonl` |
+| what leaks | datetimes at the start of a line, read as log timestamps |
 
 `make eval-prompts` compares against `baseline-prompts-test.json`, and `make eval-tools` does the same for tool definitions, metadata and machine-written tool results.
 
