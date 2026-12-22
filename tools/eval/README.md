@@ -30,7 +30,7 @@ NER_THREADS=8 ./bazel-bin/tools/eval/eval --read-all \
 | `--show-misses N` | prints N sample leaks and N false alarms, with the span marked `⟦…⟧` and the hits nearby |
 | `--read-all` | turns off the engine's shortcuts past the name models, the template cache and the gate, so the models read every text |
 | `--warmup FILE` | runs another corpus through the detector first, unscored, so the gate has seen traffic |
-| `--sample N` | scores only N texts spread evenly through the corpus, the same ones every run, for a fast signal (`make eval-quick` scores 200 of test) |
+| `--sample N` | scores only N texts spread evenly through the corpus, the same ones every run, for a fast signal (`make eval-quick` scores 200 of dev) |
 | `--spans FILE` | scores another system's detections recorded in FILE instead of running qedact: JSON lines, the first naming the system and its texts_per_second, then one per text with its id and hits (byte offsets, entity, score); `tools/compare` writes these |
 
 - **Tune on dev, report on test.** Use `corpus/dev.jsonl` while changing detection, and `test.jsonl` to decide.
@@ -78,7 +78,7 @@ Offsets are bytes. A span may also have `"optional":true`. An item may also say 
 
 `bazel run //tools/eval:make_corpus` writes them all from fixed seeds. `--check` verifies that the committed files are what the seeds give.
 
-`make_corpus --stream dev|test --texts N --out FILE` writes a stream instead: N texts of one split's templates from their own seed, shuffled, so each template comes back many times with new values, as telemetry does. Run `eval` on it without `--read-all` to measure what the detector learns from repetition. Score with the shipped policy, then with `[detect.slots] enabled = false` added to a copy of it, to see what template slots add. On the test stream, slots take the leak rate from 0.6% to 0.4%, with false alarms at 214 and 216 per 1000 texts; strict mode leaks 0.1%.
+`make_corpus --stream dev|test --texts N --out FILE` writes a stream instead: N texts of one split's templates from their own seed, shuffled, so each template comes back many times with new values, as telemetry does. Run `eval` on it without `--read-all` to measure what the detector learns from repetition. Score with the shipped policy, then with `[detect.slots] enabled = false` added to a copy of it, to see what template slots add. On the test stream, slots take the leak rate from 0.6% to 0.4%, with false alarms at 160 and 161 per 1000 texts; strict mode leaks 0.1%.
 - The generator is `src/corpus.rs`, with templates in `src/templates.rs` and the lists in `src/names.rs`. `src/filler.rs` fills a template's slots, and `src/identifiers.rs` and `src/dates.rs` make the numbers and dates in them.
 - Labels come from filling slots, so they are exact by construction.
 - **Test holds out some templates and formats.** Every fourth template of each category, and every fourth format of each value, is used only in test. Examples of held-out formats are `07.03.84`, `+1 212 555 0147` and `MRN0048213`. So tuning on dev isn't tuning on test.
@@ -177,20 +177,18 @@ These numbers are for the shipped policy and its one model, the six-layer multil
 | of them `DATE_TIME` | 23.5 | 14.0 |
 | negative texts with a hit | 23.6% | 20.0% |
 | the same, not counting `DATE_TIME` | 17.5% | 16.7% |
-| throughput, `NER_THREADS=4` on four pinned cores | 226 texts/s | |
+| throughput, `NER_THREADS=4` on four pinned cores | 229 texts/s | |
 
-With the two 12-layer models shipped before, test leaked 0.9% with 204.5 false alarms per 1000 texts, at 54 texts/s.
+The other test sets:
 
-The other test sets, with the two models and with the default, each under its own release's rules:
-
-| Test set | Leak, two models | Leak, default | False alarms per 1000, two models | Default |
-|---|---:|---:|---:|---:|
-| `test` | 0.9% | 0.6% | 204.5 | 155.5 |
-| `prompts-test` | 1.0% | 0.3% | 105.8 | 26.7 |
-| `attributes-test` | 0.7% | 0.5% | 74.2 | 55.0 |
-| `tools-test` | 2.9% | 2.1% | 161.7 | 93.3 |
-
-Most of the fall in `prompts-test` leaks is one pattern, a care note that opens with a date and time, so expect less of it on other text. Attributes got slightly more false alarms with the second stage of training, all the rest fewer.
+| Test set | Leak | False alarms per 1000 texts |
+|---|---:|---:|
+| `prompts-test` | 0.3% | 26.7 |
+| `attributes-test` | 0.5% | 55.0 |
+| `tools-test` | 2.1% | 93.3 |
+| `attacks-test` | 0.8% | 50.3 |
+| `languages-test` | 0.1% | 75.8 |
+| `replies-test` | 0% | 111.4 |
 
 Leak rate on test, by entity:
 

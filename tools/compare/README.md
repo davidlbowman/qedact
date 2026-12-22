@@ -44,9 +44,9 @@ On the held-out test set (2,000 texts, 2,341 labeled values), four cores:
 
 | System | Leak | Missed | Partial | False alarms per 1,000 | Texts/s | Per core |
 |---|---:|---:|---:|---:|---:|---:|
-| qedact | **0.6%** | 0.4% | 0.2% | 186 | 224.0 | 56.0 |
-| qedact, one at a time | 0.6% | 0.4% | 0.2% | 186 | 88.4 | 22.1 |
-| qedact strict | **0.1%** | 0.0% | 0.1% | 3,070 | 222.3 | 55.6 |
+| qedact | **0.6%** | 0.3% | 0.3% | 156 | 229.3 | 57.3 |
+| qedact, one at a time | 0.6% | 0.3% | 0.3% | 156 | 88.1 | 22.0 |
+| qedact strict | **0.1%** | 0.0% | 0.1% | 3,075 | 233.0 | 58.3 |
 | Presidio with Stanford's and dslim's models | 11.9% | 6.9% | 5.0% | 617 | 14.6 | 3.6 |
 | Presidio with Stanford's and dslim's models, batched | 11.9% | 6.9% | 5.0% | 617 | 14.2 | 3.6 |
 | Presidio defaults | 31.4% | 23.4% | 8.0% | 688 | 244.8 | 61.2 |
@@ -62,10 +62,10 @@ Leak rate by entity on the test set:
 | Entity (values) | qedact | strict | Presidio, Stanford + dslim | Presidio defaults | Philter | GLiNER | scrubadub | Collector `redaction` |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | PERSON (1,092) | **0.6%** | 0% | 9.8% | 38.6% | 22.1% | 7.6% | 36.0% | 99.5% |
-| DATE_TIME (291) | **1.0%** | 1.0% | 4.5% | 8.6% | 0% | 21.0% | 92.4% | 100% |
+| DATE_TIME (291) | **0.7%** | 0.7% | 4.5% | 8.6% | 0% | 21.0% | 92.4% | 100% |
 | LOCATION (221) | **0.5%** | 0% | 24.0% | 53.4% | 31.2% | 39.4% | 86.9% | 100% |
 | MEDICAL_RECORD_NUMBER (126) | **0%** | 0% | 45.2% | 28.6% | 7.1% | 80.2% | 82.5% | 100% |
-| PHONE_NUMBER (123) | **0.8%** | 0% | 0.8% | 5.7% | 5.7% | 12.2% | 6.5% | 100% |
+| PHONE_NUMBER (123) | 1.6% | 0% | **0.8%** | 5.7% | 5.7% | 12.2% | 6.5% | 100% |
 | EMAIL_ADDRESS (108) | **0%** | 0% | 0.9% | 2.8% | 13.9% | 21.3% | 2.8% | 5.6% |
 | US_ZIP_CODE (93) | **0%** | 0% | **0%** | 62.4% | 0% | 26.9% | 88.2% | 100% |
 | IP_ADDRESS (61) | **0%** | 0% | 0% | 0% | 100% | 36.1% | 93.4% | 23.0% |
@@ -77,8 +77,8 @@ On the stream of 10,000 test-template texts, where qedact runs as the service do
 
 | System | Leak | False alarms per 1,000 | Texts/s |
 |---|---:|---:|---:|
-| qedact | **0.4%** | 216 | 266.5 |
-| qedact strict | **0.1%** | 2,469 | 261.5 |
+| qedact | **0.4%** | 161 | 263.1 |
+| qedact strict | **0.1%** | 2,454 | 272.6 |
 | Presidio with Stanford's and dslim's models | 12.1% | 610 | 14.9 |
 | Presidio defaults | 30.3% | 681 | 260.7 |
 | Collector `transform` | 89.1% | 24 | 42,845 |
@@ -96,14 +96,13 @@ The stream's texts nearly all carry PHI, so the template cache saves little on i
 
 ## What the numbers say
 
-- **qedact leaks least of the detectors that leave text readable:** 0.6% against Presidio's 11.9% with Stanford's and dslim's models, Philter's 19.1%, GLiNER's 24.2% and Presidio's defaults at 31.4%. It raises a third of the false alarms of Presidio and under a quarter of Philter's.
-- **The port is faithful, and the gain is qedact's own.** Presidio running Stanford's and dslim's models leaks 11.9%, which is what qedact leaked with them before its keyed values, whole addresses, usernames and timestamp rules. With those rules and the same two models qedact leaked 5.0%; the multilingual model it fine-tuned on telemetry brought that to 1.9%, and rules for record numbers with letters or hyphens to 1.1%, and for member ids with no label to 0.9%.
-- **Names in non-Latin scripts:** qedact leaks none on the test set, GLiNER's multilingual model 6.0%, and qedact with dslim's English model leaked 65.7%.
+- **qedact leaks least of the detectors that leave text readable:** 0.6% against Presidio's 11.9% with Stanford's and dslim's models, Philter's 19.1%, GLiNER's 24.2% and Presidio's defaults at 31.4%. It raises about a quarter of the false alarms of Presidio and under a fifth of Philter's.
+- **The gain is qedact's own.** Presidio running Stanford's and dslim's models leaks 11.9%, which is what qedact leaked with them before it had rules of its own. Its keyed values, whole addresses, usernames and timestamp rules brought that to 5.0%, and its own model and more rules to 0.6%.
+- **Names in non-Latin scripts:** qedact leaks none on the test set, GLiNER's multilingual model 6.0%.
 - **Speed against Presidio with the BERT models:** 15× faster with every text read (6× one text at a time), and more than 800× faster on realistic telemetry once qedact has seen some traffic. Cold, on the first 20 requests, it is 125× faster. Part of this is a smaller model: qedact's default is one of six layers, and Presidio's are two of twelve.
 - **Speed against Presidio's defaults:** qedact is 20× faster on warmed-up telemetry, but Presidio's spaCy model, batched, reads a text 2× faster than qedact's model does. The defaults leak more than 50 times as much.
-- **Where others win:**
-  - The Collector's processors are thousands of times faster, being a few regexes, and raise almost no false alarms. They leak about 90%, because nothing in them looks for names, places, dates or record numbers.
-- **Strict mode** leaks 0.1% where Philter leaks 19.1%, at a cost of 3,070 false alarms against Philter's 903.
+- **Where others win:** the Collector's processors are thousands of times faster, being a few regexes, and raise almost no false alarms. They leak about 90%, because nothing in them looks for names, places, dates or record numbers.
+- **Strict mode** leaks 0.1% where Philter leaks 19.1%, at a cost of 3,075 false alarms against Philter's 903.
 
 ## Caveats
 
@@ -115,7 +114,7 @@ The stream's texts nearly all carry PHI, so the template cache saves little on i
   - Presidio's defaults are mostly single-threaded, so the extra cores don't help them.
   - qedact's models run in 16-bit integers; Presidio's run in 32-bit floats through PyTorch.
   - Philter's time includes reading and writing a file per text. The Collector's includes OTLP/JSON over HTTP in requests of 64 texts.
-  - qedact's rows were measured again after its default became one smaller model; the other systems' rows are from the earlier run on the same cores.
+  - qedact's rows are for its current model, except on telemetry traffic, which was timed with the first-stage model of the same size. The other systems' rows are from an earlier run on the same cores.
   - The machine was shared, with a load of 3 to 12 on 32 cores during the runs, so take the timings as ±10%.
 - **Philter needed two changes to run:**
   - Python 3.10, because its patterns use inline flags that Python 3.11 refuses;
