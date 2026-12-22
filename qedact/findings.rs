@@ -2,6 +2,7 @@ use otlp::build::{logs_request, Attributes, LogRecord, Severity};
 use redaction::{Finding, FindingKey, Findings, Mode};
 
 use crate::identity;
+use crate::owners::Owner;
 
 pub fn summary(key: &FindingKey, finding: &Finding, mode: Mode) -> String {
     let verb = match mode {
@@ -17,7 +18,7 @@ fn score_to_two_places(score: f64) -> f64 {
     (score * 100.0).round() / 100.0
 }
 
-pub fn export_request(findings: &Findings, instance: &str, now: u64, mode: Mode) -> Vec<u8> {
+pub fn export_request(findings: &Findings, owner_of: &dyn Fn(&FindingKey) -> Option<Owner>, instance: &str, now: u64, mode: Mode) -> Vec<u8> {
     let action = match mode {
         Mode::Redact => "redacted",
         Mode::Flag => "flagged",
@@ -39,6 +40,12 @@ pub fn export_request(findings: &Findings, instance: &str, now: u64, mode: Mode)
                 .string_attribute("qedact.source.code", &key.redacted_code_location)
                 .int_attribute("qedact.count", finding.count as i64)
                 .double_attribute("qedact.score", score_to_two_places(finding.highest_score));
+            if let Some(owner) = owner_of(key) {
+                record.string_attribute("qedact.owner.team", &owner.team);
+                if !owner.contact.is_empty() {
+                    record.string_attribute("qedact.owner.contact", &owner.contact);
+                }
+            }
             if let Some(trace_id) = hex::decode(&finding.first_trace_id).filter(|id| !id.is_empty()) {
                 record.trace_id(&trace_id);
             }

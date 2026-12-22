@@ -18,6 +18,7 @@ rattle_binary(
         "//io/json",
         "//io/otlp",
         "//io/settings",
+        "//io/toml",
         "//io/tls",
         "//qedact/redaction",
         "@rattle//library/std",

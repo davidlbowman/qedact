@@ -153,5 +153,13 @@ fn finding_summaries_name_the_entity_field_service_and_code() {
     assert_eq!(crate::findings::summary(&key, &finding, Mode::Redact), "redacted 2 PERSON in log.body of clinic-api, logged at labs.py:42");
     let mut findings = BTreeMap::new();
     findings.insert(key, finding);
-    assert!(!crate::findings::export_request(&findings, "qedact-0", 1, Mode::Flag).is_empty());
+    let unowned = crate::findings::export_request(&findings, &|_| None, "qedact-0", 1, Mode::Flag);
+    assert!(!contains(&unowned, b"qedact.owner.team"));
+    let labs = crate::owners::Owner { team: "labs".to_string(), contact: "#labs-oncall".to_string() };
+    let owned = crate::findings::export_request(&findings, &|key| (key.service == "clinic-api").then(|| labs.clone()), "qedact-0", 1, Mode::Flag);
+    assert!(contains(&owned, b"qedact.owner.team") && contains(&owned, b"labs") && contains(&owned, b"#labs-oncall"));
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack.windows(needle.len()).any(|window| window == needle)
 }

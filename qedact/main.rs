@@ -4,9 +4,11 @@ mod detection;
 mod export;
 mod findings;
 mod identity;
+mod journal;
 mod lifecycle;
 mod log;
 mod metrics;
+mod owners;
 #[cfg(test)]
 mod shipped_policy_tests;
 mod upstream;
@@ -20,9 +22,9 @@ use http::{Client, Headers, Limits, ServerConfig, Url};
 use otlp::Signal as TelemetrySignal;
 use redaction::Mode;
 
-use configuration::{Configuration, Serving, DEFAULT_HEALTH_LISTEN};
+use configuration::{Configuration, QueueSettings, QueueStorage, Serving, DEFAULT_HEALTH_LISTEN};
 use delivery::{Delivery, SendingQueue};
-use detection::{Detection, Reload};
+use detection::{Detection, Reload, Sources};
 use lifecycle::Lifecycle;
 use log::Field;
 use metrics::{Metrics, POLICY_RELOADS};
@@ -41,6 +43,8 @@ Settings, from the environment:
   QEDACT_GRPC_LISTEN         the address for OTLP/gRPC, or off (0.0.0.0:4317)
   QEDACT_POLICY              the policy file (/etc/qedact/qedact.toml)
   QEDACT_POLICY_RELOAD       seconds between checks of the policy file for changes, or off (10)
+  QEDACT_CODEOWNERS          a CODEOWNERS file whose owners findings are routed to, before the
+                               policy's [[owners.rules]] (none)
   QEDACT_MODELS              the folder the policy's model paths are in (/models)
   QEDACT_MODE                redact, or flag to report and forward unchanged (redact)
   QEDACT_UPSTREAM_HEADERS    headers for upstream, as k=v,k=v
@@ -49,9 +53,11 @@ Settings, from the environment:
   QEDACT_CACHE               texts whose detections are kept (100000)
   QEDACT_TIMEOUT             seconds to wait for upstream (30)
   QEDACT_MAX_BODY_MIB        the largest request, after decompression (64)
-  QEDACT_QUEUE               on to answer once a request is queued for upstream, or off to
-                               wait for upstream and answer with its answer (on)
+  QEDACT_QUEUE               memory or disk to answer once a request is queued for upstream,
+                               or off to wait for upstream and answer with its answer (memory)
+  QEDACT_QUEUE_DIR           the folder a disk queue keeps requests in (/var/lib/qedact/queue)
   QEDACT_QUEUE_SIZE          requests the sending queue holds (1000)
+  QEDACT_QUEUE_MAX_MIB       gzipped MiB the sending queue holds (1024)
   QEDACT_QUEUE_CONSUMERS     requests sent upstream at once from the queue (10)
   QEDACT_RETRY_INITIAL       seconds before the first retry (5)
   QEDACT_RETRY_MAX_INTERVAL  the longest wait between retries, in seconds (30)
@@ -106,7 +112,7 @@ fn main() {
             ("grpc", Field::Text(serving.grpc_listen.as_deref().unwrap_or("off"))),
             ("tls", Field::Flag(serving.http_tls.is_some())),
             ("health", Field::Text(&serving.health_listen)),
-            ("queue", Field::Flag(app.delivery.queue.is_some())),
+            ("queue", Field::Text(app.delivery.queue.as_ref().map_or("off", |queue| queue.storage_name()))),
         ],
     );
     let app = &app;
@@ -137,12 +143,18 @@ fn main() {
 fn start(configuration: Configuration) -> (App, Serving) {
     let metrics = Metrics::new(log::now_nanos());
     let started = Instant::now();
-    let detection = Detection::load(&configuration.policy_path, &configuration.models_folder, configuration.cache_size).unwrap_or_else(|error| fail(&error));
+    let sources = Sources {
+        policy_path: &configuration.policy_path,
+        codeowners_path: configuration.codeowners_path.as_deref(),
+        models_folder: &configuration.models_folder,
+        cache_size: configuration.cache_size,
+    };
+    let detection = Detection::load(sources).unwrap_or_else(|error| fail(&error));
     log::info(
         "models loaded",
         &[("models", Field::Text(&detection.model_names().join(","))), ("ms", Field::Number(started.elapsed().as_millis() as u64))],
     );
-    let queue = configuration.queue.as_ref().map(|settings| SendingQueue::new(settings.capacity, settings.consumers, settings.backoff, &metrics));
+    let queue = configuration.queue.map(|settings| open_queue(settings, &metrics));
     if configuration.mode == Mode::Flag {
         log::warn("flag mode: findings are reported, and the data is forwarded UNREDACTED", &[]);
     }
@@ -158,6 +170,14 @@ fn start(configuration: Configuration) -> (App, Serving) {
         metrics_interval: configuration.metrics_interval,
     };
     (app, configuration.serving)
+}
+
+fn open_queue(settings: QueueSettings, metrics: &Metrics) -> SendingQueue {
+    match settings.storage {
+        QueueStorage::Memory => SendingQueue::new(settings.limits, settings.consumers, settings.backoff, metrics),
+        QueueStorage::Disk { folder } => SendingQueue::on_disk(settings.limits, settings.consumers, settings.backoff, &folder, metrics)
+            .unwrap_or_else(|error| fail(&format!("the queue folder: {error}"))),
+    }
 }
 
 fn health_listener_is_ready(health_listen: &str) -> bool {
@@ -234,8 +254,11 @@ fn shut_down(app: &App, timeout: Duration) -> ! {
     }
     let unsent_exports = app.delivery.wait_until_sent(deadline);
     let fields = [("unfinished_requests", Field::Number(unfinished_requests as u64)), ("unsent_exports", Field::Number(unsent_exports as u64))];
+    let kept_on_disk = app.delivery.queue.as_ref().is_some_and(|queue| queue.is_on_disk());
     if unfinished_requests + unsent_exports == 0 {
         log::info("stopped after draining", &fields);
+    } else if kept_on_disk {
+        log::warn("stopped at the shutdown timeout; unsent requests stay in the queue folder for the next start", &fields);
     } else {
         log::warn("stopped at the shutdown timeout, with work left", &fields);
     }

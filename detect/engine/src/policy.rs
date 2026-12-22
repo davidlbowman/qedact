@@ -129,7 +129,7 @@ fn parse_models(models: Option<&Value>) -> Result<Vec<Model>, String> {
 impl Policy {
     pub fn parse(text: &str) -> Result<Policy, String> {
         let file = toml::parse(text).map_err(|error| format!("line {}: {}", error.line, error.reason))?;
-        refuse_unknown_keys(Some(&file), "the policy", &["keys", "detect"])?;
+        refuse_unknown_keys(Some(&file), "the policy", &["keys", "detect", "owners"])?;
         let keys = file.get("keys");
         refuse_unknown_keys(keys, "[keys]", &["redact", "skip"])?;
         let detect = file.get("detect");

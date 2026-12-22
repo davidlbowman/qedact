@@ -3,11 +3,17 @@ use std::time::Duration;
 use http::{Client, Headers, ServerConfig, Url};
 use redaction::Mode;
 
-use crate::delivery::Backoff;
+use crate::delivery::{Backoff, Limits};
 use crate::upstream::Upstream;
 
+pub enum QueueStorage {
+    Memory,
+    Disk { folder: String },
+}
+
 pub struct QueueSettings {
-    pub capacity: usize,
+    pub storage: QueueStorage,
+    pub limits: Limits,
     pub consumers: usize,
     pub backoff: Backoff,
 }
@@ -16,6 +22,7 @@ pub struct Configuration {
     pub upstream: Upstream,
     pub mode: Mode,
     pub policy_path: String,
+    pub codeowners_path: Option<String>,
     pub models_folder: String,
     pub cache_size: usize,
     pub max_body: usize,
@@ -54,6 +61,7 @@ impl Configuration {
             upstream: Upstream::new(upstream_client(&upstream_url)?, &upstream_url, upstream_headers()?),
             mode: mode()?,
             policy_path: settings::text_or("QEDACT_POLICY", "/etc/qedact/qedact.toml"),
+            codeowners_path: settings::text("QEDACT_CODEOWNERS"),
             models_folder: settings::text_or("QEDACT_MODELS", "/models"),
             cache_size: settings::number("QEDACT_CACHE", 100_000)?,
             max_body: settings::number::<usize>("QEDACT_MAX_BODY_MIB", 64)? << 20,
@@ -84,22 +92,27 @@ fn mode() -> Result<Mode, String> {
     }
 }
 
+pub const DEFAULT_QUEUE_FOLDER: &str = "/var/lib/qedact/queue";
+
 fn queue() -> Result<Option<QueueSettings>, String> {
-    match settings::text_or("QEDACT_QUEUE", "on").as_str() {
+    let storage = match settings::text_or("QEDACT_QUEUE", "memory").as_str() {
         OFF => return Ok(None),
-        "on" => {}
-        _ => return Err("QEDACT_QUEUE must be on or off".to_string()),
-    }
+        "on" | "memory" => QueueStorage::Memory,
+        "disk" => QueueStorage::Disk { folder: settings::text_or("QEDACT_QUEUE_DIR", DEFAULT_QUEUE_FOLDER) },
+        _ => return Err("QEDACT_QUEUE must be memory, disk or off".to_string()),
+    };
     let backoff = Backoff {
         initial: settings::seconds("QEDACT_RETRY_INITIAL", Duration::from_secs(5))?,
         max_interval: settings::seconds("QEDACT_RETRY_MAX_INTERVAL", Duration::from_secs(30))?,
         max_elapsed: settings::seconds_or_off("QEDACT_RETRY_MAX_ELAPSED", Some(Duration::from_secs(300)))?,
     };
-    let capacity = settings::number("QEDACT_QUEUE_SIZE", 1000)?;
-    if capacity == 0 {
-        return Err("QEDACT_QUEUE_SIZE must be at least 1; set QEDACT_QUEUE=off for no queue".to_string());
+    let requests = settings::number("QEDACT_QUEUE_SIZE", 1000)?;
+    let mebibytes: u64 = settings::number("QEDACT_QUEUE_MAX_MIB", 1024)?;
+    if requests == 0 || mebibytes == 0 {
+        return Err("QEDACT_QUEUE_SIZE and QEDACT_QUEUE_MAX_MIB must be at least 1; set QEDACT_QUEUE=off for no queue".to_string());
     }
-    Ok(Some(QueueSettings { capacity, consumers: settings::number("QEDACT_QUEUE_CONSUMERS", 10)?, backoff }))
+    let limits = Limits { requests, bytes: mebibytes << 20 };
+    Ok(Some(QueueSettings { storage, limits, consumers: settings::number("QEDACT_QUEUE_CONSUMERS", 10)?, backoff }))
 }
 
 fn upstream_headers() -> Result<Headers, String> {

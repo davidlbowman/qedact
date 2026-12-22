@@ -1,10 +1,11 @@
 use http::{Request, Response};
 use otlp::Signal;
-use redaction::{Findings, Mode, Redaction, RedactionError};
+use redaction::{FindingKey, Findings, Mode, Redaction, RedactionError};
 
 use crate::delivery::Handoff;
 use crate::findings;
 use crate::log::{self, Field};
+use crate::owners::Owner;
 use crate::metrics::{
     DETECTION_DURATION, DETECTOR_CACHE_HITS, DETECTOR_GATE_SKIPS, DETECTOR_MODEL_READS, DETECTOR_TEMPLATE_REUSES, DETECTOR_TEXTS, FINDINGS, REDACTIONS, REQUESTS,
     REQUEST_SIZE,
@@ -205,6 +206,7 @@ fn export(app: &App, signal: Signal, protocol: Protocol, body: &[u8]) -> Result<
             log::warn("the sending queue is full; refused a request", &[("signal", Field::Text(signal.name()))]);
             return Err(refusal(503, "queue_full", "qedact's sending queue is full"));
         }
+        Handoff::NotStored => return Err(refusal(503, "queue_unavailable", "qedact couldn't store the request in its queue")),
         Handoff::Unreachable(error) => {
             log::error("forwarding failed", &[("signal", Field::Text(signal.name())), ("error", Field::Text(&error))]);
             return Err(refusal(503, "upstream_unavailable", "the next hop is unavailable"));
@@ -221,6 +223,10 @@ fn export(app: &App, signal: Signal, protocol: Protocol, body: &[u8]) -> Result<
     Ok(accepted)
 }
 
+fn owner_of(app: &App, key: &FindingKey) -> Option<Owner> {
+    app.detection.owner_of(&key.service, &key.redacted_code_location)
+}
+
 fn values_found(findings: &Findings) -> u64 {
     findings.values().map(|finding| finding.count).sum()
 }
@@ -235,7 +241,8 @@ fn record_detection(app: &App, signal: Signal, redacted: &Redaction) {
     metrics.add(&DETECTOR_TEMPLATE_REUSES, &[], stats.reused_from_template as f64);
     metrics.add(&DETECTOR_GATE_SKIPS, &[], stats.skipped_by_gate as f64);
     for (key, finding) in &redacted.findings {
-        metrics.add(&FINDINGS, &[("entity", &key.entity), ("service", &key.service)], finding.count as f64);
+        let team = owner_of(app, key).map(|owner| owner.team).unwrap_or_default();
+        metrics.add(&FINDINGS, &[("entity", &key.entity), ("service", &key.service), ("team", &team)], finding.count as f64);
     }
     if app.mode == Mode::Redact {
         metrics.add(&REDACTIONS, &[], values_found(&redacted.findings) as f64);
@@ -274,6 +281,7 @@ fn report(app: &App, findings: &Findings) {
         Mode::Flag => "found",
     };
     for (key, finding) in findings {
+        let team = owner_of(app, key).map(|owner| owner.team).unwrap_or_default();
         log::warn(
             verb,
             &[
@@ -283,13 +291,14 @@ fn report(app: &App, findings: &Findings) {
                 ("detector", Field::Text(&key.detector)),
                 ("service", Field::Text(&key.service)),
                 ("code", Field::Text(&key.redacted_code_location)),
+                ("team", Field::Text(&team)),
                 ("count", Field::Number(finding.count)),
                 ("trace_id", Field::Text(&finding.first_trace_id)),
             ],
         );
     }
     if app.sends_finding_logs {
-        let request = findings::export_request(findings, &app.instance, log::now_nanos(), app.mode);
+        let request = findings::export_request(findings, &|key| owner_of(app, key), &app.instance, log::now_nanos(), app.mode);
         app.delivery.hand_off_own(Signal::Logs, &request, &app.metrics);
     }
 }

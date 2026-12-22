@@ -35,7 +35,7 @@ pub static REQUEST_SIZE: Metric = Metric {
 pub static FINDINGS: Metric = Metric {
     name: "qedact.findings",
     unit: "{value}",
-    description: "Values of PHI or PII found, by entity and the service that sent them.",
+    description: "Values of PHI or PII found, by entity, the service that sent them, and the team that owns the code.",
     kind: Kind::Counter,
 };
 pub static REDACTIONS: Metric = Metric {
@@ -121,6 +121,24 @@ pub static QUEUE_CAPACITY: Metric = Metric {
     unit: "{request}",
     description: "Requests the sending queue holds at most.",
     kind: Kind::Gauge,
+};
+pub static QUEUE_BYTES: Metric = Metric {
+    name: "qedact.queue.stored",
+    unit: "By",
+    description: "Bytes of gzipped requests in the sending queue.",
+    kind: Kind::Gauge,
+};
+pub static QUEUE_RECOVERED: Metric = Metric {
+    name: "qedact.queue.recovered",
+    unit: "{request}",
+    description: "Requests found in the queue folder at start, to be sent.",
+    kind: Kind::Counter,
+};
+pub static QUEUE_DISCARDED: Metric = Metric {
+    name: "qedact.queue.discarded",
+    unit: "{request}",
+    description: "Records in the queue folder found damaged and dropped, by reason: torn by a crash mid-write, or corrupt.",
+    kind: Kind::Counter,
 };
 pub static POLICY_RELOADS: Metric = Metric {
     name: "qedact.policy.reloads",
