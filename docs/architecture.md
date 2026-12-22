@@ -1,0 +1,65 @@
+# Architecture
+
+```
+app (OTel SDK) ──OTLP: gRPC, HTTP protobuf or HTTP JSON; TLS optional──▶ qedact ──OTLP/HTTP(S)──▶ backend (LGTM in the demo)
+                                │
+                                └── findings, as logs of the service `qedact`, to the same backend
+```
+
+qedact is one detection service with adapters for its inputs. Each adapter speaks one protocol; everything that decides what is PHI and what happens to it is shared.
+
+```
+apps/qedact          reads the settings, loads the policy and models, starts the adapters
+  │
+  ├── adapters/otlp      OTLP in (gRPC, HTTP protobuf or JSON), redacted OTLP out, queue and retries
+  │
+  └── core/
+        service            the running service: mode, health, metrics, findings reports, policy reloads, draining
+        detection          the policy and models in use, swapped whole on reload, and who owns each finding
+        findings           what a finding is, how hits add up to findings, and findings as OTLP logs
+        telemetry          qedact's own logs, metrics registry and identity
+```
+
+`detect/` does the detecting and the proved redaction, and knows nothing of protocols. `libs/` holds the protocols and formats any adapter can use.
+
+## What an adapter does
+
+An adapter turns its traffic into texts with their context, asks the core what to do with them, writes the redactions back, and forwards the result. The core gives it:
+
+- `Detection::inspect(|policy, detector| ...)`: the policy and detector in use, as one snapshot, so a whole request is read under one policy even while a reload lands. The adapter collects its texts, calls `detector.analyze_from(texts, origins, policy)` for their hits, and redacts each text with `engine::redact`, which is proved to hide every detected byte.
+- `findings::add` and `findings::tally`: hits become findings, one per service, field, line of code, entity and detector, with a count, the highest score and the first trace. A finding never holds the value.
+- `Service::record_detection(signal, findings, stats)`: the detection metrics, by entity, service and owning team.
+- `Service::report(findings, sink)`: a log line per finding, and the findings as OTLP logs to the backend.
+- `Service::push_metrics(sink)`: qedact's metrics as OTLP.
+- `Service::lifecycle`: whether qedact is draining, and the requests in flight.
+
+A `TelemetrySink` is where the core's own telemetry goes: `fn send(&self, signal: Signal, request: &[u8], metrics: &Metrics)`. The OTLP adapter is one, sending through its queue to the same backend as the data.
+
+The core decides nothing about delivery. The OTLP adapter queues and retries, as the Collector does ([the OTLP adapter](adapters/otlp.md)); an inline adapter, such as a proxy in front of an AI provider, would answer the caller directly.
+
+## What is proved
+
+Rattle checks proofs as part of the build, so a build that succeeds has proved these:
+
+- **Detected bytes never reach the output.** `detect/splice` proves, for the `redact` that every redaction goes through:
+  - **Merging:** of detections sorted by start, every one lies inside one of the merged spans, however they overlap.
+  - **Redacting** gives exactly the spec's text: what lies between pieces is copied, and each piece is replaced by its label. If the pieces aren't in order and inside the text, the whole text is replaced instead.
+  - **Non-interference:** let the pieces be the merge of a sorted list of detections. Then the output is the same for every text of the same length that agrees with this one outside the detections. No byte inside a detection can change what leaves, so no detected value can be read back from the output.
+- **`libs/protobuf`: the protobuf wire format.**
+  - Varints and fields are read and written correctly, with round-trip proofs, and every offset read lies inside its input.
+  - **Well-formed by construction.** Every message qedact writes, at every level of nesting, is a sequence of whole fields: the type that holds its bytes can't be built any other way. A replaced text field is exactly its key, the replacement's length and the replacement. A nested message is exactly its key, its length and its bytes. A copied field is copied byte for byte, and only if it is one whole field.
+
+  Planting a bug in the code or in the spec of either makes the build fail.
+- **gzip's compression** is Rattle's verified zlib. `libs/gzip` adds the header, CRC and size checks around it.
+- **`libs/tls/frame`: TLS's byte framing.** The readers for records, handshake messages, length-prefixed vectors and DER elements never fail to return. Each gives exactly its spec, and each part it finds lies inside its parent. All of TLS's parsing goes through them.
+
+What the proofs don't cover:
+- **The walk over a request** decides which fields are text to scan and which are copied. It is in Rattle's Rust dialect, as is the step in `detect/engine` that turns detections into pieces.
+  - Both are tested, by the OTLP golden and hostile-protobuf tests and by the leak checker, not proved.
+  - A request the walk can't parse is refused whole, with a 400, and nothing of it is forwarded.
+- **What the detectors miss.** The proofs cover what was detected.
+
+Everything else uses Rattle's Rust dialect:
+- The compiler proves it memory-safe, with no `unsafe` anywhere.
+- Arithmetic that would overflow aborts.
+- Its behavior is tested, not proved. Detection is tested against Presidio, transformers and spaCy, and the whole path end to end by the leak checker.

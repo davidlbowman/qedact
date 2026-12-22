@@ -9,8 +9,8 @@ use evaluation::score::{Counts, Score};
 use json::Value;
 
 const USAGE: &str = "eval --policy FILE --models DIR --corpus FILE [--json OUT] [--compare BASELINE] [--category NAME]
-     [--show-misses N] [--batch N] [--read-all] [--warmup FILE]
-eval --spans FILE --corpus FILE [--json OUT] [--compare BASELINE] [--category NAME] [--show-misses N]
+     [--show-misses N] [--batch N] [--read-all] [--warmup FILE] [--sample N]
+eval --spans FILE --corpus FILE [--json OUT] [--compare BASELINE] [--category NAME] [--show-misses N] [--sample N]
 
 Scores qedact's detection on a labeled corpus, or another system's detections recorded in FILE:
 JSON lines, the first naming the system and its texts_per_second, then one per text with its id
@@ -19,7 +19,8 @@ and its hits, each a start and end in bytes with an entity and a score.
   --read-all     turn off the engine's shortcuts past the name models, the template cache and the
                  gate, so the models read every text with letters
   --warmup FILE  run another corpus through the detector first, unscored, so what it learns from
-                 traffic is learned";
+                 traffic is learned
+  --sample N     score only N texts, spread evenly through the corpus, always the same ones";
 
 const CONTEXT_BYTES_AROUND_A_MISS: usize = 80;
 
@@ -35,6 +36,7 @@ struct Options {
     read_all: bool,
     warmup: Option<String>,
     spans: Option<String>,
+    sample: Option<usize>,
 }
 
 fn parse_options() -> Options {
@@ -50,6 +52,7 @@ fn parse_options() -> Options {
         read_all: false,
         warmup: None,
         spans: None,
+        sample: None,
     };
     let mut flags = Flags::new(USAGE);
     while let Some(flag) = flags.next_flag() {
@@ -65,14 +68,19 @@ fn parse_options() -> Options {
             "--read-all" => options.read_all = true,
             "--warmup" => options.warmup = Some(flags.value(&flag)),
             "--spans" => options.spans = Some(flags.value(&flag)),
+            "--sample" => options.sample = Some(flags.number(&flag)),
             _ => flags.unknown(&flag),
         }
     }
     if options.batch == 0 {
         fail("--batch must be at least 1");
     }
+    if options.sample == Some(0) {
+        fail("--sample must be at least 1");
+    }
     options
 }
+
 
 fn category_matches(category: &str, filter: &Option<String>) -> bool {
     match filter {
@@ -96,6 +104,10 @@ fn main() {
     let options = parse_options();
     let (items, unreviewed): (Vec<Item>, Vec<Item>) =
         read_corpus(&options.corpus).into_iter().filter(|item| category_matches(&item.category, &options.category)).partition(|item| item.reviewed);
+    let items = match options.sample {
+        Some(count) => evenly_spaced_sample(&items, count),
+        None => items,
+    };
     if !unreviewed.is_empty() {
         eprintln!("eval: left out {} texts not yet reviewed; their labels are the detector's own guesses (review them with `label review`)", unreviewed.len());
     }

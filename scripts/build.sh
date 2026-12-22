@@ -9,5 +9,5 @@ for binary in apps/qedact/qedact tools/generator/generator tools/leakcheck/leakc
 done
 host_ca_bundle=${CA_BUNDLE:-/etc/ssl/certs/ca-certificates.crt}
 install -m 0644 "$host_ca_bundle" dist/ca-certificates.crt
-docker build -q -t qedact . >/dev/null
+docker build -q -f deploy/Dockerfile -t qedact . >/dev/null
 echo "built dist/ and the qedact image"

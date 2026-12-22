@@ -1,0 +1,92 @@
+# Configuration
+
+## The policy
+
+**The policy**, `apps/qedact/qedact.toml`, decides what is scanned and what counts. Every string in every trace, log and metric is scanned unless the policy says otherwise.
+
+- `[keys] redact`: patterns for attribute keys whose whole value is replaced with `<REDACTED>`, whatever it holds. Their names say they carry identifiers, so qedact doesn't rely on detection for them.
+  - Each pattern must match the whole key.
+  - Nested keys are matched alone: in `patient = {mrn = ...}`, both `patient` and `mrn` match.
+  - The shipped list covers keys with a word like `patient`, `mrn`, `ssn`, `dob`, `email`, `phone`, `zip` or `member_id` as a dotted, dashed or underscored part; a key that is just `address` (but not `server.address`, a host name); OpenTelemetry's `enduser.*`, `user.*`, `client.address` and peer addresses; and headers that carry credentials or identities.
+- `[keys] skip`: keys left as they are. Only identity the deployment sets, like `service.name`, never something the app writes, since an app can put PHI under any key it uses.
+- `[detect]`:
+  - `score_threshold`, the lowest score that counts (0.4), and `min_length`, below which text isn't scanned (3).
+  - `ignore_entities`: found but not redacted. By default `ORGANIZATION`, which isn't among HIPAA's identifiers and is the models' most common false positive (a clinic's own name, a vendor, a lab panel like `CMP`), and `MISC`, the general model's catch-all.
+  - `template_cache` (default 100000): most telemetry repeats a few hundred log lines with different ids, so the models read each shape once. A text with its digit runs, hex ids and UUIDs masked is a template, and a text whose template was read reuses that reading, its hits moved to where its own runs fall. `0` makes the models read every text.
+  - `gate = { known_after = 0, words = 200000 }`, off by default: when `known_after` is set, a text whose words all appeared in at least that many texts the models read, none of them inside an entity, skips the models. It remembers `words` words.
+  - `mode`: `"standard"`, the default, or `"strict"` (see [strict mode](detection.md)).
+- `[detect.slots]`: what qedact learns from a template's slots (see [detection](detection.md)). `enabled` (true), `min_observations` (8 sightings before a slot or template counts), `min_share` (0.5 of sightings detected as one entity), `max_templates` (10000), and `half_life` (1000 sightings).
+- `[detect.strict]`: for strict mode. `allow_keys`, patterns for attribute keys whose values are safe (replacing the default list); `allow_uuids` and `allow_hex_ids` (both true), whether those shapes are safe.
+- `[detect.keyed_values]`: for each entity, patterns for the keys whose values in text are that entity (see [detection](detection.md)). Patterns are written in lower snake case, match the whole key, and any prefix is allowed. The shipped table covers names (`first_name`, `given`, `patient`, `username`, `login`), MRNs and patient ids, prescription, member, claim and referral numbers, driver's licenses, SSNs, dates of birth, death, admission, discharge and service, street lines, cities and ZIP codes.
+- `[detect.entity_thresholds]`: per-entity thresholds. `URL = 0.6`, because a dotted name like `clinic.lab_results` scores 0.5 as a URL, and a URL with a scheme 0.6.
+- `[detect.keys] entities`: attribute keys are scanned only for kinds with an unambiguous shape, like emails and SSNs. A name model's guess would rename the attribute, and keys rarely hold PHI.
+- `[[detect.models]]`: the name models, which find what has no fixed shape: names, places, and loosely written dates and ids. Each catches names the other misses.
+  - `path` is inside `QEDACT_MODELS`; `labels` maps the model's labels to entities; `low_scores` scales down labels the model over-uses, as Presidio does for the Stanford model's `ID`.
+  - `precision` is `"int16"`, the default, which rounds the dense layers to 16-bit integers and is faster, or `"f32"`, exactly as trained.
+  - The shipped models are Stanford's clinical de-identification model, trained on radiology reports, and a multilingual model fine-tuned on telemetry, for names in any script and in prose that isn't clinical. `dslim/bert-base-NER`, the general English model qedact shipped before, is still fetched and works with `labels = { PER = "PERSON", LOC = "LOCATION", ORG = "ORGANIZATION", MISC = "MISC" }`.
+
+## Changing the policy
+
+qedact reads the policy file again every `QEDACT_POLICY_RELOAD` seconds (10; `off` to stop), and at once on SIGHUP. A changed policy is checked in full before it's used: one that doesn't parse, or whose models don't load, is refused with a log line and `qedact_policy_reloads_total{outcome="refused"}`, and the running policy stays. A good one replaces it between requests, and cached detections are dropped so every text is read under the new rules.
+
+Changing a model's path or settings, or `template_cache` or `gate`, loads the models again. For a few seconds both sets are in memory, so leave room for twice the models' size.
+
+With Docker, mount the policy's folder rather than the file itself: most editors save by replacing the file, and a container that mounts a single file keeps seeing the old one. The demo's `compose.yaml` mounts the one file, so there, restart qedact after an edit, or write the file in place.
+
+## Who owns a finding
+
+A finding is routed to the team that owns the code that logged it, so the fix lands with the people who can make it.
+- **From CODEOWNERS:** `QEDACT_CODEOWNERS` names a CODEOWNERS file, read with GitHub's rules: gitignore-style patterns, and the last matching line wins. The first owner on the line is the team; all of them are the contact.
+- **From the policy:** `[[owners.rules]]` entries name a `team`, an optional `contact`, and `paths` (CODEOWNERS patterns), `services` (`service.name` values) or both. They are checked after the CODEOWNERS file, and again the last match wins, so a policy rule can claim a service whatever the file says.
+- **Paths:** the path is taken from the finding's code location (`qedact.source.code`). `[owners] code_roots = ["/srv/app/"]` strips build prefixes so paths match the repository. Locations longer than 1024 bytes are left unowned.
+- **Where it shows:** findings carry `qedact.owner.team` and `qedact.owner.contact`, `qedact_findings_total` has a `team` label, and the dashboard groups by team. The alert in `deploy/grafana/alerting.yaml` fires once per team, and its notification policy routes on `qedact_owner_team`: point each route at that team's contact point.
+- **Reloads:** both files are read again with the policy, so editing either changes routing without a restart.
+
+```toml
+[owners]
+code_roots = ["/srv/app/"]
+
+[[owners.rules]]
+team = "labs"
+contact = "#labs-oncall"
+paths = ["clinic/labs/"]
+
+[[owners.rules]]
+team = "patient-portal"
+services = ["patient-portal"]
+```
+
+The demo mounts `deploy/demo/CODEOWNERS`, which gives its three code folders to `@clinic/labs`, `@clinic/patients` and `@clinic/billing`.
+
+## Settings
+
+| Variable | Default | What it sets |
+|---|---|---|
+| `QEDACT_UPSTREAM` | required | where redacted telemetry goes, as `http(s)://host:4318` |
+| `QEDACT_UPSTREAM_HEADERS` | none | headers for the upstream, as `k=v,k=v` |
+| `QEDACT_CA_FILE` | the image's bundle | PEM roots for an `https://` upstream |
+| `QEDACT_UPSTREAM_CERT`, `QEDACT_UPSTREAM_KEY` | none | a client certificate for an upstream that asks (mTLS) |
+| `QEDACT_TIMEOUT` | 30 | seconds to wait for the upstream |
+| `QEDACT_TLS_CERT`, `QEDACT_TLS_KEY` | none | serve both listeners over TLS 1.3 |
+| `QEDACT_LISTEN` | `0.0.0.0:4318` | OTLP/HTTP |
+| `QEDACT_GRPC_LISTEN` | `0.0.0.0:4317` | OTLP/gRPC, or `off` |
+| `QEDACT_HEALTH_LISTEN` | `127.0.0.1:13133` | plain HTTP for `/healthz`, `/readyz` and `/metrics` |
+| `QEDACT_THREADS`, `QEDACT_GRPC_CONNECTIONS` | 16, 64 | connections served at once |
+| `QEDACT_MAX_BODY_MIB` | 64 | the largest request, after decompression |
+| `QEDACT_POLICY` | `/etc/qedact/qedact.toml` | the policy file |
+| `QEDACT_POLICY_RELOAD` | 10 | seconds between checks of the policy file, or `off` |
+| `QEDACT_MODELS` | `/models` | the folder the policy's model paths are in |
+| `QEDACT_CACHE` | 100000 | texts whose detections are kept |
+| `QEDACT_MODE` | `redact` | `redact`, or `flag` to report and forward unchanged |
+| `QEDACT_NO_FINDING_LOGS` | unset | set to send no findings upstream |
+| `QEDACT_QUEUE` | `memory` | `memory`, `disk` to keep the queue on disk across crashes, or `off` to wait for the upstream before answering |
+| `QEDACT_QUEUE_DIR` | `/var/lib/qedact/queue` | the folder a disk queue keeps its requests in |
+| `QEDACT_QUEUE_SIZE`, `QEDACT_QUEUE_MAX_MIB` | 1000, 1024 | the most requests, and gzipped MiB, the queue holds |
+| `QEDACT_QUEUE_CONSUMERS` | 10 | sends from the queue at once |
+| `QEDACT_CODEOWNERS` | none | a CODEOWNERS file whose owners findings are routed to |
+| `QEDACT_RETRY_INITIAL`, `QEDACT_RETRY_MAX_INTERVAL` | 5, 30 | seconds before the first retry, and the longest wait between retries |
+| `QEDACT_RETRY_MAX_ELAPSED` | 300 | seconds after which a request is dropped, or `off` |
+| `QEDACT_METRICS_INTERVAL` | 15 | seconds between metric pushes upstream, or `off` |
+| `QEDACT_SHUTDOWN_TIMEOUT` | 10 | seconds to drain on SIGTERM |
+
+Seconds may be fractional, as `0.5`.

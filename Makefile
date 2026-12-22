@@ -1,0 +1,67 @@
+SHELL := /bin/bash
+BAZEL ?= bazel
+NICE ?= nice -n 10
+NER_THREADS ?= 16
+QUICK_SPLIT ?= dev
+QUICK_TEXTS ?= 200
+
+EVAL := ./bazel-bin/tools/eval/eval --read-all --policy apps/qedact/qedact.toml --models models
+
+export NER_THREADS
+
+.PHONY: help build test check eval eval-quick image up down leakcheck leakcheck-flag verify compare models train
+
+help:
+	@echo "make check        build everything and run every unit test (cached; no models, no docker)"
+	@echo "make verify       before a push: check, eval on test against its baseline, then the leak checks"
+	@echo "make eval         eval on the held-out test set, every text read, against baseline-test.json"
+	@echo "make eval-quick   eval on $(QUICK_TEXTS) texts of $(QUICK_SPLIT), the same ones every run, for a fast signal"
+	@echo "make image        build the binaries and the qedact image"
+	@echo "make up / down    start or remove the demo stack"
+	@echo "make leakcheck    one demo run through qedact, then a search of the backend for its PHI"
+	@echo "make compare      run the other detectors on the same corpus (scripts/compare.sh)"
+	@echo "make models       fetch the models; make train fine-tunes the telemetry model"
+
+build:
+	$(NICE) $(BAZEL) build //...
+
+check:
+	$(NICE) $(BAZEL) test //...
+
+test: check
+
+eval:
+	$(NICE) $(BAZEL) build //tools/eval:eval
+	$(NICE) $(EVAL) --corpus tools/eval/corpus/test.jsonl --compare tools/eval/baseline-test.json
+
+eval-quick:
+	$(NICE) $(BAZEL) build //tools/eval:eval
+	$(NICE) $(EVAL) --corpus tools/eval/corpus/$(QUICK_SPLIT).jsonl --sample $(QUICK_TEXTS)
+
+image:
+	$(NICE) ./scripts/build.sh
+
+up:
+	docker compose up -d
+
+down:
+	docker compose down
+
+leakcheck:
+	./scripts/leakcheck.sh
+
+leakcheck-flag:
+	@if QEDACT_MODE=flag ./scripts/leakcheck.sh; then echo "flag mode passed the leak check, so the check can't see leaks"; exit 1; fi
+	@echo "flag mode failed the leak check, as it should"
+	docker compose up -d --wait qedact >/dev/null
+
+verify: check eval image leakcheck leakcheck-flag
+
+compare:
+	$(NICE) ./scripts/compare.sh
+
+models:
+	./scripts/fetch-models.sh
+
+train:
+	./scripts/train-model.sh
