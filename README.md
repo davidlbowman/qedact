@@ -256,7 +256,13 @@ qedact sends upstream the way the OTel Collector's exporters do by default.
 - **Retries:** a connection error, 429, 502, 503 or 504 is retried with exponential backoff and jitter: first after about `QEDACT_RETRY_INITIAL` (5 s), growing by half each time up to `QEDACT_RETRY_MAX_INTERVAL` (30 s), and never sooner than the upstream's `Retry-After`. After `QEDACT_RETRY_MAX_ELAPSED` (300 s; `off` for no limit) the request is dropped, with a log line and `qedact_exports_dropped_total{reason="retries_exhausted"}`.
 - **No retry for refusals:** any other 4xx from the upstream is dropped at once, as `reason="rejected"`.
 - **Back-pressure when full:** a full queue answers new requests 503 with `Retry-After`, or UNAVAILABLE over gRPC, so the SDK keeps the data and retries. Findings and qedact's own metrics that find the queue full are dropped and counted (`reason="queue_full"`).
-- **The tradeoff:** the queue is in memory, so whatever it holds is lost if qedact crashes or is killed. `QEDACT_QUEUE=off` sends each request upstream before answering, and passes the upstream's answer back, so the SDK holds the data until the backend has it. That is slower and ties the SDK to the upstream's latency, but loses nothing on a crash.
+- **Limits:** the queue holds at most `QEDACT_QUEUE_SIZE` requests and `QEDACT_QUEUE_MAX_MIB` (1024) MiB of gzipped requests, whichever is reached first.
+- **Where the queue lives:** three choices, by `QEDACT_QUEUE`.
+  - `memory` (the default): fastest, but whatever the queue holds is lost if qedact crashes or is killed.
+  - `disk`: each request is written to its own file in `QEDACT_QUEUE_DIR` (`/var/lib/qedact/queue`), fsynced with its folder, before the client gets its success. After a crash or SIGKILL, the next start sends everything still there, oldest first. Delivery is at least once, as with the Collector's persistent queue: a request that was being sent when qedact died is sent again, so the upstream may see it twice. Each record carries a SHA-256, so one torn or damaged by a crash is dropped and counted (`qedact_queue_discarded_total`) rather than sent. The folder and files are readable by qedact's user only; the requests in it are already redacted. When the folder can't be written, the client gets 503. Give it a volume that outlives the container.
+  - `off`: each request goes upstream before qedact answers, and the upstream's answer is passed back, so the SDK holds the data until the backend has it. That is slower and ties the SDK to the upstream's latency.
+- **The cost of disk:** detection dominates. On 4 cores, a disk queue served 13.8 requests a second against 13.7 in memory, with 6 ms more at the median, from the two fsyncs per request.
+- **Crash-tested:** with the upstream down, 136 requests acknowledged then SIGKILL: all 136 were delivered after the restart. With the upstream slow and 400 requests in flight or queued at the SIGKILL: all 400 delivered, 10 of them twice (one per consumer that was mid-send).
 
 ### Watching qedact
 
@@ -266,7 +272,7 @@ qedact sends upstream the way the OTel Collector's exporters do by default.
 |---|---|---|
 | `qedact.requests` | `qedact_requests_total` | export requests, by `signal`, `protocol` and `outcome`: `accepted`, `invalid`, `too_large`, `queue_full`, `draining`, `upstream_rejected`, `upstream_unavailable`, `failed` |
 | `qedact.request.size` | `qedact_request_size_bytes_total` | protobuf bytes received, after decompression |
-| `qedact.findings` | `qedact_findings_total` | values found, by `entity` and `service` |
+| `qedact.findings` | `qedact_findings_total` | values found, by `entity`, `service` and the owning `team` |
 | `qedact.redactions` | `qedact_redactions_total` | values replaced; none in flag mode |
 | `qedact.detection.duration` | `qedact_detection_duration_seconds` | detection time per request, a histogram |
 | `qedact.detector.texts`, `.cache.hits`, `.model.reads`, `.template.reuses`, `.gate.skips` | `qedact_detector_*_total` | texts given to the detector, and how each was answered |
@@ -274,6 +280,8 @@ qedact sends upstream the way the OTel Collector's exporters do by default.
 | `qedact.upstream.errors` | `qedact_upstream_errors_total` | failed sends, by `status`: an HTTP status or `connection` |
 | `qedact.exports.sent`, `.retried`, `.dropped` | `qedact_exports_*_total` | sends delivered, retried, and given up on, by `reason` |
 | `qedact.queue.size`, `.capacity` | `qedact_queue_size`, `qedact_queue_capacity` | requests waiting or being sent, and the most the queue holds |
+| `qedact.queue.stored` | `qedact_queue_stored_bytes` | gzipped bytes in the queue |
+| `qedact.queue.recovered`, `.discarded` | `qedact_queue_recovered_total`, `qedact_queue_discarded_total` | requests a disk queue found at start, and records it dropped as damaged, by `reason`: `torn` or `corrupt` |
 | `qedact.policy.reloads` | `qedact_policy_reloads_total` | policy changes, by `outcome`: `applied` or `refused` |
 
 - **Logs:** a JSON line on stderr for each request, finding, retry given up on, and policy reload.
@@ -286,9 +294,55 @@ Changing a model's path or settings, or `template_cache` or `gate`, loads the mo
 
 With Docker, mount the policy's folder rather than the file itself: most editors save by replacing the file, and a container that mounts a single file keeps seeing the old one. The demo's `compose.yaml` mounts the one file, so there, restart qedact after an edit, or write the file in place.
 
+### Who owns a finding
+
+A finding is routed to the team that owns the code that logged it, so the fix lands with the people who can make it.
+- **From CODEOWNERS:** `QEDACT_CODEOWNERS` names a CODEOWNERS file, read with GitHub's rules: gitignore-style patterns, and the last matching line wins. The first owner on the line is the team; all of them are the contact.
+- **From the policy:** `[[owners.rules]]` entries name a `team`, an optional `contact`, and `paths` (CODEOWNERS patterns), `services` (`service.name` values) or both. They are checked after the CODEOWNERS file, and again the last match wins, so a policy rule can claim a service whatever the file says.
+- **Paths:** the path is taken from the finding's code location (`qedact.source.code`). `[owners] code_roots = ["/srv/app/"]` strips build prefixes so paths match the repository. Locations longer than 1024 bytes are left unowned.
+- **Where it shows:** findings carry `qedact.owner.team` and `qedact.owner.contact`, `qedact_findings_total` has a `team` label, and the dashboard groups by team. The alert in `deploy/grafana/alerting.yaml` fires once per team, and its notification policy routes on `qedact_owner_team`: point each route at that team's contact point.
+- **Reloads:** both files are read again with the policy, so editing either changes routing without a restart.
+
+```toml
+[owners]
+code_roots = ["/srv/app/"]
+
+[[owners.rules]]
+team = "labs"
+contact = "#labs-oncall"
+paths = ["clinic/labs/"]
+
+[[owners.rules]]
+team = "patient-portal"
+services = ["patient-portal"]
+```
+
+The demo mounts `deploy/demo/CODEOWNERS`, which gives its three code folders to `@clinic/labs`, `@clinic/patients` and `@clinic/billing`.
+
+### On Kubernetes
+
+`deploy/helm/qedact` is a Helm chart, in one of two roles.
+- **`role: gateway`** (the default): a Deployment of qedact behind a Service on 4317 and 4318, with an HPA, a PodDisruptionBudget, anti-affinity across nodes, and probes on `/healthz` and `/readyz`. Pods carry Prometheus scrape annotations, and `metrics.serviceMonitor.enabled` adds a ServiceMonitor. With `queue.type: disk` and `queue.disk.persistent: true` it becomes a StatefulSet with a volume per pod, so a restarted pod sends what it held; otherwise a disk queue uses an `emptyDir`, which survives a crash of the container but not of the pod.
+- **`role: sidecar`:** qedact runs beside an app (`sidecar.app.*`) in each pod, and the app sends to `http://localhost:4318`.
+- **Models:** `models.source` is `image` (an image built `FROM` qedact's with the models at `models.path`), `persistentVolumeClaim`, or `initContainer` (an image with `sh`, whose `models.initContainer.sourcePath` is copied into an `emptyDir`).
+- **Policy and owners:** `policy.content` (or `policy.existingConfigMap`) and `policy.codeowners` become ConfigMaps mounted as folders, so edits reach qedact through its reload.
+- **TLS and upstream:** `tls.secretName` serves both listeners over TLS from a `kubernetes.io/tls` Secret; `upstream.caConfigMap`, `upstream.clientCertificateSecret` and `upstream.headersSecret` set up an `https` upstream.
+- **Locked down:** non-root (65534), a read-only root filesystem, every capability dropped, seccomp `RuntimeDefault`, no service account token, and a NetworkPolicy that admits OTLP and metrics and lets out only DNS and the upstream's ports.
+
+The chart passes `helm lint`, and `helm template` renders for the gateway, sidecar, disk, persistent, TLS, PVC and init-container variants, every one valid under `kubeconform -strict`. It has not yet been installed on a live cluster.
+
+```sh
+helm install qedact deploy/helm/qedact \
+  --set upstream.endpoint=http://otel-collector.observability:4318 \
+  --set-file policy.content=qedact/qedact.toml \
+  --set models.source=persistentVolumeClaim --set models.persistentVolumeClaim.claimName=qedact-models
+```
+
 ### Stopping
 
-On SIGTERM or SIGINT, as Docker and Kubernetes send, qedact stops taking requests (503 with `Connection: close`, or UNAVAILABLE, and `/readyz` fails), finishes those in flight, pushes its metrics once more, and sends what's in the queue. It exits 0 once that's done or `QEDACT_SHUTDOWN_TIMEOUT` (10 s) passes, logging what was left. A second signal exits at once. Give the orchestrator a longer grace period than the timeout; `compose.yaml` gives 15 s.
+On SIGTERM or SIGINT, as Docker and Kubernetes send, qedact stops taking requests (503 with `Connection: close`, or UNAVAILABLE, and `/readyz` fails), finishes those in flight, pushes its metrics once more, and sends what's in the queue. It exits 0 once that's done or `QEDACT_SHUTDOWN_TIMEOUT` (10 s) passes, logging what was left. A second signal exits at once. Give the orchestrator a longer grace period than the timeout; `compose.yaml` gives 15 s. With a disk queue, what wasn't sent by then stays on disk for the next start.
+
+The image is `FROM scratch` and runs as user 65534 with no shell, so it suits a read-only root filesystem; the disk queue's folder is created owned by that user.
 
 ### Settings
 
@@ -311,8 +365,11 @@ On SIGTERM or SIGINT, as Docker and Kubernetes send, qedact stops taking request
 | `QEDACT_CACHE` | 100000 | texts whose detections are kept |
 | `QEDACT_MODE` | `redact` | `redact`, or `flag` to report and forward unchanged |
 | `QEDACT_NO_FINDING_LOGS` | unset | set to send no findings upstream |
-| `QEDACT_QUEUE` | `on` | `off` to wait for the upstream before answering |
-| `QEDACT_QUEUE_SIZE`, `QEDACT_QUEUE_CONSUMERS` | 1000, 10 | the queue's size, and sends from it at once |
+| `QEDACT_QUEUE` | `memory` | `memory`, `disk` to keep the queue on disk across crashes, or `off` to wait for the upstream before answering |
+| `QEDACT_QUEUE_DIR` | `/var/lib/qedact/queue` | the folder a disk queue keeps its requests in |
+| `QEDACT_QUEUE_SIZE`, `QEDACT_QUEUE_MAX_MIB` | 1000, 1024 | the most requests, and gzipped MiB, the queue holds |
+| `QEDACT_QUEUE_CONSUMERS` | 10 | sends from the queue at once |
+| `QEDACT_CODEOWNERS` | none | a CODEOWNERS file whose owners findings are routed to |
 | `QEDACT_RETRY_INITIAL`, `QEDACT_RETRY_MAX_INTERVAL` | 5, 30 | seconds before the first retry, and the longest wait between retries |
 | `QEDACT_RETRY_MAX_ELAPSED` | 300 | seconds after which a request is dropped, or `off` |
 | `QEDACT_METRICS_INTERVAL` | 15 | seconds between metric pushes upstream, or `off` |
@@ -434,7 +491,9 @@ demo/            the test harness
   loadtest/        realistic traffic, against the engine or a running qedact
   random/          the seeded SplitMix64 every demo tool draws from
   cli/             flag parsing, settings and failure for the demo tools
-deploy/grafana/  the dashboard and alert
+deploy/grafana/  the dashboard, and the alert routed by owning team
+deploy/helm/     the Helm chart, as a gateway or a sidecar
+deploy/demo/     the demo's CODEOWNERS
 scripts/         build, fetch the models, run the leak check, build Rattle
 compose.yaml     the demo stack
 third_party/rattle/   the Rattle compiler, a submodule
