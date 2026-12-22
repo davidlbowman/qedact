@@ -1,3 +1,4 @@
+mod adapters;
 mod check;
 mod configuration;
 #[cfg(test)]
@@ -9,16 +10,15 @@ use std::time::{Duration, Instant};
 use detection::{Detection, Sources};
 use findings::Mode;
 use http::{Client, Headers, Limits, Url};
-use openrouter_adapter::OpenRouterAdapter;
-use otlp_adapter::OtlpAdapter;
 use service::lifecycle::Lifecycle;
 use service::Service;
 use telemetry::log::{self, fail, Field};
 use telemetry::metrics::Metrics;
 
+use adapters::{prompt_formats, Adapters};
 use configuration::{policy_path, Configuration, DEFAULT_HEALTH_LISTEN};
 
-const USAGE: &str = "qedact: finds, redacts and reports PHI and PII in OTLP telemetry and in AI chat requests.
+const USAGE: &str = "qedact: finds, redacts and reports PHI and PII in OTLP telemetry and in AI prompts.
 
 Settings, from the environment:
   QEDACT_UPSTREAM            where redacted telemetry goes, as http(s)://host:4318 (required)
@@ -53,19 +53,9 @@ Settings, from the environment:
   QEDACT_RETRY_MAX_ELAPSED   seconds after which a request is dropped, or off (300)
   QEDACT_METRICS_INTERVAL    seconds between pushes of qedact's metrics upstream, or off (15)
   QEDACT_SHUTDOWN_TIMEOUT    seconds to drain on SIGTERM before exiting (10)
-  QEDACT_NO_FINDING_LOGS     set to send no findings upstream
+  QEDACT_NO_FINDING_LOGS     set to send no findings upstream";
 
-The prompt adapter, a proxy for OpenRouter-style chat completions (off unless listening):
-  QEDACT_PROMPT_LISTEN       the address for POST /api/v1/chat/completions, or off (off); TLS as
-                               for OTLP/HTTP when QEDACT_TLS_CERT and QEDACT_TLS_KEY are set
-  QEDACT_PROMPT_UPSTREAM     the provider's API base (https://openrouter.ai/api/v1)
-  QEDACT_PROMPT_KEY          hex, 16 bytes or more: the key stand-ins are derived from, so the same
-                               value gets the same stand-in on every turn (a new key each start)
-  QEDACT_PROMPT_THREADS      chat connections served at once (32)
-  QEDACT_PROMPT_TIMEOUT      seconds to wait on each read from the provider (300)
-  QEDACT_PROMPT_MAX_BODY_MIB the largest chat request (32)
-
-SIGHUP reloads the policy. SIGTERM and SIGINT stop taking requests, drain, and exit.
+const USAGE_OF_SIGNALS: &str = "SIGHUP reloads the policy. SIGTERM and SIGINT stop taking requests, drain, and exit.
 qedact healthcheck exits 0 if the qedact on this host is ready.
 qedact check validates a policy and shows what it finds in text on standard input; see
 qedact check --help.";
@@ -75,8 +65,7 @@ const SUBSCRIBED_SIGNALS: [Signal; 3] = [Signal::Terminate, Signal::Interrupt, S
 
 struct App {
     service: Service,
-    otlp: OtlpAdapter,
-    prompts: Option<OpenRouterAdapter>,
+    adapters: Adapters,
     metrics_interval: Option<Duration>,
 }
 
@@ -91,7 +80,7 @@ fn main() {
         return check::check(std::env::args().skip(2), policy_path());
     }
     if std::env::args().skip(1).any(|argument| argument == "-h" || argument == "--help") {
-        println!("{USAGE}");
+        println!("{USAGE}\n\n{}\n\n{USAGE_OF_SIGNALS}", prompt_adapter::usage(&prompt_formats()));
         return;
     }
     if std::env::args().nth(1).as_deref() == Some("healthcheck") {
@@ -103,21 +92,9 @@ fn main() {
         .ok();
     let configuration = Configuration::from_environment().unwrap_or_else(|error| fail(&error));
     let (app, timings) = start(configuration);
-    let listening = &app.otlp.listening;
-    log::info(
-        "qedact is up",
-        &[
-            ("listen", Field::Text(&listening.http_listen)),
-            ("grpc", Field::Text(listening.grpc_listen.as_deref().unwrap_or("off"))),
-            ("tls", Field::Flag(listening.http_tls.is_some())),
-            ("health", Field::Text(&timings.health_listen)),
-            ("queue", Field::Text(app.otlp.queue_name())),
-            ("prompts", Field::Text(app.prompts.as_ref().map_or("off", |prompts| prompts.listen_address()))),
-        ],
-    );
-    if app.prompts.as_ref().is_some_and(|prompts| prompts.key_is_generated()) {
-        log::warn("QEDACT_PROMPT_KEY is unset: stand-ins come from a key made at this start, so they change when qedact restarts", &[]);
-    }
+    let mut status = vec![("health", Field::Text(&timings.health_listen))];
+    status.extend(app.adapters.all().into_iter().flat_map(|adapter| adapter.status()));
+    log::info("qedact is up", &status);
     let app = &app;
     let timings = &timings;
     std::thread::scope(|scope| {
@@ -131,10 +108,9 @@ fn main() {
         if let Some(signals) = &signals {
             scope.spawn(move || watch_signals(app, signals, timings.shutdown_timeout));
         }
-        if let Some(prompts) = &app.prompts {
-            scope.spawn(move || prompts.serve(&app.service, &app.otlp));
+        for adapter in app.adapters.all() {
+            scope.spawn(move || adapter.serve(&app.service, app.adapters.telemetry_sink()));
         }
-        app.otlp.serve(&app.service);
     });
 }
 
@@ -152,9 +128,7 @@ fn start(configuration: Configuration) -> (App, Timings) {
         "models loaded",
         &[("models", Field::Text(&detection.model_names().join(","))), ("ms", Field::Number(started.elapsed().as_millis() as u64))],
     );
-    let prompt_tls = configuration.otlp.listening.http_tls.clone();
-    let prompts = configuration.prompts.map(|settings| OpenRouterAdapter::open(settings, prompt_tls));
-    let otlp = OtlpAdapter::open(configuration.otlp, &metrics);
+    let adapters = configuration.adapters.open(&metrics);
     if configuration.mode == Mode::Flag {
         log::warn("flag mode: findings are reported, and the data is forwarded UNREDACTED", &[]);
     }
@@ -171,7 +145,7 @@ fn start(configuration: Configuration) -> (App, Timings) {
         policy_reload_interval: configuration.policy_reload_interval,
         shutdown_timeout: configuration.shutdown_timeout,
     };
-    (App { service, otlp, prompts, metrics_interval: configuration.metrics_interval }, timings)
+    (App { service, adapters, metrics_interval: configuration.metrics_interval }, timings)
 }
 
 fn health_listener_is_ready(health_listen: &str) -> bool {
@@ -184,7 +158,7 @@ fn push_metrics_every(app: &App, interval: Duration) {
     loop {
         std::thread::sleep(interval);
         if !app.service.lifecycle.is_draining() {
-            app.service.push_metrics(&app.otlp);
+            app.service.push_metrics(app.adapters.telemetry_sink());
         }
     }
 }
@@ -221,13 +195,14 @@ fn shut_down(app: &App, timeout: Duration) -> ! {
     log::info("draining: no new requests; finishing those in flight and the queue", &[("timeout_ms", Field::Number(timeout.as_millis() as u64))]);
     let unfinished_requests = app.service.lifecycle.wait_for_requests(deadline);
     if app.metrics_interval.is_some() {
-        app.service.push_metrics(&app.otlp);
+        app.service.push_metrics(app.adapters.telemetry_sink());
     }
-    let unsent_exports = app.otlp.wait_until_sent(deadline);
+    let adapters = app.adapters.all();
+    let unsent_exports: usize = adapters.iter().map(|adapter| adapter.wait_until_sent(deadline)).sum();
     let fields = [("unfinished_requests", Field::Number(unfinished_requests as u64)), ("unsent_exports", Field::Number(unsent_exports as u64))];
     if unfinished_requests + unsent_exports == 0 {
         log::info("stopped after draining", &fields);
-    } else if app.otlp.keeps_unsent_on_disk() {
+    } else if adapters.iter().any(|adapter| adapter.keeps_unsent_on_disk()) {
         log::warn("stopped at the shutdown timeout; unsent requests stay in the queue folder for the next start", &fields);
     } else {
         log::warn("stopped at the shutdown timeout, with work left", &fields);

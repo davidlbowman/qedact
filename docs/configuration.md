@@ -93,6 +93,7 @@ The demo mounts `deploy/demo/CODEOWNERS`, which gives its three code folders to 
 | `QEDACT_METRICS_INTERVAL` | 15 | seconds between metric pushes upstream, or `off` |
 | `QEDACT_SHUTDOWN_TIMEOUT` | 10 | seconds to drain on SIGTERM |
 | `QEDACT_PROMPT_LISTEN` | `off` | the [OpenRouter adapter](adapters/openrouter.md)'s address, as `0.0.0.0:8790`; TLS as for OTLP/HTTP |
+| `QEDACT_PROMPT_FORMAT` | `openrouter` | the API the prompt proxy speaks; [adding an input](adding-an-input.md) shows how to add one |
 | `QEDACT_PROMPT_UPSTREAM` | `https://openrouter.ai/api/v1` | the provider's API base |
 | `QEDACT_PROMPT_KEY` | made at startup | hex, 16 bytes or more: the key stand-ins are derived from; unset, they change across restarts |
 | `QEDACT_PROMPT_THREADS` | 32 | chat connections served at once |

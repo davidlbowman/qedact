@@ -1,0 +1,14 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "request_texts",
+    visibility = ["//adapters/prompts:__subpackages__"],
+    deps = [
+        "//adapters/prompts/stand_ins",
+        "//detect/splice",
+        "//libs/json",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(name = "tests", crate = ":request_texts")

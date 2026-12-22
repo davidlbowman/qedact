@@ -11,9 +11,10 @@ export NER_THREADS
 
 include tools/dev/dev.mk
 
-.PHONY: help build test check eval eval-quick eval-prompts image up down leakcheck leakcheck-flag leakcheck-prompts leakcheck-prompts-flag bench-prompts verify compare models train
+.PHONY: help demo build test check eval eval-quick eval-prompts image up down leakcheck leakcheck-flag leakcheck-prompts leakcheck-prompts-flag bench-prompts verify compare models train
 
 help:
+	@echo "make demo         a local page to paste text into and see what gets redacted, at http://127.0.0.1:14880"
 	@echo "make check        build everything and run every unit test (cached; no models, no docker)"
 	@echo "make verify       before a push: check, eval on test against its baseline, then the leak checks"
 	@echo "make eval         eval on the held-out test set, every text read, against baseline-test.json"
@@ -26,6 +27,9 @@ help:
 	@echo "make bench-prompts      the latency the prompt adapter adds, by prompt size, against mock-llm on this machine"
 	@echo "make compare      run the other detectors on the same corpus (scripts/compare.sh)"
 	@echo "make models       fetch the models; make train fine-tunes the telemetry model"
+
+demo:
+	$(NICE) ./scripts/demo.sh
 
 build:
 	$(NICE) $(BAZEL) build //...

@@ -2,9 +2,10 @@ use std::time::Duration;
 
 use findings::Mode;
 
+use crate::adapters::AdapterSettings;
+
 pub struct Configuration {
-    pub otlp: otlp_adapter::Settings,
-    pub prompts: Option<openrouter_adapter::Settings>,
+    pub adapters: AdapterSettings,
     pub mode: Mode,
     pub policy_path: String,
     pub codeowners_path: Option<String>,
@@ -27,8 +28,7 @@ pub fn policy_path() -> String {
 impl Configuration {
     pub fn from_environment() -> Result<Configuration, String> {
         Ok(Configuration {
-            otlp: otlp_adapter::Settings::from_environment()?,
-            prompts: openrouter_adapter::Settings::from_environment()?,
+            adapters: AdapterSettings::from_environment()?,
             mode: mode()?,
             policy_path: policy_path(),
             codeowners_path: settings::text("QEDACT_CODEOWNERS"),

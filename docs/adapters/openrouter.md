@@ -1,8 +1,8 @@
 # The OpenRouter adapter
 
-The OpenRouter adapter, `adapters/openrouter`, is an inline proxy for chat completions in OpenRouter's shape, which is OpenAI's. It sits between an app that sends prompts and the provider, as a second safety net: the app isn't supposed to send PHI, and the provider may keep none, but if a prompt carries some anyway, the provider sees stand-ins.
+The prompt adapter, `adapters/prompts`, is an inline proxy in front of an AI provider. OpenRouter's chat completions, which have OpenAI's shape, are the API it speaks, described in `adapters/prompts/formats/openrouter`. To add another, see [adding an input](../adding-an-input.md). It sits between an app that sends prompts and the provider, as a second safety net: the app isn't supposed to send PHI, and the provider may keep none, but if a prompt carries some anyway, the provider sees stand-ins.
 
-It's off unless `QEDACT_PROMPT_LISTEN` is set. Point the app's base URL at it, as `http://qedact:8790/api/v1`, and keep its API key: the `Authorization` header goes upstream unchanged and is never logged.
+It's off unless `QEDACT_PROMPT_LISTEN` is set. The API is `QEDACT_PROMPT_FORMAT`, `openrouter` by default and the only one there is. Point the app's base URL at it, as `http://qedact:8790/api/v1`, and keep its API key: the `Authorization` header goes upstream unchanged and is never logged.
 
 ## What it serves
 
@@ -19,10 +19,10 @@ Upstream it sends `Authorization`, `X-Title`, the origin alone of `HTTP-Referer`
 
 The body is parsed as JSON, and every string in it is scanned, wherever it is, unless its place is on a short list. So a field that OpenRouter adds next year is scanned without a change here, and so is the second of two members with the same name.
 
-What isn't scanned is listed in `adapters/openrouter/redaction/src/fields.rs`:
+What isn't scanned is listed in `adapters/prompts/formats/openrouter/src/lib.rs`:
 
 - `EXEMPT_PATHS`: control fields, such as `.model`, `.messages[].role`, `.provider.order[]` and each `type`, and the encrypted `data` and `signature` of `reasoning_details`;
-- `ATTACHMENT_PATHS`: the payloads of images, audio, video and files, which can't be scanned and count as **attachments**, also when a `text` part carries one or an assistant message replays one. The rest of such a part, a `filename` for one, is scanned;
+- `PAYLOAD_PATHS`: the payloads of images, audio, video and files, which can't be scanned and count as **attachments**, also when a `text` part carries one or an assistant message replays one. The rest of such a part, a `filename` for one, is scanned;
 - `HARMLESS_WORDS`: a text that is exactly one of these, such as `string` or `auto`, plus the names of members in the request's own tool and response schemas, so a schema's `required` list stays in step with its `properties`.
 
 A text that is itself JSON, as `tool_calls[].function.arguments` and most tool results are, is read as `key: value` lines, so each value is scanned with its key beside it, and values under sensitive keys (`[keys] redact` in the policy) are redacted whole, as for telemetry.
@@ -60,7 +60,7 @@ The provider's reply is restored with the map built from this request's own stan
 
 ## What is proved
 
-`adapters/openrouter/request_texts` and `adapters/openrouter/stand_ins` do the walking, rewriting, naming and restoring, and their contracts are proved, for every input:
+`adapters/prompts/request_texts` and `adapters/prompts/stand_ins` do the walking, rewriting, naming and restoring, and their contracts are proved, for every input and every format's lists:
 
 - **Every text reaches the scanner.** The texts read from a request are all its strings, and the ones handed to the scanner are all of them but those whose path or word the lists above exempt.
 - **What was detected doesn't go upstream.** Each text in the forwarded request is the original with the detected ranges replaced. Any other text of the same length that differs only inside those ranges gives the same forwarded text, for the same replacements, so nothing of the detected bytes is left in it.
@@ -68,7 +68,7 @@ The provider's reply is restored with the map built from this request's own stan
 - **Restoring gives back the originals.** A reply made of plain text and stand-ins comes back with exactly the originals in their places, and nothing else changed. A streamed reply, however it's cut, is restored to the same text as the whole one.
 - **These steps can't panic.** That matters because a panic ends the whole process.
 
-Not proved: that the detectors find everything (see the leak rate below); that a stand-in says nothing about its value, which rests on HMAC; and the code between the proved parts, in `adapters/openrouter/redaction`: turning detections into ranges, reading JSON inside a text, and the server-sent events. That code is tested.
+Not proved: that the detectors find everything (see the leak rate below); that a stand-in says nothing about its value, which rests on HMAC; and the code between the proved parts, in `adapters/prompts/redaction`: turning detections into ranges, reading JSON inside a text, and the server-sent events. That code is tested.
 
 ## Policy
 
@@ -151,4 +151,4 @@ curl -s localhost:14791/received
 
 To use a real provider, set `QEDACT_PROMPT_UPSTREAM=https://openrouter.ai/api/v1` and a key of your own in `QEDACT_PROMPT_KEY`.
 
-The request and reply shapes were checked against [OpenRouter's API reference](https://openrouter.ai/docs/api-reference/overview) in December 2026: its request fields, its content parts (`text`, `image_url`, `input_audio`, `video_url`, `file`), its errors, and its stream, with keep-alive comments, `data: [DONE]` and errors inside a chunk. `every_text_field_of_the_api_reference_is_scanned`, in `redaction/src/tests.rs`, has a case for each field that holds text.
+The request and reply shapes were checked against [OpenRouter's API reference](https://openrouter.ai/docs/api-reference/overview) in December 2026: its request fields, its content parts (`text`, `image_url`, `input_audio`, `video_url`, `file`), its errors, and its stream, with keep-alive comments, `data: [DONE]` and errors inside a chunk. `every_text_field_of_the_api_reference_is_scanned`, in `formats/openrouter/src/redaction_tests.rs`, has a case for each field that holds text.

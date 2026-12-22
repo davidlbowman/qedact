@@ -2,9 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-bazel build //apps/qedact //tools/generator //tools/leakcheck //tools/mock-llm:mock_llm //tools/promptcheck //tools/promptload
+bazel build //apps/playground //apps/qedact //tools/generator //tools/leakcheck //tools/mock-llm:mock_llm //tools/promptcheck //tools/promptload
 mkdir -p dist/state/queue
-for binary in apps/qedact/qedact tools/generator/generator tools/leakcheck/leakcheck tools/promptcheck/promptcheck tools/promptload/promptload; do
+for binary in apps/playground/playground apps/qedact/qedact tools/generator/generator tools/leakcheck/leakcheck tools/promptcheck/promptcheck tools/promptload/promptload; do
     install -m 0755 "bazel-bin/$binary" "dist/$(basename "$binary")"
 done
 install -m 0755 bazel-bin/tools/mock-llm/mock_llm dist/mock-llm
