@@ -12,6 +12,7 @@ qedact is one detection service with adapters for its inputs. Each adapter speak
 apps/qedact          reads the settings, loads the policy and models, starts the adapters
   │
   ├── adapters/otlp      OTLP in (gRPC, HTTP protobuf or JSON), redacted OTLP out, queue and retries
+  ├── adapters/openrouter  chat completions in, stand-ins out to the provider, the reply restored
   │
   └── core/
         service            the running service: mode, health, metrics, findings reports, policy reloads, draining
@@ -35,7 +36,7 @@ An adapter turns its traffic into texts with their context, asks the core what t
 
 A `TelemetrySink` is where the core's own telemetry goes: `fn send(&self, signal: Signal, request: &[u8], metrics: &Metrics)`. The OTLP adapter is one, sending through its queue to the same backend as the data.
 
-The core decides nothing about delivery. The OTLP adapter queues and retries, as the Collector does ([the OTLP adapter](adapters/otlp.md)); an inline adapter, such as a proxy in front of an AI provider, would answer the caller directly.
+The core decides nothing about delivery. The OTLP adapter queues and retries, as the Collector does ([the OTLP adapter](adapters/otlp.md)); the OpenRouter adapter is inline: it answers the caller directly, with the provider's reply or a refusal, and sends its findings through the OTLP adapter as its `TelemetrySink` ([the OpenRouter adapter](adapters/openrouter.md)). It replaces values with keyed stand-ins rather than type labels, through the same proved `splice::redact`, and so its output is not covered by the non-interference proof, which is about labels.
 
 ## What is proved
 

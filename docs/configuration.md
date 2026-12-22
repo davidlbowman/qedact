@@ -24,6 +24,7 @@
   - `path` is inside `QEDACT_MODELS`; `labels` maps the model's labels to entities; `low_scores` scales down labels the model over-uses, as Presidio does for the Stanford model's `ID`.
   - `precision` is `"int16"`, the default, which rounds the dense layers to 16-bit integers and is faster, or `"f32"`, exactly as trained.
   - The shipped models are Stanford's clinical de-identification model, trained on radiology reports, and a multilingual model fine-tuned on telemetry, for names in any script and in prose that isn't clinical. `dslim/bert-base-NER`, the general English model qedact shipped before, is still fetched and works with `labels = { PER = "PERSON", LOC = "LOCATION", ORG = "ORGANIZATION", MISC = "MISC" }`.
+- `[prompts]`: for the [OpenRouter adapter](adapters/openrouter.md). `block` and `flag`, entities to refuse a chat request for or to forward unchanged with a finding (every other entity gets a stand-in), and `attachments`, `"block"` (the default) or `"pass"` for images, files and audio, which can't be scanned.
 
 ## Changing the policy
 
@@ -88,5 +89,11 @@ The demo mounts `deploy/demo/CODEOWNERS`, which gives its three code folders to 
 | `QEDACT_RETRY_MAX_ELAPSED` | 300 | seconds after which a request is dropped, or `off` |
 | `QEDACT_METRICS_INTERVAL` | 15 | seconds between metric pushes upstream, or `off` |
 | `QEDACT_SHUTDOWN_TIMEOUT` | 10 | seconds to drain on SIGTERM |
+| `QEDACT_PROMPT_LISTEN` | `off` | the [OpenRouter adapter](adapters/openrouter.md)'s address, as `0.0.0.0:8790`; TLS as for OTLP/HTTP |
+| `QEDACT_PROMPT_UPSTREAM` | `https://openrouter.ai/api/v1` | the provider's API base |
+| `QEDACT_PROMPT_KEY` | made at startup | hex, 16 bytes or more: the key stand-ins are derived from; unset, they change across restarts |
+| `QEDACT_PROMPT_THREADS` | 32 | chat connections served at once |
+| `QEDACT_PROMPT_TIMEOUT` | 300 | seconds to wait on each read from the provider |
+| `QEDACT_PROMPT_MAX_BODY_MIB` | 32 | the largest chat request |
 
 Seconds may be fractional, as `0.5`.
