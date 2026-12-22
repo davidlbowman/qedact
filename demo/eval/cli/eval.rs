@@ -4,13 +4,17 @@ use std::time::{Duration, Instant};
 use cli::{fail, read_file, workspace_path, Flags};
 use engine::{Detector, Hit, Policy};
 use evaluation::corpus::{parse_items, Item};
+use evaluation::recorded::RecordedDetections;
 use evaluation::score::{Counts, Score};
 use json::Value;
 
 const USAGE: &str = "eval --policy FILE --models DIR --corpus FILE [--json OUT] [--compare BASELINE] [--category NAME]
      [--show-misses N] [--batch N] [--read-all] [--warmup FILE]
+eval --spans FILE --corpus FILE [--json OUT] [--compare BASELINE] [--category NAME] [--show-misses N]
 
-Scores qedact's detection on a labeled corpus.
+Scores qedact's detection on a labeled corpus, or another system's detections recorded in FILE:
+JSON lines, the first naming the system and its texts_per_second, then one per text with its id
+and its hits, each a start and end in bytes with an entity and a score.
   --category     a category, or a prefix ending in *
   --read-all     turn off the engine's shortcuts past the name models, the template cache and the
                  gate, so the models read every text with letters
@@ -30,6 +34,7 @@ struct Options {
     batch: usize,
     read_all: bool,
     warmup: Option<String>,
+    spans: Option<String>,
 }
 
 fn parse_options() -> Options {
@@ -44,6 +49,7 @@ fn parse_options() -> Options {
         batch: 64,
         read_all: false,
         warmup: None,
+        spans: None,
     };
     let mut flags = Flags::new(USAGE);
     while let Some(flag) = flags.next_flag() {
@@ -58,6 +64,7 @@ fn parse_options() -> Options {
             "--batch" => options.batch = flags.number(&flag),
             "--read-all" => options.read_all = true,
             "--warmup" => options.warmup = Some(flags.value(&flag)),
+            "--spans" => options.spans = Some(flags.value(&flag)),
             _ => flags.unknown(&flag),
         }
     }
@@ -77,10 +84,16 @@ fn category_matches(category: &str, filter: &Option<String>) -> bool {
     }
 }
 
+struct Detections {
+    system: Vec<String>,
+    hits_by_item: Vec<Vec<Hit>>,
+    texts_per_second: Option<f64>,
+    detection_seconds: Option<f64>,
+    load_seconds: f64,
+}
+
 fn main() {
     let options = parse_options();
-    let started = Instant::now();
-    let policy = load_policy(&options);
     let (items, unreviewed): (Vec<Item>, Vec<Item>) =
         read_corpus(&options.corpus).into_iter().filter(|item| category_matches(&item.category, &options.category)).partition(|item| item.reviewed);
     if !unreviewed.is_empty() {
@@ -89,38 +102,18 @@ fn main() {
     if items.is_empty() {
         fail("no reviewed texts to score");
     }
-    let uncached = 0;
-    let detector = Detector::new(&policy, &workspace_path(&options.models), uncached).unwrap_or_else(|error| fail(&error));
-    let load_time = started.elapsed();
-    if let Some(path) = &options.warmup {
-        let texts: Vec<String> = read_corpus(path).into_iter().map(|item| item.text).collect();
-        for batch in texts.chunks(options.batch) {
-            detector.analyze(batch, &policy);
-        }
-        eprintln!("eval: warmed up on {} texts of {path}", texts.len());
-    }
+    let detections = match &options.spans {
+        Some(path) => recorded_detections(path, &items),
+        None => detect(&options, &items),
+    };
     let mut score = Score::default();
-    let mut hits_by_item: Vec<Vec<Hit>> = Vec::with_capacity(items.len());
-    let mut detection_time = Duration::ZERO;
-    let mut scored = 0;
-    for batch in items.chunks(options.batch) {
-        let texts: Vec<String> = batch.iter().map(|item| item.text.clone()).collect();
-        let (hits, stats) = detector.analyze(&texts, &policy);
-        detection_time += stats.elapsed;
-        for (offset, item_hits) in hits.into_iter().enumerate() {
-            score.add(scored + offset, &batch[offset], &item_hits);
-            hits_by_item.push(item_hits);
-        }
-        scored += batch.len();
-        eprint!("\reval: {scored}/{} texts", items.len());
+    for (index, (item, hits)) in items.iter().zip(&detections.hits_by_item).enumerate() {
+        score.add(index, item, hits);
     }
-    eprintln!();
-    let seconds = detection_time.as_secs_f64().max(1e-9);
-    let texts_per_second = items.len() as f64 / seconds;
-    let summary = summarize(&options, &detector, &score, texts_per_second);
-    report(&options, &detector, &score, texts_per_second, seconds, load_time.as_secs_f64());
+    let summary = summarize(&options, &detections, &score);
+    report(&options, &detections, &score);
     if options.misses_to_show > 0 {
-        show_misses(&score, &items, &hits_by_item, options.misses_to_show);
+        show_misses(&score, &items, &detections.hits_by_item, options.misses_to_show);
     }
     if let Some(path) = &options.compare {
         let baseline = json::parse(&read_file(path)).unwrap_or_else(|_| fail(&format!("{path} isn't JSON")));
@@ -132,6 +125,45 @@ fn main() {
         out.push('\n');
         std::fs::write(workspace_path(path), out).unwrap_or_else(|error| fail(&format!("{path}: {error}")));
         println!("\nwrote {path}");
+    }
+}
+
+fn recorded_detections(path: &str, items: &[Item]) -> Detections {
+    let recorded = RecordedDetections::parse(&read_file(path)).unwrap_or_else(|error| fail(&format!("{path} {error}")));
+    let hits_by_item = items.iter().map(|item| recorded.hits_for(item).unwrap_or_else(|error| fail(&format!("{path}: {error}")))).collect();
+    Detections { system: vec![recorded.system.clone()], hits_by_item, texts_per_second: recorded.texts_per_second, detection_seconds: None, load_seconds: 0.0 }
+}
+
+fn detect(options: &Options, items: &[Item]) -> Detections {
+    let started = Instant::now();
+    let policy = load_policy(options);
+    let uncached = 0;
+    let detector = Detector::new(&policy, &workspace_path(&options.models), uncached).unwrap_or_else(|error| fail(&error));
+    let load_seconds = started.elapsed().as_secs_f64();
+    if let Some(path) = &options.warmup {
+        let texts: Vec<String> = read_corpus(path).into_iter().map(|item| item.text).collect();
+        for batch in texts.chunks(options.batch) {
+            detector.analyze(batch, &policy);
+        }
+        eprintln!("eval: warmed up on {} texts of {path}", texts.len());
+    }
+    let mut hits_by_item: Vec<Vec<Hit>> = Vec::with_capacity(items.len());
+    let mut detection_time = Duration::ZERO;
+    for batch in items.chunks(options.batch) {
+        let texts: Vec<String> = batch.iter().map(|item| item.text.clone()).collect();
+        let (hits, stats) = detector.analyze(&texts, &policy);
+        detection_time += stats.elapsed;
+        hits_by_item.extend(hits);
+        eprint!("\reval: {}/{} texts", hits_by_item.len(), items.len());
+    }
+    eprintln!();
+    let seconds = detection_time.as_secs_f64().max(1e-9);
+    Detections {
+        system: detector.model_names(),
+        hits_by_item,
+        texts_per_second: Some(items.len() as f64 / seconds),
+        detection_seconds: Some(seconds),
+        load_seconds,
     }
 }
 
@@ -167,10 +199,14 @@ fn alarms_per_thousand(alarms: usize, texts: usize) -> f64 {
     alarms as f64 * 1000.0 / texts as f64
 }
 
-fn report(options: &Options, detector: &Detector, score: &Score, texts_per_second: f64, seconds: f64, load_seconds: f64) {
+fn report(options: &Options, detections: &Detections, score: &Score) {
     let overall = &score.overall;
-    println!("QEDact detection on {}", options.corpus);
-    println!("policy {}, models {}", options.policy, detector.model_names().join(" + "));
+    if options.spans.is_some() {
+        println!("{} detection on {}", detections.system.join(" + "), options.corpus);
+    } else {
+        println!("QEDact detection on {}", options.corpus);
+        println!("policy {}, models {}", options.policy, detections.system.join(" + "));
+    }
     if let Some(category) = &options.category {
         println!("category {category}");
     }
@@ -205,10 +241,14 @@ fn report(options: &Options, detector: &Detector, score: &Score, texts_per_secon
         percent(score.share_of_negatives(score.negatives_hit)),
         percent(score.share_of_negatives(score.negatives_hit_not_date)).trim()
     );
-    println!(
-        "  throughput           {:6.1} texts/s   ({} texts in {:.1} s of detection; models loaded in {:.1} s)",
-        texts_per_second, score.texts, seconds, load_seconds
-    );
+    match (detections.texts_per_second, detections.detection_seconds) {
+        (Some(texts_per_second), Some(seconds)) => println!(
+            "  throughput           {:6.1} texts/s   ({} texts in {:.1} s of detection; models loaded in {:.1} s)",
+            texts_per_second, score.texts, seconds, detections.load_seconds
+        ),
+        (Some(texts_per_second), None) => println!("  throughput           {:6.1} texts/s   as the system's run measured it", texts_per_second),
+        (None, _) => {}
+    }
     report_by_entity(score);
     report_by_category(score);
     report_by_name_origin(score);
@@ -377,7 +417,7 @@ fn counts_members(counts: &Counts) -> Vec<(&'static str, Value)> {
     ]
 }
 
-fn summarize(options: &Options, detector: &Detector, score: &Score, texts_per_second: f64) -> Value {
+fn summarize(options: &Options, detections: &Detections, score: &Score) -> Value {
     let date_alarms = score.date_alarm_count();
     let mut overall = counts_members(&score.overall);
     overall.extend(vec![
@@ -386,7 +426,7 @@ fn summarize(options: &Options, detector: &Detector, score: &Score, texts_per_se
         ("date_false_alarms_per_1000", decimal(score.per_thousand_texts(date_alarms))),
         ("negatives_with_hit", decimal(score.share_of_negatives(score.negatives_hit))),
         ("negatives_with_hit_not_date", decimal(score.share_of_negatives(score.negatives_hit_not_date))),
-        ("texts_per_second", decimal(texts_per_second)),
+        ("texts_per_second", detections.texts_per_second.map(decimal).unwrap_or(Value::Null)),
     ]);
     let by_entity = score.by_entity.iter().map(|(entity, counts)| (entity.clone(), object(counts_members(counts)))).collect();
     let mut by_category = Vec::new();
@@ -413,8 +453,8 @@ fn summarize(options: &Options, detector: &Detector, score: &Score, texts_per_se
     }
     object(vec![
         ("corpus", Value::String(options.corpus.clone())),
-        ("policy", Value::String(options.policy.clone())),
-        ("models", Value::Array(detector.model_names().into_iter().map(Value::String).collect())),
+        ("policy", if options.spans.is_some() { Value::Null } else { Value::String(options.policy.clone()) }),
+        ("models", Value::Array(detections.system.iter().cloned().map(Value::String).collect())),
         ("category", options.category.clone().map(Value::String).unwrap_or(Value::Null)),
         ("read_all", Value::Bool(options.read_all)),
         ("warmup", options.warmup.clone().map(Value::String).unwrap_or(Value::Null)),
