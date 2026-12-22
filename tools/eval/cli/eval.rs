@@ -185,10 +185,10 @@ fn detect(options: &Options, items: &[Item]) -> Detections {
 
 fn analyze_batch(options: &Options, detector: &Detector, policy: &Policy, batch: &[Item]) -> (Vec<Vec<Hit>>, Stats) {
     let texts: Vec<String> = batch.iter().map(|item| item.text.clone()).collect();
-    if !options.prompts {
-        return detector.analyze(&texts, policy);
-    }
     let origins: Vec<TextOrigin> = batch.iter().map(|item| TextOrigin { service: String::new(), field: item.field.clone() }).collect();
+    if !options.prompts {
+        return detector.analyze_from(&texts, &origins, policy);
+    }
     let (scanned, stats) = prompt_redaction::scan::analyze(policy, detector, &texts, &origins);
     (scanned.into_iter().map(|text| text.hits).collect(), stats)
 }
