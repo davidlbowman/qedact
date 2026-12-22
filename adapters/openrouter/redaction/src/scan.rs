@@ -86,30 +86,75 @@ fn fit_to_shape(hits: Vec<Hit>, shape: &JsonShape) -> Vec<Hit> {
     engine::merge(fitted)
 }
 
+struct FlatView {
+    text: String,
+    segments: Vec<Segment>,
+}
+
+struct Segment {
+    view_start: usize,
+    original_start: usize,
+    length: usize,
+    is_key: bool,
+}
+
+fn flattened(text: &str, shape: &JsonShape) -> FlatView {
+    let mut view = FlatView { text: String::with_capacity(text.len()), segments: Vec::with_capacity(shape.scalars.len()) };
+    for (index, scalar) in shape.scalars.iter().enumerate() {
+        let is_key = scalar.kind == ScalarKind::Key;
+        let holds_a_scalar = shape.scalars.get(index + 1).is_some_and(|next| next.kind != ScalarKind::Key);
+        view.segments.push(Segment { view_start: view.text.len(), original_start: scalar.start, length: scalar.end - scalar.start, is_key });
+        view.text.push_str(&text[scalar.start..scalar.end]);
+        view.text.push_str(if is_key && holds_a_scalar { ": " } else { "\n" });
+    }
+    view
+}
+
+impl FlatView {
+    fn to_original(&self, hits: Vec<Hit>) -> Vec<Hit> {
+        let mut mapped = Vec::new();
+        for hit in hits {
+            for segment in &self.segments {
+                let segment_end = segment.view_start + segment.length;
+                if segment.is_key && (hit.start < segment.view_start || segment_end < hit.end) {
+                    continue;
+                }
+                let start = hit.start.max(segment.view_start);
+                let end = hit.end.min(segment_end);
+                if start < end {
+                    let shift = |offset: usize| segment.original_start + offset - segment.view_start;
+                    mapped.push(Hit { start: shift(start), end: shift(end), ..hit.clone() });
+                }
+            }
+        }
+        mapped
+    }
+}
+
 pub fn analyze(policy: &Policy, detector: &Detector, texts: &[String], origins: &[TextOrigin]) -> (Vec<ScannedText>, Stats) {
+    let shapes: Vec<Option<JsonShape>> = texts.iter().map(|text| shape_of(text, &|key| policy.redacts_key(key))).collect();
+    let views: Vec<Option<FlatView>> = texts.iter().zip(&shapes).map(|(text, shape)| shape.as_ref().map(|shape| flattened(text, shape))).collect();
+    let read: Vec<&str> = texts.iter().zip(&views).map(|(text, view)| view.as_ref().map_or(text.as_str(), |view| view.text.as_str())).collect();
     let mut pieces = Vec::new();
-    for (index, text) in texts.iter().enumerate() {
+    for (index, text) in read.iter().enumerate() {
         for (start, end) in piece_spans(text) {
             pieces.push(Piece { text: index, start, end });
         }
     }
-    let piece_texts: Vec<String> = pieces.iter().map(|piece| texts[piece.text][piece.start..piece.end].to_string()).collect();
+    let piece_texts: Vec<String> = pieces.iter().map(|piece| read[piece.text][piece.start..piece.end].to_string()).collect();
     let piece_origins: Vec<TextOrigin> = pieces.iter().map(|piece| origins.get(piece.text).cloned().unwrap_or_default()).collect();
     let (piece_hits, stats) = detector.analyze_from(&piece_texts, &piece_origins, policy);
     let mut hits_by_text: Vec<Vec<Hit>> = vec![Vec::new(); texts.len()];
     for (piece, hits) in pieces.iter().zip(piece_hits) {
         hits_by_text[piece.text].extend(hits.into_iter().map(|hit| Hit { start: hit.start + piece.start, end: hit.end + piece.start, ..hit }));
     }
-    let scanned = texts
-        .iter()
+    let scanned = shapes
+        .into_iter()
+        .zip(views)
         .zip(hits_by_text)
-        .map(|(text, hits)| {
-            let shape = shape_of(text, &|key| policy.redacts_key(key));
-            let hits = match &shape {
-                Some(shape) => fit_to_shape(hits, shape),
-                None => engine::merge(hits),
-            };
-            ScannedText { hits, shape }
+        .map(|((shape, view), hits)| match (shape, view) {
+            (Some(shape), Some(view)) => ScannedText { hits: fit_to_shape(view.to_original(hits), &shape), shape: Some(shape) },
+            _ => ScannedText { hits: engine::merge(hits), shape: None },
         })
         .collect();
     (scanned, stats)
