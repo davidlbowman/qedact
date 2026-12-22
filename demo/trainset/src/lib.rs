@@ -47,6 +47,7 @@ struct Pools {
     native: Vec<(&'static NativeScript, Vec<&'static str>, Vec<&'static str>)>,
     cities: Vec<&'static str>,
     countries: Vec<&'static str>,
+    excluded: HashSet<String>,
 }
 
 pub fn excluded_words() -> HashSet<String> {
@@ -102,7 +103,8 @@ impl Pools {
         let clean = |names: &[&'static str]| names.iter().copied().filter(|name| is_clean(name, &excluded)).collect::<Vec<_>>();
         let latin = LATIN_ORIGINS.iter().map(|origin: &LatinOrigin| (clean(origin.given), clean(origin.family), origin.family_name_first_percent)).collect();
         let native = NATIVE_SCRIPTS.iter().map(|script| (script, clean(script.given), clean(script.family))).collect();
-        Pools { latin, native, cities: clean(CITIES), countries: clean(COUNTRIES) }
+        let (cities, countries) = (clean(CITIES), clean(COUNTRIES));
+        Pools { latin, native, cities, countries, excluded }
     }
 
     fn latin_person(&self, random: &mut SplitMix64) -> Person {
@@ -268,10 +270,12 @@ impl Builder<'_> {
                 let value = if self.random.percent_chance(15) { person.given } else { person.full() };
                 (value, Some(PERSON))
             }
-            "handle" => {
-                let person = self.pools.latin_person(self.random);
-                (person.handle(self.random), Some(PERSON))
-            }
+            "handle" => loop {
+                let handle = self.pools.latin_person(self.random).handle(self.random);
+                if is_clean(&handle, &self.pools.excluded) {
+                    break (handle, Some(PERSON));
+                }
+            },
             "honorific_family" => {
                 let honorific = *self.random.pick(HONORIFICS);
                 let family = self.person().family;
@@ -385,8 +389,26 @@ fn noise(slot: &str, random: &mut SplitMix64) -> String {
         "desk" => random.uppercase_letters(1),
         "ip" => format!("10.{}.{}.{}", random.below(256), random.below(256), random.between(1, 254)),
         "domain" => pick(random, RESERVED_DOMAINS),
+        "dose" => pick(random, DOSES),
+        "frequency" => pick(random, FREQUENCIES),
+        "allergen" => pick(random, ALLERGENS),
+        "constant" => pick(random, STATES),
+        "class_name" => identifier_words(random).concat(),
+        "method_name" => format!("{}{}", pick(random, METHOD_VERBS), identifier_words(random).concat()),
+        "lower_camel_name" => {
+            let words = identifier_words(random);
+            format!("{}{}", words[0].to_lowercase(), words[1..].concat())
+        }
+        "snake_name" => identifier_words(random).iter().map(|word| word.to_lowercase()).collect::<Vec<_>>().join("_"),
+        "kebab_name" => identifier_words(random).iter().map(|word| word.to_lowercase()).collect::<Vec<_>>().join("-"),
+        "column" => format!("{}_{}", pick(random, IDENTIFIER_WORDS).to_lowercase(), pick(random, &["id", "at", "status", "count", "code", "kind"])),
         unknown => unknown.to_string(),
     }
+}
+
+fn identifier_words(random: &mut SplitMix64) -> Vec<&'static str> {
+    let count = random.between(1, 3) as usize;
+    (0..count).map(|_| *random.pick(IDENTIFIER_WORDS)).collect()
 }
 
 fn pick_family(random: &mut SplitMix64) -> usize {

@@ -138,7 +138,7 @@ fn shuffled_order(count: usize, seed: u64, epoch: u64) -> Vec<usize> {
     order
 }
 
-fn labeled_tokens(sequences: &[&Sequence]) -> usize {
+fn labeled_tokens(sequences: &[Sequence]) -> usize {
     sequences.iter().map(|sequence| sequence.labels.iter().filter(|&&label| label >= 0).count()).sum()
 }
 
@@ -160,6 +160,36 @@ fn validate(weights: &Weights, sequences: &[Sequence], threads: usize, tokens_pe
         tally.add(network.tally(&batch));
     }
     tally
+}
+
+fn next_batch(examples: &[Sequence], options: &Options, position: &mut Position, order: &mut Vec<usize>) -> Vec<usize> {
+    let mut batch = Vec::new();
+    let mut batch_tokens = 0;
+    while batch_tokens < options.tokens_per_step {
+        if position.next_example == examples.len() {
+            position.epoch += 1;
+            position.next_example = 0;
+            *order = shuffled_order(examples.len(), options.seed, position.epoch);
+            if position.epoch == options.epochs as u64 {
+                break;
+            }
+        }
+        let index = order[position.next_example];
+        batch_tokens += examples[index].ids.len();
+        batch.push(index);
+        position.next_example += 1;
+    }
+    batch
+}
+
+fn count_steps(examples: &[Sequence], options: &Options) -> u64 {
+    let mut position = Position { epoch: 0, next_example: 0 };
+    let mut order = shuffled_order(examples.len(), options.seed, 0);
+    let mut steps = 0;
+    while position.epoch < options.epochs as u64 && !next_batch(examples, options, &mut position, &mut order).is_empty() {
+        steps += 1;
+    }
+    steps
 }
 
 fn save(options: &Options, weights: &Weights, optimizer: &AdamW, position: &Position) {
@@ -211,7 +241,7 @@ fn main() {
     let examples = read_sequences(&options.examples, &labeler, &tokenizer, config.max_positions);
     let validation = options.validation.as_ref().map(|path| read_sequences(path, &labeler, &tokenizer, config.max_positions)).unwrap_or_default();
     let total_tokens: usize = examples.iter().map(|sequence| sequence.ids.len()).sum();
-    let total_steps = (total_tokens * options.epochs).div_ceil(options.tokens_per_step.max(1)).max(1) as u64;
+    let total_steps = count_steps(&examples, &options).max(1);
     let settings = Settings {
         peak_learning_rate: options.learning_rate,
         warmup_steps: ((total_steps as f32 * options.warmup_fraction) as u64).max(1),
@@ -242,27 +272,13 @@ fn main() {
     let mut window_started = Instant::now();
     let steps_at_start = optimizer.steps_taken;
     while optimizer.steps_taken < total_steps && position.epoch < options.epochs as u64 {
-        let mut batch: Vec<&Sequence> = Vec::new();
-        let mut batch_tokens = 0;
-        while batch_tokens < options.tokens_per_step {
-            if position.next_example == examples.len() {
-                position.epoch += 1;
-                position.next_example = 0;
-                order = shuffled_order(examples.len(), options.seed, position.epoch);
-                if position.epoch == options.epochs as u64 {
-                    break;
-                }
-            }
-            let sequence = &examples[order[position.next_example]];
-            batch_tokens += sequence.ids.len();
-            batch.push(sequence);
-            position.next_example += 1;
-        }
+        let batch = next_batch(&examples, &options, &mut position, &mut order);
         if batch.is_empty() {
             break;
         }
-        let token_weight = 1.0 / labeled_tokens(&batch).max(1) as f32;
-        let owned: Vec<Sequence> = batch.iter().map(|sequence| Sequence { ids: sequence.ids.clone(), labels: sequence.labels.clone() }).collect();
+        let batch_tokens: usize = batch.iter().map(|index| examples[*index].ids.len()).sum();
+        let owned: Vec<Sequence> = batch.iter().map(|index| Sequence { ids: examples[*index].ids.clone(), labels: examples[*index].labels.clone() }).collect();
+        let token_weight = 1.0 / labeled_tokens(&owned).max(1) as f32;
         let tally = Network::new(&weights, options.threads).accumulate_gradients(&owned, token_weight, &mut gradients);
         let update = optimizer.step(&weights.layout, &mut weights.parameters, &mut gradients, options.threads);
         window.add(tally);

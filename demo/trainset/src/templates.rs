@@ -28,7 +28,7 @@ pub const FAMILIES: &[Family] = &[
     Family { weight: 8, header_percent: 30, templates: ACCESS },
     Family { weight: 4, header_percent: 0, templates: BARE },
     Family { weight: 5, header_percent: 20, templates: TRANSLATED },
-    Family { weight: 30, header_percent: 50, templates: NEGATIVE },
+    Family { weight: 45, header_percent: 50, templates: NEGATIVE },
 ];
 
 const APPLICATION: &[&str] = &[
@@ -41,6 +41,11 @@ const APPLICATION: &[&str] = &[
     "could not reach ‹given› ‹family› at the number on file, trying again in ‹minutes›m",
     "lab panel ‹panel› resulted for ‹person›, flagged ‹flag›",
     "‹honorific_family› signed off on the note for ‹person›",
+    "‹class_name› loaded chart for ‹person› in ‹number›ms",
+    "‹package›.‹class_name›: no coverage found for ‹person›",
+    "‹class_name›.‹method_name› failed for ‹person›: ‹constant›",
+    "Rx ‹medication› ‹dose› mg for ‹person›, allergies: ‹allergen›",
+    "PMH: ‹bait›. Seen by ‹honorific_family› on ‹care_date›.",
     "new patient account: ‹person›, ‹city›, preferred language ‹language›",
     "translation needed for ‹native›, interpreter booked for ‹care_date›",
     "rescheduled ‹person› from ‹care_date› to ‹care_date›",
@@ -197,6 +202,36 @@ const NEGATIVE: &[&str] = &[
     "‹bait› score computed for encounter ‹number›",
     "event time ‹event_time› skew ‹small›ms",
     "kubelet: pulled image ‹library›:‹version› in ‹number›ms",
+    "‹exception› in ‹class_name›.‹method_name›: ‹constant›",
+    "    at ‹package›.‹class_name›.‹method_name›(‹class_name›.java:‹number›)",
+    "    at ‹package›.‹class_name›$‹class_name›.‹method_name›(‹class_name›.kt:‹number›)",
+    "registered bean ‹method_name›‹class_name› of type ‹package›.‹class_name›",
+    "‹class_name› transitioned ‹constant› -> ‹constant›",
+    "status=‹constant› previous=‹constant› actor=system",
+    "state machine ‹snake_name›: ‹constant›",
+    "worker ‹kebab_name›-‹hex8› picked up ‹class_name› #‹number›",
+    "  File \"/srv/app/‹snake_name›/‹snake_name›.py\", line ‹number›, in ‹snake_name›",
+    "SELECT ‹column›, ‹column› FROM ‹table› WHERE ‹column› = $1 LIMIT ‹small›",
+    "UPDATE ‹table› SET ‹column› = now(), ‹column› = $2 WHERE id = $1",
+    "INSERT INTO ‹table› (‹column›, ‹column›) VALUES ($1, $2) RETURNING id",
+    "DELETE FROM ‹table› WHERE ‹column› < now() - interval '‹small› days'",
+    "CREATE INDEX CONCURRENTLY idx_‹table›_‹column› ON ‹table› (‹column›)",
+    "missing required property '‹lower_camel_name›' on ‹class_name›",
+    "unknown enum value ‹constant› for field ‹lower_camel_name›",
+    "deserialized ‹class_name› in ‹number›µs",
+    "‹lower_camel_name›=‹constant› ‹lower_camel_name›=‹small›",
+    "metric ‹snake_name›_total{service=\"‹service›\"} ‹number›",
+    "span ‹class_name›/‹method_name› duration ‹number›ms",
+    "Rx ‹medication› ‹dose› mg ‹frequency›, allergies: ‹allergen›",
+    "PMH: ‹bait›, ‹condition›. Plan: ‹panel› and ‹panel›",
+    "dispensed ‹medication› ‹dose› mg x‹small›, ‹frequency›",
+    "interaction check ‹medication› + ‹medication›: ‹flag›",
+    "allergy list updated: ‹allergen›, ‹allergen›",
+    "‹panel› ordered, ‹medication› held pending results",
+    "ICD-10 ‹code› mapped to ‹bait›",
+    "‹constant›: ‹class_name› rejected by ‹kebab_name›",
+    "{\"type\":\"‹class_name›\",\"state\":\"‹constant›\",\"attempt\":‹small›}",
+    "{\"‹lower_camel_name›\":\"‹constant›\",\"‹lower_camel_name›\":‹number›}",
 ];
 
 pub const LEVELS: &[&str] = &["INFO", "WARN", "ERROR", "DEBUG", "info", "warn", "error", "notice"];
@@ -246,7 +281,28 @@ pub const COMMANDS: &[&str] = &["systemctl", "journalctl", "tail", "psql"];
 pub const DOORS: &[&str] = &["pharmacy-2", "lab-north", "records-room", "loading-dock"];
 pub const COMPLAINTS: &[&str] = &["cough", "knee pain", "headache", "rash", "fatigue"];
 pub const SYMPTOMS: &[&str] = &["fever", "chest pain", "nausea", "dyspnea"];
-pub const MEDICATIONS: &[&str] = &["metformin", "lisinopril", "atorvastatin", "albuterol", "sertraline"];
+pub const MEDICATIONS: &[&str] = &[
+    "metformin", "lisinopril", "atorvastatin", "albuterol", "sertraline", "amlodipine", "omeprazole", "levothyroxine", "losartan",
+    "hydrochlorothiazide", "prednisone", "warfarin", "insulin glargine", "montelukast", "tamsulosin", "duloxetine", "pantoprazole",
+    "furosemide", "clopidogrel", "escitalopram", "Eliquis", "Ozempic", "Lipitor", "Synthroid", "Xarelto", "Humira", "Keytruda",
+];
+pub const DOSES: &[&str] = &["5", "10", "20", "25", "40", "50", "81", "100", "250", "500", "1000"];
+pub const FREQUENCIES: &[&str] = &["daily", "BID", "TID", "q8h", "PRN", "at bedtime", "weekly"];
+pub const ALLERGENS: &[&str] = &["penicillin", "sulfa", "shellfish", "peanuts", "iodine contrast", "NKDA", "codeine", "eggs"];
+pub const IDENTIFIER_WORDS: &[&str] = &[
+    "Account", "Batch", "Bridge", "Buffer", "Cache", "Channel", "Claim", "Client", "Cluster", "Config", "Consent", "Context", "Coverage",
+    "Cursor", "Delivery", "Device", "Digest", "Document", "Encounter", "Event", "Export", "Factory", "Feed", "Filter", "Gateway", "Guard",
+    "Index", "Inbox", "Ledger", "Lease", "Loader", "Lookup", "Mapper", "Message", "Metric", "Notice", "Order", "Outbox", "Packet", "Parser",
+    "Payload", "Pipeline", "Policy", "Portal", "Probe", "Profile", "Provider", "Proxy", "Queue", "Reader", "Record", "Referral", "Registry",
+    "Relay", "Renewal", "Report", "Request", "Resolver", "Result", "Retry", "Roster", "Route", "Rule", "Sender", "Session", "Shard", "Sink",
+    "Slot", "Snapshot", "Source", "Stream", "Sync", "Task", "Tenant", "Ticket", "Timer", "Token", "Tracker", "Upload", "Validator", "Visit",
+    "Watcher", "Writer", "Billing", "Triage", "Pharmacy", "Imaging", "Lab", "Chart", "Intake", "Eligibility", "Prior", "Auth", "Fax",
+];
+pub const STATES: &[&str] = &[
+    "PENDING", "ACTIVE", "SUSPENDED", "VERIFIED", "EXPIRED", "QUEUED", "REJECTED", "ARCHIVED", "IN_PROGRESS", "ON_HOLD", "FAILED",
+    "COMPLETED", "CANCELLED", "RETRYING", "DRAFT", "SIGNED", "VOIDED", "TIMEOUT", "UNAUTHORIZED", "NOT_FOUND", "DENIED", "APPROVED",
+];
+pub const METHOD_VERBS: &[&str] = &["load", "save", "find", "resolve", "apply", "handle", "build", "fetch", "submit", "verify", "sync", "emit"];
 pub const CONDITIONS: &[&str] = &["type 2 diabetes", "hypertension", "asthma", "CKD stage 3", "migraine"];
 pub const CODES: &[&str] = &["G20", "F02.80", "K50.90", "E05.00", "C81.90"];
 pub const HTTP_METHODS: &[&str] = &["GET", "POST", "PUT", "DELETE", "PATCH"];
