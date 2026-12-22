@@ -49,6 +49,13 @@ pub fn redact(text: &[u8], pieces: &[(usize, usize, Vec<u8>)], fallback: &[u8]) 
         → ((position : ℕ) → specs.detected position detections ≡ false → get_or other position 0 ≡ get_or text.now position 0)
         → result ≡ cond (specs.fits 0 (length other) pieces.now) (specs.splice_from other 0 pieces.now) fallback.now
     }
+    ensures hides_every_covered_byte {
+        (detections : List (ℕ × ℕ))
+        → ((index start end : ℕ) → get_elem? detections index ≡ Some (start, end) → specs.covered start end (specs.spans_of pieces.now) ≡ true)
+        → (other : List ℕ) → length other ≡ length text.now
+        → ((position : ℕ) → specs.detected position detections ≡ false → get_or other position 0 ≡ get_or text.now position 0)
+        → result ≡ cond (specs.fits 0 (length other) pieces.now) (specs.splice_from other 0 pieces.now) fallback.now
+    }
 {
     if fits(pieces, text.len()) {
         return splice(text, pieces);
@@ -76,6 +83,14 @@ pub fn merge(spans: &[(usize, usize)]) -> Vec<(usize, usize)>
     ensures covers {
         specs.sorted_from 0 spans.now ≡ true → (i s e : ℕ) → get_elem? spans.now i ≡ Some (s, e)
         → specs.covered s e result ≡ true
+    }
+    ensures spans_a_source {
+        (index start end : ℕ) → get_elem? result index ≡ Some (start, end)
+        → (source stop : ℕ) × (get_elem? spans.now source ≡ Some (start, stop)) × (stop ≤ end)
+    }
+    ensures disjoint {
+        (text_length : ℕ) → specs.sorted_from 0 spans.now ≡ true → specs.within text_length spans.now ≡ true
+        → specs.disjoint 0 text_length result ≡ true
     }
 {
     let mut merged = Vec::new();

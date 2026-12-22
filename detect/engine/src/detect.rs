@@ -1,3 +1,4 @@
+use hits::{merge, Hit};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -11,7 +12,6 @@ use crate::recency::RecentCache;
 use crate::slot_evidence::SlotEvidence;
 use crate::strict::{unverified_hits, SafeWords};
 use crate::template::{self, Boundary, Template};
-use crate::REDACTED;
 
 const LONGEST_CACHED_TEXT: usize = 2048;
 const FEWEST_PHONE_NUMBER_DIGITS: usize = 7;
@@ -19,15 +19,6 @@ const SLOT_DETECTOR: &str = "SlotEvidence";
 const SCOPE_SEPARATOR: char = '\u{1f}';
 const LABELLED_SLOT_SCORE: f64 = 0.85;
 const SHORTEST_PLURAL_STEM: usize = 3;
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Hit {
-    pub start: usize,
-    pub end: usize,
-    pub entity: String,
-    pub score: f64,
-    pub detector: String,
-}
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Stats {
@@ -456,35 +447,10 @@ fn move_hits(hits: &[Hit], from_slots: &[(usize, usize)], to_slots: &[(usize, us
     hits.iter().map(|hit| Hit { start: map(hit.start, Boundary::Start), end: map(hit.end, Boundary::End), ..hit.clone() }).collect()
 }
 
-pub fn merge(mut hits: Vec<Hit>) -> Vec<Hit> {
-    hits.sort_by(|a, b| a.start.cmp(&b.start).then(b.end.cmp(&a.end)));
-    let spans: Vec<(usize, usize)> = hits.iter().map(|hit| (hit.start, hit.end)).collect();
-    if hits.is_empty() || !splice::sorted(&spans) {
-        return hits;
-    }
-    let mut merged: Vec<Hit> = Vec::new();
-    for (start, end) in splice::merge(&spans) {
-        let mut best: Option<&Hit> = None;
-        for hit in &hits {
-            if hit.start >= start && hit.end <= end && best.map_or(true, |best| hit.score > best.score) {
-                best = Some(hit);
-            }
-        }
-        if let Some(best) = best {
-            merged.push(Hit { start, end, ..best.clone() });
-        }
-    }
-    merged
-}
-
-pub fn redact(text: &str, hits: &[Hit]) -> String {
-    let pieces: Vec<(usize, usize, Vec<u8>)> = hits.iter().map(|hit| (hit.start, hit.end, format!("<{}>", hit.entity).into_bytes())).collect();
-    String::from_utf8(splice::redact(text.as_bytes(), &pieces, REDACTED.as_bytes())).unwrap_or_else(|_| REDACTED.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use hits::redact;
     use crate::strict::UNVERIFIED_ENTITY;
 
     fn hit(start: usize, end: usize, entity: &str, score: f64) -> Hit {

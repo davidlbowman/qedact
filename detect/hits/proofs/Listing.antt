@@ -1,0 +1,131 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Some, [], cond, false, leb, length, ltb, refl, true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌
+from Rattle.core.specs.Traits.Cmp use Equal, Greater, IsAtMost, IsSorted, IsTotalOrder, Less, Ordering, and_then, nat_cmp
+from Rattle.hits.specs use Covers, Fit, HaveSources, in_order, pieces, spans
+from Rattle.hits.types use Hit
+from Rattle.splice.specs use covered, disjoint, fits, sorted_from, spans_of, within
+from native.List use get_elem?
+from std.List use Permᴰ
+from std.Path use ap, sym, ◌∙◌
+use std.List.Permᴰ
+
+abbrev pub Listed : {A : Type 0} → List A → A → Type 0
+Listed items item = (index : ℕ) × (get_elem? items index ≡ Some item)
+
+pub listed-later : {A : Type 0} (first item : A) (rest : List A) → Listed rest item → Listed (first ∷ rest) item
+listed-later first item rest found = (suc found.0, found.1)
+
+pub permuted-keeps-items : {A : Type 0} (before after : List A) → Permᴰ before after
+    → (item : A) (index : ℕ) → get_elem? before index ≡ Some item → Listed after item
+permuted-keeps-items _ _ Permᴰ.nil item index found = (index, found)
+permuted-keeps-items _ _ (Permᴰ.cons same rest) item zero found = (0, cc)
+permuted-keeps-items _ _ (Permᴰ.cons {b} {l₁} {l₂} same rest) item (suc index) found =
+  listed-later b item l₂ (permuted-keeps-items l₁ l₂ rest item index found)
+permuted-keeps-items _ _ (Permᴰ.swap first second) item zero found = (1, cc)
+permuted-keeps-items _ _ (Permᴰ.swap first second) item (suc zero) found = (0, cc)
+permuted-keeps-items _ _ (Permᴰ.swap first second) item (suc (suc index)) found = (suc (suc index), found)
+permuted-keeps-items _ _ (Permᴰ.trans {l₁} {l₂} {l₃} one two) item index found =
+  let middle = permuted-keeps-items l₁ l₂ one item index found in
+  permuted-keeps-items l₂ l₃ two item middle.0 middle.1
+
+abbrev pub HitAt : List Hit → ℕ → ℕ → ℕ → Type 0
+HitAt hits index start end = (hit : Hit) × (get_elem? hits index ≡ Some hit) × (hit.start ≡ start) × (hit.end ≡ end)
+
+pub hit-of-span : (hits : List Hit) (index start end : ℕ) → get_elem? (spans hits) index ≡ Some (start, end) → HitAt hits index start end
+hit-of-span [] index start end found = absurd (grind found)
+hit-of-span (hit ∷ rest) zero start end found = (hit, refl, grind, grind)
+hit-of-span (hit ∷ rest) (suc index) start end found = hit-of-span rest index start end found
+
+pub span-of-hit : (hits : List Hit) (index : ℕ) (hit : Hit) → get_elem? hits index ≡ Some hit
+    → get_elem? (spans hits) index ≡ Some (hit.start, hit.end)
+span-of-hit [] index hit found = absurd (grind found)
+span-of-hit (first ∷ rest) zero hit found = grind
+span-of-hit (first ∷ rest) (suc index) hit found = span-of-hit rest index hit found
+
+pub listed-span-is-covered : (list : List (ℕ × ℕ)) (index start end : ℕ) → get_elem? list index ≡ Some (start, end)
+    → covered start end list ≡ true
+listed-span-is-covered [] index start end found = absurd (grind found)
+listed-span-is-covered (span ∷ rest) zero start end found = grind
+listed-span-is-covered (span ∷ rest) (suc index) start end found =
+  grind (listed-span-is-covered rest index start end found)
+
+pub permuted-span : (before after : List Hit) → Permᴰ before after → (index start end : ℕ)
+    → get_elem? (spans before) index ≡ Some (start, end) → Listed (spans after) (start, end)
+permuted-span before after moves index start end found =
+  let at = hit-of-span before index start end found in
+  let kept = permuted-keeps-items before after moves at.0 index at.1 in
+  (kept.0, span-of-hit after kept.0 at.0 kept.1 ∙ cc (at.2, at.3))
+
+pub permuted-covers : (before after : List Hit) → Permᴰ before after → Covers (spans before) after
+permuted-covers before after moves index start end found =
+  let kept = permuted-span before after moves index start end found in
+  listed-span-is-covered (spans after) kept.0 start end kept.1
+
+pub pieces-fit-when-spans-are-disjoint : (position text_length : ℕ) (hits : List Hit)
+    → fits position text_length (pieces hits) ≡ disjoint position text_length (spans hits)
+pieces-fit-when-spans-are-disjoint position text_length [] = refl
+pieces-fit-when-spans-are-disjoint position text_length (hit ∷ rest) =
+  grind (pieces-fit-when-spans-are-disjoint hit.end text_length rest)
+
+pub spans-of-pieces : (hits : List Hit) → spans_of (pieces hits) ≡ spans hits
+spans-of-pieces [] = refl
+spans-of-pieces (hit ∷ rest) = grind (spans-of-pieces rest)
+
+pub within-when-each-fits : (text_length : ℕ) (hits : List Hit) → Fit text_length hits → within text_length (spans hits) ≡ true
+within-when-each-fits text_length [] each = refl
+within-when-each-fits text_length (hit ∷ rest) each =
+  grind (each 0 hit refl, within-when-each-fits text_length rest (λ index item found. each (suc index) item found))
+
+pub permuted-fit : (before after : List Hit) (text_length : ℕ) → Permᴰ after before → Fit text_length before → Fit text_length after
+permuted-fit before after text_length moves each index hit found =
+  let origin = permuted-keeps-items after before moves hit index found in
+  each origin.0 hit origin.1
+
+pub in-order-is-total : IsTotalOrder in_order
+in-order-is-total = record {
+  antisymm = λ x y. grind;
+  trans = λ x y z less next. grind;
+  congr = λ x y z same. grind;
+}
+
+pub in-order-starts : (left right : Hit) → IsAtMost in_order left right → left.start ≤ right.start
+in-order-starts left right at_most = grind
+
+pub sorted-when-in-order : (position text_length : ℕ) (hits : List Hit) → Fit text_length hits → IsSorted in_order hits
+    → ((index : ℕ) (hit : Hit) → get_elem? hits index ≡ Some hit → position ≤ hit.start)
+    → sorted_from position (spans hits) ≡ true
+sorted-when-in-order position text_length [] each order after = refl
+sorted-when-in-order position text_length (hit ∷ rest) each order after =
+  grind (each 0 hit refl, after 0 hit refl, sorted-when-in-order hit.start text_length rest (λ index item found. each (suc index) item found)
+    (λ i j x y before at_i at_j. order (suc i) (suc j) x y omega at_i at_j)
+    (λ index item found. in-order-starts hit item (order 0 (suc index) hit item omega refl found)))
+
+pub merged-spans-have-sources : (hits : List Hit) (merged_spans : List (ℕ × ℕ))
+    → ((index start end : ℕ) → get_elem? merged_spans index ≡ Some (start, end)
+        → (source stop : ℕ) × (get_elem? (spans hits) source ≡ Some (start, stop)) × (stop ≤ end))
+    → HaveSources merged_spans hits
+merged-spans-have-sources hits merged_spans sources index start end listed =
+  let source = sources index start end listed in
+  let at = hit-of-span hits source.0 start source.1 source.2 in
+  (source.0, at.0, at.1, omega (at.2), omega (at.3, source.3))
+
+pub sorted-after-arranging : (before after : List Hit) (text_length : ℕ) → Permᴰ before after → IsSorted in_order after
+    → Fit text_length before → sorted_from 0 (spans after) ≡ true
+sorted-after-arranging before after text_length moves order each =
+  sorted-when-in-order 0 text_length after (permuted-fit before after text_length (Permᴰ.symm moves) each) order (λ index hit found. omega)
+
+pub every-span-has-a-hit : (hits : List Hit) (start end : ℕ) (rest : List (ℕ × ℕ)) → HaveSources ((start, end) ∷ rest) hits
+    → ((index : ℕ) (hit : Hit) → get_elem? hits index ≡ Some hit → start ≤ hit.start → end < hit.end)
+    → (n : ℕ) → n < 0
+every-span-has-a-hit hits start end rest sources misses n =
+  let source = sources 0 start end refl in
+  absurd (omega (misses source.0 source.1 source.2 source.3, source.4))
+
+pub later-spans-have-sources : (hits : List Hit) (span : ℕ × ℕ) (rest : List (ℕ × ℕ)) → HaveSources (span ∷ rest) hits
+    → HaveSources rest hits
+later-spans-have-sources hits span rest sources index start end listed = sources (suc index) start end listed
+
+pub spans-append : (before after : List Hit) → spans (before ++ after) ≡ spans before ++ spans after
+spans-append [] after = refl
+spans-append (hit ∷ rest) after = grind (spans-append rest after)

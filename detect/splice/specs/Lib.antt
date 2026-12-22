@@ -44,3 +44,12 @@ spans_of (piece ∷ rest) = (piece.0, piece.1) ∷ spans_of rest
 abbrev pub detected : ℕ → List (ℕ × ℕ) → Bool
 detected position [] = false
 detected position (span ∷ rest) = (leb span.0 position && ltb position span.1) || detected position rest
+
+abbrev pub within : ℕ → List (ℕ × ℕ) → Bool
+within text_length [] = true
+within text_length (span ∷ rest) = leb span.1 text_length && within text_length rest
+
+abbrev pub disjoint : ℕ → ℕ → List (ℕ × ℕ) → Bool
+disjoint position text_length [] = true
+disjoint position text_length (span ∷ rest) =
+  leb position span.0 && leb span.0 span.1 && leb span.1 text_length && disjoint span.1 text_length rest

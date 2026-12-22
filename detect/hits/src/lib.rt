@@ -1,0 +1,135 @@
+#![targets("x86_64-linux")]
+
+ghost { from native.List use get_elem? };
+ghost { from std.List use Permᴰ };
+
+pub const REDACTED: &str = "<REDACTED>";
+
+#[derive(Clone, Debug, PartialEq, Drop)]
+pub struct Hit {
+    pub start: usize,
+    pub end: usize,
+    pub entity: String,
+    pub score: f64,
+    pub detector: String,
+}
+
+fn spans(hits: &[Hit]) -> Vec<(usize, usize)>
+    ensures { result ≡ specs.spans hits.now }
+{
+    let mut spans = Vec::new();
+    for hit in hits {
+        spans.push((hit.start, hit.end));
+    }
+    spans
+}
+
+fn best_within(hits: &[Hit], start: usize, end: usize) -> Option<&Hit>
+    ensures misses { result ≡ None → (index : ℕ) (hit : types.Hit) → get_elem? hits.now index ≡ Some hit → start ≤ hit.start → end < hit.end }
+{
+    let mut best: Option<&Hit> = None;
+    for hit in hits {
+        if hit.start >= start && hit.end <= end {
+            let is_better = match best {
+                Some(best) => hit.score > best.score,
+                None => true,
+            };
+            if is_better {
+                best = Some(hit);
+            }
+        }
+    }
+    best
+}
+
+fn merge_sorted(hits: &[Hit], merged_spans: &[(usize, usize)]) -> Vec<Hit>
+    requires { specs.HaveSources merged_spans.now hits.now }
+    ensures { specs.spans result ≡ merged_spans.now }
+{
+    let mut merged = Vec::new();
+    for span in merged_spans {
+        if let Some(best) = best_within(hits, span.0, span.1) {
+            merged.push(Hit { start: span.0, end: span.1, entity: best.entity.clone(), score: best.score, detector: best.detector.clone() });
+        }
+    }
+    merged
+}
+
+fn arrange(mut hits: Vec<Hit>) -> Vec<Hit>
+    ensures permutes { Permᴰ hits result }
+    ensures sorts { specs.IsSorted specs.in_order result }
+{
+    hits.sort_by(|left, right| left.start.cmp(&right.start).then(right.end.cmp(&left.end)));
+    hits
+}
+
+pub fn merge(hits: Vec<Hit>) -> Vec<Hit>
+    ensures covers { specs.Covers (specs.spans hits) result }
+    ensures fits { (text_length : ℕ) → specs.Fit text_length hits → specs.fits_text text_length result ≡ true }
+{
+    let hits = arrange(hits);
+    let spans = spans(&hits);
+    if !splice::sorted(&spans) {
+        return hits;
+    }
+    merge_sorted(&hits, &splice::merge(&spans))
+}
+
+fn label(entity: &str) -> Vec<u8>
+    ensures { result ≡ specs.label entity.now }
+{
+    let mut label = Vec::with_capacity(entity.len() + 2);
+    label.push(b'<');
+    for &byte in entity.as_bytes() {
+        label.push(byte);
+    }
+    label.push(b'>');
+    label
+}
+
+fn pieces(hits: &[Hit]) -> Vec<(usize, usize, Vec<u8>)>
+    ensures { result ≡ specs.pieces hits.now }
+{
+    let mut pieces = Vec::new();
+    for hit in hits {
+        pieces.push((hit.start, hit.end, label(&hit.entity)));
+    }
+    pieces
+}
+
+pub fn redact_bytes(text: &[u8], hits: &[Hit]) -> Vec<u8>
+    ensures { result ≡ specs.redacted text.now hits.now specs.whole_text_redacted }
+    ensures hides_every_detected_byte {
+        (detections : List (ℕ × ℕ)) → specs.Covers detections hits.now
+        → (other : List ℕ) → specs.AgreesOutside detections text.now other
+        → result ≡ specs.redacted other hits.now specs.whole_text_redacted
+    }
+{
+    splice::redact(text, &pieces(hits), REDACTED.as_bytes())
+}
+
+pub fn redact(text: &str, hits: &[Hit]) -> String {
+    String::from_utf8(redact_bytes(text.as_bytes(), hits)).unwrap_or_else(|_| REDACTED.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hit(start: usize, end: usize, entity: &str, score: f64) -> Hit {
+        Hit { start, end, entity: entity.to_string(), score, detector: "test".to_string() }
+    }
+
+    #[test]
+    fn merged_hits_take_the_best_entity_and_hide_every_hit() {
+        let merged = merge(vec![hit(12, 16, "DATE", 0.4), hit(5, 14, "PERSON", 0.9), hit(0, 4, "KEY", 0.1)]);
+        assert!(redact("name=Ada Okafor in", &merged) == "<KEY>=<PERSON>in");
+    }
+
+    #[test]
+    fn hits_that_do_not_fit_redact_the_whole_text() {
+        assert!(redact("short", &merge(vec![hit(2, 40, "PERSON", 0.9)])) == REDACTED);
+        assert!(redact("short", &merge(vec![hit(4, 2, "PERSON", 0.9)])) == REDACTED);
+        assert!(redact("王伟", &[hit(1, 3, "PERSON", 0.9)]) == REDACTED);
+    }
+}

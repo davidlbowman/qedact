@@ -1,0 +1,12 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "hits",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//detect/splice",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(name = "tests", crate = ":hits")

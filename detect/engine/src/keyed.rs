@@ -1,6 +1,6 @@
 use patterns::KeyedValue;
 
-use crate::detect::Hit;
+use hits::Hit;
 use crate::policy::Policy;
 
 const KEYED_VALUE_SCORE: f64 = 0.85;

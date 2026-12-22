@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use crate::detect::Hit;
+use hits::Hit;
 use crate::log_templates::Token;
 use crate::template::{is_hex_id, is_uuid};
 

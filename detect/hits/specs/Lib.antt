@@ -1,0 +1,46 @@
+from RattleGenerated.Prelude use
+    Bool, List, Some, [], cond, false, length, true, ℕ, ◌++◌, ◌∷◌, ◌≡◌, ◌≤◌
+pub from Rattle.core.specs.Traits.Cmp use IsSorted, Ordering, and_then, nat_cmp
+from Rattle.hits.types use Hit
+from Rattle.splice.specs use Piece, covered, detected, fits, splice_from
+from native.List use get_elem?, get_or
+
+abbrev pub spans : List Hit → List (ℕ × ℕ)
+spans [] = []
+spans (hit ∷ rest) = (hit.start, hit.end) ∷ spans rest
+
+abbrev pub label : List ℕ → List ℕ
+label entity = (60 ∷ entity) ++ (62 ∷ [])
+
+abbrev pub pieces : List Hit → List Piece
+pieces [] = []
+pieces (hit ∷ rest) = (hit.start, hit.end, label hit.entity) ∷ pieces rest
+
+abbrev pub redacted : List ℕ → List Hit → List ℕ → List ℕ
+redacted text hits fallback = cond (fits 0 (length text) (pieces hits)) (splice_from text 0 (pieces hits)) fallback
+
+abbrev pub Covers : List (ℕ × ℕ) → List Hit → Type 0
+Covers detections hits =
+  (index start end : ℕ) → get_elem? detections index ≡ Some (start, end) → covered start end (spans hits) ≡ true
+
+abbrev pub AgreesOutside : List (ℕ × ℕ) → List ℕ → List ℕ → Type 0
+AgreesOutside detections text other =
+  (length other ≡ length text) × ((position : ℕ) → detected position detections ≡ false → get_or other position 0 ≡ get_or text position 0)
+
+abbrev pub whole_text_redacted : List ℕ
+whole_text_redacted = 60 ∷ 82 ∷ 69 ∷ 68 ∷ 65 ∷ 67 ∷ 84 ∷ 69 ∷ 68 ∷ 62 ∷ []
+
+abbrev pub HaveSources : List (ℕ × ℕ) → List Hit → Type 0
+HaveSources merged_spans hits =
+  (index start end : ℕ) → get_elem? merged_spans index ≡ Some (start, end)
+  → (source : ℕ) × (hit : Hit) × (get_elem? hits source ≡ Some hit) × (start ≤ hit.start) × (hit.end ≤ end)
+
+abbrev pub Fit : ℕ → List Hit → Type 0
+Fit text_length hits =
+  (index : ℕ) (hit : Hit) → get_elem? hits index ≡ Some hit → (hit.start ≤ hit.end) × (hit.end ≤ text_length)
+
+abbrev pub fits_text : ℕ → List Hit → Bool
+fits_text text_length hits = fits 0 text_length (pieces hits)
+
+abbrev pub in_order : Hit → Hit → Ordering
+in_order left right = and_then (nat_cmp left.start right.start) (nat_cmp right.end left.end)
