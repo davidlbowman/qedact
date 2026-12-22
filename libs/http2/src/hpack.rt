@@ -250,13 +250,13 @@ pub fn encode(fields: &[(String, String)], output: &mut Vec<u8>) {
         let name = name.to_ascii_lowercase();
         let mut whole_field_index = 0;
         let mut name_index = 0;
-        for (i, (static_name, static_value)) in STATIC_TABLE.iter().enumerate() {
+        for (position, (static_name, static_value)) in STATIC_TABLE.iter().enumerate() {
             if *static_name == name.as_str() {
                 if name_index == 0 {
-                    name_index = i.saturating_add(1);
+                    name_index = position.saturating_add(1);
                 }
                 if *static_value == value.as_str() {
-                    whole_field_index = i.saturating_add(1);
+                    whole_field_index = position.saturating_add(1);
                     break;
                 }
             }

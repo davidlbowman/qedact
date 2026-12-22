@@ -11,7 +11,7 @@ from Rattle.protobuf.crate.needs use
     impl-Encoded-push_fields-invariant_of-self-goal,
     impl-Encoded-push_message-invariant_of-self-goal, impl-Encoded-push_varint_field-invariant_of-self-goal,
     is_message-loop-at-preserved-goal, is_message-returns-else-read_field-goal, is_message-returns-goal,
-    write_varint-loop-v-init-goal, write_varint-loop-v-preserved-goal
+    write_varint-loop-remaining-init-goal, write_varint-loop-remaining-preserved-goal
 from Rattle.protobuf.crate.proofs.Message use
     bytes_field-is-message, message-after-first-field, messages-append, no-field-is-not-message,
     varint_field-is-message
@@ -34,14 +34,14 @@ bytes-step (suc fuel) v out whole big small written =
   let more : varint_bytes (suc fuel) v ≡ (v % 128 + 128) ∷ varint_bytes fuel (v / 128) = grind_qf in
   (fuel, omega, append_assoc out [ v % 128 + 128 ] (varint_bytes fuel (v / 128)) ∙ ap (λ x. out ++ x) (sym more) ∙ written)
 
-pub write_varint-loop-v-init {𝓁} : write_varint-loop-v-init-goal {𝓁}
-write_varint-loop-v-init known = (9, omega known.ranges.value, refl)
+pub write_varint-loop-remaining-init {𝓁} : write_varint-loop-remaining-init-goal {𝓁}
+write_varint-loop-remaining-init known = (9, omega known.ranges.value, refl)
 
-pub write_varint-loop-v-preserved {𝓁} : write_varint-loop-v-preserved-goal {𝓁}
-write_varint-loop-v-preserved known =
-  let now = known.loop-v.invariant in
-  rw (known.v.is, known.push.ensures.value)
-    (bytes-step now.0 known.loop-v.v known.loop-v.out (known.args.out.old ++ encode_varint known.args.value) known.loop-v-test.is now.1 now.2)
+pub write_varint-loop-remaining-preserved {𝓁} : write_varint-loop-remaining-preserved-goal {𝓁}
+write_varint-loop-remaining-preserved known =
+  let now = known.loop-remaining.invariant in
+  rw (known.remaining.is, known.push.ensures.value)
+    (bytes-step now.0 known.loop-remaining.remaining known.loop-remaining.out (known.args.out.old ++ encode_varint known.args.value) known.loop-remaining-test.is now.1 now.2)
 
 pub is_message-returns-else-read_field {𝓁} : is_message-returns-else-read_field-goal {𝓁}
 is_message-returns-else-read_field known =

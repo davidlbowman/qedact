@@ -62,20 +62,21 @@ fn takes_gzip_and_stops_a_gzip_bomb_at_the_limit() {
     assert_eq!(bomb.header("grpc-status"), Some("8"));
 }
 
+fn status_refusing(body: Vec<u8>) -> String {
+    let response = call(request("/x.Echo/Echo", body, &[]));
+    assert!(response.body.is_empty() && response.trailers.is_empty(), "trailers-only");
+    response.header("grpc-status").unwrap_or("").to_string()
+}
+
 #[test]
 fn refuses_what_isnt_one_message_with_trailers_only() {
-    let status = |body: Vec<u8>| {
-        let response = call(request("/x.Echo/Echo", body, &[]));
-        assert!(response.body.is_empty() && response.trailers.is_empty(), "trailers-only");
-        response.header("grpc-status").unwrap_or("").to_string()
-    };
-    assert_eq!(status(Vec::new()), "3");
-    assert_eq!(status(vec![0, 0, 0, 0, 9, 1]), "3");
+    assert_eq!(status_refusing(Vec::new()), "3");
+    assert_eq!(status_refusing(vec![0, 0, 0, 0, 9, 1]), "3");
     let mut two_messages = frame(b"a");
     two_messages.extend(frame(b"b"));
-    assert_eq!(status(two_messages), "3");
-    assert_eq!(status(vec![2, 0, 0, 0, 0]), "3");
-    assert_eq!(status(vec![0, 0, 0, 0x10, 0]), "8");
+    assert_eq!(status_refusing(two_messages), "3");
+    assert_eq!(status_refusing(vec![2, 0, 0, 0, 0]), "3");
+    assert_eq!(status_refusing(vec![0, 0, 0, 0x10, 0]), "8");
 }
 
 #[test]

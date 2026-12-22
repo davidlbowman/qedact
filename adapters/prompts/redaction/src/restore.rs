@@ -120,7 +120,7 @@ mod tests {
     #[test]
     fn a_bare_stand_in_is_never_cut_where_another_could_start() {
         let entities = ["AGE", "CREDIT_CARD", "DATE_TIME", "EMAIL_ADDRESS", "FAX", "BANK_ACCOUNT"];
-        let values: Vec<(&str, String)> = entities.iter().flat_map(|entity| (0..8).map(move |i| (*entity, format!("value {i}")))).collect();
+        let values: Vec<(&str, String)> = entities.iter().flat_map(|entity| (0..8).map(move |number| (*entity, format!("value {number}")))).collect();
         let borrowed: Vec<(&str, &str)> = values.iter().map(|(entity, value)| (*entity, value.as_str())).collect();
         let (restoration, tags) = restoration_for(&borrowed);
         for (tag, (_, value)) in tags.iter().zip(&values) {

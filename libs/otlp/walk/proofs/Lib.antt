@@ -20,7 +20,6 @@ from std.Path use ap, sym, ◌∙◌
 
 pub mod Lists
 pub mod Relations
-pub mod Wire
 
 pub ruleset default_tactic = (auto, append-nil, append_assoc)
 

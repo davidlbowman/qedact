@@ -1,11 +1,7 @@
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, length, ltb, refl, true, ℕ, ◌%◌, ◌&&◌,
-    ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌, inl, inr
-from Rattle.protobuf.specs use Field, bytes_field, encode_varint, field, is_message, max_field, payload, tiles, varint, varint_field, varint_from
-from native.List use drop, drop-append_of_le, drop-length, lengths
-from std.List use append-nil, ◌++◌
-from std.Path use ap, sym, ◌∙◌
+    List, None, Option, Some, [], length, refl, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌, inl, inr
+from Rattle.protobuf.specs use Field, field, payload, varint, varint_from
+from native.List use drop, lengths
 
 pub option-cases : {A : Type 0} (option : Option A) → (option ≡ None) ⊎ ((value : A) × (option ≡ Some value))
 option-cases None = inl refl

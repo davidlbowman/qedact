@@ -4,7 +4,7 @@ from RattleGenerated.Prelude use
     ◌∷◌, ◌≡◌, ◌<◌, ◌≤◌, ◌⊎◌
 from Rattle.otlp_walk.specs use last, last_or, merged, numbered, prepend, prepend_all, records, records_at, records_from
 from Rattle.otlp_walk.types use Record
-from Rattle.otlp_walk.crate.proofs.Wire use field-within, option-cases
+from Rattle.protobuf.specs.Within use field-within, option-cases
 use Rattle.protobuf.specs as wire
 from native.List use lengths
 from std.Path use ap, sym, ◌∙◌

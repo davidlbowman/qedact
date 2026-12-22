@@ -3,6 +3,8 @@ from RattleGenerated.Prelude use
     ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌||◌, ◌∷◌
 from Prim.Native.Nat use suc, zero
 
+pub mod Within
+
 abbrev pub varint_from : ℕ → ℕ → ℕ → List ℕ → Option (ℕ × ℕ)
 varint_from i v s [] = None
 varint_from i v s (b ∷ rest) =

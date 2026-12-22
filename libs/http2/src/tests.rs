@@ -360,8 +360,8 @@ fn refuses_a_bad_preface() {
 fn answers_each_call_without_waiting_for_the_next_read() {
     with_server(Limits::new(1 << 20), |client| {
         let start = std::time::Instant::now();
-        for i in 0..200u32 {
-            let id = 2 * i + 1;
+        for call_index in 0..200u32 {
+            let id = 2 * call_index + 1;
             client.request(id, "/a", b"x", &[]);
             client.until(frame::HEADERS, id);
             client.until(frame::HEADERS, id);

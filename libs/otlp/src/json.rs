@@ -68,20 +68,20 @@ fn json_name_matches(key: &str, proto_name: &str) -> bool {
     }
     let key = key.as_bytes();
     let proto_name = proto_name.as_bytes();
-    let (mut i, mut j) = (0, 0);
-    while j < proto_name.len() {
-        let (expected, consumed) = if proto_name[j] == b'_' && j + 1 < proto_name.len() {
-            (proto_name[j + 1].to_ascii_uppercase(), 2)
+    let (mut key_at, mut name_at) = (0, 0);
+    while name_at < proto_name.len() {
+        let (expected, consumed) = if proto_name[name_at] == b'_' && name_at + 1 < proto_name.len() {
+            (proto_name[name_at + 1].to_ascii_uppercase(), 2)
         } else {
-            (proto_name[j], 1)
+            (proto_name[name_at], 1)
         };
-        if key.get(i) != Some(&expected) {
+        if key.get(key_at) != Some(&expected) {
             return false;
         }
-        i += 1;
-        j += consumed;
+        key_at += 1;
+        name_at += consumed;
     }
-    i == key.len()
+    key_at == key.len()
 }
 
 fn last_member<'a>(members: &'a [(String, Value)], proto_name: &str) -> Option<&'a Value> {
@@ -525,11 +525,11 @@ mod tests {
             let json_lines: Vec<&str> = json_lines.lines().filter(|line| !line.is_empty()).collect();
             let protobuf_lines: Vec<&str> = protobuf_lines.lines().filter(|line| !line.is_empty()).collect();
             assert!(!json_lines.is_empty() && json_lines.len() == protobuf_lines.len(), "{}", signal.name());
-            for (i, json_line) in json_lines.iter().enumerate() {
+            for (json_line, protobuf_line) in json_lines.iter().zip(&protobuf_lines) {
                 let mut recorder = Recorder { seen: Vec::new() };
-                let canonical = rewrite(signal, &hex::decode(protobuf_lines[i]).unwrap(), &mut recorder).unwrap();
+                let canonical = rewrite(signal, &hex::decode(protobuf_line).unwrap(), &mut recorder).unwrap();
                 let (decoded, _) = decode_and_check_canonical(signal, &with_empty_parent_span_ids_on_root_spans(json_line));
-                assert_eq!(decoded, canonical, "{} line {i}", signal.name());
+                assert_eq!(decoded, canonical, "{}: {json_line}", signal.name());
             }
         }
     }

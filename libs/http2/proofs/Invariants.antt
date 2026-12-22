@@ -8,8 +8,8 @@ use Rattle.http2.specs as specs
 abbrev pub integer-read {𝓁} : integer-read-given {𝓁, _}
 integer-read = record {
   loop-rest = λ now.
-    (specs.integer now.largest_in_prefix now.block.now ≡ specs.continued now.i now.value now.scale now.rest.now)
-    × (now.scale ≡ 2 ^ (7 * now.i)) × (now.value ≤ 4294967296) × (now.i ≤ 5);
+    (specs.integer now.largest_in_prefix now.block.now ≡ specs.continued now.continuations_read now.value now.scale now.rest.now)
+    × (now.scale ≡ 2 ^ (7 * now.continuations_read)) × (now.value ≤ 4294967296) × (now.continuations_read ≤ 5);
   loop-rest-measure = λ now. length now.rest;
 }
 

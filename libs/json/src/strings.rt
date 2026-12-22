@@ -145,10 +145,10 @@ fn unicode(bytes: &[u8]) -> Result<(char, &[u8]), (&[u8], &'static str)>
     if first >= 0xdc00 {
         return Err((after, "lone surrogate"));
     }
-    let [backslash, u, second_digits @ ..] = after else {
+    let [backslash, escape_kind, second_digits @ ..] = after else {
         return Err((after, "lone surrogate"));
     };
-    if *backslash != b'\\' || *u != b'u' {
+    if *backslash != b'\\' || *escape_kind != b'u' {
         return Err((after, "lone surrogate"));
     }
     let (second, after_pair) = match code_unit(second_digits) {

@@ -31,16 +31,16 @@ pub mod Sharing
 pub ruleset default_tactic = (auto, append-nil, append_assoc)
 
 pub begins_with-returns-then-text-byte {𝓁} : begins_with-returns-then-text-byte-goal {𝓁}
-begins_with-returns-then-text-byte known = elim known.after-if-i-len-2.branch [
-  inl past ↦ grind (drop_of_length-le known.args.text.now {i = known.loop-byte.i} (grind only (past.if-i-len.is, known.len.ensures.value)), known.loop-byte.invariant.1)
+begins_with-returns-then-text-byte known = elim known.after-if-matched-len-2.branch [
+  inl past ↦ grind (drop_of_length-le known.args.text.now {i = known.loop-byte.matched} (grind only (past.if-matched-len.is, known.len.ensures.value)), known.loop-byte.invariant.1)
   | inr differs ↦
-    let rest = drop_next known.args.text.now known.loop-byte.i differs.element-text.is in
+    let rest = drop_next known.args.text.now known.loop-byte.matched differs.element-text.is in
     grind (rest, known.loop-byte.invariant.1, differs.if-text-byte.is) ]
 
 pub begins_with-loop-byte-preserved {𝓁} : begins_with-loop-byte-preserved-goal {𝓁}
 begins_with-loop-byte-preserved known =
-  let rest = drop_next known.args.text.now known.loop-byte.i known.element-text.is in
-  (grind, grind (rest, known.loop-byte.invariant.1, known.if-text-byte.is, known.i.is))
+  let rest = drop_next known.args.text.now known.loop-byte.matched known.element-text.is in
+  (grind, grind (rest, known.loop-byte.invariant.1, known.if-text-byte.is, known.matched.is))
 
 pub restore-loop-at-preserved {𝓁} : restore-loop-at-preserved-goal {𝓁}
 restore-loop-at-preserved known =

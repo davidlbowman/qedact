@@ -64,8 +64,8 @@ fn reads_dotted_keys()
     panics_only_if { ⊤ }
 {
     let config = parse("a.b = 1\n[x.y]\nz.w = 'q'").unwrap();
-    assert_eq!(config.get("a").and_then(|a| a.get("b")).and_then(Value::as_u64), Some(1));
-    let nested = config.get("x").and_then(|x| x.get("y")).and_then(|y| y.get("z")).and_then(|z| z.get("w"));
+    assert_eq!(config.get("a").and_then(|table| table.get("b")).and_then(Value::as_u64), Some(1));
+    let nested = config.get("x").and_then(|table| table.get("y")).and_then(|table| table.get("z")).and_then(|table| table.get("w"));
     assert_eq!(nested.and_then(Value::as_str), Some("q"));
     assert_eq!(parse("n = 1_000").unwrap().get("n").and_then(Value::as_u64), Some(1000));
 }

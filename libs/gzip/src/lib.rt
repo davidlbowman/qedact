@@ -89,7 +89,7 @@ fn claimed_length(compressed: &[u8]) -> usize {
     }
 }
 
-fn split_u16_le(bytes: &[u8]) -> Option<(u16, &[u8])> {
+fn split_little_endian_u16(bytes: &[u8]) -> Option<(u16, &[u8])> {
     match bytes {
         &[low, high, ref rest @ ..] => Some((u16::from_le_bytes([low, high]), rest)),
         _ => None,
@@ -109,7 +109,7 @@ fn parse_header(stream: &[u8]) -> Result<usize, Error> {
     }
     let mut rest = after_fixed_header;
     if flags & FLAG_EXTRA != 0 {
-        let Some((extra_length, after_length)) = split_u16_le(rest) else {
+        let Some((extra_length, after_length)) = split_little_endian_u16(rest) else {
             return Err(Error::Invalid);
         };
         let Some(after_extra) = after_length.get(extra_length as usize..) else {
@@ -129,7 +129,7 @@ fn parse_header(stream: &[u8]) -> Result<usize, Error> {
     if flags & FLAG_HEADER_CRC == 0 {
         return Ok(header_length);
     }
-    let Some((expected, _)) = split_u16_le(rest) else {
+    let Some((expected, _)) = split_little_endian_u16(rest) else {
         return Err(Error::Invalid);
     };
     let header = stream.get(..header_length).unwrap_or(stream);
@@ -171,16 +171,16 @@ pub fn compress(data: &[u8], level: u8) -> Vec<u8> {
 
 const fn crc32_table() -> [u32; 256] {
     let mut table = [0u32; 256];
-    let mut i = 0;
-    while i < 256 {
-        let mut remainder = i as u32;
+    let mut byte_value = 0;
+    while byte_value < 256 {
+        let mut remainder = byte_value as u32;
         let mut bit = 0;
         while bit < 8 {
             remainder = if remainder & 1 == 1 { CRC32_POLYNOMIAL ^ (remainder >> 1) } else { remainder >> 1 };
             bit += 1;
         }
-        table[i] = remainder;
-        i += 1;
+        table[byte_value] = remainder;
+        byte_value += 1;
     }
     table
 }
@@ -235,8 +235,8 @@ mod tests {
         panics_only_if { ⊤ }
     {
         let mut data = Vec::new();
-        for i in 0..50_000u32 {
-            data.push((i * 7919 % 251) as u8);
+        for position in 0..50_000u32 {
+            data.push((position * 7919 % 251) as u8);
         }
         for level in [0u8, 1, 6, 9] {
             assert_eq!(decompress(&compress(&data, level), usize::MAX).unwrap(), data);

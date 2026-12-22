@@ -20,11 +20,11 @@ pub fn read(block: &[u8], largest_in_prefix: usize) -> Result<(usize, usize), Fa
     }
     let mut value = largest_in_prefix;
     let mut scale: usize = 1;
-    let mut i: usize = 0;
+    let mut continuations_read: usize = 0;
     let mut rest = continued;
     while let [byte, tail @ ..] = rest {
         let byte = *byte;
-        if i > 4 {
+        if continuations_read > 4 {
             return Err(Failure::TooLarge);
         }
         value += (byte % 128) as usize * scale;
@@ -32,10 +32,10 @@ pub fn read(block: &[u8], largest_in_prefix: usize) -> Result<(usize, usize), Fa
             return Err(Failure::TooLarge);
         }
         if byte < 128 {
-            return Ok((value, i + 2));
+            return Ok((value, continuations_read + 2));
         }
         scale *= 128;
-        i += 1;
+        continuations_read += 1;
         rest = tail;
     }
     Err(Failure::Truncated)

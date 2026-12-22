@@ -177,12 +177,12 @@ mod tests {
     #[test]
     fn a_sample_quotes_every_name_and_leaves_out_what_is_computed() {
         let column = |name: &str, default_kind: &str, data_type: &str| Column { name: name.to_string(), data_type: data_type.to_string(), default_kind: default_kind.to_string() };
-        let table = |engine: &str, columns: Vec<Column>| Table { database: "d`; DROP".to_string(), name: "t\\".to_string(), engine: engine.to_string(), columns };
+        let table = |columns: Vec<Column>, engine: &str| Table { database: "d`; DROP".to_string(), name: "t\\".to_string(), engine: engine.to_string(), columns };
         let columns = vec![column("a`b", "", "String"), column("c", "ALIAS", "String"), column("d", "", "AggregateFunction(sum, UInt8)"), column("e", "MATERIALIZED", "Date")];
-        let stored = table("ReplicatedMergeTree", columns);
+        let stored = table(columns, "ReplicatedMergeTree");
         assert_eq!(sample_query(&stored, 5).unwrap(), "SELECT `a\\`b`, `e` FROM `d\\`; DROP`.`t\\\\` LIMIT 5 FORMAT JSONEachRow");
-        assert!(stores_rows(&stored) && !stores_rows(&table("Kafka", Vec::new())));
-        assert!(sample_query(&table("Memory", Vec::new()), 5).is_none());
+        assert!(stores_rows(&stored) && !stores_rows(&table(Vec::new(), "Kafka")));
+        assert!(sample_query(&table(Vec::new(), "Memory"), 5).is_none());
         assert!(options(&[]).is_err() && options(&["--url"]).is_err() && options(&["--rows", "many"]).is_err());
         let parsed = options(&["--rows", "7", "--url", "http://127.0.0.1:8123", "--table", "visits"]).unwrap();
         assert_eq!((parsed.rows, parsed.selection.table.as_deref()), (7, Some("visits")));
