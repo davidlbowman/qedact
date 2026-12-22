@@ -1,0 +1,103 @@
+fn starts_with_at(digits: &[u8], start: usize, expected: &[u8]) -> bool
+    ensures { result ≡ specs.starts_with (drop start digits.now) expected.now }
+{
+    if digits.len() < start {
+        return expected.is_empty();
+    }
+    let rest = &digits[start..];
+    let mut index = 0;
+    for &byte in expected {
+        if index >= rest.len() || rest[index] != byte {
+            return false;
+        }
+        index += 1;
+    }
+    true
+}
+
+fn digits_of(text: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.digits_of text.now }
+{
+    let mut digits = Vec::with_capacity(text.len());
+    for &byte in text {
+        if byte.is_ascii_digit() {
+            digits.push(byte);
+        }
+    }
+    digits
+}
+
+fn has_byte(text: &[u8], wanted: u8) -> bool
+    ensures { result ≡ specs.has_byte wanted text.now }
+{
+    for &byte in text {
+        if byte == wanted {
+            return true;
+        }
+    }
+    false
+}
+
+fn has_only(text: &[u8], wanted: u8) -> bool
+    ensures { result ≡ specs.has_only wanted text.now }
+{
+    for &byte in text {
+        if byte != wanted {
+            return false;
+        }
+    }
+    true
+}
+
+pub fn is_invalid_ssn(text: &[u8]) -> bool
+    ensures { result ≡ specs.is_invalid_ssn text.now }
+{
+    let has_dot = has_byte(text, b'.');
+    let has_dash = has_byte(text, b'-');
+    let has_space = has_byte(text, b' ');
+    if has_dot && has_dash || has_dot && has_space || has_dash && has_space {
+        return true;
+    }
+    let digits = digits_of(text);
+    if digits.is_empty() || has_only(&digits, digits[0]) {
+        return true;
+    }
+    if starts_with_at(&digits, 0, b"000") || starts_with_at(&digits, 0, b"666") || starts_with_at(&digits, 3, b"00") {
+        return true;
+    }
+    digits.len() == 9
+        && (starts_with_at(&digits, 5, b"0000")
+            || starts_with_at(&digits, 0, b"123456789")
+            || starts_with_at(&digits, 0, b"987654320")
+            || starts_with_at(&digits, 0, b"078051120"))
+}
+
+pub fn is_invalid_mac_address(text: &[u8]) -> bool
+    ensures { result ≡ specs.is_invalid_mac_address text.now }
+{
+    let mut digit_count: usize = 0;
+    let mut has_other_than_zero = false;
+    let mut has_other_than_f = false;
+    for &byte in text {
+        if byte != b':' && byte != b'-' && byte != b'.' {
+            if !byte.is_ascii_hexdigit() {
+                return true;
+            }
+            digit_count += 1;
+            has_other_than_zero = has_other_than_zero || byte != b'0';
+            has_other_than_f = has_other_than_f || !(byte == b'f' || byte == b'F');
+        }
+    }
+    !(digit_count == 12 && has_other_than_zero && has_other_than_f)
+}
+
+pub fn is_invalid_uuid(text: &[u8]) -> bool
+    ensures { result ≡ specs.is_invalid_uuid text.now }
+{
+    if text.len() != 36 {
+        return true;
+    }
+    let version = text[14];
+    let variant = text[19].to_ascii_lowercase();
+    !(version >= b'1' && version <= b'8' && (variant == b'8' || variant == b'9' || variant == b'a' || variant == b'b'))
+}

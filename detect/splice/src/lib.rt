@@ -1,7 +1,7 @@
 #![targets("x86_64-linux")]
+#![total]
 
 ghost { from native.List use get_elem?, get_or };
-#![total]
 
 fn fits(pieces: &[(usize, usize, Vec<u8>)], text_length: usize) -> bool
     ensures { result ≡ specs.fits 0 text_length pieces.now }
@@ -124,6 +124,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[partial]
     fn replaces_each_piece_with_its_label() {
         let pieces = vec![(5, 10, b"<P>".to_vec()), (15, 18, b"<N>".to_vec())];
         assert!(fits(&pieces, 18));
@@ -132,12 +133,14 @@ mod tests {
     }
 
     #[test]
+    #[partial]
     fn refuses_pieces_out_of_order_or_past_the_end() {
         assert!(!fits(&vec![(5, 10, Vec::new()), (4, 6, Vec::new())], 20));
         assert!(!fits(&vec![(5, 30, Vec::new())], 20));
     }
 
     #[test]
+    #[partial]
     fn redacts_the_whole_text_when_the_pieces_do_not_fit() {
         let fitting = vec![(5, 10, b"<P>".to_vec())];
         let overlapping = vec![(5, 10, b"<P>".to_vec()), (8, 12, b"<N>".to_vec())];
@@ -146,11 +149,13 @@ mod tests {
     }
 
     #[test]
+    #[partial]
     fn merges_overlapping_spans_but_not_touching_ones() {
         assert!(merge(&[(0, 4), (2, 8), (8, 9), (12, 13)]) == vec![(0, 8), (8, 9), (12, 13)]);
     }
 
     #[test]
+    #[partial]
     fn sorted_means_ordered_by_start() {
         assert!(sorted(&[(0, 4), (2, 8)]));
         assert!(!sorted(&[(3, 4), (2, 8)]));

@@ -1,0 +1,62 @@
+use crate::bech32::position_in;
+
+const ALPHABET: [u8; 58] = *b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+fn times_58_plus(little_endian: &[u8], digit: u32) -> Vec<u8>
+    requires { digit < 58 }
+    ensures { specs.little_endian_value result ≡ specs.little_endian_value little_endian.now * 58 + digit }
+{
+    let mut product = Vec::with_capacity(little_endian.len() + 1);
+    let mut carry = digit;
+    for &byte in little_endian {
+        let value = byte as u32 * 58 + carry;
+        product.push((value % 256) as u8);
+        carry = value / 256;
+    }
+    if carry > 0 {
+        product.push(carry as u8);
+    }
+    product
+}
+
+fn leading_ones(text: &[u8]) -> usize
+    ensures { result ≡ specs.leading_ones text.now }
+{
+    let mut count = 0;
+    for &byte in text {
+        if byte != b'1' {
+            return count;
+        }
+        count += 1;
+    }
+    count
+}
+
+pub fn decode_base58(text: &[u8]) -> Option<Vec<u8>>
+    ensures refuses_other_characters { result ≡ None → specs.is_base58 text.now ≡ false }
+    ensures keeps_the_number {
+        (decoded : List ℕ) → result ≡ Some decoded
+        → (specs.is_base58 text.now ≡ true) × specs.IsDecoded text.now decoded
+    }
+{
+    let mut number: Vec<u8> = Vec::new();
+    for &byte in text {
+        let digit = position_in(&ALPHABET, byte);
+        if digit == 58 {
+            return None;
+        }
+        number = times_58_plus(&number, digit as u32);
+    }
+    let mut decoded = Vec::with_capacity(text.len());
+    let mut zeros_left = leading_ones(text);
+    while zeros_left > 0 {
+        decoded.push(0);
+        zeros_left -= 1;
+    }
+    let mut index = number.len();
+    while index > 0 {
+        index -= 1;
+        decoded.push(number[index]);
+    }
+    Some(decoded)
+}

@@ -3,12 +3,10 @@ use std::collections::HashMap;
 use regex::Regex;
 
 use crate::recognizer::{Check, Pattern, Prerequisite, Recognizer};
-use crate::validate::without_chars;
 use crate::Hit;
 
 pub const ENTITY: &str = "IBAN_CODE";
 pub const CONTEXT_WORDS: &[&str] = &["iban", "bank", "transaction"];
-const IBAN_MODULUS: u32 = 97;
 
 pub struct IbanRecognizer {
     recognizer: Recognizer,
@@ -68,8 +66,8 @@ impl IbanRecognizer {
     }
 
     fn validity(&self, text: &str) -> Validity {
-        let iban = without_chars(text, &['-', ' ']);
-        if iban.len() < 4 || !iban.is_char_boundary(4) || !check_digits_match(&iban) {
+        let iban = text.replace(['-', ' '], "");
+        if !checksums::iban_check_digits_match(iban.as_bytes()) {
             return Validity::Invalid;
         }
         if self.matches_country_format(&iban) {
@@ -94,22 +92,6 @@ enum Validity {
     Valid,
     ValidOnlyUppercased,
     Invalid,
-}
-
-fn check_digits_match(iban: &str) -> bool {
-    let upper = iban.to_uppercase();
-    let rearranged = format!("{}{}00", &upper[4..], &upper[..2]);
-    let mut remainder: u32 = 0;
-    for character in rearranged.chars() {
-        let value = match character {
-            '0'..='9' => character as u32 - '0' as u32,
-            'A'..='Z' => character as u32 - 'A' as u32 + 10,
-            _ => return false,
-        };
-        let shift = if value >= 10 { 100 } else { 10 };
-        remainder = (remainder * shift + value) % IBAN_MODULUS;
-    }
-    format!("{:02}", IBAN_MODULUS + 1 - remainder) == iban[2..4]
 }
 
 #[cfg(test)]

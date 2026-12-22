@@ -1,0 +1,139 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use Bool, List, Some, [], drop, cond, eqb, false, inl, inr, length, refl, true, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌&&◌, ◌<◌, ◌≤◌, ◌^◌, ◌||◌, ◌⊎◌, ◌∷◌, ◌≡◌
+from Rattle.checksums.specs use
+    absorbed, bech32_checksum, big_endian_value, digit_of, high_bits, iban_appended, iban_number, is_ascii_digit, little_endian_value, low_bits,
+    polymod, starts_with, symbols, to_ascii_uppercase
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
+from native.List use drop_of_length-le, get_elem?, length-append, replicate
+from native.Nat use mod-add-mod, mod-mod, mul-mod
+from std.List use append-nil, reverse, reverse-cons
+from std.Path use ap, sym, ◌∙◌
+
+pub iban-number-append : (before : ℕ) (one other : List ℕ) → iban_number before (one ++ other) ≡ iban_number (iban_number before one) other
+iban-number-append before [] other = refl
+iban-number-append before (byte ∷ rest) other = iban-number-append (iban_appended before byte) rest other
+
+mod-times : (before factor : ℕ) → before % 97 * factor % 97 ≡ before * factor % 97
+mod-times before factor = mul-mod (before % 97) factor 97 ∙ ap (λ left. left * (factor % 97) % 97) (mod-mod before 97) ∙ sym (mul-mod before factor 97)
+
+pub shifted-mod : (before factor added : ℕ) → (before % 97 * factor + added) % 97 ≡ (before * factor + added) % 97
+shifted-mod before factor added =
+  sym (mod-add-mod (before % 97 * factor) 97 added)
+  ∙ ap (λ product. (product + added) % 97) (mod-times before factor)
+  ∙ mod-add-mod (before * factor) 97 added
+
+pub iban-appended-mod : (before byte : ℕ) → iban_appended (before % 97) byte % 97 ≡ iban_appended before byte % 97
+iban-appended-mod before byte = go (is_ascii_digit byte)
+  where
+    go : (is_digit : Bool) → cond is_digit (before % 97 * 10 + digit_of byte) (before % 97 * 100 + (to_ascii_uppercase byte - 55)) % 97
+        ≡ cond is_digit (before * 10 + digit_of byte) (before * 100 + (to_ascii_uppercase byte - 55)) % 97
+    go true = shifted-mod before 10 (digit_of byte)
+    go false = shifted-mod before 100 (to_ascii_uppercase byte - 55)
+
+pub iban-number-mod : (before : ℕ) (text : List ℕ) → iban_number (before % 97) text % 97 ≡ iban_number before text % 97
+iban-number-mod before [] = grind
+iban-number-mod before (byte ∷ rest) =
+  sym (iban-number-mod (iban_appended (before % 97) byte) rest)
+  ∙ ap (λ start. iban_number start rest % 97) (iban-appended-mod before byte)
+  ∙ iban-number-mod (iban_appended before byte) rest
+
+pub iban-parts : (account country : List ℕ)
+    → iban_number 0 (account ++ country ++ [ 48, 48 ]) % 97 ≡ iban_number (iban_number 0 account % 97) country % 97 * 100 % 97
+iban-parts account country =
+  let whole = iban_number (iban_number 0 account) country in
+  let split : iban_number 0 (account ++ country ++ [ 48, 48 ]) ≡ iban_number whole [ 48, 48 ] =
+    iban-number-append 0 (account ++ country) [ 48, 48 ]
+    ∙ ap (λ start. iban_number start [ 48, 48 ]) (iban-number-append 0 account country) in
+  let shifted : iban_number whole [ 48, 48 ] ≡ whole * 100 = omega in
+  ap (λ number. number % 97) (split ∙ shifted)
+  ∙ sym (mod-times whole 100)
+  ∙ ap (λ number. number * 100 % 97) (sym (iban-number-mod (iban_number 0 account) country))
+
+pub polymod-append : (checksum : ℕ) (one other : List ℕ) → polymod checksum (one ++ other) ≡ polymod (polymod checksum one) other
+polymod-append checksum [] other = refl
+polymod-append checksum (value ∷ rest) other = polymod-append (absorbed checksum value) rest other
+
+pub checksum-in-parts : (prefix payload : List ℕ)
+    → bech32_checksum prefix payload
+      ≡ polymod (polymod (absorbed (polymod 1 (high_bits prefix)) 0) (low_bits prefix)) (symbols payload)
+checksum-in-parts prefix payload =
+  polymod-append 1 (high_bits prefix ++ [ 0 ] ++ low_bits prefix) (symbols payload)
+  ∙ ap (λ start. polymod start (symbols payload)) (polymod-append 1 (high_bits prefix ++ [ 0 ]) (low_bits prefix)
+    ∙ ap (λ start. polymod start (low_bits prefix)) (polymod-append 1 (high_bits prefix) [ 0 ]))
+
+power-next : (exponent : ℕ) → 256 ^ suc exponent ≡ 256 * 256 ^ exponent
+power-next exponent = grind
+
+pub value-append : (number : List ℕ) (byte : ℕ)
+    → little_endian_value (number ++ [ byte ]) ≡ little_endian_value number + 256 ^ length number * byte
+value-append [] byte = omega
+value-append (first ∷ rest) byte = grind (value-append rest byte, power-next (length rest))
+
+pub carried : (scale value rest : ℕ) → scale * (value % 256) + scale * 256 * (value / 256 + 58 * rest) ≡ scale * (value + 58 * (256 * rest))
+carried scale value rest = grind
+
+pub all-hold : (a b c d e f : Bool) → a ≡ true → b ≡ true → c ≡ true → d ≡ true → e ≡ true → (a && b && c && d && e && f) ≡ f
+all-hold a b c d e f p q r s t = grind only (p, q, r, s, t)
+
+pub decided-by : (checksum : ℕ) (value : Bool)
+    → (((checksum ≡ 1) ⊎ (checksum ≡ 0x2bc830a3)) × (value ≡ true)) ⊎ (¬ (checksum ≡ 1) × ¬ (checksum ≡ 0x2bc830a3) × (value ≡ false))
+    → value ≡ (eqb checksum 1 || eqb checksum 0x2bc830a3)
+decided-by checksum value (inl (inl plain, holds)) = grind only (plain, holds)
+decided-by checksum value (inl (inr later, holds)) = grind only (later, holds)
+decided-by checksum value (inr (first, second, fails)) = grind only (first, second, fails)
+
+big-endian-append : (before : ℕ) (one other : List ℕ) → big_endian_value before (one ++ other) ≡ big_endian_value (big_endian_value before one) other
+big-endian-append before [] other = refl
+big-endian-append before (byte ∷ rest) other = big-endian-append (before * 256 + byte) rest other
+
+pub big-endian-of-zeros : (count : ℕ) (rest : List ℕ) → big_endian_value 0 (replicate count 0 ++ rest) ≡ big_endian_value 0 rest
+unfolding replicate
+big-endian-of-zeros zero rest = refl
+big-endian-of-zeros (suc count) rest = big-endian-of-zeros count rest
+
+pub big-endian-reversed : (number : List ℕ) → big_endian_value 0 (reverse number) ≡ little_endian_value number
+big-endian-reversed [] = refl
+big-endian-reversed (byte ∷ rest) =
+  ap (big_endian_value 0) (reverse-cons byte rest)
+  ∙ big-endian-append 0 (reverse rest) [ byte ]
+  ∙ grind (big-endian-reversed rest)
+
+pub replicate-front : (count : ℕ) → 0 < count → replicate {A = ℕ} count 0 ≡ 0 ∷ replicate (count - 1) 0
+unfolding replicate
+replicate-front zero some = absurd (omega some)
+replicate-front (suc count) some =
+  let before : count ≡ suc count - 1 = omega in
+  ap (λ size. 0 ∷ replicate size 0) before
+
+reordered : (first scale low next : ℕ) → first + scale * low + 256 * scale * next ≡ first + (scale * low + scale * 256 * next)
+reordered first scale low next = grind
+
+pub product-continues : (before : List ℕ) (carry byte rest : ℕ)
+    → little_endian_value (before ++ [ (byte * 58 + carry) % 256 ])
+        + 256 ^ length (before ++ [ (byte * 58 + carry) % 256 ]) * ((byte * 58 + carry) / 256 + 58 * rest)
+      ≡ little_endian_value before + 256 ^ length before * (carry + 58 * (byte + 256 * rest))
+product-continues before carry byte rest =
+  let value = byte * 58 + carry in
+  let scale = 256 ^ length before in
+  let next = value / 256 + 58 * rest in
+  let longer : 256 ^ length (before ++ [ value % 256 ]) ≡ 256 * scale =
+    ap (λ size. 256 ^ size) (length-append before [ value % 256 ] ∙ omega) ∙ power-next (length before) in
+  let same : value + 58 * (256 * rest) ≡ carry + 58 * (byte + 256 * rest) = omega in
+  ap (λ first. first + 256 ^ length (before ++ [ value % 256 ]) * next) (value-append before (value % 256))
+  ∙ ap (λ power. little_endian_value before + scale * (value % 256) + power * next) longer
+  ∙ reordered (little_endian_value before) scale (value % 256) next
+  ∙ ap (λ sum. little_endian_value before + sum) (carried scale value rest)
+  ∙ ap (λ sum. little_endian_value before + scale * sum) same
+
+pub no-zeros-left : (list : List ℕ) (count : ℕ) → count ≡ 0 → list ++ replicate count 0 ≡ list
+unfolding replicate
+no-zeros-left list count none = ap (λ size. list ++ replicate size 0) none ∙ append-nil list
+
+pub starts-with-next : (rest expected : List ℕ) (index byte found : ℕ) → get_elem? rest index ≡ Some found
+    → starts_with (drop index rest) (byte ∷ expected) ≡ (eqb found byte && starts_with (drop (index + 1) rest) expected)
+starts-with-next rest expected index byte found at = ap (λ list. starts_with list (byte ∷ expected)) (drop_next rest index at)
+
+pub starts-with-nothing : (rest expected : List ℕ) (index byte : ℕ) → length rest ≤ index
+    → starts_with (drop index rest) (byte ∷ expected) ≡ false
+starts-with-nothing rest expected index byte ends =
+  ap (λ list. starts_with list (byte ∷ expected)) (drop_of_length-le rest ends)

@@ -1,4 +1,5 @@
 #![targets("x86_64-linux")]
+#![total]
 
 mod shapes;
 mod tokens;
@@ -46,12 +47,14 @@ fn lies_in_safe_span(start: usize, end: usize, safe_spans: &[(usize, usize)]) ->
 mod tests {
     use super::*;
 
+    #[partial]
     fn unverified(text: &str, verified: &[bool], safe_spans: &[(usize, usize)]) -> Vec<(usize, usize)> {
         let vocabulary = Vocabulary::new(&["with", "SELECT", "to"], &["get", "error"], &["ms", "mg"]);
         unverified_spans(text, verified, safe_spans, IdShapes { allow_uuids: true, allow_hex_ids: false }, &vocabulary)
     }
 
     #[test]
+    #[partial]
     fn only_tokens_with_no_reason_to_be_safe_are_returned() {
         assert!(unverified("SELECT with GET 200 31ms -4.5 -> 2ffb72e7-9e7b-47d0-9ea8-b10e8d69b771", &[], &[]).is_empty());
         assert!(unverified("user=Okafor id=12345 select", &[], &[]) == [(0, 4), (5, 11), (12, 14), (15, 20), (21, 27)]);
@@ -60,6 +63,7 @@ mod tests {
     }
 
     #[test]
+    #[partial]
     fn verified_tokens_and_tokens_in_safe_spans_are_kept() {
         assert!(unverified("user Okafor", &[true], &[]) == [(5, 11)]);
         assert!(unverified("user Okafor", &[true, true], &[]).is_empty());

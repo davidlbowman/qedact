@@ -1,0 +1,125 @@
+const LONGEST_ADDRESS: usize = 90;
+const CHECKSUM_LENGTH: usize = 6;
+const ALPHABET: [u8; 32] = *b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+const BECH32_CONSTANT: u32 = 1;
+const BECH32M_CONSTANT: u32 = 0x2BC8_30A3;
+
+pub(crate) fn position_in(alphabet: &[u8], wanted: u8) -> usize
+    ensures { result ≡ specs.position_in alphabet.now wanted }
+    ensures is_within { result ≤ length alphabet.now }
+{
+    let mut position = 0;
+    for &byte in alphabet {
+        if byte == wanted {
+            return position;
+        }
+        position += 1;
+    }
+    position
+}
+
+fn mixed(checksum: u32, is_set: bool, generator: u32) -> u32
+    ensures { result ≡ specs.mixed checksum is_set generator }
+{
+    if is_set { checksum ^ generator } else { checksum }
+}
+
+fn absorbed(checksum: u32, value: u32) -> u32
+    ensures { result ≡ specs.absorbed checksum value }
+{
+    let top = checksum / 0x200_0000;
+    let shifted = (checksum % 0x200_0000 * 32) ^ value;
+    let first = mixed(shifted, top % 2 == 1, 0x3B6A_57B2);
+    let second = mixed(first, top / 2 % 2 == 1, 0x2650_8E6D);
+    let third = mixed(second, top / 4 % 2 == 1, 0x1EA1_19FA);
+    let fourth = mixed(third, top / 8 % 2 == 1, 0x3D42_33DD);
+    mixed(fourth, top / 16 % 2 == 1, 0x2A14_62B3)
+}
+
+fn with_prefix_high_bits(before: u32, prefix: &[u8]) -> u32
+    ensures { result ≡ specs.polymod before (specs.high_bits prefix.now) }
+{
+    let mut checksum = before;
+    for &byte in prefix {
+        checksum = absorbed(checksum, (byte.to_ascii_lowercase() / 32) as u32);
+    }
+    checksum
+}
+
+fn with_prefix_low_bits(before: u32, prefix: &[u8]) -> u32
+    ensures { result ≡ specs.polymod before (specs.low_bits prefix.now) }
+{
+    let mut checksum = before;
+    for &byte in prefix {
+        checksum = absorbed(checksum, (byte.to_ascii_lowercase() % 32) as u32);
+    }
+    checksum
+}
+
+fn with_symbols(before: u32, payload: &[u8]) -> u32
+    ensures { result ≡ specs.polymod before (specs.symbols payload.now) }
+{
+    let mut checksum = before;
+    for &byte in payload {
+        checksum = absorbed(checksum, position_in(&ALPHABET, byte.to_ascii_lowercase()) as u32);
+    }
+    checksum
+}
+
+fn are_symbols(payload: &[u8]) -> bool
+    ensures { result ≡ specs.are_symbols payload.now }
+{
+    for &byte in payload {
+        if position_in(&ALPHABET, byte.to_ascii_lowercase()) == 32 {
+            return false;
+        }
+    }
+    true
+}
+
+fn is_printable_in_one_case(text: &[u8]) -> bool
+    ensures { result ≡ specs.is_printable_in_one_case text.now }
+{
+    let mut has_uppercase = false;
+    let mut has_lowercase = false;
+    for &byte in text {
+        if byte < 33 || byte > 126 {
+            return false;
+        }
+        has_uppercase = has_uppercase || byte.is_ascii_uppercase();
+        has_lowercase = has_lowercase || byte.is_ascii_lowercase();
+    }
+    !(has_uppercase && has_lowercase)
+}
+
+fn last_separator(text: &[u8]) -> usize
+    ensures { result ≡ specs.last_separator 0 0 text.now }
+    ensures is_within { result ≤ length text.now }
+{
+    let mut separator = 0;
+    let mut index = 0;
+    for &byte in text {
+        if byte == b'1' {
+            separator = index;
+        }
+        index += 1;
+    }
+    separator
+}
+
+pub fn is_valid_bech32(text: &[u8]) -> bool
+    ensures { result ≡ specs.is_valid_bech32 text.now }
+{
+    let separator = last_separator(text);
+    if !is_printable_in_one_case(text) || text.len() > LONGEST_ADDRESS || separator == 0 || text.len() < separator + 1 + CHECKSUM_LENGTH {
+        return false;
+    }
+    let prefix = &text[..separator];
+    let payload = &text[separator + 1..];
+    if !are_symbols(payload) {
+        return false;
+    }
+    let with_prefix = with_prefix_low_bits(absorbed(with_prefix_high_bits(1, prefix), 0), prefix);
+    let checksum = with_symbols(with_prefix, payload);
+    checksum == BECH32_CONSTANT || checksum == BECH32M_CONSTANT
+}

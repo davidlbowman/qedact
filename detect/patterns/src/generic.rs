@@ -1,5 +1,5 @@
 use crate::recognizer::{Check, Pattern, Prerequisite, Recognizer};
-use crate::validate;
+use crate::ip_address;
 
 const IPV4_OCTET: &str = r"(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)";
 const IPV6_PREFIX_LENGTH: &str = r"(?:/(?:12[0-8]|1[01]\d|[1-9]?\d))?";
@@ -66,7 +66,7 @@ pub fn ip_address() -> Recognizer {
             Pattern::new(&format!(r"(?<![\w:])::{IPV6_PREFIX_LENGTH}(?![\w:])"), 0.1, has_colon),
         ],
         context_words: &["ip", "ipv4", "ipv6"],
-        check: Check::DropIfInvalid(validate::is_invalid_ip_address),
+        check: Check::DropIfInvalid(ip_address::is_invalid),
     }
 }
 
@@ -136,7 +136,7 @@ pub fn mac_address() -> Recognizer {
             Pattern::new(&format!(r"\b{hex_quad}\.{hex_quad}\.{hex_quad}\b"), 0.6, Prerequisite::AnyByte(b".")),
         ],
         context_words: &["mac", "mac address", "hardware address", "physical address", "ethernet"],
-        check: Check::DropIfInvalid(validate::is_invalid_mac_address),
+        check: Check::DropIfInvalid(|text| checksums::is_invalid_mac_address(text.as_bytes())),
     }
 }
 
@@ -150,7 +150,7 @@ pub fn uuid() -> Recognizer {
             Prerequisite::AnyByte(b"-"),
         )],
         context_words: &["uuid", "guid", "unique identifier"],
-        check: Check::DropIfInvalid(validate::is_invalid_uuid),
+        check: Check::DropIfInvalid(|text| checksums::is_invalid_uuid(text.as_bytes())),
     }
 }
 
@@ -174,7 +174,7 @@ pub fn credit_card() -> Recognizer {
             Prerequisite::AnyDigit,
         )],
         context_words: &["credit", "card", "visa", "mastercard", "cc", "amex", "discover"],
-        check: Check::ScoreOneIfValid(validate::passes_luhn),
+        check: Check::ScoreOneIfValid(|text| checksums::passes_luhn(text.as_bytes())),
     }
 }
 

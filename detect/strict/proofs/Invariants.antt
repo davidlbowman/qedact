@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from RattleGenerated.Prelude use
-    List, None, Some, cond, drop, length, true, ℕ, ◌++◌, ◌+◌, ◌<◌, ◌||◌, ◌≡◌, ◌≤◌, ◌⊎◌
+    List, None, Some, cond, drop, length, true, ℕ, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌≡◌, ◌≤◌, ◌⊎◌
 from Rattle.core.specs.Text.Utf8 use IsUtf8
 from Rattle.strict.crate.given use
     lies_in_safe_span-given, shapes-is_decimal-given, shapes-is_hex_hash-given, shapes-is_integer-given,
@@ -23,16 +23,23 @@ abbrev pub shapes-without_sign {𝓁} : shapes-without_sign-given {𝓁, _}
 shapes-without_sign = record {
   loop-start = λ now.
     (now.start ≤ length now.token.now) × (without_sign (drop now.start now.token.now) ≡ without_sign now.token.now);
+  loop-start-measure = λ now. length now.token - now.start;
 }
 
 abbrev pub shapes-is_integer {𝓁} : shapes-is_integer-given {𝓁, _}
 shapes-is_integer = record { loop-byte = λ now. all_digits now.byte-iterator ≡ all_digits now.token.now; }
 
 abbrev pub shapes-is_decimal {𝓁} : shapes-is_decimal-given {𝓁, _}
-shapes-is_decimal = record { loop-point = λ now. now.point ≤ length now.token.now; }
+shapes-is_decimal = record {
+  loop-point = λ now. now.point ≤ length now.token.now;
+  loop-point-measure = λ now. length now.token - now.point;
+}
 
 abbrev pub shapes-is_measurement {𝓁} : shapes-is_measurement-given {𝓁, _}
-shapes-is_measurement = record { loop-number_end = λ now. now.number_end ≤ length now.token.now; }
+shapes-is_measurement = record {
+  loop-number_end = λ now. now.number_end ≤ length now.token.now;
+  loop-number_end-measure = λ now. length now.token - now.number_end;
+}
 
 abbrev pub shapes-is_uuid {𝓁} : shapes-is_uuid-given {𝓁, _}
 shapes-is_uuid = record {
@@ -50,7 +57,10 @@ shapes-is_hex_hash = record {
 }
 
 abbrev pub vocabulary-holds {𝓁} : vocabulary-holds-given {𝓁, _}
-vocabulary-holds = record { loop-low = λ now. (now.low ≤ now.high) × (now.high ≤ length now.sorted_words.now); }
+vocabulary-holds = record {
+  loop-low = λ now. (now.low ≤ now.high) × (now.high ≤ length now.sorted_words.now);
+  loop-low-measure = λ now. now.high - now.low;
+}
 
 abbrev pub vocabulary-in_lowercase {𝓁} : vocabulary-in_lowercase-given {𝓁, _}
 vocabulary-in_lowercase = record {
@@ -74,4 +84,5 @@ unverified_spans = record {
     (index : ℕ) (token : Token) → index < now.index → get_elem? now.tokens index ≡ Some token
     → IsSafeToken now.text.now now.verified.now now.safe_spans.now now.shapes now.vocabulary.now index token.start token.end
       ⊎ ((at : ℕ) × (get_elem? now.spans at ≡ Some (token.start, token.end)));
+  loop-index-measure = λ now. length now.tokens - now.index;
 }

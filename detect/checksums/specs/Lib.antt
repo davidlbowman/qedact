@@ -1,0 +1,217 @@
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], bit_and, bit_xor, cond, drop, eqb, false, leb, length, ltb, not, take, true, ℕ,
+    ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+pub from Rattle.core.specs.Text.Char use
+    is_ascii_alphanumeric, is_ascii_digit, is_ascii_hexdigit, is_ascii_lowercase, is_ascii_uppercase, is_within, to_ascii_lowercase, to_ascii_uppercase
+from native.List use get_elem?, get_or, replicate
+use Rattle.checksums.types as types
+
+abbrev pub without_separators : List ℕ → List ℕ
+without_separators [] = []
+without_separators (byte ∷ rest) = cond (eqb byte 45 || eqb byte 32) (without_separators rest) (byte ∷ without_separators rest)
+
+abbrev pub all_digits : List ℕ → Bool
+all_digits [] = true
+all_digits (byte ∷ rest) = is_ascii_digit byte && all_digits rest
+
+abbrev pub digit_of : ℕ → ℕ
+digit_of byte = byte - 48
+
+abbrev pub digit_sum : ℕ → ℕ
+digit_sum number = number / 10 + number % 10
+
+abbrev pub luhn_sum : List ℕ → ℕ
+luhn_sum [] = 0
+luhn_sum (byte ∷ after) =
+  cond (eqb (length after % 2) 1) (digit_sum (2 * digit_of byte)) (digit_of byte) + luhn_sum after
+
+abbrev pub passes_luhn : List ℕ → Bool
+passes_luhn text = all_digits (without_separators text) && eqb (luhn_sum (without_separators text) % 10) 0
+
+abbrev pub dea_term : ℕ → ℕ → ℕ
+dea_term digit digits_after = cond (eqb digits_after 0) 0 (cond (eqb (digits_after % 2) 1) (2 * digit) digit)
+
+abbrev pub dea_sum : List ℕ → ℕ
+dea_sum [] = 0
+dea_sum (byte ∷ after) = dea_term (digit_of byte) (length after) + dea_sum after
+
+abbrev pub check_digit_or : ℕ → List ℕ → ℕ
+check_digit_or otherwise [] = otherwise
+check_digit_or otherwise (byte ∷ after) = check_digit_or (cond (eqb (length after) 0) (digit_of byte) otherwise) after
+
+abbrev pub is_valid_dea_number : List ℕ → Bool
+is_valid_dea_number text =
+  let digits = drop 2 (without_separators text) in
+  all_digits digits && eqb (dea_sum digits % 10) (check_digit_or 10 digits)
+
+abbrev pub all_alphanumeric : List ℕ → Bool
+all_alphanumeric [] = true
+all_alphanumeric (byte ∷ rest) = is_ascii_alphanumeric byte && all_alphanumeric rest
+
+abbrev pub iban_appended : ℕ → ℕ → ℕ
+iban_appended before byte =
+  cond (is_ascii_digit byte) (before * 10 + digit_of byte) (before * 100 + (to_ascii_uppercase byte - 55))
+
+abbrev pub iban_number : ℕ → List ℕ → ℕ
+iban_number before [] = before
+iban_number before (byte ∷ rest) =
+  iban_number (iban_appended before byte) rest
+
+abbrev pub iban_check_digits_match : List ℕ → Bool
+iban_check_digits_match iban =
+  leb 4 (length iban) && all_alphanumeric iban && is_ascii_digit (get_or iban 2 0) && is_ascii_digit (get_or iban 3 0)
+  && eqb (digit_of (get_or iban 2 0) * 10 + digit_of (get_or iban 3 0))
+      (98 - iban_number 0 (drop 4 iban ++ take 2 iban ++ [ 48, 48 ]) % 97)
+
+abbrev pub position_in : List ℕ → ℕ → ℕ
+position_in [] wanted = 0
+position_in (byte ∷ rest) wanted = cond (eqb byte wanted) 0 (1 + position_in rest wanted)
+
+abbrev pub bech32_symbol : ℕ → ℕ
+bech32_symbol byte = position_in types.bech32-ALPHABET (to_ascii_lowercase byte)
+
+abbrev pub mixed : ℕ → Bool → ℕ → ℕ
+mixed checksum is_set generator = cond is_set (bit_xor checksum generator) checksum
+
+abbrev pub absorbed : ℕ → ℕ → ℕ
+absorbed checksum value =
+  let top = checksum / 0x2000000 in
+  mixed (mixed (mixed (mixed (mixed (bit_xor (checksum % 0x2000000 * 32) value)
+    (eqb (top % 2) 1) 0x3b6a57b2) (eqb (top / 2 % 2) 1) 0x26508e6d) (eqb (top / 4 % 2) 1) 0x1ea119fa)
+    (eqb (top / 8 % 2) 1) 0x3d4233dd) (eqb (top / 16 % 2) 1) 0x2a1462b3
+
+abbrev pub polymod : ℕ → List ℕ → ℕ
+polymod checksum [] = checksum
+polymod checksum (value ∷ rest) = polymod (absorbed checksum value) rest
+
+abbrev pub high_bits : List ℕ → List ℕ
+high_bits [] = []
+high_bits (byte ∷ rest) = to_ascii_lowercase byte / 32 ∷ high_bits rest
+
+abbrev pub low_bits : List ℕ → List ℕ
+low_bits [] = []
+low_bits (byte ∷ rest) = to_ascii_lowercase byte % 32 ∷ low_bits rest
+
+abbrev pub symbols : List ℕ → List ℕ
+symbols [] = []
+symbols (byte ∷ rest) = bech32_symbol byte ∷ symbols rest
+
+abbrev pub are_symbols : List ℕ → Bool
+are_symbols [] = true
+are_symbols (byte ∷ rest) = not (eqb (bech32_symbol byte) 32) && are_symbols rest
+
+abbrev pub is_printable : List ℕ → Bool
+is_printable [] = true
+is_printable (byte ∷ rest) = is_within 33 126 byte && is_printable rest
+
+abbrev pub has_uppercase : List ℕ → Bool
+has_uppercase [] = false
+has_uppercase (byte ∷ rest) = is_ascii_uppercase byte || has_uppercase rest
+
+abbrev pub has_lowercase : List ℕ → Bool
+has_lowercase [] = false
+has_lowercase (byte ∷ rest) = is_ascii_lowercase byte || has_lowercase rest
+
+abbrev pub is_printable_in_one_case : List ℕ → Bool
+is_printable_in_one_case text = is_printable text && not (has_uppercase text && has_lowercase text)
+
+abbrev pub last_separator : ℕ → ℕ → List ℕ → ℕ
+last_separator found index [] = found
+last_separator found index (byte ∷ rest) = last_separator (cond (eqb byte 49) index found) (index + 1) rest
+
+abbrev pub bech32_checksum : List ℕ → List ℕ → ℕ
+bech32_checksum prefix payload = polymod 1 (high_bits prefix ++ [ 0 ] ++ low_bits prefix ++ symbols payload)
+
+abbrev pub is_valid_bech32_at : ℕ → List ℕ → Bool
+is_valid_bech32_at separator text =
+  let checksum = bech32_checksum (take separator text) (drop (separator + 1) text) in
+  is_printable_in_one_case text && leb (length text) 90 && ltb 0 separator && leb (separator + 7) (length text)
+  && are_symbols (drop (separator + 1) text) && (eqb checksum 1 || eqb checksum 0x2bc830a3)
+
+abbrev pub is_valid_bech32 : List ℕ → Bool
+is_valid_bech32 text = is_valid_bech32_at (last_separator 0 0 text) text
+
+abbrev pub little_endian_value : List ℕ → ℕ
+little_endian_value [] = 0
+little_endian_value (byte ∷ rest) = byte + 256 * little_endian_value rest
+
+abbrev pub big_endian_value : ℕ → List ℕ → ℕ
+big_endian_value before [] = before
+big_endian_value before (byte ∷ rest) = big_endian_value (before * 256 + byte) rest
+
+abbrev pub base58_value : ℕ → List ℕ → ℕ
+base58_value before [] = before
+base58_value before (byte ∷ rest) = base58_value (before * 58 + position_in types.base58-ALPHABET byte) rest
+
+abbrev pub is_base58 : List ℕ → Bool
+is_base58 [] = true
+is_base58 (byte ∷ rest) = not (eqb (position_in types.base58-ALPHABET byte) 58) && is_base58 rest
+
+abbrev pub leading_ones : List ℕ → ℕ
+leading_ones [] = 0
+leading_ones (byte ∷ rest) = cond (eqb byte 49) (1 + leading_ones rest) 0
+
+abbrev pub IsDecoded : List ℕ → List ℕ → Type 0
+IsDecoded text decoded =
+  (big_endian_value 0 decoded ≡ base58_value 0 text)
+  × ((number : List ℕ) × (decoded ≡ replicate (leading_ones text) 0 ++ number))
+
+abbrev pub starts_with : List ℕ → List ℕ → Bool
+starts_with _ [] = true
+starts_with [] (_ ∷ _) = false
+starts_with (byte ∷ rest) (expected ∷ more) = eqb byte expected && starts_with rest more
+
+abbrev pub digits_of : List ℕ → List ℕ
+digits_of [] = []
+digits_of (byte ∷ rest) = cond (is_ascii_digit byte) (byte ∷ digits_of rest) (digits_of rest)
+
+abbrev pub has_byte : ℕ → List ℕ → Bool
+has_byte wanted [] = false
+has_byte wanted (byte ∷ rest) = eqb byte wanted || has_byte wanted rest
+
+abbrev pub has_only : ℕ → List ℕ → Bool
+has_only wanted [] = true
+has_only wanted (byte ∷ rest) = eqb byte wanted && has_only wanted rest
+
+abbrev pub mixes_separators : List ℕ → Bool
+mixes_separators text =
+  has_byte 46 text && has_byte 45 text || has_byte 46 text && has_byte 32 text || has_byte 45 text && has_byte 32 text
+
+abbrev pub is_unassigned_ssn : List ℕ → Bool
+is_unassigned_ssn digits =
+  has_only (get_or digits 0 0) digits
+  || starts_with digits [ 48, 48, 48 ] || starts_with digits [ 54, 54, 54 ] || starts_with (drop 3 digits) [ 48, 48 ]
+  || (eqb (length digits) 9
+    && (starts_with (drop 5 digits) [ 48, 48, 48, 48 ]
+      || starts_with digits [ 49, 50, 51, 52, 53, 54, 55, 56, 57 ]
+      || starts_with digits [ 57, 56, 55, 54, 53, 52, 51, 50, 48 ]
+      || starts_with digits [ 48, 55, 56, 48, 53, 49, 49, 50, 48 ]))
+
+abbrev pub is_invalid_ssn : List ℕ → Bool
+is_invalid_ssn text = mixes_separators text || is_unassigned_ssn (digits_of text)
+
+abbrev pub is_mac_separator : ℕ → Bool
+is_mac_separator byte = eqb byte 58 || eqb byte 45 || eqb byte 46
+
+abbrev pub without_mac_separators : List ℕ → List ℕ
+without_mac_separators [] = []
+without_mac_separators (byte ∷ rest) =
+  cond (is_mac_separator byte) (without_mac_separators rest) (byte ∷ without_mac_separators rest)
+
+abbrev pub all_hex_digits : List ℕ → Bool
+all_hex_digits [] = true
+all_hex_digits (byte ∷ rest) = is_ascii_hexdigit byte && all_hex_digits rest
+
+abbrev pub has_only_f : List ℕ → Bool
+has_only_f [] = true
+has_only_f (byte ∷ rest) = (eqb byte 102 || eqb byte 70) && has_only_f rest
+
+abbrev pub is_invalid_mac_address : List ℕ → Bool
+is_invalid_mac_address text =
+  let digits = without_mac_separators text in
+  not (all_hex_digits digits && eqb (length digits) 12 && not (has_only 48 digits) && not (has_only_f digits))
+
+abbrev pub is_invalid_uuid : List ℕ → Bool
+is_invalid_uuid text =
+  let variant = to_ascii_lowercase (get_or text 19 0) in
+  not (eqb (length text) 36 && is_within 49 56 (get_or text 14 0) && (is_within 56 57 variant || is_within 97 98 variant))

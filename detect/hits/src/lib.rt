@@ -1,4 +1,5 @@
 #![targets("x86_64-linux")]
+#![total]
 
 ghost { from native.List use get_elem? };
 ghost { from std.List use Permᴰ };
@@ -121,12 +122,14 @@ mod tests {
     }
 
     #[test]
+    #[partial]
     fn merged_hits_take_the_best_entity_and_hide_every_hit() {
         let merged = merge(vec![hit(12, 16, "DATE", 0.4), hit(5, 14, "PERSON", 0.9), hit(0, 4, "KEY", 0.1)]);
         assert!(redact("name=Ada Okafor in", &merged) == "<KEY>=<PERSON>in");
     }
 
     #[test]
+    #[partial]
     fn hits_that_do_not_fit_redact_the_whole_text() {
         assert!(redact("short", &merge(vec![hit(2, 40, "PERSON", 0.9)])) == REDACTED);
         assert!(redact("short", &merge(vec![hit(4, 2, "PERSON", 0.9)])) == REDACTED);
