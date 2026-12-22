@@ -39,7 +39,7 @@ pub fn decode(text: &str) -> Option<Vec<u8>>
     if rest.len() == 0 { Some(bytes) } else { None }
 }
 
-fn nibble(digit: u8) -> Option<u8>
+pub fn nibble(digit: u8) -> Option<u8>
     ensures { result ≡ specs.nibble digit }
     ensures small { (value : ℕ) → result ≡ Some value → value < 16 }
 {

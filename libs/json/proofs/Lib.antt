@@ -1,1 +1,77 @@
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    List, None, Option, Some, [], cond, eqb, length, ltb, refl, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, inl, inr
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Text.Utf8 use IsScalar, encode, last_bits
+from Rattle.json.crate.needs use strings-character_of-returns-goal, strings-unescape-loop-rest-preserved-goal
+from Rattle.json.specs use escape, escape_byte, escaped, unescape_from, written
+from native.List use drop, lengths
+from std.List use append-nil, append_assoc, ◌++◌
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub mod RoundTrip
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc)
+
+pub plain-step : (fuel byte : ℕ) (text rest : List ℕ) (whole : Option (List ℕ × List ℕ))
+    → length (byte ∷ rest) ≤ fuel → whole ≡ unescape_from fuel text (byte ∷ rest)
+    → byte ≢ 34 → byte ≢ 92 → 32 ≤ byte
+    → (less : ℕ) × (length rest ≤ less) × (whole ≡ unescape_from less (text ++ [ byte ]) rest)
+plain-step zero byte text rest whole enough same quote backslash printable = absurd (omega (lengths, enough))
+plain-step (suc fuel) byte text rest whole enough same quote backslash printable =
+  (fuel, omega (lengths, enough), grind (same))
+
+pub escape-step : (fuel byte character : ℕ) (text rest after : List ℕ) (whole : Option (List ℕ × List ℕ))
+    → length (byte ∷ rest) ≤ fuel → whole ≡ unescape_from fuel text (byte ∷ rest)
+    → byte ≡ 92 → escaped rest ≡ Some (character, after) → length after < length rest
+    → (less : ℕ) × (length after ≤ less) × (whole ≡ unescape_from less (text ++ encode character) after)
+escape-step zero byte character text rest after whole enough same backslash read shorter = absurd (omega (lengths, enough))
+escape-step (suc fuel) byte character text rest after whole enough same backslash read shorter =
+  let step : unescape_from (suc fuel) text (92 ∷ rest) ≡ unescape_from fuel (text ++ encode character) after =
+    rw read refl in
+  (fuel, omega (lengths, enough, shorter), same ∙ ap (λ b. unescape_from (suc fuel) text (b ∷ rest)) backslash ∙ step)
+
+pub high-byte : (byte : ℕ) → 128 ≤ byte → escape_byte byte ≡ [ byte ]
+high-byte byte high = grind
+
+pub escape-first : (character : ℕ) (rest : List ℕ) → escape (encode character ++ rest) ≡ written character ++ escape rest
+unfolding ◌++◌
+escape-first character rest =
+  let first = high-byte (192 + character / 64) omega in
+  let second = high-byte (224 + character / 4096) omega in
+  let third = high-byte (240 + character / 262144) omega in
+  let last = high-byte (last_bits character) omega in
+  let middle = high-byte (last_bits (character / 64)) omega in
+  let early = high-byte (last_bits (character / 4096)) omega in
+  grind only (first, second, third, last, middle, early)
+
+pub strings-unescape-loop-rest-preserved {𝓁} : strings-unescape-loop-rest-preserved-goal {𝓁}
+strings-unescape-loop-rest-preserved known =
+  let now = known.loop-rest.invariant in
+  let byte = known.element-rest.value in
+  let after = known.middle-after.result.now in
+  let bytes : known.loop-rest.rest.now ≡ byte ∷ after =
+    known.element-rest.starts ∙ ap (λ rest. byte ∷ rest) known.middle-after.ensures.rest in
+  let enough : length (byte ∷ after) ≤ now.0 = subst (λ rest. length rest ≤ now.0) bytes now.1 in
+  let same = now.2 ∙ ap (unescape_from now.0 known.loop-rest.text) bytes in
+  elim known.if-byte-eq92.branch [
+    | inl way ↦
+        let found = way.in-Ok.field-0 in
+        let read = way.escaped.ensures.reads found way.in-Ok.is in
+        let shorter = way.escaped.ensures.shorter found way.in-Ok.is in
+        let appended : known.if-byte-eq92.text ≡ known.loop-rest.text ++ encode found.0 =
+          grind (way.text-is, way.extend_from_slice.ensures.value, way.as_bytes.ensures.same, way.encode_utf8.ensures.value) in
+        rw (appended, way.rest-is)
+          (escape-step now.0 byte found.0 known.loop-rest.text after found.1.now _ enough same way.if-byte-eq92.is read shorter)
+    | inr way ↦
+        rw (way.text-is, way.push.ensures.value, way.rest-is)
+          (plain-step now.0 byte known.loop-rest.text after _ enough same known.if-byte-eq34.is way.if-byte-eq92.is way.if-byte-lt32.is)
+  ]
+
+pub strings-character_of-returns {𝓁} : strings-character_of-returns-goal {𝓁}
+strings-character_of-returns known =
+  let found = (known.from_u32.ensures.value known.args.code_point).1 (refl, known.requires) in
+  grind (found, known.unwrap_or.ensures.chooses)

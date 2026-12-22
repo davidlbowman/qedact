@@ -2,6 +2,10 @@
 #![targets("x86_64-linux")]
 #![never_panics]
 
+mod strings;
+
+pub use strings::write_string;
+
 pub const MAX_DEPTH: usize = 128;
 
 pub const NESTED_TOO_DEEPLY: &str = "nested too deeply";
@@ -238,87 +242,19 @@ impl<'a> Parser<'a> {
         Ok(Value::Number(text.to_string()))
     }
 
-    fn code_unit(&mut self) -> Result<u32, Error> {
-        let digits = self.bytes.get(self.at..self.at + 4).ok_or_else(|| self.error("short \\u escape"))?;
-        let bytes = core::str::from_utf8(digits).ok().and_then(hex::decode).ok_or_else(|| self.error("bad \\u escape"))?;
-        self.at += 4;
-        Ok(u32::from(bytes[0]) << 8 | u32::from(bytes[1]))
-    }
-
-    fn unicode_escape(&mut self) -> Result<char, Error> {
-        let first = self.code_unit()?;
-        let code_point = match first {
-            0xD800..0xDC00 => {
-                self.expect(b"\\u", "lone surrogate")?;
-                let second = self.code_unit()?;
-                if !matches!(second, 0xDC00..0xE000) {
-                    return Err(self.error("lone surrogate"));
-                }
-                0x10000 + (first % 0x400) * 0x400 + second % 0x400
-            }
-            0xDC00..0xE000 => return Err(self.error("lone surrogate")),
-            _ => first,
-        };
-        char::from_u32(code_point).ok_or_else(|| self.error("bad \\u escape"))
-    }
-
     fn string(&mut self) -> Result<String, Error> {
-        if self.at < self.bytes.len() {
-            self.at += 1;
-        }
-        let mut text: Vec<u8> = Vec::new();
-        loop {
-            let Some(byte) = self.peek() else {
-                return Err(self.error("unterminated string"));
-            };
-            self.at += 1;
-            match byte {
-                b'"' => break,
-                b'\\' => {
-                    let Some(escaped) = self.peek() else {
-                        return Err(self.error("unterminated string"));
-                    };
-                    self.at += 1;
-                    match escaped {
-                        b'"' | b'\\' | b'/' => text.push(escaped),
-                        b'b' => text.push(8),
-                        b'f' => text.push(12),
-                        b'n' => text.push(b'\n'),
-                        b'r' => text.push(b'\r'),
-                        b't' => text.push(b'\t'),
-                        b'u' => {
-                            let character = self.unicode_escape()?;
-                            let mut encoded = [0u8; 4];
-                            text.extend_from_slice(character.encode_utf8(&mut encoded).as_bytes());
-                        }
-                        _ => return Err(self.error("bad escape")),
-                    }
-                }
-                0..=0x1f => return Err(self.error("control character in string")),
-                _ => text.push(byte),
+        let body = self.bytes.get(self.at.saturating_add(1)..).unwrap_or(&[]);
+        match strings::unescape(body) {
+            Ok((text, rest)) => {
+                self.at = self.bytes.len().saturating_sub(rest.len());
+                String::from_utf8(text).map_err(|_| self.error("bad text"))
+            }
+            Err((rest, reason)) => {
+                self.at = self.bytes.len().saturating_sub(rest.len());
+                Err(self.error(reason))
             }
         }
-        String::from_utf8(text).map_err(|_| self.error("bad text"))
     }
-}
-
-pub fn write_string(output: &mut String, text: &str) {
-    output.push('"');
-    for character in text.chars() {
-        match character {
-            '"' => output.push_str("\\\""),
-            '\\' => output.push_str("\\\\"),
-            '\n' => output.push_str("\\n"),
-            '\r' => output.push_str("\\r"),
-            '\t' => output.push_str("\\t"),
-            control if (control as u32) < 0x20 => {
-                output.push_str("\\u00");
-                output.push_str(&hex::encode(&[control as u8]));
-            }
-            other => output.push(other),
-        }
-    }
-    output.push('"');
 }
 
 pub fn write(output: &mut String, value: &Value) {

@@ -1,0 +1,71 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    List, None, Option, Some, [], cond, eqb, inl, inr, length, ltb, refl, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌,
+    ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Text.Utf8 use encode
+from Rattle.hex.specs use digit, nibble
+from Rattle.json.specs use
+    code_unit, escape, escape_byte, escaped, quoted, short_escape, unescape, unescape_from, unicode
+from native.List use lengths
+from std.List use append-nil, append_assoc, ◌++◌
+from std.Path use ap, sym, ◌∙◌
+
+pub digit-reads-back : (value : ℕ) → value < 16 → nibble (digit value) ≡ Some value
+digit-reads-back value small = grind
+
+pub control-reads-back : (byte : ℕ) (rest : List ℕ) → byte < 32
+    → escaped (117 ∷ 48 ∷ 48 ∷ digit (byte / 16) ∷ digit (byte % 16) ∷ rest) ≡ Some (byte, rest)
+control-reads-back byte rest small =
+  let high = digit-reads-back (byte / 16) omega in
+  let low = digit-reads-back (byte % 16) omega in
+  let whole : 0 * 4096 + 0 * 256 + byte / 16 * 16 + byte % 16 ≡ byte = omega in
+  let zero_digit : nibble 48 ≡ Some 0 = grind in
+  let unit : code_unit (48 ∷ 48 ∷ digit (byte / 16) ∷ digit (byte % 16) ∷ rest) ≡ Some (byte, rest) =
+    rw (zero_digit, high, low, whole) refl in
+  rw unit grind
+
+pub byte-reads-back : (fuel byte : ℕ) (text rest : List ℕ)
+    → unescape_from (suc fuel) text (escape_byte byte ++ rest) ≡ unescape_from fuel (text ++ [ byte ]) rest
+unfolding ◌++◌
+byte-reads-back fuel byte text rest =
+  let cases : (byte ≡ 34) ⊎ (byte ≡ 92) ⊎ (byte ≡ 10) ⊎ (byte ≡ 13) ⊎ (byte ≡ 9)
+      ⊎ ((byte ≢ 34) × (byte ≢ 92) × (byte ≢ 10) × (byte ≢ 13) × (byte ≢ 9) × (byte < 32))
+      ⊎ ((byte ≢ 34) × (byte ≢ 92) × (32 ≤ byte)) = grind in
+  elim cases [
+    | inl quote ↦ rw quote refl
+    | inr (inl backslash) ↦ rw backslash refl
+    | inr (inr (inl newline)) ↦ rw newline refl
+    | inr (inr (inr (inl return))) ↦ rw return refl
+    | inr (inr (inr (inr (inl tab)))) ↦ rw tab refl
+    | inr (inr (inr (inr (inr (inl control))))) ↦
+        let bytes : escape_byte byte ≡ [ 92, 117, 48, 48, digit (byte / 16), digit (byte % 16) ] = grind in
+        let read = control-reads-back byte rest control.5 in
+        let ascii : encode byte ≡ [ byte ] = grind in
+        rw (bytes, read, ascii) refl
+    | inr (inr (inr (inr (inr (inr plain))))) ↦
+        let bytes : escape_byte byte ≡ [ byte ] = grind in
+        rw bytes grind
+  ]
+
+pub escape-reads-back : (fuel : ℕ) (front text rest : List ℕ) → length text < fuel
+    → unescape_from fuel front (escape text ++ 34 ∷ rest) ≡ Some (front ++ text, rest)
+unfolding ◌++◌
+escape-reads-back zero front text rest enough = absurd omega
+escape-reads-back (suc fuel) front [] rest enough = rw (append-nil front) refl
+escape-reads-back (suc fuel) front (byte ∷ text) rest enough =
+  let later = escape-reads-back fuel (front ++ [ byte ]) text rest (omega (lengths, enough)) in
+  ap (unescape_from (suc fuel) front) (append_assoc (escape_byte byte) (escape text) (34 ∷ rest))
+    ∙ byte-reads-back fuel byte front (escape text ++ 34 ∷ rest)
+    ∙ later
+    ∙ ap (λ whole. Some (whole, rest)) (append_assoc front [ byte ] text)
+
+pub escape-grows : (text : List ℕ) → length text ≤ length (escape text)
+escape-grows [] = grind
+escape-grows (byte ∷ text) =
+  let later = escape-grows text in
+  let one : 1 ≤ length (escape_byte byte) = grind in
+  omega (lengths, later, one)
+
+pub string-round_trip : (text rest : List ℕ) → unescape (escape text ++ 34 ∷ rest) ≡ Some (text, rest)
+string-round_trip text rest =
+  escape-reads-back (length (escape text ++ 34 ∷ rest)) [] text rest (omega (lengths, escape-grows text))
