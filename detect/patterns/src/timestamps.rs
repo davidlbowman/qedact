@@ -4,7 +4,7 @@ use crate::recognizer::{Check, Pattern, Prerequisite, Recognizer};
 
 const MONTH: &str = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)";
 const WEEKDAY: &str = r"(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)";
-const ISO_DATE_TIME: &str = r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:[.,]\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})?";
+const ISO_DATE_TIME: &str = r"\d{4}-\d{2}-\d{2}[Tt ]\d{2}:\d{2}(?::\d{2}(?:[.,]\d{1,9})?)?(?:[Zz]|[+-]\d{2}:?\d{2})?";
 const EPOCH_SECONDS_OR_MILLISECONDS_SINCE_2017: &str = r"1[5-9]\d{11}|1[5-9]\d{8}";
 const LEVEL: &str = r"TRACE|DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|ERR|FATAL|CRITICAL|CRIT|SEVERE";
 const PERSONAL_DATE_WORDS: &[&str] = &[
@@ -14,7 +14,7 @@ const PERSONAL_DATE_WORDS: &[&str] = &[
 
 const WORDS_AFTER_A_TIME_OF_CARE: &[&str] = &["admitted", "arrived", "assessed", "called", "discharged", "evaluated", "examined", "phoned", "presented", "seen", "visited"];
 
-const MIDNIGHT_DATE_TIME: &str = r"\d{4}-\d{2}-\d{2}[T ]00:00(?::00(?:[.,]0{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})?(?![\d.,:])";
+const MIDNIGHT_DATE_TIME: &str = r"\d{4}-\d{2}-\d{2}[Tt ]00:00(?::00(?:[.,]0{1,9})?)?(?:[Zz]|[+-]\d{2}:?\d{2})?(?![\d.,:])";
 
 pub struct EventTimes {
     log_header: Regex,
@@ -38,7 +38,7 @@ impl EventTimes {
         let compile = |pattern: &str| Regex::with_flags(pattern, flags).expect("timestamp patterns compile");
         EventTimes {
             log_header: compile(&format!(r"^(?:{header_token}(?:[ \t]+|$))+")),
-            machine_timestamp: compile(&format!(r"(?<![\w.:/-])(?:{shapes})(?![\w:])")),
+            machine_timestamp: compile(&format!(r"(?<![0-9A-Za-z_.:/-])(?:{shapes})(?![\w:])")),
             date_at_midnight: compile(MIDNIGHT_DATE_TIME),
         }
     }
@@ -78,7 +78,7 @@ pub fn iso_date_times() -> Recognizer {
     Recognizer::new(
         "IsoDateTimeRecognizer",
         "DATE_TIME",
-        vec![Pattern::new(&format!(r"(?<![\w.:/-]){ISO_DATE_TIME}(?![\w:])"), 0.6, Prerequisite::AnyByte(b"-"))],
+        vec![Pattern::new(&format!(r"(?<![0-9A-Za-z_.:/-]){ISO_DATE_TIME}(?![\w:])"), 0.6, Prerequisite::AnyByte(b"-"))],
         &[],
         Check::None,
     )
@@ -96,6 +96,7 @@ mod tests {
     fn finds_the_timestamp_level_and_syslog_source_that_open_a_line() {
         assert_eq!(event_times("2025-10-09 14:52:18,352 INFO processing claim"), vec!["2025-10-09 14:52:18,352 INFO ", "2025-10-09 14:52:18,352"]);
         assert_eq!(event_times("Jan 12 00:54:43 worker-7 ehr-sync[62808]: booked"), vec!["Jan 12 00:54:43 worker-7 ehr-sync[62808]: ", "Jan 12 00:54:43"]);
+        assert_eq!(event_times("event 2026-09-23t03:23:56.102z done"), vec!["2026-09-23t03:23:56.102z"]);
         assert_eq!(event_times("one\n1715576030444 INFO patient"), vec!["1715576030444 INFO ", "1715576030444"]);
     }
 
@@ -118,6 +119,7 @@ mod tests {
             "EDD 2024-04-27T00:00:00Z",
             "2019-10-06 00:00:00",
             "2025-01-09 08:30 called by the patient",
+            "admitted on 2025-03-19t00:00:00z",
             "Note\n2025-01-09T08:30:00 seen in clinic",
         ] {
             assert_eq!(event_times(text), Vec::<&str>::new(), "{text}");

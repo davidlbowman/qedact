@@ -7,26 +7,26 @@
   "warmup": null,
   "texts": 1499,
   "negatives": 1087,
-  "overall": {"values":544,"leak_rate":0.0055,"missed_rate":0.0055,"partial_rate":0.0000,"char_recall":0.9953,"type_accuracy":0.9501,"false_alarms_per_1000":43.3622,"false_alarms_per_1000_not_date":43.3622,"date_false_alarms_per_1000":0.0000,"negatives_with_hit":0.0368,"negatives_with_hit_not_date":0.0368,"texts_per_second":953.6535},
+  "overall": {"values":544,"leak_rate":0.0037,"missed_rate":0.0037,"partial_rate":0.0000,"char_recall":0.9976,"type_accuracy":0.9557,"false_alarms_per_1000":61.3742,"false_alarms_per_1000_not_date":61.3742,"date_false_alarms_per_1000":0.0000,"negatives_with_hit":0.0515,"negatives_with_hit_not_date":0.0515,"texts_per_second":927.0697},
   "by_entity": {
     "DATE_TIME": {"values":27,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
     "EMAIL_ADDRESS": {"values":52,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
     "IP_ADDRESS": {"values":10,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
-    "LOCATION": {"values":62,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.8548},
+    "LOCATION": {"values":62,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9194},
     "MEDICAL_RECORD_NUMBER": {"values":7,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.2857},
-    "PERSON": {"values":299,"leak_rate":0.0033,"missed_rate":0.0033,"partial_rate":0.0000,"char_recall":0.9953,"type_accuracy":1.0000},
+    "PERSON": {"values":299,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
     "PHONE_NUMBER": {"values":49,"leak_rate":0.0204,"missed_rate":0.0204,"partial_rate":0.0000,"char_recall":0.9860,"type_accuracy":1.0000},
     "US_SSN": {"values":24,"leak_rate":0.0417,"missed_rate":0.0417,"partial_rate":0.0000,"char_recall":0.9583,"type_accuracy":1.0000},
-    "US_ZIP_CODE": {"values":14,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.0714}
+    "US_ZIP_CODE": {"values":14,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.0000}
   },
   "by_category": {
-    "attribute_free_text": {"texts":262,"values":394,"leak_rate":0.0025,"missed_rate":0.0025,"partial_rate":0.0000,"char_recall":0.9967,"type_accuracy":0.9466,"false_alarms_per_1000":95.4198},
-    "attribute_value": {"texts":150,"values":150,"leak_rate":0.0133,"missed_rate":0.0133,"partial_rate":0.0000,"char_recall":0.9921,"type_accuracy":0.9595,"false_alarms_per_1000":0.0000},
+    "attribute_free_text": {"texts":262,"values":394,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9518,"false_alarms_per_1000":122.1374},
+    "attribute_value": {"texts":150,"values":150,"leak_rate":0.0133,"missed_rate":0.0133,"partial_rate":0.0000,"char_recall":0.9921,"type_accuracy":0.9662,"false_alarms_per_1000":0.0000},
     "neg_attribute_code": {"texts":225,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":44.4444},
     "neg_attribute_database": {"texts":187,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":0.0000},
-    "neg_attribute_http": {"texts":225,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":26.6667},
+    "neg_attribute_http": {"texts":225,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":84.4444},
     "neg_attribute_messaging": {"texts":150,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":0.0000},
-    "neg_attribute_platform": {"texts":300,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":80.0000}
+    "neg_attribute_platform": {"texts":300,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":103.3333}
   },
   "by_origin": {
     "african": {"values":41,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
@@ -36,7 +36,7 @@
     "hispanic": {"values":45,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
     "japanese": {"values":4,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
     "korean": {"values":16,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
-    "other": {"values":32,"leak_rate":0.0312,"missed_rate":0.0312,"partial_rate":0.0000,"char_recall":0.9592,"type_accuracy":1.0000},
+    "other": {"values":32,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
     "script:chinese": {"values":3,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
     "script:cyrillic": {"values":2,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
     "script:hebrew": {"values":1,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
@@ -47,8 +47,8 @@
     "vietnamese": {"values":5,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000}
   },
   "false_alarms": {
-    "ID": {"hits":13,"per_1000":8.6724,"negatives_with":0.0000},
+    "ID": {"hits":12,"per_1000":8.0053,"negatives_with":0.0000},
     "IP_ADDRESS": {"hits":16,"per_1000":10.6738,"negatives_with":0.0147},
-    "PERSON": {"hits":36,"per_1000":24.0160,"negatives_with":0.0221}
+    "PERSON": {"hits":64,"per_1000":42.6951,"negatives_with":0.0368}
   }
 }

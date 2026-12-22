@@ -1,6 +1,7 @@
 use engine::{Detector, Hit, Policy, Rewritten, Stats, TextOrigin};
 
 use crate::json_shape::{decode_with_escapes, shape_of, JsonShape, ScalarKind};
+use crate::split_numbers::split_numbers;
 
 pub const SENSITIVE_KEY_ENTITY: &str = "SENSITIVE_KEY";
 pub const SENSITIVE_KEY_DETECTOR: &str = "policy.keys.redact";
@@ -168,6 +169,14 @@ impl FlatView {
     }
 }
 
+fn cover_whole(scanned: &mut ScannedText, hit: Hit) {
+    if scanned.shape.is_none() {
+        scanned.hits.retain(|found| found.end <= hit.start || hit.end <= found.start);
+        scanned.hits.push(hit);
+        scanned.hits.sort_by_key(|found| found.start);
+    }
+}
+
 pub fn analyze(policy: &Policy, detector: &Detector, texts: &[String], origins: &[TextOrigin]) -> (Vec<ScannedText>, Stats) {
     let shapes: Vec<Option<JsonShape>> = texts.iter().map(|text| shape_of(text, &|key| policy.redacts_key(key))).collect();
     let views: Vec<Option<FlatView>> = texts.iter().zip(&shapes).map(|(text, shape)| shape.as_ref().map(|shape| flattened(text, shape))).collect();
@@ -179,14 +188,18 @@ pub fn analyze(policy: &Policy, detector: &Detector, texts: &[String], origins: 
             pieces.push(Piece { text: index, start, end, question });
         }
     }
-    let piece_texts: Vec<String> = pieces.iter().map(|piece| piece.as_read(read[piece.text])).collect();
-    let piece_origins: Vec<TextOrigin> = pieces.iter().map(|piece| origins.get(piece.text).cloned().unwrap_or_default()).collect();
-    let (piece_hits, stats) = detector.analyze_from(&piece_texts, &piece_origins, policy);
+    let splits = split_numbers(texts);
+    let mut piece_texts: Vec<String> = pieces.iter().map(|piece| piece.as_read(read[piece.text])).collect();
+    piece_texts.extend(splits.iter().map(|split| split.joined.clone()));
+    let mut piece_origins: Vec<TextOrigin> = pieces.iter().map(|piece| origins.get(piece.text).cloned().unwrap_or_default()).collect();
+    piece_origins.resize(piece_texts.len(), TextOrigin::default());
+    let (mut piece_hits, stats) = detector.analyze_from(&piece_texts, &piece_origins, policy);
+    let split_hits = piece_hits.split_off(pieces.len());
     let mut hits_by_text: Vec<Vec<Hit>> = vec![Vec::new(); texts.len()];
     for (piece, hits) in pieces.iter().zip(piece_hits) {
         hits_by_text[piece.text].extend(hits.into_iter().filter_map(|hit| piece.in_text(hit)));
     }
-    let scanned = shapes
+    let mut scanned: Vec<ScannedText> = shapes
         .into_iter()
         .zip(views)
         .zip(hits_by_text)
@@ -195,6 +208,9 @@ pub fn analyze(policy: &Policy, detector: &Detector, texts: &[String], origins: 
             _ => ScannedText { hits: engine::merge(hits), shape: None },
         })
         .collect();
+    for (text, hit) in splits.iter().zip(&split_hits).flat_map(|(split, hits)| split.hits_by_text(hits)) {
+        cover_whole(&mut scanned[text], hit);
+    }
     (scanned, stats)
 }
 
@@ -228,6 +244,18 @@ mod tests {
         assert_eq!(answers("What is the order total?", "536228814"), Vec::<String>::new());
         assert_eq!(question_answered(Some("Hi! Your SSN？ "), "1"), "Your SSN？");
         assert_eq!(question_answered(Some("I noted your SSN."), "1"), "");
+    }
+
+    #[test]
+    fn redacts_every_piece_of_a_number_cut_across_texts() {
+        let detector = Detector::patterns_only(100);
+        let policy = Policy::parse("").unwrap();
+        let texts = ["The patient's SSN is 536-22", "go on", "8814"].map(String::from);
+        let (scanned, _) = analyze(&policy, &detector, &texts, &[]);
+        let found: Vec<&str> = scanned.iter().zip(&texts).flat_map(|(scanned, text)| scanned.hits.iter().map(move |hit| &text[hit.start..hit.end])).collect();
+        assert_eq!(found, vec!["536-22", "8814"]);
+        let counts = ["We sold 1204", "go on", "50300 more"].map(String::from);
+        assert!(analyze(&policy, &detector, &counts, &[]).0.iter().all(|scanned| scanned.hits.is_empty()));
     }
 
     #[test]

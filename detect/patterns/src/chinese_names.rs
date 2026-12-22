@@ -11,6 +11,7 @@ pub fn chinese_name() -> Recognizer {
         "PERSON",
         vec![
             Pattern::new(&format!(r"(?<={BEFORE_A_NAME}){SURNAME}[\u4e00-\u9fff]{{1,2}}"), 0.6, Prerequisite::AnyByte(CHINESE_LEAD_BYTES)),
+            Pattern::new(&format!(r"(?<={BEFORE_A_NAME})[\uac00-\ud7a3]{{2,4}}"), 0.6, Prerequisite::AnyByte(CHINESE_LEAD_BYTES)),
             Pattern::new(&format!(r"{SURNAME}[\u4e00-\u9fff]{{0,2}}(?={AFTER_A_NAME})"), 0.6, Prerequisite::AnyByte(CHINESE_LEAD_BYTES)),
         ],
         &[],

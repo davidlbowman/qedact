@@ -4,7 +4,7 @@ const SAMPLE: usize = 6000;
 const SHORTEST_CHECKED_FRAGMENT_WORDS: usize = 3;
 
 fn evaluation_categories() -> impl Iterator<Item = &'static evaluation::templates::Category> {
-    evaluation::templates::CATEGORIES.iter().chain(evaluation::prompts::CATEGORIES.iter())
+    evaluation::templates::CATEGORIES.iter().chain(evaluation::prompts::CATEGORIES.iter()).chain(evaluation::languages::CATEGORIES.iter()).chain(evaluation::replies::CATEGORIES.iter())
 }
 
 fn evaluation_fragments() -> Vec<String> {
@@ -35,12 +35,12 @@ fn evaluation_fragments() -> Vec<String> {
 fn no_labeled_value_shares_a_word_with_an_evaluation_or_demo_name() {
     let excluded = excluded_words();
     assert!(excluded.contains("thompson") && excluded.contains("李") && excluded.contains("娜") && excluded.contains("okafor"));
-    for example in generate(7, SAMPLE, "check") {
+    for example in generate(Stage::Styles, 7, SAMPLE, "check") {
         for span in &example.spans {
             if span.entity != PERSON && span.entity != LOCATION {
                 continue;
             }
-            for word in name_words(&example.text[span.start..span.end]).into_iter().filter(|word| !STREET_KINDS.iter().any(|kind| kind.to_lowercase() == *word)) {
+            for word in name_words(&example.text[span.start..span.end]).into_iter().filter(|word| !STREET_KINDS.iter().chain(MORE_STREET_KINDS).any(|kind| kind.to_lowercase() == *word)) {
                 assert!(!excluded.contains(&word), "{} reuses the evaluation's {word:?} in {:?}", example.id, example.text);
             }
         }
@@ -60,6 +60,15 @@ fn no_template_repeats_an_evaluation_template_fragment() {
 }
 
 #[test]
+fn no_template_is_one_of_the_evaluation_replies() {
+    let bare = |text: &str| text.to_lowercase().trim_end_matches(['?', '.', '!']).to_string();
+    let templates: HashSet<String> = template_texts().into_iter().map(bare).collect();
+    let clean = evaluation::replies::CATEGORIES.iter().filter(|category| category.name == "reply_clean");
+    let shared: Vec<&str> = clean.flat_map(|category| category.templates.iter().copied()).filter(|reply| templates.contains(&bare(reply))).collect();
+    assert!(shared.is_empty(), "{shared:?}");
+}
+
+#[test]
 fn no_decoy_term_appears_in_an_evaluation_template() {
     let templates: Vec<String> = evaluation_categories().flat_map(|category| category.templates.iter()).map(|template| template.to_lowercase()).collect();
     for term in decoy_terms() {
@@ -71,7 +80,7 @@ fn no_decoy_term_appears_in_an_evaluation_template() {
 
 #[test]
 fn no_decoy_name_appears_in_text_the_evaluation_generates() {
-    let words = evaluation_words();
+    let words = evaluation_words(Stage::Styles);
     let shared: Vec<&str> = BAIT
         .iter()
         .chain(ALGORITHMS)
@@ -88,14 +97,14 @@ fn no_decoy_name_appears_in_text_the_evaluation_generates() {
 
 #[test]
 fn vocabulary_text_uses_no_name_and_no_word_the_evaluation_uses() {
-    let examples = generate_from_vocabulary("hodgkin\nthornton\nzymurgy\n##ing\nab\n", 1, 300, "check");
+    let examples = generate_from_vocabulary(Stage::Styles, "hodgkin\nthornton\nzymurgy\n##ing\nab\n", 1, 300, "check");
     assert!(examples.iter().any(|example| example.text.to_lowercase().contains("zymurgy")));
     assert!(examples.iter().all(|example| !example.text.to_lowercase().contains("hodgkin") && !example.text.to_lowercase().contains("thornton") && !example.text.contains(SLOT_OPEN)));
 }
 
 #[test]
 fn spans_lie_on_character_boundaries_and_never_overlap() {
-    for example in generate(11, SAMPLE, "check") {
+    for example in generate(Stage::Styles, 11, SAMPLE, "check") {
         let mut previous_end = 0;
         for span in &example.spans {
             assert!(span.start < span.end && span.end <= example.text.len(), "{example:?}");
@@ -107,15 +116,24 @@ fn spans_lie_on_character_boundaries_and_never_overlap() {
 }
 
 #[test]
+fn whole_texts_in_one_case_keep_their_spans_on_their_values() {
+    let example = Example { id: "x".to_string(), family: 0, text: "Call İnci Weiß now".to_string(), spans: vec![Span { start: 5, end: 16, entity: PERSON }] };
+    let upper = recased(example.clone(), |text| text.to_uppercase());
+    assert_eq!((upper.text.as_str(), &upper.text[upper.spans[0].start..upper.spans[0].end]), ("CALL İNCI WEISS NOW", "İNCI WEISS"));
+    let lower = recased(example, |text| text.to_lowercase());
+    assert!(lower.text.ends_with(" now") && lower.text[lower.spans[0].end..].starts_with(" now"));
+}
+
+#[test]
 fn the_same_seed_gives_the_same_examples_and_a_new_seed_new_ones() {
-    assert_eq!(generate(3, 200, "a"), generate(3, 200, "a"));
-    assert_ne!(generate(3, 200, "a"), generate(4, 200, "a"));
+    assert_eq!(generate(Stage::Styles, 3, 200, "a"), generate(Stage::Styles, 3, 200, "a"));
+    assert_ne!(generate(Stage::Styles, 3, 200, "a"), generate(Stage::Styles, 4, 200, "a"));
 }
 
 #[test]
 fn every_family_and_every_script_shows_up() {
-    let examples = generate(5, SAMPLE, "check");
-    for family in 0..templates::FAMILIES.len() {
+    let examples = generate(Stage::Styles, 5, SAMPLE, "check");
+    for family in 0..families_of(Stage::Styles).len() {
         assert!(examples.iter().any(|example| example.family == family), "family {family} never drawn");
     }
     let has = |needle: fn(char) -> bool| examples.iter().any(|example| example.spans.iter().any(|span| example.text[span.start..span.end].chars().any(needle)));
@@ -129,7 +147,7 @@ fn every_family_and_every_script_shows_up() {
 
 #[test]
 fn json_lines_parse_back_with_the_same_spans() {
-    for example in generate(9, 300, "check") {
+    for example in generate(Stage::Styles, 9, 300, "check") {
         let line = to_json_line(&example);
         let value = json::parse(&line).unwrap();
         assert_eq!(value.get("text").and_then(json::Value::as_str), Some(example.text.as_str()));

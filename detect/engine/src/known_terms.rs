@@ -19,6 +19,8 @@ const CHART_WORDS: &str = "afib aflutter angina anemia apnea arrhythmia arthralg
 const SOFTWARE_WORDS: &str = "ansible apache2 bazel containerd cron dbus dockerd elasticsearch etcd fluentd gunicorn haproxy httpd kubelet kubernetes logrotate memcached mongodb mysql \
     nginx nodejs npm opensearch postgres postgresql prometheus rabbitmq redis sqlite sshd sudo systemd terraform uvicorn varnish zookeeper";
 
+const WEEKDAYS: &str = "Monday Tuesday Wednesday Thursday Friday Saturday Sunday";
+
 fn holds(list: &str, word: &str) -> bool {
     list.split_whitespace().any(|known| known == word)
 }
@@ -42,7 +44,7 @@ fn names_a_condition(text: &str, hit: &Hit) -> bool {
 pub fn is_a_known_term(text: &str, hit: &Hit) -> bool {
     let guessed = &text[hit.start..hit.end];
     let is_whole_word = !text[..hit.start].ends_with(char::is_alphanumeric) && !text[hit.end..].starts_with(char::is_alphanumeric);
-    matches!(hit.entity.as_str(), "PERSON" | "LOCATION") && is_whole_word && (names_a_condition(text, hit) || holds(CHART_WORDS, guessed) || holds(SOFTWARE_WORDS, guessed))
+    matches!(hit.entity.as_str(), "PERSON" | "LOCATION") && is_whole_word && (names_a_condition(text, hit) || holds(CHART_WORDS, guessed) || holds(SOFTWARE_WORDS, guessed) || holds(WEEKDAYS, guessed))
 }
 
 #[cfg(test)]
@@ -70,7 +72,7 @@ mod tests {
 
     #[test]
     fn chart_and_software_words_count_only_whole_and_as_written() {
-        assert!(is_known("w/ hx afib, HTN", "afib") && is_known("this nginx log line", "nginx"));
+        assert!(is_known("w/ hx afib, HTN", "afib") && is_known("this nginx log line", "nginx") && is_known("by Tuesday", "Tuesday"));
         assert!(!is_known("Afib Rahman", "Afib") && !is_known("asthmatic", "asthma") && !is_known("afib okafor", "afib okafor"));
     }
 }

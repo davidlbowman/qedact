@@ -105,7 +105,30 @@ To reproduce it:
 
 The script prints whether the model it made is bit for bit the one measured here. It resumes from its last checkpoint if stopped.
 
-**Results.** The two-model setup against the default. "Held-out" is a set with names used nowhere else, which the training text leaves out. No setting was chosen on it.
+**The second stage.** The model above was weak on text in one case and in other languages, and took ordinary words there for names. The shipped model goes on from it, on 90,000 new texts from `make_trainset --stage styles`:
+- one text in eleven wholly in lowercase, and as many wholly in capitals;
+- everyday sentences in 14 languages other than English, about half with nothing to find;
+- short chat answers such as "thanks" and "go on", and names said alone;
+- the vocabulary texts again, with new words.
+
+It is again the mean of two runs, on two seeds of the text, each stopped at step 450, with a peak learning rate of 4e-5. `train-model.sh` does both stages. The first stage's text is unchanged, byte for byte.
+
+| Set | Leak, first stage | Leak, shipped | False alarms per 1,000, first stage | Shipped |
+|---|---:|---:|---:|---:|
+| held-out telemetry | 0.6% | 0.7% | 199 | **160** |
+| held-out prompts | 0.2% | 0.3% | 60 | **29** |
+| held-out attributes | 0.6% | 0.4% | **43** | 61 |
+| held-out tool definitions | 3.2% | 3.4% | 127 | **97** |
+| test telemetry | 0.6% | 0.6% | 186 | **156** |
+| test prompts | 0.2% | 0.3% | 68 | **27** |
+| test attributes | 0.5% | 0.5% | **48** | 55 |
+| test tool definitions | 2.1% | 2.1% | 119 | **93** |
+
+- **The cost** is a few more leaks: 65 of 9,941 held-out values against 57.
+- **Scored twice.** A first version, without the chat answers, was scored on test and held-out before this one. It was retrained because it took most short answers for names, which showed on neither set.
+- [Evaluation](evaluation.md) has the scores for disguised text, other languages and short answers.
+
+**Results of the first stage.** The two-model setup against the default as it was then. "Held-out" is a set with names used nowhere else, which the training text leaves out. No setting was chosen on it.
 
 | Set | Values | Leak, two models | Leak, default | False alarms per 1,000, two models | Default |
 |---|---:|---:|---:|---:|---:|

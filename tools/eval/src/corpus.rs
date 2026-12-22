@@ -6,6 +6,7 @@ use crate::names::{self, Origin};
 use crate::attacks::attack_all;
 use crate::attributes::{self, FIELD_SEPARATOR};
 use crate::languages;
+use crate::replies;
 use crate::prompts;
 use crate::templates::{self, Category};
 use crate::tool_definitions;
@@ -1030,6 +1031,10 @@ pub fn generate_tool_definitions(split: Split, seed: u64, total: usize) -> Vec<I
 
 pub fn generate_languages(split: Split, seed: u64, total: usize) -> Vec<Item> {
     generate_from(languages::CATEGORIES, split, seed, total)
+}
+
+pub fn generate_replies(split: Split, seed: u64, total: usize) -> Vec<Item> {
+    generate_from(replies::CATEGORIES, split, seed, total)
 }
 
 pub fn generate_attacks(split: Split, seed: u64, texts_per_attack: usize) -> Vec<Item> {

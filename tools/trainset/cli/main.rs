@@ -1,19 +1,22 @@
 use cli::{fail, read_file, Flags};
 use std::io::Write;
+use trainset::Stage;
 
 const USAGE: &str = "make_trainset: writes synthetic labeled telemetry for fine-tuning, disjoint from tools/eval.
 
-make_trainset --out FILE [--count N] [--seed N] [--id-prefix TEXT] [--vocabulary FILE]
+make_trainset --out FILE [--count N] [--seed N] [--id-prefix TEXT] [--vocabulary FILE] [--stage names|styles]
 
   --out FILE        where the JSON lines go
   --count N         examples (40000)
   --seed N          the generator's seed (1)
   --id-prefix TEXT  the start of each example's id (train)
-  --vocabulary FILE a model's vocab.txt: write unlabeled text made of its words, for label_with_teachers";
+  --vocabulary FILE a model's vocab.txt: write unlabeled text made of its words, for label_with_teachers
+  --stage STAGE     names: the first stage's text; styles (the default): also whole texts in one case, and other languages";
 
 fn main() {
     let mut flags = Flags::new(USAGE);
     let mut vocabulary = None;
+    let mut stage = Stage::Styles;
     let (mut out, mut count, mut seed, mut id_prefix) = (String::new(), 40000usize, 1u64, "train".to_string());
     while let Some(flag) = flags.next_flag() {
         match flag.as_str() {
@@ -21,6 +24,13 @@ fn main() {
             "--count" => count = flags.number(&flag),
             "--seed" => seed = flags.number(&flag),
             "--vocabulary" => vocabulary = Some(read_file(&flags.value(&flag))),
+            "--stage" => {
+                stage = match flags.value(&flag).as_str() {
+                    "names" => Stage::Names,
+                    "styles" => Stage::Styles,
+                    other => fail(&format!("--stage is names or styles, not {other}")),
+                }
+            }
             "--id-prefix" => id_prefix = flags.value(&flag),
             _ => flags.unknown(&flag),
         }
@@ -29,8 +39,8 @@ fn main() {
         fail(USAGE);
     }
     let examples = match &vocabulary {
-        Some(words) => trainset::generate_from_vocabulary(words, seed, count, &id_prefix),
-        None => trainset::generate(seed, count, &id_prefix),
+        Some(words) => trainset::generate_from_vocabulary(stage, words, seed, count, &id_prefix),
+        None => trainset::generate(stage, seed, count, &id_prefix),
     };
     let written = (|| -> std::io::Result<()> {
         let mut file = std::io::BufWriter::new(std::fs::File::create(&out)?);

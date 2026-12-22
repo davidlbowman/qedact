@@ -1,12 +1,16 @@
+mod languages;
 mod names;
+mod small_talk;
 mod templates;
 
 #[cfg(test)]
 mod tests;
 
+use languages::LANGUAGE_FAMILIES;
 use names::{LatinOrigin, NativeScript, CITIES, COUNTRIES, LATIN_ORIGINS, NATIVE_SCRIPTS, ORGANIZATIONS};
 use random::SplitMix64;
 use std::collections::HashSet;
+use small_talk::SMALL_TALK_FAMILY;
 use templates::*;
 
 pub const PERSON: &str = "PERSON";
@@ -18,10 +22,13 @@ pub const RECORD_NUMBER: &str = "MEDICAL_RECORD_NUMBER";
 
 const JOINED_PERCENT_OF_EXAMPLES: u64 = 8;
 const MOST_JOINED_PARTS: u64 = 14;
+const FIRST_STAGE_MAKERS: usize = 4;
 const EVALUATION_SEED: u64 = 1;
 const EVALUATION_TEXTS: usize = 3000;
 const SHORTEST_VOCABULARY_WORD: usize = 3;
 
+const LOWERCASED_PERCENT_OF_EXAMPLES: u64 = 9;
+const UPPERCASED_PERCENT_OF_EXAMPLES: u64 = 9;
 const NATIVE_PERCENT_OF_PEOPLE: u64 = 20;
 const MONTH_NAMES: &[&str] = &["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const HONORIFICS: &[&str] = &["Dr. ", "Dr ", "Mrs. ", "Mr. ", "Ms. ", "Prof. ", "Nurse "];
@@ -31,6 +38,12 @@ pub struct Span {
     pub start: usize,
     pub end: usize,
     pub entity: &'static str,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Stage {
+    Names,
+    Styles,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -49,10 +62,14 @@ struct Person {
     is_latin: bool,
 }
 
+type NativeNames = (&'static NativeScript, Vec<&'static str>, Vec<&'static str>);
+
 struct Pools {
     latin: Vec<(Vec<&'static str>, Vec<&'static str>, u64)>,
-    native: Vec<(&'static NativeScript, Vec<&'static str>, Vec<&'static str>)>,
+    native: Vec<NativeNames>,
     cities: Vec<&'static str>,
+    streets: Vec<&'static str>,
+    street_kinds: Vec<&'static str>,
     countries: Vec<&'static str>,
     excluded: HashSet<String>,
 }
@@ -105,7 +122,7 @@ fn is_clean(name: &str, excluded: &HashSet<String>) -> bool {
 }
 
 impl Pools {
-    fn new() -> Pools {
+    fn new(stage: Stage) -> Pools {
         let excluded = excluded_words();
         let clean = |names: &[&'static str]| names.iter().copied().filter(|name| is_clean(name, &excluded)).collect::<Vec<_>>();
         let latin = LATIN_ORIGINS
@@ -114,7 +131,11 @@ impl Pools {
             .collect();
         let native = NATIVE_SCRIPTS.iter().map(|script| (script, clean(script.given), clean(script.family))).collect();
         let (cities, countries) = (clean(CITIES), clean(COUNTRIES));
-        Pools { latin, native, cities, countries, excluded }
+        let (streets, street_kinds) = match stage {
+            Stage::Names => (STREET_NAMES.to_vec(), STREET_KINDS.to_vec()),
+            Stage::Styles => (clean(&[STREET_NAMES, MORE_STREET_NAMES].concat()), [STREET_KINDS, MORE_STREET_KINDS].concat()),
+        };
+        Pools { latin, native, cities, streets, street_kinds, countries, excluded }
     }
 
     fn latin_person(&self, random: &mut SplitMix64) -> Person {
@@ -128,8 +149,16 @@ impl Pools {
         }
     }
 
+    fn person_of_script(&self, script_name: &str, random: &mut SplitMix64) -> Person {
+        let of_script = self.native.iter().find(|(script, _, _)| script.name == script_name).expect("a script with names");
+        Pools::person_from(of_script, random)
+    }
+
     fn native_person(&self, random: &mut SplitMix64) -> Person {
-        let (script, given, family) = random.pick(&self.native);
+        Pools::person_from(random.pick(&self.native), random)
+    }
+
+    fn person_from((script, given, family): &NativeNames, random: &mut SplitMix64) -> Person {
         Person {
             given: random.pick(given).to_string(),
             family: random.pick(family).to_string(),
@@ -283,6 +312,11 @@ impl Builder<'_> {
                 let value = if self.random.percent_chance(15) { person.given } else { person.full() };
                 (value, Some(PERSON))
             }
+            "chinese_person" => (self.pools.person_of_script("chinese", self.random).full(), Some(PERSON)),
+            "chinese_family" => (self.pools.person_of_script("chinese", self.random).family, Some(PERSON)),
+            "japanese_person" => (self.pools.person_of_script("japanese", self.random).full(), Some(PERSON)),
+            "japanese_family" => (self.pools.person_of_script("japanese", self.random).family, Some(PERSON)),
+            "korean_person" => (self.pools.person_of_script("korean", self.random).full(), Some(PERSON)),
             "handle" => loop {
                 let handle = self.pools.latin_person(self.random).handle(self.random);
                 if is_clean(&handle, &self.pools.excluded) {
@@ -309,8 +343,8 @@ impl Builder<'_> {
             }
             "CITY_UPPER" => (self.random.pick(&self.pools.cities).to_uppercase(), Some(LOCATION)),
             "FAMILY_UPPER" => (self.name_part(false).to_uppercase(), Some(PERSON)),
-            "street" => (street(self.random), Some(LOCATION)),
-            "STREET_UPPER" => (street(self.random).to_uppercase(), Some(LOCATION)),
+            "street" => (street(self.pools, self.random), Some(LOCATION)),
+            "STREET_UPPER" => (street(self.pools, self.random).to_uppercase(), Some(LOCATION)),
             "zip" => (self.random.digits(5), Some(LOCATION)),
             "any_phone" => (any_phone(self.random), Some(PHONE_NUMBER)),
             "phone" => (format!("+1-{}-555-01{}", self.random.between(201, 989), self.random.digits(2)), Some(PHONE_NUMBER)),
@@ -333,14 +367,14 @@ fn record_number(random: &mut SplitMix64) -> String {
     }
 }
 
-fn street(random: &mut SplitMix64) -> String {
+fn street(pools: &Pools, random: &mut SplitMix64) -> String {
     let direction = if random.percent_chance(25) { format!("{} ", random.pick(&["N", "S", "E", "W", "SE", "North"])) } else { String::new() };
     let unit = match random.below(5) {
         0 => format!(" Apt {}", random.between(1, 40)),
         1 => format!(", Unit {}", random.uppercase_letters(1)),
         _ => String::new(),
     };
-    format!("{} {direction}{} {}{unit}", random.between(2, 19999), random.pick(STREET_NAMES), random.pick(STREET_KINDS))
+    format!("{} {direction}{} {}{unit}", random.between(2, 19999), random.pick(&pools.streets), random.pick(&pools.street_kinds))
 }
 
 fn any_phone(random: &mut SplitMix64) -> String {
@@ -489,20 +523,63 @@ fn identifier_words(random: &mut SplitMix64) -> Vec<&'static str> {
     (0..count).map(|_| *random.pick(IDENTIFIER_WORDS)).collect()
 }
 
-fn pick_family(random: &mut SplitMix64) -> usize {
-    let total: u64 = FAMILIES.iter().map(|family| family.weight).sum();
+fn recased(example: Example, change: fn(&str) -> String) -> Example {
+    let mut text = String::with_capacity(example.text.len());
+    let mut spans = Vec::with_capacity(example.spans.len());
+    let mut kept_to = 0;
+    for span in &example.spans {
+        text.push_str(&change(&example.text[kept_to..span.start]));
+        let start = text.len();
+        text.push_str(&change(&example.text[span.start..span.end]));
+        spans.push(Span { start, end: text.len(), entity: span.entity });
+        kept_to = span.end;
+    }
+    text.push_str(&change(&example.text[kept_to..]));
+    Example { text, spans, ..example }
+}
+
+fn sometimes_recased(example: Example, random: &mut SplitMix64) -> Example {
+    let roll = random.below(100);
+    if roll < LOWERCASED_PERCENT_OF_EXAMPLES {
+        recased(example, |text| text.to_lowercase())
+    } else if roll < LOWERCASED_PERCENT_OF_EXAMPLES + UPPERCASED_PERCENT_OF_EXAMPLES {
+        recased(example, |text| text.to_uppercase())
+    } else {
+        example
+    }
+}
+
+struct WeightedFamily {
+    weight: u64,
+    family: &'static Family,
+}
+
+fn families_of(stage: Stage) -> Vec<WeightedFamily> {
+    let as_listed = |family: &'static Family| WeightedFamily { weight: family.weight, family };
+    let mut families: Vec<WeightedFamily> = FAMILIES.iter().map(as_listed).collect();
+    if stage == Stage::Styles {
+        families.iter_mut().filter(|weighted| weighted.family.templates == LONE_NAMES).for_each(|weighted| weighted.weight = LONE_NAMES_WEIGHT_WITH_STYLES);
+        families.extend(LANGUAGE_FAMILIES.iter().map(as_listed));
+        families.push(as_listed(&SMALL_TALK_FAMILY));
+    }
+    families
+}
+
+fn pick_family(families: &[WeightedFamily], random: &mut SplitMix64) -> usize {
+    let total: u64 = families.iter().map(|family| family.weight).sum();
     let mut roll = random.below(total);
-    for (index, family) in FAMILIES.iter().enumerate() {
+    for (index, family) in families.iter().enumerate() {
         if roll < family.weight {
             return index;
         }
         roll -= family.weight;
     }
-    FAMILIES.len() - 1
+    families.len() - 1
 }
 
-pub fn generate(seed: u64, count: usize, id_prefix: &str) -> Vec<Example> {
-    let pools = Pools::new();
+pub fn generate(stage: Stage, seed: u64, count: usize, id_prefix: &str) -> Vec<Example> {
+    let pools = Pools::new(stage);
+    let families = families_of(stage);
     let mut random = SplitMix64::new(seed);
     let mut examples = Vec::with_capacity(count);
     for index in 0..count {
@@ -511,8 +588,8 @@ pub fn generate(seed: u64, count: usize, id_prefix: &str) -> Vec<Example> {
         let mut builder = Builder { pools: &pools, random: &mut random, text: String::new(), spans: Vec::new(), unused_name_parts: None };
         let mut first_family = None;
         for part in 0..parts {
-            let family_index = pick_family(builder.random);
-            let family = &FAMILIES[family_index];
+            let family_index = pick_family(&families, builder.random);
+            let family = families[family_index].family;
             if part > 0 {
                 builder.push(separator, None);
             }
@@ -525,16 +602,19 @@ pub fn generate(seed: u64, count: usize, id_prefix: &str) -> Vec<Example> {
             builder.fill(template);
             first_family.get_or_insert(family_index);
         }
-        examples.push(Example { id: format!("{id_prefix}-{index:06}"), family: first_family.unwrap_or(0), text: builder.text, spans: builder.spans });
+        let example = Example { id: format!("{id_prefix}-{index:06}"), family: first_family.unwrap_or(0), text: builder.text, spans: builder.spans };
+        examples.push(if stage == Stage::Styles { sometimes_recased(example, &mut random) } else { example });
     }
     examples
 }
 
-pub fn evaluation_words() -> HashSet<String> {
-    use evaluation::corpus::{generate, generate_attributes, generate_prompts, generate_tool_definitions, Split};
+pub fn evaluation_words(stage: Stage) -> HashSet<String> {
+    use evaluation::corpus::{generate, generate_attributes, generate_prompts, generate_languages, generate_replies, generate_tool_definitions, Split};
     let mut words = HashSet::new();
     for split in [Split::Dev, Split::Test, Split::HeldOut] {
-        for make in [generate, generate_prompts, generate_attributes, generate_tool_definitions] {
+        let makers = [generate, generate_prompts, generate_attributes, generate_tool_definitions, generate_languages, generate_replies];
+        let count = if stage == Stage::Styles { makers.len() } else { FIRST_STAGE_MAKERS };
+        for make in &makers[..count] {
             for item in make(split, EVALUATION_SEED, EVALUATION_TEXTS) {
                 words.extend(item.text.to_lowercase().split(|character: char| !character.is_alphanumeric()).map(String::from));
             }
@@ -547,8 +627,8 @@ fn capitalized(word: &str) -> String {
     format!("{}{}", word[..1].to_uppercase(), &word[1..])
 }
 
-pub fn generate_from_vocabulary(vocabulary: &str, seed: u64, count: usize, id_prefix: &str) -> Vec<Example> {
-    let mut withheld = evaluation_words();
+pub fn generate_from_vocabulary(stage: Stage, vocabulary: &str, seed: u64, count: usize, id_prefix: &str) -> Vec<Example> {
+    let mut withheld = evaluation_words(stage);
     withheld.extend(LATIN_ORIGINS.iter().flat_map(|origin| origin.given.iter().chain(origin.family)).flat_map(|name| name_words(name)));
     let words: Vec<&str> = vocabulary
         .lines()
@@ -573,7 +653,7 @@ pub fn generate_from_vocabulary(vocabulary: &str, seed: u64, count: usize, id_pr
                 rest = after.get(close + SLOT_CLOSE.len_utf8()..).unwrap_or("");
             }
             text.push_str(rest);
-            Example { id: format!("{id_prefix}-{index:06}"), family: FAMILIES.len(), text, spans: Vec::new() }
+            Example { id: format!("{id_prefix}-{index:06}"), family: families_of(stage).len(), text, spans: Vec::new() }
         })
         .collect()
 }
@@ -595,7 +675,7 @@ pub fn to_json_line(example: &Example) -> String {
 }
 
 pub fn template_texts() -> Vec<&'static str> {
-    FAMILIES.iter().flat_map(|family| family.templates.iter().copied()).chain(HEADERS.iter().copied()).chain(VOCABULARY_TEXT.iter().copied()).collect()
+    families_of(Stage::Styles).iter().flat_map(|weighted| weighted.family.templates.iter().copied()).chain(HEADERS.iter().copied()).chain(VOCABULARY_TEXT.iter().copied()).collect()
 }
 
 pub fn decoy_terms() -> Vec<&'static str> {

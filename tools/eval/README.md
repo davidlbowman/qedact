@@ -89,9 +89,10 @@ Two more corpora hold what the ones above don't, 600 texts for dev and 1200 for 
 - `attributes-*.jsonl`: OpenTelemetry attributes by key. Most are infrastructure (`db.system.name`, `http.route`, `k8s.pod.name`, `code.function.name`); the rest are attributes that hold PHI, including ones that usually hold code. `make eval-attributes` scores it.
 - `tools-*.jsonl`: what prompts carry besides messages: tool and parameter descriptions, JSON schema values, metadata, and machine-written tool results, some with PHI. `make eval-tools` scores it.
 
-Two more, 82 or fewer texts for each attack and 50 or 100 for each language, test what the others don't:
+Three more, 82 or fewer texts for each attack and 50 or 100 for each language, and 350 and 700 replies, test what the others don't:
 - `attacks-*.jsonl`: the same texts plain and in 23 disguises, from percent-encoding and base64 to look-alike letters, all capitals and typos. The category is the disguise. `make eval-attacks` scores it.
-- `languages-*.jsonl`: requests in nine languages other than English. `make eval-languages` scores it.
+- `languages-*.jsonl`: requests in twelve languages other than English, three of which the training text leaves out. `make eval-languages` scores it.
+- `replies-*.jsonl`: the short answers people type in a chat, most with nothing to find. No phrase of it is in the training text. `make eval-replies` scores it.
 
 | Category | Dev | Test | What it holds |
 |---|---:|---:|---|
@@ -168,15 +169,15 @@ These numbers are for the shipped policy and its one model, the six-layer multil
 | | test | dev |
 |---|---:|---:|
 | **leak rate** | **0.6%** (13 of 2341) | 0.1% (1 of 1165) |
-| missed outright | 0.4% | 0.1% |
-| partly covered | 0.2% | 0.0% |
-| character recall | 99.7% | 100.0% |
-| type accuracy | 90.5% | 91.2% |
-| false alarms per 1000 texts | 185.5 | 139.0 |
-| of them `DATE_TIME` | 24.5 | 14.0 |
-| negative texts with a hit | 24.6% | 18.8% |
-| the same, not counting `DATE_TIME` | 18.5% | 15.5% |
-| throughput, `NER_THREADS=4` on four pinned cores | 242 texts/s | 237 texts/s |
+| missed outright | 0.3% | 0.1% |
+| partly covered | 0.3% | 0.0% |
+| character recall | 99.8% | 100.0% |
+| type accuracy | 90.3% | 91.8% |
+| false alarms per 1000 texts | 155.5 | 121.0 |
+| of them `DATE_TIME` | 23.5 | 14.0 |
+| negative texts with a hit | 23.6% | 20.0% |
+| the same, not counting `DATE_TIME` | 17.5% | 16.7% |
+| throughput, `NER_THREADS=4` on four pinned cores | 226 texts/s | |
 
 With the two 12-layer models shipped before, test leaked 0.9% with 204.5 false alarms per 1000 texts, at 54 texts/s.
 
@@ -184,22 +185,22 @@ The other test sets, with the two models and with the default, each under its ow
 
 | Test set | Leak, two models | Leak, default | False alarms per 1000, two models | Default |
 |---|---:|---:|---:|---:|
-| `test` | 0.9% | 0.6% | 204.5 | 185.5 |
-| `prompts-test` | 1.0% | 0.8% | 105.8 | 66.7 |
-| `attributes-test` | 0.7% | 0.5% | 74.2 | 48.3 |
-| `tools-test` | 2.9% | 2.1% | 161.7 | 119.2 |
+| `test` | 0.9% | 0.6% | 204.5 | 155.5 |
+| `prompts-test` | 1.0% | 0.3% | 105.8 | 26.7 |
+| `attributes-test` | 0.7% | 0.5% | 74.2 | 55.0 |
+| `tools-test` | 2.9% | 2.1% | 161.7 | 93.3 |
 
-Since then, rules for disguised text, short answers and times in care notes took `prompts-test` to 0.2% and 67.5, and `prompts-held-out` from 0.7% to 0.2%. The other sets' leak rates didn't move. Nearly all of the gain on prompts is one pattern, a care note that opens with a date and time, so expect less of it on other text. The same change made the scorer stop counting separators outside ASCII, such as a no-break space, as part of a value.
+Most of the fall in `prompts-test` leaks is one pattern, a care note that opens with a date and time, so expect less of it on other text. Attributes got slightly more false alarms with the second stage of training, all the rest fewer.
 
 Leak rate on test, by entity:
 
 | Entity | Values | Leak | Partial |
 |---|---:|---:|---:|
-| PERSON | 1092 | 0.6% | 0.1% |
-| DATE_TIME | 291 | 1.0% | 0.3% |
+| PERSON | 1092 | 0.6% | 0.2% |
+| DATE_TIME | 291 | 0.7% | 0.3% |
 | LOCATION | 221 | 0.5% | 0 |
 | MEDICAL_RECORD_NUMBER | 126 | 0 | 0 |
-| PHONE_NUMBER | 123 | 0.8% | 0.8% |
+| PHONE_NUMBER | 123 | 1.6% | 1.6% |
 | EMAIL_ADDRESS | 108 | 0 | 0 |
 | US_ZIP_CODE | 93 | 0 | 0 |
 | IP_ADDRESS | 61 | 0 | 0 |
@@ -216,25 +217,29 @@ Leak rate on test, by category:
 
 | Category | Leak | | Category | False alarms per 1000 texts |
 |---|---:|---|---|---:|
-| dates | 3.1% | | neg_bait | 506 |
-| username | 2.2% | | neg_timestamp | 354 |
-| exception | 1.8% | | sql | 325 |
-| clinical | 0.9% | | header | 280 |
-| name_forms | 0.8% | | username | 262 |
-| printf | 0.3% | | neg_infra | 211 |
-| json | 0.3% | | clinical | 125 |
-| address | 0 | | neg_service | 194 |
-| fragment | 0 | | exception | 189 |
-| header | 0 | | ids | 178 |
-| ids | 0 | | json | 130 |
-| logfmt | 0 | | logfmt | 127 |
-| script | 0 | | name_forms | 64 |
-| sql | 0 | | printf | 69 |
-| url | 0 | | url | 50 |
+| clinical | 2.3% | | neg_bait | 456 |
+| dates | 2.1% | | neg_timestamp | 308 |
+| exception | 1.2% | | sql | 262 |
+| username | 1.1% | | username | 238 |
+| url | 0.7% | | neg_infra | 211 |
+| printf | 0.3% | | ids | 189 |
+| json | 0.3% | | exception | 178 |
+| sql | 0 | | neg_service | 133 |
+| script | 0 | | clinical | 125 |
+| name_forms | 0 | | logfmt | 100 |
+| logfmt | 0 | | printf | 69 |
+| ids | 0 | | name_forms | 54 |
+| header | 0 | | dates | 43 |
+| fragment | 0 | | json | 40 |
+| address | 0 | | fragment | 30 |
+| | | | url | 25 |
+| | | | script | 20 |
+| | | | header | 0 |
+| | | | address | 0 |
 
 For names, the leak rate by origin on test is:
 - names in a non-Latin script: 0 of 50;
-- chinese 3.0%, african 1.7%, other 1.3%, hispanic 1.1%, anglo 0.4%;
+- japanese 3.7% and chinese 3.0%, one name each, african 2.6%, anglo 0.9%;
 - the rest 0%.
 
 ### Where it is weakest

@@ -7,6 +7,8 @@ pub struct Family {
     pub templates: &'static [&'static str],
 }
 
+pub const LONE_NAMES_WEIGHT_WITH_STYLES: u64 = 46;
+
 pub const HEADERS: &[&str] = &[
     "‹event_time› level=info ",
     "‹event_time› [‹level›] ",
@@ -41,7 +43,7 @@ pub const FAMILIES: &[Family] = &[
     Family { weight: 12, header_percent: 10, templates: CLINICAL_NUMBERS },
 ];
 
-const LONE_NAMES: &[&str] = &[
+pub const LONE_NAMES: &[&str] = &[
     "‹given› did well on ‹medication› ‹dose› mg, recheck with ‹person› soon",
     "Summary: ‹given› slept poorly, ‹symptom› gone, sees ‹honorific_family› ‹care_date›",
     "‹given› is a ‹age› year old with ‹condition› and ‹bait›",
@@ -547,7 +549,12 @@ pub const STREET_NAMES: &[&str] = &[
     "Larkspur", "Quarry", "Copperfield", "Sandpiper", "Mulberry", "Wren", "Thistle", "Old Post", "Saddleback", "Birchwood", "Kestrel", "Foxglove", "Millrace",
     "Cannery", "Stonegate", "Harvest Moon", "Bluebonnet", "Ferry Landing", "Pinecone", "Church", "Station",
 ];
+pub const MORE_STREET_NAMES: &[&str] = &[
+    "Union Depot", "Junction Bend", "Old Mill", "Willow Bend",
+    "Elk Ridge", "Twin Pines", "Silver Lake", "Lower Gap", "Depot Hollow", "Junction Creek", "Lincoln", "College", "Orchard Gate", "Dry Gulch", "Painted Desert",
+];
 pub const STREET_KINDS: &[&str] = &["Street", "St", "Avenue", "Ave", "Road", "Rd", "Lane", "Ln", "Drive", "Dr", "Court", "Ct", "Blvd", "Way", "Circle", "Terrace", "Pl"];
+pub const MORE_STREET_KINDS: &[&str] = &["Pkwy", "Parkway", "Trail"];
 pub const STATE_CODES: &[&str] = &["OH", "IN", "KS", "TX", "CA", "MT", "WY", "ME", "OR", "WA", "ID", "FL", "GA", "AZ", "NM", "MO", "PA", "NY", "MI", "NC"];
 
 pub const TOOL_NAMES: &[&str] = &[

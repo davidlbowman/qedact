@@ -262,10 +262,8 @@ fn without_shouting(text: &str) -> Rewritten {
             continue;
         }
         if word.chars().all(char::is_alphabetic) && word.chars().nth(1).is_some() {
-            let first = character.len_utf8();
-            rewritten.keep(&word[..first]);
-            for (offset, letter) in word[first..].char_indices() {
-                let start = at + first + offset;
+            for (offset, letter) in word.char_indices() {
+                let start = at + offset;
                 rewritten.replace((start, start + letter.len_utf8()), &letter.to_lowercase().to_string());
             }
         } else {
@@ -346,7 +344,7 @@ mod tests {
             ("Jose\u{301} came", "José", "Jose\u{301}"),
             ("call A d a   O k a f o r now", "Ada Okafor", "A d a   O k a f o r"),
             ("city=Y a k i m a, zip=(9 8 9 9 3)", "Yakima", "Y a k i m a"),
-            ("CALLED GUADALUPE PEÑA AT 536-22-8814", "Guadalupe Peña", "GUADALUPE PEÑA"),
+            ("CALLED GUADALUPE PEÑA AT 536-22-8814", "guadalupe peña", "GUADALUPE PEÑA"),
             ("ssn 5 3 6 - 2 2 - 8 8 1 4", "536-22-8814", "5 3 6 - 2 2 - 8 8 1 4"),
         ] {
             assert_eq!(original_of(text, value), original, "{text} reads {}", read(text));

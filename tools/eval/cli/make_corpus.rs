@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use cli::{fail, workspace_path, Flags};
-use evaluation::corpus::{generate, generate_attacks, generate_attributes, generate_languages, generate_prompts, generate_stream, generate_tool_definitions, to_json, Item, Split};
+use evaluation::corpus::{generate, generate_attacks, generate_attributes, generate_languages, generate_prompts, generate_replies, generate_stream, generate_tool_definitions, to_json, Item, Split};
 
 const USAGE: &str = "make_corpus [--out DIR] [--check]
 make_corpus --stream dev|test --texts N --out FILE
@@ -10,14 +10,15 @@ Writes tools/eval/corpus/dev.jsonl and test.jsonl from their seeds, and the chat
 prompts-*.jsonl, the span attribute corpus attributes-*.jsonl, and the corpus of tool definitions,
 metadata and tool results tools-*.jsonl from theirs, or with --check, fails if the files there
 differ from what the seeds give. attacks-*.jsonl holds labeled texts disguised in each way of
-attacks.rs, and languages-*.jsonl texts in other languages. The held-out sets use test's templates with names of their own.
+attacks.rs, and languages-*.jsonl texts in other languages, and replies-*.jsonl the short
+answers people type in a chat. The held-out sets use test's templates with names of their own.
 With --stream, writes N texts of one split's templates
 in shuffled order instead, so each template comes back many times with new values, as telemetry
 does: a benchmark for what the detector learns from repetition.";
 
 type Generator = fn(Split, u64, usize) -> Vec<Item>;
 
-const SPLITS: [(&str, Generator, Split, u64, usize); 16] = [
+const SPLITS: [(&str, Generator, Split, u64, usize); 18] = [
     ("", generate, Split::Dev, 0x5EED_0DE5, 1000),
     ("", generate, Split::Test, 0x5EED_7E57, 2000),
     ("prompts-", generate_prompts, Split::Dev, 0x5EED_C4A7_0DE5, 600),
@@ -32,8 +33,10 @@ const SPLITS: [(&str, Generator, Split, u64, usize); 16] = [
     ("tools-", generate_tool_definitions, Split::HeldOut, 0x5EED_7001_4E1D, 1500),
     ("attacks-", generate_attacks, Split::Dev, 0x5EED_A77A_0DE5, 100),
     ("attacks-", generate_attacks, Split::Test, 0x5EED_A77A_7E57, 100),
-    ("languages-", generate_languages, Split::Dev, 0x5EED_1A46_0DE5, 450),
-    ("languages-", generate_languages, Split::Test, 0x5EED_1A46_7E57, 900),
+    ("languages-", generate_languages, Split::Dev, 0x5EED_1A46_0DE5, 600),
+    ("languages-", generate_languages, Split::Test, 0x5EED_1A46_7E57, 1200),
+    ("replies-", generate_replies, Split::Dev, 0x5EED_4E91_0DE5, 350),
+    ("replies-", generate_replies, Split::Test, 0x5EED_4E91_7E57, 700),
 ];
 const STREAM_SEEDS: [(Split, u64); 2] = [(Split::Dev, 0x5743_0DE5), (Split::Test, 0x5743_7E57)];
 const DEFAULT_STREAM_TEXTS: usize = 10_000;

@@ -118,4 +118,41 @@ pub const CATEGORIES: &[Category] = &[
             "لخّص: ‹native›، تاريخ الميلاد ‹dob›، ألم في الصدر منذ ثلاثة أيام.",
         ],
     },
+    Category {
+        name: "italian_untrained",
+        weight: 1,
+        log_header_percent: 0,
+        templates: &[
+            "Scrivi un promemoria per ‹name›, visita il ‹visit_date›, telefono ‹phone›.",
+            "La paziente ‹name› abita in ‹street› e la sua email è ‹email›.",
+            "paziente ‹name› non trovato: cartella ‹mrn›",
+            "Riassumi questa nota: ‹name›, nato il ‹dob›, ha dolore al petto da tre giorni.",
+            "Puoi chiamare la figlia di ‹name› al ‹phone› prima dell'intervento?",
+            "Il signor ‹last› ha chiesto di non essere più contattato.",
+        ],
+    },
+    Category {
+        name: "polish_untrained",
+        weight: 1,
+        log_header_percent: 0,
+        templates: &[
+            "Napisz przypomnienie dla ‹name›, wizyta ‹visit_date›, telefon ‹phone›.",
+            "Pacjentka ‹name› mieszka pod adresem ‹street›, jej email to ‹email›.",
+            "nie znaleziono pacjenta ‹name›: numer karty ‹mrn›",
+            "Streść tę notatkę: ‹name›, data urodzenia ‹dob›, od trzech dni ból w klatce piersiowej.",
+            "Czy możesz zadzwonić do córki ‹name› pod ‹phone› przed operacją?",
+        ],
+    },
+    Category {
+        name: "indonesian_untrained",
+        weight: 1,
+        log_header_percent: 0,
+        templates: &[
+            "Buatkan pengingat untuk ‹name›, janji temu ‹visit_date›, telepon ‹phone›.",
+            "Pasien ‹name› tinggal di ‹street› dan emailnya ‹email›.",
+            "pasien ‹name› tidak ditemukan: nomor rekam medis ‹mrn›",
+            "Ringkas catatan ini: ‹name›, lahir ‹dob›, nyeri dada sejak tiga hari lalu.",
+            "Bisakah kamu menelepon anak ‹name› di ‹phone› sebelum operasi?",
+        ],
+    },
 ];

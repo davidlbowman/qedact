@@ -107,13 +107,14 @@ The Grafana dashboard has a row for them. Logs give counts, outcomes and timings
 
 | | |
 |---|---|
-| leak rate | 0.2% of values not fully covered (0.1% missed, 0.1% partly) |
-| false alarms | 68 per 1000 texts |
-| tool results | 0.0% leak, 65 false alarms per 1000 |
-| tool definitions, schemas, metadata | 2.1% leak, 119 false alarms per 1000, on `corpus/tools-test.jsonl` |
-| what leaks | two street or city names, and parts of a few phone numbers and member IDs |
+| leak rate | 0.3% of values not fully covered (0.1% missed, 0.2% partly) |
+| false alarms | 27 per 1000 texts |
+| tool results | 0.2% leak, 25 false alarms per 1000 |
+| tool definitions, schemas, metadata | 2.1% leak, 93 false alarms per 1000, on `corpus/tools-test.jsonl` |
+| what leaks | two street or city names, and parts of a few names, phone numbers and member IDs |
+| short answers such as "sounds good" | 0.0% leak, 111 false alarms per 1000, on `corpus/replies-test.jsonl` |
 
-A short answer is read with the question before it. When the assistant asks "What is the patient's SSN?" and the next message is only `536228814`, the number is found, where alone it would pass. A value cut in pieces across messages or content parts is only partly covered: of an SSN sent as `536-22` and `-8814`, the last four digits get through.
+A short answer is read with the question before it. When the assistant asks "What is the patient's SSN?" and the next message is only `536228814`, the number is found, where alone it would pass. A number cut in pieces across messages or content parts is joined and read whole, even around a short reply: of an SSN sent as `536-22`, "Go on", `8814`, both pieces are replaced. That covers up to four pieces and 9 to 19 digits. It doesn't cover a piece in the middle of a sentence, as "it ends with 8814".
 
 `make eval-prompts` compares against `baseline-prompts-test.json`, and `make eval-tools` does the same for tool definitions, metadata and machine-written tool results.
 

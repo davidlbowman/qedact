@@ -5,6 +5,7 @@ pub mod languages;
 pub mod names;
 pub mod prompts;
 pub mod recorded;
+pub mod replies;
 pub mod score;
 pub mod templates;
 pub mod tool_definitions;
