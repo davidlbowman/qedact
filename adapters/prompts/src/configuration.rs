@@ -26,6 +26,7 @@ impl Settings {
         let format = chosen_format(formats, settings::text("QEDACT_PROMPT_FORMAT").as_deref())?;
         let upstream = settings::text_or("QEDACT_PROMPT_UPSTREAM", format.default_upstream);
         let upstream = Url::parse(upstream.trim_end_matches('/')).map_err(|error| format!("QEDACT_PROMPT_UPSTREAM: {error}"))?;
+        let timeout = settings::seconds("QEDACT_PROMPT_TIMEOUT", Duration::from_secs(300))?;
         let (stand_in_key, key_is_generated) = match settings::text("QEDACT_PROMPT_KEY") {
             Some(hex) => (StandInKey::from_hex(&hex).map_err(|error| format!("QEDACT_PROMPT_KEY: {error}"))?, false),
             None => (StandInKey::generate(), true),
@@ -33,7 +34,7 @@ impl Settings {
         Ok(Some(Settings {
             format,
             listen,
-            client: upstream_client(&upstream)?,
+            client: service::outgoing::client(&upstream, timeout, None, "QEDACT_PROMPT_UPSTREAM")?,
             upstream,
             threads: settings::number("QEDACT_PROMPT_THREADS", 32)?,
             max_body: settings::number::<usize>("QEDACT_PROMPT_MAX_BODY_MIB", 32)? << 20,
@@ -73,20 +74,6 @@ pub fn usage(formats: &[Format]) -> String {
   QEDACT_PROMPT_MAX_BODY_MIB the largest request (32)",
         names(formats)
     )
-}
-
-fn upstream_client(url: &Url) -> Result<Client, String> {
-    let timeout = settings::seconds("QEDACT_PROMPT_TIMEOUT", Duration::from_secs(300))?;
-    if !url.https {
-        return Ok(Client::new(url, timeout));
-    }
-    let tls_settings = http::TlsSettings {
-        ca_file: Some(settings::text_or("QEDACT_CA_FILE", http::DEFAULT_CA_FILE)),
-        client_certificate: None,
-        server_name: None,
-        alpn: Vec::new(),
-    };
-    Client::with_tls(url, timeout, &tls_settings).map_err(|error| format!("QEDACT_PROMPT_UPSTREAM: {error}"))
 }
 
 #[cfg(test)]

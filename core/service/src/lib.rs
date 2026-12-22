@@ -1,6 +1,7 @@
 pub mod incoming;
 pub mod lifecycle;
 pub mod metrics;
+pub mod outgoing;
 
 use std::time::Instant;
 

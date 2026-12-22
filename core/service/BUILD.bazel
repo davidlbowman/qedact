@@ -12,6 +12,7 @@ rattle_library(
         "//libs/gzip",
         "//libs/http",
         "//libs/otlp",
+        "//libs/settings",
         "@rattle//library/std",
     ],
 )

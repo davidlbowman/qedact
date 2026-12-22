@@ -15,6 +15,7 @@ apps/qedact          reads the settings, loads the policy and models, starts the
   ├── adapters/prompts   a JSON request to an AI provider in, stand-ins out to it, the reply restored
   │     └── formats/openrouter   one API's description: chat completions
   ├── adapters/json      any JSON or text in, the same redacted and its findings in the answer
+  ├── adapters/clickhouse    INSERTs over HTTP, redacted and forwarded to ClickHouse
   │
   └── core/
         service            the running service: mode, health, metrics, findings reports, policy reloads, draining
@@ -46,6 +47,7 @@ adapters/             one per kind of input
     testing/              what a format's tests share
   json/                 the JSON scan API
     redaction/            any JSON document's texts, their redaction and its findings
+  clickhouse/           the proxy for INSERTs: statements, settings, rows, column types
   example/              a small adapter for plain-text notes, for the tests and the guide
 core/                 shared by every adapter
   service/              the running service: mode, health, metrics, findings reports, reloads, draining
@@ -71,6 +73,8 @@ libs/                 protocols and formats
 tools/                everything that tests, measures or trains it
   generator/            sends a clinic's telemetry with synthetic PHI
   leakcheck/            searches the backend for anything that leaked
+  clickhousecheck/      sends rows through the ClickHouse adapter and searches the table for what leaked
+  leaks/                finding planted values in what arrived
   synth/                the synthetic patients both of those share, and OTLP value builders
   eval/                 a labeled, held-out corpus and scorer: leak rate, false alarms
   loadtest/             realistic traffic, against the engine or a running qedact

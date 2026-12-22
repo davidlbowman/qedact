@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use http::{Client, Headers, ServerConfig, Url};
+use http::{Headers, ServerConfig, Url};
 
 use crate::delivery::{Backoff, Limits};
 use crate::upstream::Upstream;
@@ -40,13 +40,16 @@ impl Settings {
     pub fn from_environment() -> Result<Settings, String> {
         let upstream = settings::text("QEDACT_UPSTREAM").ok_or("QEDACT_UPSTREAM is required; see qedact --help")?;
         let upstream_url = Url::parse(&upstream).map_err(|error| format!("QEDACT_UPSTREAM: {error}"))?;
+        let timeout = settings::seconds("QEDACT_TIMEOUT", Duration::from_secs(30))?;
+        let client_certificate = settings::pair("QEDACT_UPSTREAM_CERT", "QEDACT_UPSTREAM_KEY")?;
+        let client = service::outgoing::client(&upstream_url, timeout, client_certificate, "QEDACT_UPSTREAM")?;
         let tls = match settings::pair("QEDACT_TLS_CERT", "QEDACT_TLS_KEY")? {
             None => None,
             Some((certificate, key)) => Some(ServerConfig::from_pem_files(&certificate, &key).map_err(|error| format!("QEDACT_TLS_CERT and QEDACT_TLS_KEY: {error}"))?),
         };
         let grpc_listen = settings::text_or("QEDACT_GRPC_LISTEN", "0.0.0.0:4317");
         Ok(Settings {
-            upstream: Upstream::new(upstream_client(&upstream_url)?, &upstream_url, upstream_headers()?),
+            upstream: Upstream::new(client, &upstream_url, upstream_headers()?),
             max_body: settings::number::<usize>("QEDACT_MAX_BODY_MIB", 64)? << 20,
             queue: queue()?,
             listening: Listening {
@@ -94,18 +97,4 @@ fn upstream_headers() -> Result<Headers, String> {
 fn with_alpn(mut config: ServerConfig, protocol: &[u8]) -> ServerConfig {
     config.alpn = vec![protocol.to_vec()];
     config
-}
-
-fn upstream_client(url: &Url) -> Result<Client, String> {
-    let timeout = settings::seconds("QEDACT_TIMEOUT", Duration::from_secs(30))?;
-    if !url.https {
-        return Ok(Client::new(url, timeout));
-    }
-    let tls_settings = http::TlsSettings {
-        ca_file: Some(settings::text_or("QEDACT_CA_FILE", http::DEFAULT_CA_FILE)),
-        client_certificate: settings::pair("QEDACT_UPSTREAM_CERT", "QEDACT_UPSTREAM_KEY")?,
-        server_name: None,
-        alpn: Vec::new(),
-    };
-    Client::with_tls(url, timeout, &tls_settings).map_err(|error| format!("QEDACT_UPSTREAM: {error}"))
 }

@@ -9,6 +9,6 @@ COPY apps/qedact/qedact.toml /etc/qedact/qedact.toml
 COPY dist/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --chown=65534:65534 --chmod=0700 dist/state/ /var/lib/qedact/
 ENV QEDACT_QUEUE_DIR=/var/lib/qedact/queue
-EXPOSE 4317 4318 8790 8792
+EXPOSE 4317 4318 8790 8792 8124
 USER 65534:65534
 ENTRYPOINT ["/usr/bin/qedact"]

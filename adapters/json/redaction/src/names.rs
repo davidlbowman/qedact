@@ -24,6 +24,10 @@ pub fn hits_that_rename(policy: &Policy, hits: &[Hit]) -> Vec<Hit> {
     hits.iter().filter(|hit| policy.accepts_in_key(&hit.entity)).cloned().collect()
 }
 
+fn is_in_the_name_itself(hit: &Hit) -> bool {
+    hit.entity != UNVERIFIED_ENTITY && hit.detector != engine::SLOT_DETECTOR
+}
+
 fn is_plain(name: &str) -> bool {
     let is_word = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.');
     name.len() <= LONGEST_SHOWN
@@ -57,8 +61,8 @@ impl Names {
     pub fn settle(&mut self, policy: &Policy, scanned: &[ScannedText]) {
         for facts in self.facts.values_mut() {
             if let Some(scanned) = scanned.get(facts.position) {
-                facts.renaming_hits = hits_that_rename(policy, &scanned.hits);
-                facts.hits = scanned.hits.iter().filter(|hit| hit.entity != UNVERIFIED_ENTITY).cloned().collect();
+                facts.hits = scanned.hits.iter().filter(|hit| is_in_the_name_itself(hit)).cloned().collect();
+                facts.renaming_hits = hits_that_rename(policy, &facts.hits);
             }
         }
     }

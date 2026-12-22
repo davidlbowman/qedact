@@ -1,3 +1,4 @@
+use clickhouse_adapter::ClickHouseAdapter;
 use json_adapter::JsonAdapter;
 use otlp_adapter::OtlpAdapter;
 use prompt_adapter::PromptAdapter;
@@ -10,13 +11,14 @@ fn prompt_formats() -> Vec<Format> {
 }
 
 pub fn usage() -> String {
-    [prompt_adapter::usage(&prompt_formats()), json_adapter::USAGE.to_string()].join("\n\n")
+    [prompt_adapter::usage(&prompt_formats()), json_adapter::USAGE.to_string(), clickhouse_adapter::USAGE.to_string()].join("\n\n")
 }
 
 pub struct AdapterSettings {
     otlp: otlp_adapter::Settings,
     prompts: Option<prompt_adapter::Settings>,
     json: Option<json_adapter::Settings>,
+    clickhouse: Option<clickhouse_adapter::Settings>,
 }
 
 pub struct Adapters {
@@ -30,6 +32,7 @@ impl AdapterSettings {
             otlp: otlp_adapter::Settings::from_environment()?,
             prompts: prompt_adapter::Settings::from_environment(prompt_formats())?,
             json: json_adapter::Settings::from_environment()?,
+            clickhouse: clickhouse_adapter::Settings::from_environment()?,
         })
     }
 
@@ -40,7 +43,10 @@ impl AdapterSettings {
             others.push(Box::new(PromptAdapter::open(prompts, tls.clone())));
         }
         if let Some(json) = self.json {
-            others.push(Box::new(JsonAdapter::open(json, tls)));
+            others.push(Box::new(JsonAdapter::open(json, tls.clone())));
+        }
+        if let Some(clickhouse) = self.clickhouse {
+            others.push(Box::new(ClickHouseAdapter::open(clickhouse, tls)));
         }
         Adapters { otlp: OtlpAdapter::open(self.otlp, metrics), others }
     }

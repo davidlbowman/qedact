@@ -1,6 +1,7 @@
 mod adapters;
 mod check;
 mod configuration;
+mod scan_clickhouse;
 #[cfg(test)]
 mod shipped_policy_tests;
 
@@ -18,7 +19,7 @@ use telemetry::metrics::Metrics;
 use adapters::Adapters;
 use configuration::{policy_path, Configuration, DEFAULT_HEALTH_LISTEN};
 
-const USAGE: &str = "qedact: finds, redacts and reports PHI and PII in OTLP telemetry, AI prompts and JSON.
+const USAGE: &str = "qedact: finds, redacts and reports PHI and PII in OTLP telemetry, AI prompts, JSON and ClickHouse.
 
 Settings, from the environment:
   QEDACT_UPSTREAM            where redacted telemetry goes, as http(s)://host:4318 (required)
@@ -58,7 +59,8 @@ Settings, from the environment:
 const USAGE_OF_SIGNALS: &str = "SIGHUP reloads the policy. SIGTERM and SIGINT stop taking requests, drain, and exit.
 qedact healthcheck exits 0 if the qedact on this host is ready.
 qedact check validates a policy and shows what it finds in text on standard input; see
-qedact check --help.";
+qedact check --help.
+qedact scan-clickhouse counts what tables already hold; see qedact scan-clickhouse --help.";
 
 const HEALTH_LISTENER_THREADS: usize = 2;
 const SUBSCRIBED_SIGNALS: [Signal; 3] = [Signal::Terminate, Signal::Interrupt, Signal::Hangup];
@@ -78,6 +80,9 @@ struct Timings {
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("check") {
         return check::check(std::env::args().skip(2), policy_path());
+    }
+    if std::env::args().nth(1).as_deref() == Some("scan-clickhouse") {
+        return scan_clickhouse::scan(std::env::args().skip(2), policy_path());
     }
     if std::env::args().skip(1).any(|argument| argument == "-h" || argument == "--help") {
         println!("{USAGE}\n\n{}\n\n{USAGE_OF_SIGNALS}", adapters::usage());

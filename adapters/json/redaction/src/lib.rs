@@ -9,12 +9,13 @@ use engine::{Detector, Hit, Policy, Stats, TextOrigin};
 use findings::{Action, FindingKey, Findings, Trace};
 use json::Value;
 use prompt_redaction::scan::{analyze, ScannedText, SENSITIVE_KEY_DETECTOR, SENSITIVE_KEY_ENTITY};
-use request_texts::{Leaf, Step};
+use request_texts::Leaf;
 
 use names::Names;
 use reading::{Slot, Texts};
 
 pub use names::hits_that_rename;
+pub use request_texts::Step;
 pub use rewriting::{Change, Replacement};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -47,12 +48,12 @@ impl Part {
     }
 }
 
-#[derive(Clone, Debug)]
 pub struct Found {
     pub place: usize,
     pub part: Part,
     pub path: String,
     pub field: String,
+    pub steps: Vec<Step>,
     pub hit: Hit,
 }
 
@@ -73,6 +74,14 @@ pub struct Inspected {
     names: Names,
     pub found: Vec<Vec<Found>>,
     pub stats: Stats,
+}
+
+fn copied(steps: &[Step]) -> Vec<Step> {
+    let copy = |step: &Step| match step {
+        Step::Item(index) => Step::Item(*index),
+        Step::Member(name) => Step::Member(name.clone()),
+    };
+    steps.iter().map(copy).collect()
 }
 
 fn whole(entity: &str, detector: &str, length: usize) -> Hit {
@@ -141,7 +150,14 @@ impl Inspected {
                 continue;
             }
             let (path, field) = (places::path(&self.names, &text.leaf.path), places::field(&self.names, &text.leaf.path));
-            found.extend(text.scanned.hits.iter().map(|hit| Found { place, part: Part::Value, path: path.clone(), field: field.clone(), hit: hit.clone() }));
+            found.extend(text.scanned.hits.iter().map(|hit| Found {
+                place,
+                part: Part::Value,
+                path: path.clone(),
+                field: field.clone(),
+                steps: copied(&text.leaf.path),
+                hit: hit.clone(),
+            }));
         }
         if self.names.any_renamed() {
             self.find_in_names(original, &mut Vec::new(), &mut found);
@@ -162,7 +178,7 @@ impl Inspected {
                 for (name, member) in members {
                     path.push(Step::Member(name.clone()));
                     for hit in self.names.renaming_hits(name) {
-                        found.push(Found { place: 0, part: Part::Name, path: places::path(&self.names, path), field: places::field(&self.names, path), hit: hit.clone() });
+                        found.push(Found { place: 0, part: Part::Name, path: places::path(&self.names, path), field: places::field(&self.names, path), steps: copied(path), hit: hit.clone() });
                     }
                     self.find_in_names(member, path, found);
                     path.pop();
@@ -170,14 +186,6 @@ impl Inspected {
             }
             _ => {}
         }
-    }
-
-    pub fn steps(&self, document: usize, found: &Found) -> &[Step] {
-        &self.documents[document].texts[found.place].leaf.path
-    }
-
-    pub fn was_number(&self, document: usize, found: &Found) -> bool {
-        self.documents[document].texts[found.place].slot.was_number
     }
 
     pub fn shows_name(&self, name: &str) -> bool {

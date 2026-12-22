@@ -112,3 +112,14 @@ fn a_document_that_is_one_scalar_is_read_too() {
     assert_eq!(paths(&format!("\"{SSN}\"")), vec![("$".to_string(), "document".to_string(), "US_SSN".to_string())]);
     assert_eq!(labelled("17"), "17");
 }
+
+#[test]
+fn a_name_is_judged_by_itself_and_not_by_the_names_before_it() {
+    let detector = Detector::patterns_only(1000);
+    let policy = Policy::parse(POLICY).unwrap();
+    let with_name = |name: &str| json::parse(&format!("{{\"{name}\":true}}")).unwrap();
+    for number in 0..30 {
+        inspect(&policy, &detector, "app", vec![with_name(&format!("ada{number}@example.org"))]).unwrap();
+    }
+    assert!(inspect(&policy, &detector, "app", vec![with_name("visits_e20ccedd")]).unwrap().found[0].is_empty());
+}
