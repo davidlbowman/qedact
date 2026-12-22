@@ -64,7 +64,7 @@ fn stands_in_for_phi_in_every_place_a_chat_request_carries_text() {
     assert!(redaction.streams && redaction.blocked.is_empty());
     assert!(redaction.findings.keys().all(|key| key.action == Action::Redacted && key.signal == "prompts" && key.service == "clinic-chat"));
     assert!(redaction.findings.keys().any(|key| key.field == "messages[tool].content" && key.detector == crate::scan::SENSITIVE_KEY_DETECTOR));
-    assert!(redaction.findings.keys().any(|key| key.field == "messages[assistant].tool_calls[].arguments" && key.entity == "US_SSN"));
+    assert!(redaction.findings.keys().any(|key| key.field == "messages[assistant].tool_calls[].function.arguments" && key.entity == "US_SSN"));
 }
 
 #[test]
@@ -192,4 +192,112 @@ fn a_stand_in_cut_off_by_the_finish_is_still_put_back() {
     let mut output = restorer.push(upstream.as_bytes());
     output.extend(restorer.finish());
     assert_eq!(streamed_content(&String::from_utf8(output).unwrap()), format!("ends {SSN}"));
+}
+
+fn assert_nothing_reaches_upstream(body: &str, field: &str) {
+    let forwarded = String::from_utf8(redact(body).body).unwrap();
+    assert!(!forwarded.contains(SSN), "{field}: {forwarded}");
+    assert!(json::parse(&forwarded).is_ok(), "{field}");
+}
+
+#[test]
+fn every_text_field_of_the_api_reference_is_scanned() {
+    let in_message = [
+        r#""content":"SSN""#,
+        r#""content":[{"type":"text","text":"SSN"}]"#,
+        r#""content":"","reasoning":"SSN""#,
+        r#""content":"","refusal":"SSN""#,
+        r#""content":"","name":"SSN""#,
+        r#""content":"","tool_call_id":"SSN""#,
+        r#""content":"","tool_calls":[{"id":"SSN","type":"function","function":{"name":"f","arguments":"{}"}}]"#,
+        r#""content":"","tool_calls":[{"id":"c","type":"function","function":{"name":"SSN","arguments":"{}"}}]"#,
+        r#""content":"","tool_calls":[{"id":"c","type":"function","function":{"name":"f","arguments":"{\"a\":\"SSN\"}"}}]"#,
+        r#""content":"","tool_calls":[{"id":"c","type":"function","function":{"name":"f","arguments":{"a":"SSN"}}}]"#,
+        r#""content":"","reasoning_details":[{"type":"reasoning.text","text":"SSN"}]"#,
+        r#""content":"","reasoning_details":[{"type":"reasoning.summary","summary":"SSN"}]"#,
+        r#""content":"","reasoning_details":[{"type":"reasoning.server_tool_call","tool_name":"t","arguments":"{\"q\":\"SSN\"}","result":"SSN"}]"#,
+        r#""content":"harmless","content":"SSN""#,
+        r#""content":"","a_field_added_next_year":{"deeper":["SSN"]}"#,
+    ];
+    for members in in_message {
+        assert_nothing_reaches_upstream(&format!(r#"{{"messages":[{{"role":"user",{}}}]}}"#, members.replace("SSN", SSN)), members);
+    }
+    let in_request = [
+        r#""prediction":{"type":"content","content":"SSN"}"#,
+        r#""prediction":{"type":"content","content":[{"type":"text","text":"SSN"}]}"#,
+        r#""tools":[{"type":"function","function":{"name":"f","description":"SSN","parameters":{}}}]"#,
+        r#""tools":[{"type":"function","function":{"name":"f","parameters":{"type":"object","properties":{"a":{"type":"string","enum":["SSN"],"description":"SSN"}}}}}]"#,
+        r#""tools":[{"type":"openrouter:web_search","parameters":{"instructions":"SSN","user_location":{"city":"SSN"}}}]"#,
+        r#""functions":[{"name":"f","description":"SSN"}]"#,
+        r#""response_format":{"type":"json_schema","json_schema":{"name":"n","description":"SSN","schema":{"description":"SSN"}}}"#,
+        r#""response_format":{"type":"grammar","grammar":"SSN"}"#,
+        r#""stop":"SSN""#,
+        r#""stop":["SSN"]"#,
+        r#""metadata":{"patient":"SSN"}"#,
+        r#""user":"SSN""#,
+        r#""session_id":"SSN""#,
+        r#""prompt_cache_key":"SSN""#,
+        r#""trace":{"trace_name":"SSN","anything":"SSN"}"#,
+        r#""plugins":[{"id":"web","search_prompt":"SSN"},{"id":"alignment","rules":[{"rule":"SSN"}]}]"#,
+        r#""deferred_tools":{"hint":"SSN"}"#,
+        r#""prompt":"SSN""#,
+        r#""messages":[{"role":"user","content":"SSN"}]"#,
+    ];
+    for members in in_request {
+        assert_nothing_reaches_upstream(&format!(r#"{{"model":"m","messages":[{{"role":"user","content":"hi"}}],{}}}"#, members.replace("SSN", SSN)), members);
+    }
+}
+
+#[test]
+fn exempt_fields_and_schema_names_are_forwarded_unchanged() {
+    let body = r#"{"model":"openai/gpt-4o","tools":[{"type":"function","function":{"name":"find","parameters":{"type":"object","properties":{"mrn":{"type":"string"}},"required":["mrn"]}}}],"messages":[{"role":"user","content":"mail ada.okafor@example.org"}]}"#;
+    let forwarded = String::from_utf8(redact(body).body).unwrap();
+    let before_messages = body.split("\"messages\"").next().unwrap();
+    assert!(forwarded.starts_with(before_messages), "{forwarded}");
+}
+
+#[test]
+fn payloads_hidden_in_a_text_part_and_replayed_media_count_as_attachments() {
+    for message in [
+        r#"{"role":"user","content":[{"type":"text","text":"hi","image_url":{"url":"https://example.org/a.png"}}]}"#,
+        r#"{"role":"assistant","content":"hi","images":[{"image_url":{"url":"data:image/png;base64,AAAA"}}]}"#,
+        r#"{"role":"assistant","content":"hi","audio":{"id":"audio_1","data":"AAAA","transcript":"hi"}}"#,
+        r#"{"role":"user","content":[{"type":"something new","data":"AAAA"}]}"#,
+    ] {
+        assert_eq!(redact(&format!(r#"{{"messages":[{message}]}}"#)).blocked, vec![ATTACHMENT_ENTITY.to_string()], "{message}");
+    }
+}
+
+#[test]
+fn findings_never_carry_a_name_the_caller_made_up() {
+    let body = format!(r#"{{"messages":[{{"role":"{EMAIL}","content":"hi"}},{{"role":"{EMAIL}","content":"{SSN}"}}],"metadata":{{"{EMAIL}":"{SSN}"}}}}"#);
+    let fields: Vec<String> = redact(&body).findings.keys().map(|key| key.field.clone()).collect();
+    assert_eq!(fields, vec!["messages[other].content".to_string(), "metadata.*".to_string()]);
+}
+
+#[test]
+fn restores_every_text_of_a_streamed_delta_and_a_mid_stream_error() {
+    let redaction = redact(&chat_request());
+    let forwarded = String::from_utf8(redaction.body.clone()).unwrap();
+    let ssn_tag = tag_of(&forwarded, "[US_SSN_");
+    let (head, tail) = ssn_tag.split_at(6);
+    for delta in [
+        r#"{"refusal":"PIECE"}"#,
+        r#"{"reasoning":"PIECE"}"#,
+        r#"{"audio":{"transcript":"PIECE"}}"#,
+        r#"{"reasoning_details":[{"type":"reasoning.text","index":0,"text":"PIECE"}]}"#,
+        r#"{"reasoning_details":[{"type":"reasoning.summary","index":1,"summary":"PIECE"}]}"#,
+        r#"{"tool_calls":[{"index":0,"function":{"arguments":"PIECE"}}]}"#,
+    ] {
+        let event = |piece: &str| format!("data: {{\"choices\":[{{\"index\":0,\"delta\":{},\"finish_reason\":null}}]}}\n\n", delta.replace("PIECE", piece));
+        let mut restorer = SseRestorer::new(&redaction.restoration);
+        let mut output = restorer.push(event(head).as_bytes());
+        output.extend(restorer.push(event(tail).as_bytes()));
+        output.extend(restorer.finish());
+        let output = String::from_utf8(output).unwrap();
+        assert!(output.contains(SSN) && !output.contains("US_SSN"), "{delta}: {output}");
+    }
+    let error = format!("data: {{\"error\":{{\"code\":502,\"message\":\"bad input {ssn_tag}\"}},\"choices\":[{{\"index\":0,\"delta\":{{\"content\":\"\"}},\"finish_reason\":\"error\"}}]}}\n\n");
+    let output = String::from_utf8(SseRestorer::new(&redaction.restoration).push(error.as_bytes())).unwrap();
+    assert!(output.contains(&format!("bad input {SSN}")), "{output}");
 }

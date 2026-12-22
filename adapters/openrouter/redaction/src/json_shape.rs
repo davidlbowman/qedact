@@ -220,10 +220,11 @@ impl<'a> Lexer<'a> {
                     return Some((start, end));
                 }
                 b'\\' => {
-                    let length = if self.bytes.get(self.at + 1) == Some(&b'u') { 6 } else { 2 };
-                    if self.at + length > self.bytes.len() {
-                        return None;
-                    }
+                    let length = match self.bytes.get(self.at + 1)? {
+                        b'u' if self.bytes.get(self.at + 2..self.at + 6)?.iter().all(u8::is_ascii_hexdigit) => 6,
+                        b'"' | b'\\' | b'/' | b'b' | b'f' | b'n' | b'r' | b't' => 2,
+                        _ => return None,
+                    };
                     self.escapes.push((self.at, self.at + length));
                     self.at += length;
                 }
@@ -250,6 +251,9 @@ mod tests {
         assert!(values.contains(&("ok", ScalarKind::Key, false)));
         assert!(shape_of("not json", &|_| false).is_none());
         assert!(shape_of("{\"a\": 1,}", &|_| false).is_none());
+        for escape in ["\\é", "\\u12é", "\\u12", "\\x"] {
+            assert!(shape_of(&format!("{{\"a\": \"{escape}\"}}"), &|_| false).is_none(), "{escape}");
+        }
     }
 
     #[test]

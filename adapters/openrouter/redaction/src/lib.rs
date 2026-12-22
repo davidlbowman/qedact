@@ -1,4 +1,5 @@
 pub mod chat;
+pub mod fields;
 pub mod json_shape;
 pub mod response;
 pub mod restore;

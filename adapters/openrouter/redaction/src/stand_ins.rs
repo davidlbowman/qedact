@@ -1,16 +1,12 @@
-use std::collections::HashMap;
-
 use crypto::hmac::Hmac;
 use crypto::sha2::Sha256;
-use engine::{Hit, REDACTED};
+use engine::Hit;
 
 use crate::json_shape::{decode_literal, ScalarKind};
 use crate::scan::ScannedText;
 
 const SHORTEST_KEY_BYTES: usize = 16;
 const GENERATED_KEY_BYTES: usize = 32;
-const SHORTEST_TAG_DIGITS: usize = 6;
-const TAG_DIGITS_STEP: usize = 2;
 
 #[derive(Clone)]
 pub struct StandInKey {
@@ -50,42 +46,31 @@ fn normalized(value: &str) -> String {
 
 pub struct StandIns<'a> {
     key: &'a StandInKey,
-    tags_by_value: HashMap<(String, String), String>,
-    originals_by_tag: Vec<(String, String)>,
+    taken: Vec<(Vec<u8>, Vec<u8>, Vec<u8>)>,
 }
 
 impl<'a> StandIns<'a> {
     pub fn new(key: &'a StandInKey) -> StandIns<'a> {
-        StandIns { key, tags_by_value: HashMap::new(), originals_by_tag: Vec::new() }
+        StandIns { key, taken: Vec::new() }
     }
 
     pub fn tag_for(&mut self, entity: &str, original: &str) -> String {
-        let value = (entity.to_string(), normalized(original));
-        if let Some(tag) = self.tags_by_value.get(&value) {
-            return tag.clone();
-        }
-        let digest = hex::encode(&Hmac::<Sha256>::mac_parts(&self.key.bytes, &[entity.as_bytes(), &[0], value.1.as_bytes()])).to_uppercase();
-        let mut digits = SHORTEST_TAG_DIGITS;
-        let mut tag = format!("{entity}_{}", &digest[..digits]);
-        while self.originals_by_tag.iter().any(|(taken, _)| *taken == tag) && digits < digest.len() {
-            digits = (digits + TAG_DIGITS_STEP).min(digest.len());
-            tag = format!("{entity}_{}", &digest[..digits]);
-        }
-        self.tags_by_value.insert(value, tag.clone());
-        self.originals_by_tag.push((tag.clone(), original.to_string()));
-        tag
+        let digest = Hmac::<Sha256>::mac_parts(&self.key.bytes, &[entity.as_bytes(), &[0], normalized(original).as_bytes()]);
+        let digits = hex::encode(&digest).to_uppercase();
+        let tag = stand_ins::tag_for(&mut self.taken, entity.as_bytes(), original.as_bytes(), digits.as_bytes());
+        String::from_utf8_lossy(&tag).into_owned()
     }
 
-    pub fn originals_by_tag(&self) -> &[(String, String)] {
-        &self.originals_by_tag
+    pub fn tags_and_originals(&self) -> impl Iterator<Item = (&[u8], &[u8])> {
+        self.taken.iter().map(|(_, original, tag)| (tag.as_slice(), original.as_slice()))
     }
 }
 
 fn original_of(text: &str, scanned: &ScannedText, hit: &Hit) -> String {
-    let raw = &text[hit.start..hit.end];
+    let raw = String::from_utf8_lossy(text.as_bytes().get(hit.start..hit.end).unwrap_or_default());
     match &scanned.shape {
-        Some(shape) if shape.is_inside_text(hit.start, hit.end) => decode_literal(raw),
-        _ => raw.to_string(),
+        Some(shape) if shape.is_inside_text(hit.start, hit.end) => decode_literal(&raw),
+        _ => raw.into_owned(),
     }
 }
 
@@ -93,16 +78,15 @@ fn is_json_number(scanned: &ScannedText, hit: &Hit) -> bool {
     scanned.shape.as_ref().and_then(|shape| shape.scalar_at(hit.start, hit.end)).is_some_and(|scalar| scalar.kind == ScalarKind::Number)
 }
 
-pub fn stand_in(text: &str, scanned: &ScannedText, replaced: &[&Hit], stand_ins: &mut StandIns, form: TagForm) -> String {
-    let pieces: Vec<(usize, usize, Vec<u8>)> = replaced
+pub fn replacements(text: &str, scanned: &ScannedText, replaced: &[&Hit], stand_ins: &mut StandIns, form: TagForm) -> Vec<(usize, usize, Vec<u8>)> {
+    replaced
         .iter()
         .map(|hit| {
             let tag = written(&stand_ins.tag_for(&hit.entity, &original_of(text, scanned, hit)), form);
             let replacement = if is_json_number(scanned, hit) { format!("\"{tag}\"") } else { tag };
             (hit.start, hit.end, replacement.into_bytes())
         })
-        .collect();
-    String::from_utf8(splice::redact(text.as_bytes(), &pieces, REDACTED.as_bytes())).unwrap_or_else(|_| REDACTED.to_string())
+        .collect()
 }
 
 #[cfg(test)]
@@ -125,7 +109,7 @@ mod tests {
         let mut second_turn = StandIns::new(&key);
         let maria = first_turn.tag_for("PERSON", "Maria Lopez");
         assert_eq!(second_turn.tag_for("PERSON", "maria  LOPEZ"), maria);
-        assert!(maria.starts_with("PERSON_") && maria.len() == "PERSON_".len() + SHORTEST_TAG_DIGITS);
+        assert!(maria.starts_with("PERSON_") && maria.len() == "PERSON_".len() + 6);
         assert_ne!(first_turn.tag_for("PERSON", "Ada Okafor"), maria);
         assert_ne!(first_turn.tag_for("LOCATION", "Maria Lopez"), maria);
         let other_key = StandInKey::from_hex("ffeeddccbbaa99887766554433221100").unwrap();
@@ -134,14 +118,13 @@ mod tests {
     }
 
     #[test]
-    fn lengthens_a_tag_that_another_value_already_took() {
+    fn spellings_of_one_value_keep_a_common_start_but_each_its_own_stand_in() {
         let key = key();
         let mut stand_ins = StandIns::new(&key);
-        let tag = stand_ins.tag_for("PERSON", "Maria Lopez");
-        stand_ins.tags_by_value.clear();
-        stand_ins.originals_by_tag[0].1 = "someone else".to_string();
-        let again = stand_ins.tag_for("PERSON", "Maria Lopez");
-        assert!(again.starts_with(&tag) && again.len() == tag.len() + TAG_DIGITS_STEP, "{tag} {again}");
+        let first = stand_ins.tag_for("PERSON", "Maria Lopez");
+        let shouted = stand_ins.tag_for("PERSON", "MARIA LOPEZ");
+        assert!(shouted.starts_with(&first) && shouted.len() == first.len() + 2, "{first} {shouted}");
+        assert_eq!(stand_ins.tag_for("PERSON", "Maria Lopez"), first);
     }
 
     #[test]
@@ -156,11 +139,12 @@ mod tests {
         let mrn_start = text.find("482").unwrap();
         let hits = [hit(name_start, name_end, "PERSON"), hit(mrn_start, mrn_start + 8, "MEDICAL_RECORD_NUMBER")];
         let replaced: Vec<&Hit> = hits.iter().collect();
-        let rewritten = stand_in(text, &scanned, &replaced, &mut stand_ins, TagForm::Bracketed);
+        let pieces = replacements(text, &scanned, &replaced, &mut stand_ins, TagForm::Bracketed);
+        let rewritten = String::from_utf8(splice::redact(text.as_bytes(), &pieces, b"<REDACTED>")).unwrap();
         let parsed = json::parse(&rewritten).unwrap();
-        let person = stand_ins.originals_by_tag()[0].clone();
-        assert_eq!(person.1, "Ada \"A\" Okafor");
-        assert_eq!(parsed.get("name").and_then(|value| value.as_str()), Some(written(&person.0, TagForm::Bracketed).as_str()));
+        let person = stand_ins.tag_for("PERSON", "Ada \"A\" Okafor");
+        assert_eq!(stand_ins.tags_and_originals().count(), 2);
+        assert_eq!(parsed.get("name").and_then(|value| value.as_str()), Some(written(&person, TagForm::Bracketed).as_str()));
         assert!(parsed.get("mrn").and_then(|value| value.as_str()).is_some_and(|mrn| mrn.starts_with("[MEDICAL_RECORD_NUMBER_")));
         assert!(!rewritten.contains("Okafor") && !rewritten.contains("48213977"));
     }

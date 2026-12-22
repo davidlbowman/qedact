@@ -14,7 +14,7 @@ use crate::OpenRouterAdapter;
 
 const CHAT_PATHS: [&str; 2] = ["/api/v1/chat/completions", "/v1/chat/completions"];
 const MODELS_PATHS: [&str; 2] = ["/api/v1/models", "/v1/models"];
-const FORWARDED_HEADERS: [&str; 4] = ["Authorization", "HTTP-Referer", "X-Title", "Accept"];
+const FORWARDED_HEADERS: [&str; 3] = ["Authorization", "X-Title", "Accept"];
 const UNNAMED_APP: &str = "unnamed-app";
 const LONGEST_APP_NAME: usize = 100;
 const JSON: &str = "application/json";
@@ -56,9 +56,19 @@ pub fn calling_app(headers: &Headers) -> String {
     }
     let referer_host = headers.get("HTTP-Referer").map(|referer| {
         let without_scheme = referer.split_once("://").map_or(referer, |(_, rest)| rest);
-        printable(without_scheme.split(['/', '?', '#']).next().unwrap_or(""))
+        printable(without_scheme.split(['/', '?', '#']).next().unwrap_or("").rsplit('@').next().unwrap_or(""))
     });
     referer_host.filter(|host| !host.is_empty()).unwrap_or_else(|| UNNAMED_APP.to_string())
+}
+
+pub fn origin_of(referer: &str) -> Option<String> {
+    let (scheme, rest) = referer.split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let host = authority.rsplit('@').next()?;
+    if !["http", "https"].contains(&scheme) || host.is_empty() {
+        return None;
+    }
+    Some(format!("{scheme}://{host}"))
 }
 
 fn upstream_headers(request: &Request) -> Headers {
@@ -67,6 +77,9 @@ fn upstream_headers(request: &Request) -> Headers {
         if let Some(value) = request.headers.get(name) {
             headers.add(name, value);
         }
+    }
+    if let Some(origin) = request.headers.get("HTTP-Referer").and_then(origin_of) {
+        headers.add("HTTP-Referer", &origin);
     }
     headers.add("Content-Type", JSON);
     headers.add("Accept-Encoding", "identity");

@@ -10,8 +10,8 @@ const USAGE: &str = "promptcheck [--run-id HEX8] [--patients N] [--proxy URL] [-
 
 Sends synthetic chat requests carrying planted PHI through qedact's prompt adapter to mock-llm,
 whole and streamed, in every place a request carries text: user messages, text parts, tool call
-arguments, tool results and the user field. It fails if any planted value reached mock-llm, or if
-the replies came back without the originals put in place of their stand-ins.
+arguments, tool results, the user field, tool descriptions, metadata, predictions and reasoning.
+It fails if any planted value reached mock-llm, or if the replies came back without the originals put in place of their stand-ins.
 The environment can also set RUN_ID, PATIENTS, PROXY_URL and MOCK_URL.
 
 Exit status: 0 nothing leaked and every reply was restored, 1 planted PHI reached mock-llm,
@@ -110,6 +110,19 @@ pub fn conversations(patient: &Patient, streams: bool) -> Vec<Conversation> {
         quoted(&tool_result),
         quoted(&follow_up)
     );
+    let everywhere_else = format!(
+        r#"{{"model":"mock/echo","stream":{streams},"metadata":{{"patient":{}}},"session_id":{},"stop":[{}],"prediction":{{"type":"content","content":{}}},"response_format":{{"type":"json_schema","json_schema":{{"name":"letter","description":{},"schema":{{"type":"object"}}}}}},"tools":[{{"type":"function","function":{{"name":"lookup_patient","description":{},"parameters":{{"type":"object"}}}}}}],"messages":[{{"role":"assistant","content":"Sure.","refusal":{},"reasoning":{},"reasoning_details":[{{"type":"reasoning.text","text":{}}}]}},{{"role":"user","content":{}}}]}}"#,
+        quoted(&format!("Patient {name}")),
+        quoted(&patient.email),
+        quoted(&patient.social_security_number),
+        quoted(&reminder),
+        quoted(&format!("A letter to {name}, MRN {}", patient.medical_record_number)),
+        quoted(&format!("Finds a patient, as {name}, SSN {}", patient.social_security_number)),
+        quoted(&reminder),
+        quoted(&reminder),
+        quoted(&follow_up),
+        quoted(&follow_up)
+    );
     let third = format!(
         r#"{{"model":"mock/echo","stream":{streams},"messages":[{{"role":"user","content":{}}},{{"role":"assistant","content":"Sure."}},{{"role":"user","content":{}}}]}}"#,
         quoted(TEXT_THAT_MUST_ARRIVE_INTACT[2]),
@@ -117,7 +130,8 @@ pub fn conversations(patient: &Patient, streams: bool) -> Vec<Conversation> {
     );
     vec![
         Conversation { body: first, last_user_text: reminder, streams },
-        Conversation { body: second, last_user_text: follow_up, streams },
+        Conversation { body: second, last_user_text: follow_up.clone(), streams },
+        Conversation { body: everywhere_else, last_user_text: follow_up.clone(), streams },
         Conversation { body: third, last_user_text: pasted_log, streams },
     ]
 }

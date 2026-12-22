@@ -7,13 +7,6 @@ pub fn member_mut<'a>(value: &'a mut Value, key: &str) -> Option<&'a mut Value> 
     }
 }
 
-pub fn text_member_mut<'a>(value: &'a mut Value, key: &str) -> Option<&'a mut String> {
-    match member_mut(value, key) {
-        Some(Value::String(text)) => Some(text),
-        _ => None,
-    }
-}
-
 pub fn index_of(value: &Value) -> u64 {
     value.get("index").and_then(Value::as_u64).unwrap_or(0)
 }
