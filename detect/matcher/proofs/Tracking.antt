@@ -1,0 +1,168 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, leb, length, ltb, refl, true, ℕ, ◌%◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌,
+    ◌≢◌, ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_end, at_front
+from Rattle.matcher.specs use
+    Alike, Carries, Describes, Finishes, Fits, Follows, HasStarts, IsOnTrack, IsReady, IsSorted, Leads, Matches, Member, NeverEnds, Scans, arrived,
+    character_at, character_before, scans_on, signature, starting_state, surely, Starts
+from Rattle.matcher.types use
+    dfa-CharAfter as CharAfter, dfa-CharBefore as CharBefore, dfa-Dfa as Dfa, dfa-State as State, program-Program as Program
+use Rattle.matcher.types as types
+from Rattle.matcher.crate.proofs.Decoding use decoded, size-is
+from Rattle.matcher.crate.proofs.Searching use finishes, scans-further
+from native.List use elements, get_elem?, get_elem?-eq-get_or, get_or, lengths
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub scans-through : (text : List ℕ) (at from character size : ℕ) → Scans text at from → character_at text at ≡ Some (character, size)
+    → Scans text (at + size) from
+scans-through text at _ character size arrived is = scans_on at character size is arrived
+scans-through text at _ character size (scans_on from seen width seen-is more) is =
+  scans_on from seen width seen-is (scans-through text at (from + width) character size more is)
+
+pub described-inside : (text : List ℕ) (at : ℕ) (before : CharBefore) → Describes text at before → at ≤ length text
+described-inside text at before (inl first) = omega first.0
+described-inside text at before (inr later) = let is = later.2 in grind only is
+
+pub starts-on-track : (program : Program) (text : List ℕ) (start : ℕ) (states : List State) (before : CharBefore) → HasStarts states
+    → Describes text start before → IsOnTrack program text start start start states (starting_state before)
+starts-on-track program text start states before starts describes =
+  (record { waiting = []; before = before; }, starts before, describes, arrived, λ begin end scans matches. (scans, inr scans))
+
+pub stays-on-track : (program : Program) (text : List ℕ) (start earliest_start earliest_start_now at state transition character size : ℕ)
+    (states states-now : List State) (reading : CharAfter) → character_at text at ≡ Some (character, size)
+    → Follows program text at reading (Some (character, size))
+    → ((here : State) → get_elem? states state ≡ Some here → Leads program states-now here reading transition)
+    → transition % 2 ≢ 1 → ((transition / 2 % 2 ≡ 1) × (earliest_start_now ≡ at + size)) ⊎ (earliest_start_now ≡ earliest_start)
+    → IsOnTrack program text start earliest_start at states state
+    → IsOnTrack program text start earliest_start_now (at + size) states-now (transition / 4)
+stays-on-track program text start earliest_start earliest_start_now at state transition character size states states-now reading is follows
+    leads unmatched earliest (here, at_state, describes, scanned, starts) =
+  let leading = leads here at_state in
+  let next = leading.carries text at character size describes is follows in
+  let unflagged : eqb (transition % 2) 1 ≡ false = grind only unmatched in
+  let further : (begin end : ℕ) → Matches surely program text begin end → Scans text begin start
+          → ((index : ℕ) × Member index leading.target.waiting × Finishes program text end index (at + size)) ⊎ Scans text begin (at + size) =
+    λ begin end matches scans. elim (starts begin end scans matches).1 [
+      | inl live ↦ inl (goes end live.0 next.1 unflagged (inr live.1) live.2)
+      | inr later ↦ elim (scans-further text begin at later) [
+          | inl same ↦ inl (goes end 0 next.1 unflagged (inl refl) (subst (Finishes program text end 0) same (finishes program text begin end matches)))
+          | inr more ↦ let sizes : more.1 ≡ size = grind only (is, more.2) in inr (subst (λ it. Scans text begin (at + it)) sizes more.3)
+        ]
+    ] in
+  ( leading.target, leading.at_target, next.0
+  , elim earliest [
+      | inl restarted ↦ rw restarted.1 arrived
+      | inr kept ↦ rw kept (scans-through text at earliest_start character size scanned is)
+    ]
+  , λ begin end scans matches.
+      let on = further begin end matches scans in
+      ( elim earliest [
+          | inl restarted ↦ elim on [
+              | inl live ↦ absurd (nothing live.0 leading.target.waiting (leading.idle restarted.0) live.1)
+              | inr later ↦ rw restarted.1 later
+            ]
+          | inr kept ↦ rw kept (starts begin end scans matches).0
+        ]
+      , on ) )
+  where
+    nothing : (index : ℕ) (waiting : List ℕ) → waiting ≡ [] → Member index waiting → ⊥
+    nothing index waiting empty found = grind (at_bound waiting found.0 found.1, empty)
+
+    goes : (end index : ℕ) {before after : List ℕ} {matched : Bool}
+        → Carries program text at before (Some (character, size)) matched after → matched ≡ false → Starts before index
+        → Finishes program text end index at
+        → (next : ℕ) × Member next after × Finishes program text end next (at + size)
+    goes end index carries lost begins more = elim (carries end index begins more) [
+      | inl won ↦ absurd (grind only (won, lost))
+      | inr on ↦
+          let sizes : on.2 ≡ size = grind only on.3 in
+          (on.0, on.4, subst (λ it. Finishes program text end on.0 (at + it)) sizes on.5)
+    ]
+
+pub nothing-left : (program : Program) (text : List ℕ) (start earliest_start at state : ℕ) (states : List State)
+    → length text ≤ at → ((here : State) → get_elem? states state ≡ Some here → NeverEnds program here)
+    → IsOnTrack program text start earliest_start at states state → (begin end : ℕ) → Scans text begin start
+    → Matches surely program text begin end → ⊥
+nothing-left program text start earliest_start at state states over never (here, at_state, describes, scanned, starts) begin end scans matches =
+  let last : at ≡ length text = let inside = described-inside text at here.before describes in omega in
+  let ends = never here at_state text at describes last end in
+  elim (starts begin end scans matches).1 [
+    | inl live ↦ ends live.0 (inr live.1) live.2
+    | inr later ↦ elim (scans-further text begin at later) [
+        | inl same ↦ ends 0 (inl refl) (subst (Finishes program text end 0) same (finishes program text begin end matches))
+        | inr more ↦ let inside = (decoded text at more.0 more.1 more.2).0 in absurd omega
+      ]
+  ]
+
+pub is-first-byte : (text : List ℕ) (at byte : ℕ) → get_elem? text at ≡ Some byte → get_or text at 0 ≡ byte
+is-first-byte text at byte is = grind only (is, get_elem?-eq-get_or text 0 (at_bound text at is))
+
+pub sorts-one : (program : Program) (signatures signatures-now : List (List Bool)) (representatives representatives-now classes classes-now : List ℕ)
+    (byte class : ℕ) → byte < 128
+    → ((class ≡ length signatures) × (signatures-now ≡ signatures ++ [ signature program byte ]) × (representatives-now ≡ representatives ++ [ byte ]))
+      ⊎ ((get_elem? signatures class ≡ Some (signature program byte)) × (signatures-now ≡ signatures) × (representatives-now ≡ representatives))
+    → classes-now ≡ classes ++ [ class ] → IsSorted program signatures representatives classes byte
+    → IsSorted program signatures-now representatives-now classes-now (byte + 1)
+sorts-one program signatures signatures-now representatives representatives-now classes classes-now byte class small known classes-are sorted =
+  ( elim known [
+      | inl new ↦ grind (sorted.0, new.1, new.2, lengths)
+      | inr old ↦ rw (old.1, old.2) sorted.0
+    ]
+  , grind (sorted.1, classes-are, lengths)
+  , λ at seen found. elim known [
+      | inl new ↦ elim (cases at) [
+          | inl before ↦
+              let old = sorted.2 at seen (sym (at_front signatures [ _ ] at before) ∙ (rw new.1 at found)) in
+              ( old.0
+              , rw new.2 (at_front representatives [ _ ] at (at_bound representatives at old.1) ∙ old.1), old.2, old.3 )
+          | inr (inl last) ↦
+              ( byte
+              , rw (new.2, last, sym sorted.0) (at_end representatives byte)
+              , small
+              , grind only (rw (new.1, last) at found, at_end signatures (signature program byte)) )
+          | inr (inr beyond) ↦ absurd (grind (at_bound signatures-now at found, new.1, beyond, lengths))
+        ]
+      | inr old ↦ rw old.2 (sorted.2 at seen (rw old.1 at found))
+    ]
+  , λ other below.
+      rw classes-are
+        (elim (place other below) [
+          | inl before ↦
+              let old = sorted.3 other before in
+              (old.0, at_front classes [ _ ] other (at_bound classes other old.1) ∙ old.1, kept old.0 (signature program other) old.2)
+          | inr same ↦
+              ( class, rw (same, sym sorted.1) (at_end classes class)
+              , rw same (elim known [
+                  | inl new ↦ rw (new.0, new.1) (at_end signatures (signature program byte))
+                  | inr old ↦ rw old.1 old.0
+                ]) )
+        ]) )
+  where
+    cases : (at : ℕ) → (at < length signatures) ⊎ (at ≡ length signatures) ⊎ (length signatures < at)
+    cases at = omega
+
+    place : (other : ℕ) → other < byte + 1 → (other < byte) ⊎ (other ≡ byte)
+    place other below = omega
+
+    kept : (at : ℕ) (seen : List Bool) → get_elem? signatures at ≡ Some seen → get_elem? signatures-now at ≡ Some seen
+    kept at seen found = elim known [
+      | inl new ↦ rw new.1 (at_front signatures [ _ ] at (at_bound signatures at found) ∙ found)
+      | inr old ↦ rw old.1 found
+    ]
+
+pub starts-fit : (program : Program) (dfa : Dfa) (signatures : List (List Bool)) → length signatures ≤ 128
+    → IsSorted program signatures dfa.byte_class_representatives dfa.byte_classes 128 → dfa.transitions ≡ [] → dfa.matches_at_text_end ≡ []
+    → Fits program dfa
+starts-fit program dfa signatures few sorted transitions endings = record {
+  few = omega (few, sorted.0);
+  classes = λ byte small.
+    let class = sorted.3 byte small in
+    let known = sorted.2 class.0 (signature program byte) class.2 in
+    (class.0, known.0, class.1, known.1, known.2, sym known.3);
+  known = λ slot transition found is-known. absurd (none dfa.transitions transitions slot transition found);
+  endings = λ state found. absurd (none dfa.matches_at_text_end endings state _ found);
+}
+  where
+    none : {A : Type 0} (values : List A) → values ≡ [] → (index : ℕ) (value : A) → get_elem? values index ≡ Some value → ⊥
+    none values empty index value found = grind (at_bound values index found, empty)

@@ -1,6 +1,13 @@
 use crate::class::is_word;
 use crate::program::{Assertion, Program};
 
+#[inline]
+fn is_continuation(byte: u8) -> bool
+    ensures { result ≡ specs.is_continuation byte }
+{
+    0x80 <= byte && byte <= 0xBF
+}
+
 fn continued(code: u32, byte: u8) -> u32
     requires { code < 0x8000 }
     ensures { result ≡ specs.continued code byte }
@@ -29,22 +36,27 @@ pub(crate) fn char_at(text: &[u8], at: usize) -> Option<(char, usize)>
     if lead_byte < 0x80 {
         return Some((lead_byte as char, 1));
     }
+    if lead_byte < 0xC2 || 0xF4 < lead_byte {
+        return None;
+    }
     let left = text.len() - at;
     let lead = lead_byte as u32;
     if lead_byte < 0xE0 {
-        if left < 2 {
+        if left < 2 || !is_continuation(text[at + 1]) {
             return None;
         }
         let code = continued(lead % 32, text[at + 1]);
         Some((character_or_replacement(code), 2))
     } else if lead_byte < 0xF0 {
-        if left < 3 {
+        if left < 3 || !is_continuation(text[at + 1]) || !is_continuation(text[at + 2]) || lead_byte == 0xE0 && text[at + 1] < 0xA0 {
             return None;
         }
         let code = continued(continued(lead % 16, text[at + 1]), text[at + 2]);
         Some((character_or_replacement(code), 3))
     } else {
-        if left < 4 {
+        if left < 4 || !is_continuation(text[at + 1]) || !is_continuation(text[at + 2]) || !is_continuation(text[at + 3])
+            || lead_byte == 0xF0 && text[at + 1] < 0x90
+        {
             return None;
         }
         let code = continued(continued(continued(lead % 8, text[at + 1]), text[at + 2]), text[at + 3]);
@@ -58,7 +70,7 @@ fn first_byte_from(text: &[u8], last: usize) -> usize
     let mut start = last;
     let mut steps_left: usize = 3;
     while steps_left > 0 {
-        if start == 0 || start >= text.len() || text[start] < 0x80 || 0xBF < text[start] {
+        if start == 0 || start >= text.len() || !is_continuation(text[start]) {
             return start;
         }
         start -= 1;
@@ -75,10 +87,11 @@ pub(crate) fn char_before(text: &[u8], at: usize) -> Option<(char, usize)>
         return None;
     }
     let start = first_byte_from(text, at - 1);
-    match char_at(text, start) {
-        Some((character, _)) => Some((character, at - start)),
-        None => None,
+    let (character, size) = char_at(text, start)?;
+    if size != at - start {
+        return None;
     }
+    Some((character, size))
 }
 
 fn is_newline_at(text: &[u8], at: usize) -> bool

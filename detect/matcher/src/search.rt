@@ -1,7 +1,9 @@
 use crate::dfa::{Dfa, Found};
 use crate::pike::{self, Cache, Search, UNSET};
 use crate::program::Compiled;
-use crate::text::next_char_boundary;
+use crate::text::char_at;
+
+ghost { from native.List use get_elem? };
 
 #[derive(Clone, Copy)]
 pub struct FindOptions {
@@ -12,7 +14,16 @@ pub struct FindOptions {
 }
 
 pub fn find(compiled: &Compiled, text: &[u8], options: FindOptions, dfa: &mut Option<Dfa>, cache: &mut Cache, slots: &mut [usize]) -> bool
-    ensures { length slots.new ≡ length slots.old }
+    ensures keeps_length { length slots.new ≡ length slots.old }
+    ensures keeps_table { specs.MaybeReady compiled.now.main dfa.old → specs.MaybeReady compiled.now.main dfa.new }
+    ensures finds_real_matches {
+        options.any_match_will_do ≡ false → result ≡ true →
+          specs.IsReal compiled.now.main text.now options.start options.forbid_empty_match_at slots.new
+    }
+    ensures misses_nothing {
+        result ≡ false →
+          specs.EveryStart compiled.now.main text.now options.start options.forbid_empty_match_at dfa.old slots.old (λ _. ⊥)
+    }
 {
     let program = &compiled.main;
     let mut from = options.start;
@@ -52,17 +63,26 @@ pub fn find(compiled: &Compiled, text: &[u8], options: FindOptions, dfa: &mut Op
             return true;
         }
         text_is_new_to_cache = false;
-        if last_start >= text.len() {
-            return false;
-        }
-        match next_char_boundary(text, last_start + 1) {
-            Some(next) => from = next,
+        prove! {
+            specs.EveryStart compiled.now.main text.now options.start options.forbid_empty_match_at args.dfa.old args.slots.old
+              (specs.IsPast text.now last_start)
+        };
+        match char_at(text, last_start) {
+            Some((_, size)) => from = last_start + size,
             None => return false,
         }
     }
 }
 
-pub fn successive_matches(compiled: &Compiled, text: &[u8], slot_count: usize, dfa: &mut Option<Dfa>, cache: &mut Cache) -> Vec<Vec<usize>> {
+pub fn successive_matches(compiled: &Compiled, text: &[u8], slot_count: usize, dfa: &mut Option<Dfa>, cache: &mut Cache) -> Vec<Vec<usize>>
+    ensures finds_real_matches {
+        (index : ℕ) (slots : _) → get_elem? result index ≡ Some slots → specs.IsReal compiled.now.main text.now 0 None slots
+    }
+    ensures misses_nothing {
+        result ≡ [] → 2 ≤ slot_count → specs.MaybeReady compiled.now.main dfa.old → specs.IsHonest compiled.now.main text.now →
+          (start end : ℕ) → specs.Scans text.now start 0 → specs.Matches specs.surely compiled.now.main text.now start end → ⊥
+    }
+{
     let mut matches = Vec::new();
     let mut start = 0;
     let mut forbid_empty_match_at = None;

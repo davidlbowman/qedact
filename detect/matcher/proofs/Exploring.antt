@@ -1,0 +1,168 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, length, not, refl, true, ℕ, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌,
+    ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.matcher.specs use
+    Alike, Carries, Describes, Explored, Finishes, Follows, GoesOn, IsClosedIn, Member, ReachedIn, Reads, Starts, character_after,
+    character_at, surely
+from Rattle.matcher.types use
+    dfa-CharAfter as CharAfter, dfa-CharBefore as CharBefore, program-Instruction as Instruction, program-Program as Program
+use Rattle.matcher.types as types
+from Rattle.matcher.crate.proofs.Searching use has-instruction, stops
+from Rattle.matcher.crate.proofs.ThreadSets use member-kept, member-last, member-split
+from Rattle.matcher.crate.proofs.Transfers use reads-alike
+from native.List use get_elem?
+from std.List use Permᴰ
+use std.List.Permᴰ
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub still-member : {A : Type 0} (before after : List A) → Permᴰ before after → (value : A) → Member value before → Member value after
+still-member _ _ Permᴰ.nil value found = found
+still-member _ _ (Permᴰ.cons {b} {l₁} {l₂} same rest) value (zero, found) = (0, cc)
+still-member _ _ (Permᴰ.cons {b} {l₁} {l₂} same rest) value (suc index, found) =
+  let later = still-member l₁ l₂ rest value (index, found) in (suc later.0, later.1)
+still-member _ _ (Permᴰ.swap first second) value (zero, found) = (1, cc)
+still-member _ _ (Permᴰ.swap first second) value (suc zero, found) = (0, cc)
+still-member _ _ (Permᴰ.swap first second) value (suc (suc index), found) = (suc (suc index), found)
+still-member _ _ (Permᴰ.trans {l₁} {l₂} {l₃} one two) value found = still-member l₂ l₃ two value (still-member l₁ l₂ one value found)
+
+pub member-of-rest : {A : Type 0} (first value : A) (rest : List A) → Member value (first ∷ rest) → (value ≡ first) ⊎ Member value rest
+member-of-rest first value rest (zero, found) = inl (grind only found)
+member-of-rest first value rest (suc index, found) = inr (index, found)
+
+mod _ (program : Program) (before : CharBefore) (after : CharAfter) (roots members : List ℕ) where
+
+  still-reached : (pending rest : List ℕ) (index : ℕ) → pending ≡ rest ++ [ index ]
+      → Member index members ⊎ (length program.instructions ≤ index) → (next : ℕ)
+      → ReachedIn program members (λ it. Member it pending) next → ReachedIn program members (λ it. Member it rest) next
+  still-reached pending rest index split known next (inl found) = inl found
+  still-reached pending rest index split known next (inr (inr beyond)) = inr (inr beyond)
+  still-reached pending rest index split known next (inr (inl waits)) =
+    elim (member-split rest index next (rw split at waits)) [
+      | inl left ↦ inr (inl left)
+      | inr same ↦ elim known [
+          | inl found ↦ inl (subst (λ it. Member it members) (sym same) found)
+          | inr beyond ↦ inr (inr (subst (λ it. length program.instructions ≤ it) (sym same) beyond))
+        ]
+    ]
+
+  pub drops-one : (pending rest : List ℕ) (index : ℕ) (matched : Bool) (waiting : List ℕ) → pending ≡ rest ++ [ index ]
+      → Member index members ⊎ (length program.instructions ≤ index)
+      → Explored program before after roots members pending matched waiting → Explored program before after roots members rest matched waiting
+  drops-one pending rest index matched waiting split known so_far = record {
+    closed = λ text at read describes is follows from next instruction member at_from goes.
+      still-reached pending rest index split known next (so_far.closed text at read describes is follows from next instruction member at_from goes);
+    rooted = λ root found. still-reached pending rest index split known root (so_far.rooted root found);
+    matches = so_far.matches;
+    reading = so_far.reading;
+  }
+
+  newly-reached : (pending rest more : List ℕ) (index : ℕ) → pending ≡ rest ++ [ index ]
+      → ((other : ℕ) → Member other rest → Member other more) → (next : ℕ)
+      → ReachedIn program members (λ it. Member it pending) next → ReachedIn program (members ++ [ index ]) (λ it. Member it more) next
+  newly-reached pending rest more index split keeps next (inl found) = inl (member-kept members [ index ] next found)
+  newly-reached pending rest more index split keeps next (inr (inr beyond)) = inr (inr beyond)
+  newly-reached pending rest more index split keeps next (inr (inl waits)) =
+    elim (member-split rest index next (rw split at waits)) [
+      | inl left ↦ inr (inl (keeps next left))
+      | inr same ↦ inl (subst (λ it. Member it (members ++ [ index ])) (sym same) (member-last members index))
+    ]
+
+  pub adds-one : (pending rest more : List ℕ) (index : ℕ) (instruction : Instruction) (matched matched-now : Bool) (waiting waiting-now : List ℕ)
+      → pending ≡ rest ++ [ index ] → get_elem? program.instructions index ≡ Some instruction
+      → ((other : ℕ) → Member other rest → Member other more)
+      → ((text : List ℕ) (at next : ℕ) (read : Option (ℕ × ℕ)) → Describes text at before → character_at text at ≡ read
+        → Follows program text at after read → GoesOn surely program text instruction index at next → Member next more)
+      → (matched ≡ true → matched-now ≡ true) → (instruction ≡ types.program-Instruction.Match → matched-now ≡ true)
+      → ((other : ℕ) → Member other waiting → Member other waiting-now)
+      → ((character : ℕ) → character_after after ≡ Some character → Reads surely program instruction character → Member (index + 1) waiting-now)
+      → Explored program before after roots members pending matched waiting
+      → Explored program before after roots (members ++ [ index ]) more matched-now waiting-now
+  adds-one pending rest more index instruction matched matched-now waiting waiting-now split at_index keeps onward stays wins grows reads so_far = record {
+    closed = λ text at read describes is follows from next other member at_from goes.
+      elim (member-split members index from member) [
+        | inl old ↦ newly-reached pending rest more index split keeps next
+            (so_far.closed text at read describes is follows from next other old at_from goes)
+        | inr same ↦
+            let instructions : other ≡ instruction = instruction-is from other same at_from in
+            inr (inl (onward text at next read describes is follows
+              (subst (λ it. GoesOn surely program text it index at next) instructions
+                (subst (λ it. GoesOn surely program text other it at next) same goes))))
+      ];
+    rooted = λ root found. newly-reached pending rest more index split keeps root (so_far.rooted root found);
+    matches = λ from member at_from. elim (member-split members index from member) [
+      | inl old ↦ stays (so_far.matches from old at_from)
+      | inr same ↦ wins (sym (instruction-is from types.program-Instruction.Match same at_from))
+    ];
+    reading = λ from character other member at_from is allowed. elim (member-split members index from member) [
+      | inl old ↦ grows (from + 1) (so_far.reading from character other old at_from is allowed)
+      | inr same ↦
+          subst (λ it. Member (it + 1) waiting-now) (sym same)
+            (reads character is (subst (λ it. Reads surely program it character) (instruction-is from other same at_from) allowed))
+    ];
+  }
+    where
+      instruction-is : (from : ℕ) (other : Instruction) → from ≡ index → get_elem? program.instructions from ≡ Some other → other ≡ instruction
+      instruction-is from other same at_from = grind only (same, at_from, at_index)
+
+  pub carried : (from : List ℕ) (matched : Bool) (waiting waiting-now : List ℕ) → roots ≡ 0 ∷ from
+      → ((other : ℕ) → Member other waiting → Member other waiting-now)
+      → Explored program before after roots members [] matched waiting → (text : List ℕ) (at : ℕ) (read : Option (ℕ × ℕ))
+      → Describes text at before → character_at text at ≡ read → Follows program text at after read
+      → Carries program text at from read matched waiting-now
+  carried from matched waiting waiting-now roots-are keeps so_far text at read describes is follows end index starts more =
+    elim (stops program text members end index at closed (inside (so_far.rooted index (rooted starts))) more) [
+      | inl stopped ↦ inl (so_far.matches stopped.0 stopped.1 stopped.2)
+      | inr (from-index, character, size, instruction, member, at_index, decodes, allowed, further) ↦
+          inr
+            ( from-index + 1, character, size, sym is ∙ decodes
+            , keeps (from-index + 1) (taken after refl read character size (sym is ∙ decodes) follows from-index instruction member at_index allowed)
+            , further )
+    ]
+    where
+      nothing : (next : ℕ) → Member next [] → ⊥
+      nothing next found = grind (at_bound [] found.0 found.1)
+
+      narrowed : (next : ℕ) → ReachedIn program members (λ it. Member it []) next → ReachedIn program members (λ _. ⊥) next
+      narrowed next (inl found) = inl found
+      narrowed next (inr (inl waits)) = absurd (nothing next waits)
+      narrowed next (inr (inr beyond)) = inr (inr beyond)
+
+      closed : IsClosedIn program text at members (λ _. ⊥)
+      closed one next instruction member at_one goes =
+        narrowed next (so_far.closed text at read describes is follows one next instruction member at_one goes)
+
+      rooted : Starts from index → Member index roots
+      rooted (inl zero-is) = rw (roots-are, zero-is) (0, refl)
+      rooted (inr found) = rw roots-are (suc found.0, found.1)
+
+      inside : ReachedIn program members (λ it. Member it []) index → Member index members
+      inside (inl found) = found
+      inside (inr (inl waits)) = absurd (nothing index waits)
+      inside (inr (inr beyond)) = let below = has-instruction program text end index at more in absurd omega
+
+      seen-as : (representative character : ℕ) → Alike program representative character → character_after after ≡ Some representative
+          → (one : ℕ) (instruction : Instruction) → Member one members → get_elem? program.instructions one ≡ Some instruction
+          → Reads surely program instruction character → Member (one + 1) waiting
+      seen-as representative character alike is-after one instruction member at_one allowed =
+        so_far.reading one representative instruction member at_one is-after
+          (reads-alike program text at one representative character instruction alike at_one allowed)
+
+      taken : (following : CharAfter) → after ≡ following → (reading : Option (ℕ × ℕ)) (character size : ℕ) → reading ≡ Some (character, size)
+          → Follows program text at following reading → (one : ℕ) (instruction : Instruction) → Member one members
+          → get_elem? program.instructions one ≡ Some instruction → Reads surely program instruction character → Member (one + 1) waiting
+      taken (types.dfa-CharAfter.Char representative) following-is (Some seen) character size reads-it follows-it one instruction member at_one allowed =
+        let same : seen.0 ≡ character = grind only reads-it in
+        seen-as representative character (subst (λ it. Alike program representative it) same follows-it.0) (ap character_after following-is)
+          one instruction member at_one allowed
+      taken types.dfa-CharAfter.FinalNewline following-is (Some seen) character size reads-it follows-it one instruction member at_one allowed =
+        let same : 10 ≡ character = grind only (reads-it, follows-it.0) in
+        seen-as 10 character (inl same) (ap character_after following-is) one instruction member at_one allowed
+      taken types.dfa-CharAfter.TextEnd following-is None character size reads-it follows-it one instruction member at_one allowed =
+        absurd (grind only reads-it)
+      taken (types.dfa-CharAfter.Char representative) following-is None character size reads-it follows-it one instruction member at_one allowed =
+        absurd follows-it
+      taken types.dfa-CharAfter.FinalNewline following-is None character size reads-it follows-it one instruction member at_one allowed = absurd follows-it
+      taken types.dfa-CharAfter.TextEnd following-is (Some seen) character size reads-it follows-it one instruction member at_one allowed =
+        absurd follows-it

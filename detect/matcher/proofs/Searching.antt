@@ -4,8 +4,8 @@ from RattleGenerated.Prelude use
     ◌≤◌, ◌⊎◌
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Rattle.matcher.specs use
-    Finishes, GoesOn, HasRoomFor, HasTaken, Hopes, IsClosed, IsHonest, IsLive, IsWanted, Matches, MayStart, MayStartWith, Member, NextIsClosed, NextRuns, Progresses,
-    Reached, Reads, Run, Scans, StartedHopes, StartedRun, ThreadsRun, arrived, begins, character_at, ends, goes, goes_on, possibly, reads,
+    Finishes, GoesOn, HasRoomFor, HasTaken, Hopes, IsClosed, IsClosedIn, IsHonest, IsLive, IsWanted, Matches, MayStart, MayStartWith, Member, NextIsClosed, NextRuns, Progresses,
+    Reached, ReachedIn, Reads, Run, Scans, StartedHopes, StartedRun, ThreadsRun, arrived, begins, character_at, ends, goes, goes_on, possibly, reads,
     scans_on, surely, takes
 from Rattle.matcher.types use
     pike-Search as Search, pike-Threads as Threads, program-Instruction as Instruction, program-Program as Program
@@ -114,8 +114,6 @@ mod _ (program : Program) (text : List ℕ) where
       grown other (inr (inl never)) = absurd never
       grown other (inr (inr beyond)) = inr (inr beyond)
 
-  -- What is left of a run, from its end to its start.
-
   finishes-back : (start end index at : ℕ) → Run surely program text start index at → Finishes program text end index at
       → Finishes program text end 0 start
   finishes-back start end _ _ begins more = more
@@ -133,27 +131,27 @@ mod _ (program : Program) (text : List ℕ) where
   has-instruction end _ _ (takes index at character size instruction is decodes allowed more) =
     at_bound program.instructions index is
 
-  abbrev pub Stops : Threads → ℕ → ℕ → Type 0
-  Stops threads at end =
-    ((index : ℕ) × Member index threads.instructions.members
+  abbrev pub Stops : List ℕ → ℕ → ℕ → Type 0
+  Stops members at end =
+    ((index : ℕ) × Member index members
       × (get_elem? program.instructions index ≡ Some types.program-Instruction.Match) × (end ≡ at))
-    ⊎ ((index : ℕ) × (character : ℕ) × (size : ℕ) × (instruction : Instruction) × Member index threads.instructions.members
+    ⊎ ((index : ℕ) × (character : ℕ) × (size : ℕ) × (instruction : Instruction) × Member index members
       × (get_elem? program.instructions index ≡ Some instruction) × (character_at text at ≡ Some (character, size))
       × Reads surely program instruction character × Finishes program text end (index + 1) (at + size))
 
-  pub stops : (threads : Threads) (end index at : ℕ) → IsClosed program text at threads (λ _. ⊥)
-      → Member index threads.instructions.members → Finishes program text end index at → Stops threads at end
-  stops threads end _ _ closed member (ends index is) = inl (index, member, is, refl)
-  stops threads end _ _ closed member (goes index at next instruction is allowed more) =
-      onward (closed index next instruction member is allowed) (λ found. stops threads end next at closed found more)
+  pub stops : (members : List ℕ) (end index at : ℕ) → IsClosedIn program text at members (λ _. ⊥)
+      → Member index members → Finishes program text end index at → Stops members at end
+  stops members end _ _ closed member (ends index is) = inl (index, member, is, refl)
+  stops members end _ _ closed member (goes index at next instruction is allowed more) =
+      onward (closed index next instruction member is allowed) (λ found. stops members end next at closed found more)
         (has-instruction end next at more)
     where
-      onward : Reached program threads (λ _. ⊥) next → (Member next threads.instructions.members → Stops threads at end)
-          → next < length program.instructions → Stops threads at end
+      onward : ReachedIn program members (λ _. ⊥) next → (Member next members → Stops members at end)
+          → next < length program.instructions → Stops members at end
       onward (inl found) further inside = further found
       onward (inr (inl never)) further inside = absurd never
       onward (inr (inr beyond)) further inside = absurd omega
-  stops threads end _ _ closed member (takes index at character size instruction is decodes allowed more) =
+  stops members end _ _ closed member (takes index at character size instruction is decodes allowed more) =
     inr (index, character, size, instruction, member, is, decodes, allowed, more)
 
   pub begins-sound : (search : Search) (at : ℕ) (before after : Threads) → Progresses program text at at 0 before [] after [] None
@@ -256,7 +254,7 @@ mod _ (program : Program) (text : List ℕ) where
 
     pub text-is-over : step ≡ None → StartedHopes search program text None current
     text-is-over none honest start end wanted matches = elim (hopes.1 honest start end wanted matches) [
-      | inl live ↦ elim (stops current end live.0 at hopes.0 live.1 live.2) [
+      | inl live ↦ elim (stops current.instructions.members end live.0 at hopes.0 live.1 live.2) [
           | inl stopped ↦ refused start end stopped.0 wanted stopped.1 stopped.2 stopped.3
           | inr more ↦ absurd (grind only (none, decodes, more.6))
         ]
@@ -271,7 +269,7 @@ mod _ (program : Program) (text : List ℕ) where
     moves-on read is closed =
       ( rw is at closed
       , λ honest start end wanted matches. elim (hopes.1 honest start end wanted matches) [
-          | inl live ↦ elim (stops current end live.0 at hopes.0 live.1 live.2) [
+          | inl live ↦ elim (stops current.instructions.members end live.0 at hopes.0 live.1 live.2) [
               | inl stopped ↦ absurd (refused start end stopped.0 wanted stopped.1 stopped.2 stopped.3)
               | inr more ↦ inl (lives start end more)
             ]

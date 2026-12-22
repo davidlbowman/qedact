@@ -6,6 +6,8 @@ from Rattle.core.specs.Text.Char use is_ascii_alphanumeric, is_ascii_digit, is_w
 from Rattle.matcher.types use
     class-CharacterClass as CharacterClass, program-Assertion as Assertion, program-Instruction as Instruction,
     pike-Frame as Frame, pike-Search as Search, pike-Threads as Threads, program-Program as Program, thread_set-ThreadSet as ThreadSet
+from Rattle.matcher.types use
+    dfa-CharAfter as CharAfter, dfa-CharBefore as CharBefore, dfa-Dfa as Dfa, dfa-State as State
 use Rattle.matcher.types as types
 from native.List use get_elem?, get_or, set
 
@@ -45,34 +47,44 @@ character_or_replacement code = cond (is_within 0xD800 0xDFFF code || leb 0x1100
 abbrev pub continued : ℕ → ℕ → ℕ
 continued code byte = code * 64 + byte % 64
 
+abbrev pub is_continuation : ℕ → Bool
+is_continuation byte = is_within 0x80 0xBF byte
+
 abbrev pub decode_long : ℕ → ℕ → ℕ → ℕ → ℕ → Option (ℕ × ℕ)
 decode_long lead left second third fourth =
   cond (ltb lead 0xE0)
-    (cond (ltb left 2) None (Some (character_or_replacement (continued (lead % 32) second), 2)))
+    (cond (ltb left 2 || not (is_continuation second)) None
+      (Some (character_or_replacement (continued (lead % 32) second), 2)))
     (cond (ltb lead 0xF0)
-      (cond (ltb left 3) None (Some (character_or_replacement (continued (continued (lead % 16) second) third), 3)))
-      (cond (ltb left 4) None (Some (character_or_replacement (continued (continued (continued (lead % 8) second) third) fourth), 4))))
+      (cond (ltb left 3 || (not (is_continuation second) || (not (is_continuation third) || (eqb lead 0xE0 && ltb second 0xA0)))) None
+        (Some (character_or_replacement (continued (continued (lead % 16) second) third), 3)))
+      (cond (ltb left 4 || (not (is_continuation second) || (not (is_continuation third) || (not (is_continuation fourth) || (eqb lead 0xF0 && ltb second 0x90))))) None
+        (Some (character_or_replacement (continued (continued (continued (lead % 8) second) third) fourth), 4))))
 
 abbrev pub character_at : List ℕ → ℕ → Option (ℕ × ℕ)
 character_at text at =
   cond (leb (length text) at) None
     (cond (ltb (get_or text at 0) 0x80) (Some (get_or text at 0, 1))
-      (decode_long (get_or text at 0) (length text - at) (get_or text (at + 1) 0) (get_or text (at + 2) 0) (get_or text (at + 3) 0)))
+      (cond (ltb (get_or text at 0) 0xC2 || ltb 0xF4 (get_or text at 0)) None
+        (decode_long (get_or text at 0) (length text - at) (get_or text (at + 1) 0) (get_or text (at + 2) 0) (get_or text (at + 3) 0))))
 
 abbrev pub first_byte_from : ℕ → List ℕ → ℕ → ℕ
 first_byte_from zero text start = start
 first_byte_from (suc steps) text start =
-  cond (ltb 0 start && is_within 0x80 0xBF (get_or text start 0)) (first_byte_from steps text (start - 1)) start
+  cond (ltb 0 start && is_continuation (get_or text start 0)) (first_byte_from steps text (start - 1)) start
 
 abbrev pub character_of : Option (ℕ × ℕ) → Option ℕ
 character_of None = None
 character_of (Some decoded) = Some decoded.0
 
+abbrev pub character_ending : ℕ → ℕ → Option (ℕ × ℕ) → Option ℕ
+character_ending end start None = None
+character_ending end start (Some decoded) = cond (eqb (start + decoded.1) end) (Some decoded.0) None
+
 abbrev pub character_before : List ℕ → ℕ → Option ℕ
 character_before text at =
-  cond (eqb at 0 || ltb (length text) at) None (character_of (character_at text (first_byte_from 3 text (at - 1))))
-
--- What a test on a character answers. The library leaves letters and digits past ASCII open, so there any answer agrees.
+  cond (eqb at 0 || ltb (length text) at) None
+    (character_ending at (first_byte_from 3 text (at - 1)) (character_at text (first_byte_from 3 text (at - 1))))
 
 abbrev pub DigitSays : ℕ → Bool → Type 0
 DigitSays character answer = character < 128 → answer ≡ is_ascii_digit character
@@ -124,9 +136,6 @@ AssertionSays types.program-Assertion.NotWordBoundary text at answer = WordEdgeS
 abbrev pub neighbour : Bool → List ℕ → ℕ → Option ℕ
 neighbour ahead text at = cond ahead (character_of (character_at text at)) (character_before text at)
 
--- `surely`: every answer that agrees with the rules above lets the run go on. `possibly`: some answer does.
--- A lookaround that is longer than one character is taken on trust in a possible run, and no sure run passes one.
-
 pub data Mode : Type 0 where
   surely : Mode
   possibly : Mode
@@ -156,8 +165,6 @@ Reads mode program (types.program-Instruction.Char expected) character = charact
 Reads mode program (types.program-Instruction.Class class) character = Answers mode (IndexedClassSays program class character) true
 Reads mode program _ character = ⊥
 
--- `Run mode program text start index at`: from the first instruction at `start`, the program can reach `index` at `at`.
-
 pub data Run (mode : Mode) (program : Program) (text : List ℕ) (start : ℕ) : ℕ → ℕ → Type 0 where
   begins : Run mode program text start 0 start
   goes_on : (index at next : ℕ) (instruction : Instruction) → Run mode program text start index at
@@ -171,8 +178,6 @@ abbrev pub Matches : Mode → Program → List ℕ → ℕ → ℕ → Type 0
 Matches mode program text start end =
   (index : ℕ) × Run mode program text start index end
   × (get_elem? program.instructions index ≡ Some types.program-Instruction.Match)
-
--- `Scans text from to`: reading whole characters from `from` leads to `to`.
 
 pub data Scans (text : List ℕ) (to : ℕ) : ℕ → Type 0 where
   arrived : Scans text to to
@@ -193,8 +198,6 @@ IsWanted search text start end =
   MayStart search start × Scans text start search.start × (search.must_reach_text_end ≡ true → end ≡ length text)
   × (search.forbid_empty_match_at ≢ Some end)
 
--- What the compiler promises of its two shortcuts.
-
 abbrev pub MayStartWith : List Bool → List ℕ → ℕ → Type 0
 MayStartWith first_bytes text start =
   (byte : ℕ) × (get_elem? text start ≡ Some byte) × (get_elem? first_bytes byte ≡ Some true)
@@ -205,8 +208,6 @@ IsHonest program text =
   → (program.anchored_at_text_start ≡ true → start ≡ 0)
     × ((first_bytes : List Bool) → program.first_bytes_of_nonempty_match ≡ Some first_bytes
       → MayStartWith first_bytes text start)
-
--- How the matcher keeps to runs.
 
 abbrev pub HasRoomFor : ℕ → Threads → Type 0
 HasRoomFor count threads = (count ≤ length threads.instructions.marks) × (count ≤ length threads.starts)
@@ -235,17 +236,20 @@ KeepsWaiting before after = (index : ℕ) → Waits before index → Waits after
 abbrev pub FramesRun : Search → Program → List ℕ → ℕ → ℕ → List Frame → Type 0
 FramesRun search program text at start pending = (index : ℕ) → Waits pending index → StartedRun search program text index at start
 
+abbrev pub ReachedIn : Program → List ℕ → (ℕ → Type 0) → ℕ → Type 0
+ReachedIn program members StillWaits index = Member index members ⊎ StillWaits index ⊎ (length program.instructions ≤ index)
+
+abbrev pub IsClosedIn : Program → List ℕ → ℕ → List ℕ → (ℕ → Type 0) → Type 0
+IsClosedIn program text at members StillWaits =
+  (index next : ℕ) (instruction : Instruction) → Member index members
+  → get_elem? program.instructions index ≡ Some instruction → GoesOn surely program text instruction index at next
+  → ReachedIn program members StillWaits next
+
 abbrev pub Reached : Program → Threads → (ℕ → Type 0) → ℕ → Type 0
-Reached program threads StillWaits index =
-  Member index threads.instructions.members ⊎ StillWaits index ⊎ (length program.instructions ≤ index)
+Reached program threads StillWaits index = ReachedIn program threads.instructions.members StillWaits index
 
 abbrev pub IsClosed : Program → List ℕ → ℕ → Threads → (ℕ → Type 0) → Type 0
-IsClosed program text at threads StillWaits =
-  (index next : ℕ) (instruction : Instruction) → Member index threads.instructions.members
-  → get_elem? program.instructions index ≡ Some instruction → GoesOn surely program text instruction index at next
-  → Reached program threads StillWaits next
-
--- What following `first` has done so far, with `ahead` the instruction to look at next.
+IsClosed program text at threads StillWaits = IsClosedIn program text at threads.instructions.members StillWaits
 
 pub record Progresses
   (program : Program) (text : List ℕ) (at thread_start first : ℕ) (threads : Threads) (pending : List Frame) (threads_now : Threads)
@@ -265,8 +269,6 @@ pub record Progresses
     → HasRoomFor (length program.instructions) threads
     → IsClosed program text at threads_now (λ index. Waits pending_now index ⊎ (ahead ≡ Some index))
       × Reached program threads_now (λ index. Waits pending_now index ⊎ (ahead ≡ Some index)) first
-
--- `Finishes program text end index at`: from `index` at `at`, the program surely reaches a match that ends at `end`.
 
 pub data Finishes (program : Program) (text : List ℕ) (end : ℕ) : ℕ → ℕ → Type 0 where
   ends : (index : ℕ) → get_elem? program.instructions index ≡ Some types.program-Instruction.Match
@@ -313,3 +315,197 @@ HasTaken search program text at step members count next =
       → (search.must_reach_text_end ≡ true × (at ≢ length text)) ⊎ (search.forbid_empty_match_at ≡ Some at))
     × ((character size : ℕ) → step ≡ Some (character, size) → Reads surely program instruction character
       → Reached program next (λ _. ⊥) (index + 1))
+
+abbrev pub is_text_start : CharBefore → Bool
+is_text_start types.dfa-CharBefore.TextStart = true
+is_text_start _ = false
+
+abbrev pub starts_a_line : CharBefore → Bool
+starts_a_line types.dfa-CharBefore.TextStart = true
+starts_a_line types.dfa-CharBefore.Newline = true
+starts_a_line _ = false
+
+abbrev pub is_word_before : CharBefore → Bool
+is_word_before types.dfa-CharBefore.Word = true
+is_word_before _ = false
+
+abbrev pub is_text_end : CharAfter → Bool
+is_text_end types.dfa-CharAfter.TextEnd = true
+is_text_end _ = false
+
+abbrev pub ends_the_last_line : CharAfter → Bool
+ends_the_last_line (types.dfa-CharAfter.Char _) = false
+ends_the_last_line _ = true
+
+abbrev pub ends_a_line : CharAfter → Bool
+ends_a_line (types.dfa-CharAfter.Char character) = eqb character 10
+ends_a_line _ = true
+
+abbrev pub decided : Assertion → CharBefore → CharAfter → Bool → Bool
+decided types.program-Assertion.TextStart before after word_after = is_text_start before
+decided types.program-Assertion.TextEnd before after word_after = is_text_end after
+decided types.program-Assertion.LineStart before after word_after = starts_a_line before
+decided types.program-Assertion.LineEnd before after word_after = ends_a_line after
+decided types.program-Assertion.TextEndOrFinalNewline before after word_after = ends_the_last_line after
+decided types.program-Assertion.WordBoundary before after word_after = differs (is_word_before before) word_after
+decided types.program-Assertion.NotWordBoundary before after word_after = not (differs (is_word_before before) word_after)
+
+abbrev pub starting_state : CharBefore → ℕ
+starting_state types.dfa-CharBefore.TextStart = 0
+starting_state types.dfa-CharBefore.Newline = 1
+starting_state types.dfa-CharBefore.Word = 2
+starting_state types.dfa-CharBefore.Other = 3
+
+abbrev pub IsKindOf : ℕ → CharBefore → Type 0
+IsKindOf character types.dfa-CharBefore.TextStart = ⊥
+IsKindOf character types.dfa-CharBefore.Newline = character ≡ 10
+IsKindOf character types.dfa-CharBefore.Word = (character ≢ 10) × WordSays character true
+IsKindOf character types.dfa-CharBefore.Other = (character ≢ 10) × WordSays character false
+
+abbrev pub Describes : List ℕ → ℕ → CharBefore → Type 0
+Describes text at before =
+  ((at ≡ 0) × (before ≡ types.dfa-CharBefore.TextStart))
+  ⊎ ((0 < at) × (character : ℕ) × (character_before text at ≡ Some character) × IsKindOf character before)
+
+abbrev pub character_after : CharAfter → Option ℕ
+character_after (types.dfa-CharAfter.Char character) = Some character
+character_after types.dfa-CharAfter.FinalNewline = Some 10
+character_after types.dfa-CharAfter.TextEnd = None
+
+abbrev pub class_answer : Option CharacterClass → ℕ → Bool
+class_answer None character = false
+class_answer (Some class) character = ascii_member class character
+
+abbrev pub answer : Program → Instruction → ℕ → Bool
+answer program (types.program-Instruction.Char expected) character = eqb expected character
+answer program (types.program-Instruction.Class class) character = class_answer (get_elem? program.classes class) character
+answer program (types.program-Instruction.NeighbourInClass ahead negated class) character =
+  class_answer (get_elem? program.classes class) character
+answer program _ character = false
+
+abbrev pub answers : Program → List Instruction → ℕ → List Bool
+answers program [] character = []
+answers program (instruction ∷ rest) character = answer program instruction character ∷ answers program rest character
+
+abbrev pub signature : Program → ℕ → List Bool
+signature program character =
+  eqb character 10 ∷ ((is_ascii_alphanumeric character || eqb character 95) ∷ answers program program.instructions character)
+
+abbrev pub Alike : Program → ℕ → ℕ → Type 0
+Alike program representative character =
+  (representative ≡ character)
+  ⊎ ((representative < 128) × (character < 128) × (signature program representative ≡ signature program character))
+
+abbrev pub Follows : Program → List ℕ → ℕ → CharAfter → Option (ℕ × ℕ) → Type 0
+Follows program text at (types.dfa-CharAfter.Char representative) (Some read) =
+  Alike program representative read.0 × (read.0 ≡ 10 → at + read.1 ≢ length text)
+Follows program text at types.dfa-CharAfter.FinalNewline (Some read) = (read.0 ≡ 10) × (at + read.1 ≡ length text)
+Follows program text at types.dfa-CharAfter.TextEnd None = at ≡ length text
+Follows program text at _ _ = ⊥
+
+abbrev pub Starts : List ℕ → ℕ → Type 0
+Starts waiting index = (index ≡ 0) ⊎ Member index waiting
+
+abbrev pub Carries : Program → List ℕ → ℕ → List ℕ → Option (ℕ × ℕ) → Bool → List ℕ → Type 0
+Carries program text at waiting read matched waiting_next =
+  (end index : ℕ) → Starts waiting index → Finishes program text end index at
+  → (matched ≡ true)
+    ⊎ ((next : ℕ) × (character : ℕ) × (size : ℕ) × (read ≡ Some (character, size)) × Member next waiting_next
+      × Finishes program text end next (at + size))
+
+pub record Leads (program : Program) (states : List State) (here : State) (after : CharAfter) (transition : ℕ) : Type 0 where
+  pub target : State
+  pub at_target : get_elem? states (transition / 4) ≡ Some target
+  pub idle : transition / 2 % 2 ≡ 1 → target.waiting ≡ []
+  pub carries :
+    (text : List ℕ) (at character size : ℕ) → Describes text at here.before → character_at text at ≡ Some (character, size)
+    → Follows program text at after (Some (character, size))
+    → Describes text (at + size) target.before
+      × Carries program text at here.waiting (Some (character, size)) (eqb (transition % 2) 1) target.waiting
+
+abbrev pub NeverEnds : Program → State → Type 0
+NeverEnds program here =
+  (text : List ℕ) (at : ℕ) → Describes text at here.before → at ≡ length text → (end index : ℕ)
+  → Starts here.waiting index → Finishes program text end index at → ⊥
+
+pub record Fits (program : Program) (dfa : Dfa) : Type 0 where
+  pub few : length dfa.byte_class_representatives ≤ 128
+  pub classes :
+    (byte : ℕ) → byte < 128
+    → (class : ℕ) × (representative : ℕ) × (get_elem? dfa.byte_classes byte ≡ Some class)
+      × (get_elem? dfa.byte_class_representatives class ≡ Some representative) × (representative < 128)
+      × (signature program representative ≡ signature program byte)
+  pub known :
+    (slot transition : ℕ) → get_elem? dfa.transitions slot ≡ Some transition → transition ≢ 0xFFFFFFFF
+    → (here : State) × (representative : ℕ)
+      × (get_elem? dfa.states (slot / length dfa.byte_class_representatives) ≡ Some here)
+      × (get_elem? dfa.byte_class_representatives (slot % length dfa.byte_class_representatives) ≡ Some representative)
+      × Leads program dfa.states here (types.dfa-CharAfter.Char representative) transition
+  pub endings :
+    (state : ℕ) → get_elem? dfa.matches_at_text_end state ≡ Some types.dfa-MatchAtTextEnd.No
+    → (here : State) × (get_elem? dfa.states state ≡ Some here) × NeverEnds program here
+
+abbrev pub Extends : Dfa → Dfa → Type 0
+Extends before after =
+  ((state : ℕ) (here : State) → get_elem? before.states state ≡ Some here → get_elem? after.states state ≡ Some here)
+  × (after.byte_classes ≡ before.byte_classes) × (after.byte_class_representatives ≡ before.byte_class_representatives)
+  × (length before.transitions ≤ length after.transitions)
+
+abbrev pub Grows : Dfa → Dfa → Type 0
+Grows before after =
+  Extends before after
+  × ((slot transition : ℕ) → get_elem? after.transitions slot ≡ Some transition → transition ≢ 0xFFFFFFFF
+    → get_elem? before.transitions slot ≡ Some transition)
+  × ((state : ℕ) → get_elem? after.matches_at_text_end state ≡ Some types.dfa-MatchAtTextEnd.No
+    → get_elem? before.matches_at_text_end state ≡ Some types.dfa-MatchAtTextEnd.No)
+
+abbrev pub HasStarts : List State → Type 0
+HasStarts states = (before : CharBefore) → get_elem? states (starting_state before) ≡ Some (record { waiting = []; before = before; })
+
+abbrev pub IsReady : Program → Dfa → Type 0
+IsReady program dfa = Fits program dfa × HasStarts dfa.states
+
+abbrev pub MaybeReady : Program → Option Dfa → Type 0
+MaybeReady program None = ⊤
+MaybeReady program (Some dfa) = IsReady program dfa
+
+abbrev pub IsReal : Program → List ℕ → ℕ → Option ℕ → List ℕ → Type 0
+IsReal program text from forbidden slots =
+  (start : ℕ) × (end : ℕ) × (get_elem? slots 0 ≡ Some start) × (get_elem? slots 1 ≡ Some end) × (from ≤ start)
+  × (forbidden ≡ Some start → end ≢ start) × Matches possibly program text start end
+
+abbrev pub EveryStart : Program → List ℕ → ℕ → Option ℕ → Option Dfa → List ℕ → (ℕ → Type 0) → Type 0
+EveryStart program text from forbidden dfa slots Holds =
+  2 ≤ length slots → MaybeReady program dfa → IsHonest program text → (start end : ℕ) → Scans text start from
+  → forbidden ≢ Some end → Matches surely program text start end → Holds start
+
+abbrev pub IsPast : List ℕ → ℕ → ℕ → Type 0
+IsPast text last start = (read : ℕ × ℕ) × (character_at text last ≡ Some read) × Scans text start (last + read.1)
+
+pub record Explored
+  (program : Program) (before : CharBefore) (after : CharAfter) (roots members pending : List ℕ) (matched : Bool) (waiting : List ℕ) :
+    Type 0 where
+  pub closed :
+    (text : List ℕ) (at : ℕ) (read : Option (ℕ × ℕ)) → Describes text at before → character_at text at ≡ read
+    → Follows program text at after read → IsClosedIn program text at members (λ index. Member index pending)
+  pub rooted : (index : ℕ) → Member index roots → ReachedIn program members (λ index. Member index pending) index
+  pub matches :
+    (index : ℕ) → Member index members → get_elem? program.instructions index ≡ Some types.program-Instruction.Match → matched ≡ true
+  pub reading :
+    (index character : ℕ) (instruction : Instruction) → Member index members → get_elem? program.instructions index ≡ Some instruction
+    → character_after after ≡ Some character → Reads surely program instruction character → Member (index + 1) waiting
+
+abbrev pub IsSorted : Program → List (List Bool) → List ℕ → List ℕ → ℕ → Type 0
+IsSorted program signatures representatives classes count =
+  (length representatives ≡ length signatures) × (length classes ≡ count)
+  × ((class : ℕ) (known : List Bool) → get_elem? signatures class ≡ Some known
+    → (representative : ℕ) × (get_elem? representatives class ≡ Some representative) × (representative < 128)
+      × (known ≡ signature program representative))
+  × ((byte : ℕ) → byte < count → (class : ℕ) × (get_elem? classes byte ≡ Some class) × (get_elem? signatures class ≡ Some (signature program byte)))
+
+abbrev pub IsOnTrack : Program → List ℕ → ℕ → ℕ → ℕ → List State → ℕ → Type 0
+IsOnTrack program text start earliest_start at states state =
+  (here : State) × (get_elem? states state ≡ Some here) × Describes text at here.before × Scans text at earliest_start
+  × ((begin end : ℕ) → Scans text begin start → Matches surely program text begin end
+    → Scans text begin earliest_start
+      × (((index : ℕ) × Member index here.waiting × Finishes program text end index at) ⊎ Scans text begin at))

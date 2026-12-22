@@ -1,0 +1,42 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], eqb, false, inl, inr, length, refl, true, ℕ, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from Rattle.matcher.specs use Matches, Mode, Run, Scans, arrived, begins, character_at, goes_on, reads, scans_on
+from Rattle.matcher.types use program-Program as Program
+from Rattle.matcher.crate.proofs.Decoding use size-is
+from Rattle.matcher.crate.proofs.Searching use scans-forward, scans-further
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub scans-bounded : (text : List ℕ) (to from : ℕ) → Scans text to from → (to ≡ from) ⊎ (to ≤ length text)
+scans-bounded text to _ arrived = inl refl
+scans-bounded text to _ (scans_on at character size is more) = elim (scans-bounded text to (at + size) more) [
+  | inl same ↦ inr (let inside = (size-is text at character size is).1 in omega)
+  | inr inside ↦ inr inside
+]
+
+pub scans-from-between : (text : List ℕ) (to middle from : ℕ) → Scans text middle from → Scans text to from → middle ≤ to → Scans text to middle
+scans-from-between text to middle _ arrived whole below = whole
+scans-from-between text to middle _ (scans_on at character size is more) whole below = elim (scans-further text to at whole) [
+  | inl same ↦
+      let ahead = scans-forward text middle (at + size) more in
+      let wide = (size-is text at character size is).0 in
+      absurd omega
+  | inr further ↦
+      let sizes : further.1 ≡ size = grind only (is, further.2) in
+      scans-from-between text to middle (at + size) more (subst (λ it. Scans text to (at + it)) sizes further.3) below
+]
+
+pub run-forward : (mode : Mode) (program : Program) (text : List ℕ) (start index at : ℕ) → Run mode program text start index at → start ≤ at
+run-forward mode program text start _ _ begins = omega
+run-forward mode program text start _ _ (goes_on index at next instruction run is allowed) = run-forward mode program text start index at run
+run-forward mode program text start _ _ (reads index at character size instruction run is decodes allowed) =
+  let before = run-forward mode program text start index at run in omega
+
+pub after-last : (text : List ℕ) (start last begin : ℕ) → Scans text last start
+    → Scans text begin start → last < begin
+    → (read : ℕ × ℕ) × (character_at text last ≡ Some read) × Scans text begin (last + read.1)
+after-last text start last begin to-last to-begin beyond =
+  elim (scans-further text begin last (scans-from-between text begin last start to-last to-begin omega)) [
+    | inl same ↦ absurd omega
+    | inr more ↦ ((more.0, more.1), more.2, more.3)
+  ]

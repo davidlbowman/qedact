@@ -1,0 +1,157 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, leb, length, ltb, not, refl, true, ℕ, ◌%◌, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌,
+    ◌≢◌, ◌≤◌, ◌||◌, ◌⊎◌
+from Rattle.matcher.specs use
+    character_at, character_before, character_ending, character_or_replacement, continued, decode_long, first_byte_from, is_continuation,
+    is_newline_at
+from native.List use get_or
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub IsDecoded : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
+IsDecoded left second third fourth character size =
+  (128 ≤ character) × (2 ≤ size) × (size ≤ left) × (size ≤ 4) × (is_continuation second ≡ true)
+  × (3 ≤ size → is_continuation third ≡ true) × (4 ≤ size → is_continuation fourth ≡ true)
+
+two : (lead byte : ℕ) → 0xC2 ≤ lead → lead < 0xE0 → 128 ≤ character_or_replacement (continued (lead % 32) byte)
+two lead byte low high = grind
+
+three : (lead second third : ℕ) → 0xE0 ≤ lead → lead < 0xF0 → is_continuation second ≡ true → (eqb lead 0xE0 && ltb second 0xA0) ≡ false
+    → 128 ≤ character_or_replacement (continued (continued (lead % 16) second) third)
+three lead second third low high continues long = grind
+
+four : (lead second third fourth : ℕ) → 0xF0 ≤ lead → lead ≤ 0xF4 → is_continuation second ≡ true → (eqb lead 0xF0 && ltb second 0x90) ≡ false
+    → 128 ≤ character_or_replacement (continued (continued (continued (lead % 8) second) third) fourth)
+four lead second third fourth low high continues long = grind
+
+pub decoded-long : (lead left second third fourth character size : ℕ) → 0xC2 ≤ lead → lead ≤ 0xF4
+    → decode_long lead left second third fourth ≡ Some (character, size) → IsDecoded left second third fourth character size
+decoded-long lead left second third fourth character size low high is =
+  let sizes : (lead < 0xE0) ⊎ ((0xE0 ≤ lead) × (lead < 0xF0)) ⊎ (0xF0 ≤ lead) = omega in
+  elim sizes [
+    | inl short ↦ grind (two lead second low short, is)
+    | inr (inl middle) ↦ grind (three lead second third middle.0 middle.1, is)
+    | inr (inr long) ↦ grind (four lead second third fourth long high, is)
+  ]
+
+pub decoded : (text : List ℕ) (at character size : ℕ) → character_at text at ≡ Some (character, size)
+    → (at < length text)
+      × (((character ≡ get_or text at 0) × (size ≡ 1) × (character < 128))
+        ⊎ ((0xC2 ≤ get_or text at 0)
+          × IsDecoded (length text - at) (get_or text (at + 1) 0) (get_or text (at + 2) 0) (get_or text (at + 3) 0) character size))
+decoded text at character size is =
+  let inside : at < length text = grind only is in
+  let cases : (get_or text at 0 < 128) ⊎ ((128 ≤ get_or text at 0) × (get_or text at 0 < 0xC2)) ⊎ (0xF4 < get_or text at 0)
+        ⊎ ((0xC2 ≤ get_or text at 0) × (get_or text at 0 ≤ 0xF4)) = omega in
+  ( inside
+  , elim cases [
+      | inl low ↦ inl (grind)
+      | inr (inl between) ↦ absurd (grind)
+      | inr (inr (inl beyond)) ↦ absurd (grind)
+      | inr (inr (inr long)) ↦ inr
+          ( long.0
+          , decoded-long (get_or text at 0) (length text - at) (get_or text (at + 1) 0) (get_or text (at + 2) 0) (get_or text (at + 3) 0)
+              character size long.0 long.1 (grind) )
+    ] )
+
+pub size-is : (text : List ℕ) (at character size : ℕ) → character_at text at ≡ Some (character, size) → (0 < size) × (at + size ≤ length text)
+size-is text at character size is = elim (decoded text at character size is).1 [
+  | inl short ↦ let inside = (decoded text at character size is).0 in (omega short.1, omega (short.1, inside))
+  | inr long ↦ omega (long.1.1, long.1.2, (decoded text at character size is).0)
+]
+
+pub newline-is : (text : List ℕ) (at character size : ℕ) → character_at text at ≡ Some (character, size)
+    → (is_newline_at text at ≡ eqb character 10) × (character ≡ 10 → size ≡ 1)
+newline-is text at character size is =
+  let facts = decoded text at character size is in
+  elim facts.1 [
+    | inl short ↦ grind only (facts.0, short.0, short.1)
+    | inr long ↦ grind only (facts.0, long.0, long.1.0)
+  ]
+
+first-byte : (text : List ℕ) (at back steps : ℕ) → back ≤ steps
+    → ((ahead : ℕ) → ahead < back → is_continuation (get_or text (at + 1 + ahead) 0) ≡ true)
+    → is_continuation (get_or text at 0) ≡ false → first_byte_from steps text (at + back) ≡ at
+first-byte text at zero zero few continue starts = omega
+first-byte text at zero (suc steps) few continue starts =
+  let here : at + 0 ≡ at = omega in rw (here, starts) (grind)
+first-byte text at (suc back) zero few continue starts = absurd omega
+first-byte text at (suc back) (suc steps) few continue starts =
+  let here : at + 1 + back ≡ at + suc back = omega in
+  let continues : is_continuation (get_or text (at + suc back) 0) ≡ true = subst (λ it. is_continuation (get_or text it 0) ≡ true) here (continue back omega) in
+  let positive : ltb 0 (at + suc back) ≡ true = grind in
+  let less : at + suc back - 1 ≡ at + back = omega in
+  rw (positive, continues, less)
+    (first-byte text at back steps omega (λ ahead below. continue ahead omega) starts)
+
+before-is : (text : List ℕ) (start character size : ℕ) → character_at text start ≡ Some (character, size)
+    → first_byte_from 3 text (start + size - 1) ≡ start → character_before text (start + size) ≡ Some character
+before-is text start character size is first =
+  let sizes = size-is text start character size is in
+  let nonzero : eqb (start + size) 0 ≡ false = grind only sizes.0 in
+  let inside : ltb (length text) (start + size) ≡ false = grind only sizes.1 in
+  let whole : eqb (start + size) (start + size) ≡ true = grind only (sizes.0) in
+  rw (nonzero, inside, first, is, whole) refl
+
+pub steps-back : (text : List ℕ) (at character size : ℕ) → character_at text at ≡ Some (character, size)
+    → character_before text (at + size) ≡ Some character
+steps-back text at character size is =
+  let facts = decoded text at character size is in
+  elim facts.1 [
+    | inl short ↦ before-is text at character size is
+        (let last : at + size - 1 ≡ at + 0 = omega short.1 in
+          rw last (first-byte text at 0 3 omega (λ ahead below. absurd omega) (grind only (short.0, short.2))))
+    | inr long ↦
+        let more = long.1 in
+        before-is text at character size is
+          (let last : at + size - 1 ≡ at + (size - 1) = omega more.1 in
+            rw last (first-byte text at (size - 1) 3 (omega more.3) (continues more) (grind only long.0)))
+  ]
+  where
+    continues : IsDecoded (length text - at) (get_or text (at + 1) 0) (get_or text (at + 2) 0) (get_or text (at + 3) 0) character size
+        → (ahead : ℕ) → ahead < size - 1 → is_continuation (get_or text (at + 1 + ahead) 0) ≡ true
+    continues more ahead below =
+      let cases : (ahead ≡ 0) ⊎ ((ahead ≡ 1) × (3 ≤ size)) ⊎ ((ahead ≡ 2) × (4 ≤ size)) = omega (more.3, below) in
+      elim cases [
+        | inl first ↦ let place : at + 1 + ahead ≡ at + 1 = omega in rw place more.4
+        | inr (inl second) ↦ let place : at + 1 + ahead ≡ at + 2 = omega in rw place (more.5 second.1)
+        | inr (inr third) ↦ let place : at + 1 + ahead ≡ at + 3 = omega in rw place (more.6 third.1)
+      ]
+
+pub newline-before : (text : List ℕ) (at character : ℕ) → character_before text at ≡ Some character
+    → is_newline_at text (at - 1) ≡ eqb character 10
+newline-before text at character is =
+  let first = first_byte_from 3 text (at - 1) in
+  let bounds : (0 < at) × (at ≤ length text) = grind only is in
+  let nonzero : eqb at 0 ≡ false = grind only bounds.0 in
+  let inside : ltb (length text) at ≡ false = grind only bounds.1 in
+  let ending : character_ending at first (character_at text first) ≡ Some character = rw (nonzero, inside) at is in
+  known-first (character_at text first) refl ending bounds
+  where
+    known-first : (read : Option (ℕ × ℕ)) → character_at text (first_byte_from 3 text (at - 1)) ≡ read
+        → character_ending at (first_byte_from 3 text (at - 1)) read ≡ Some character → (0 < at) × (at ≤ length text)
+        → is_newline_at text (at - 1) ≡ eqb character 10
+    known-first None reads ends bounds = absurd (grind only ends)
+    known-first (Some read) reads ends bounds =
+      let first = first_byte_from 3 text (at - 1) in
+      let facts : (first + read.1 ≡ at) × (read.0 ≡ character) = grind only ends in
+      let newline = newline-is text first read.0 read.1 reads in
+      let cases : (character ≡ 10) ⊎ (character ≢ 10) = omega in
+      let own : (get_or text (at - 1) 0 ≡ 10) ⊎ (get_or text (at - 1) 0 ≢ 10) = omega in
+      elim cases [
+        | inl is-newline ↦
+            let one = newline.1 (facts.1 ∙ is-newline) in
+            let last : at - 1 ≡ first = omega (facts.0, one) in
+            rw last (newline.0 ∙ ap (λ it. eqb it 10) facts.1)
+        | inr other ↦ elim own [
+            | inl byte ↦
+                let not-continuing : is_continuation (get_or text (at - 1 + 0) 0) ≡ false =
+                  let same : at - 1 + 0 ≡ at - 1 = omega in rw (same, byte) refl in
+                let last : first ≡ at - 1 =
+                  let same : at - 1 + 0 ≡ at - 1 = omega in
+                  subst (λ it. first_byte_from 3 text it ≡ at - 1) same
+                    (first-byte text (at - 1) 0 3 omega (λ ahead below. absurd omega) (rw same at not-continuing)) in
+                absurd (grind only (newline.0, last, byte, other, facts.1, bounds.0, bounds.1))
+            | inr byte ↦ grind only (byte, other)
+          ]
+      ]
