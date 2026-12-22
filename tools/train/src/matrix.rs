@@ -73,6 +73,9 @@ pub fn multiply(left: &[f32], rows: usize, right: &PackedColumns, output: &mut [
     }
     let tiles = rows.div_ceil(TILE_ROWS);
     let rows_per_thread = tiles.div_ceil(threads.clamp(1, tiles)) * TILE_ROWS;
+    if threads <= 1 {
+        return multiply_block(&left[..rows * inner], inner, right, &mut output[..rows * columns], columns);
+    }
     let blocks = left[..rows * inner].chunks(rows_per_thread * inner).zip(output[..rows * columns].chunks_mut(rows_per_thread * columns));
     std::thread::scope(|scope| {
         for (left_block, output_block) in blocks {
@@ -158,6 +161,9 @@ pub fn for_each_row_block<F: Fn(usize, &mut [f32]) + Sync>(values: &mut [f32], r
     let rows = values.len() / row_width.max(1);
     if rows == 0 {
         return;
+    }
+    if threads <= 1 {
+        return work(0, values);
     }
     let rows_per_thread = rows.div_ceil(threads.clamp(1, rows));
     let work = &work;

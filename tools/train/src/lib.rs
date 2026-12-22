@@ -2,12 +2,16 @@ mod examples;
 mod matrix;
 mod network;
 mod optimizer;
+mod shards;
+mod student;
 mod weights;
 
 #[cfg(test)]
 mod tests;
 
 pub use examples::{parse_example, Example, Labeler, STANFORD_LABELS_BY_ENTITY};
-pub use network::{Network, Sequence, Tally};
+pub use network::{Network, PackedWeights, Sequence, Tally};
 pub use optimizer::{AdamW, Settings, Update};
 pub use weights::{Layout, Weights};
+pub use shards::ShardGradients;
+pub use student::{average_models, make_student, write_tensors, NamedTensor, Student};

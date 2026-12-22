@@ -14,7 +14,7 @@ The OTLP adapter, `adapters/otlp`, takes OpenTelemetry traffic in and sends it o
    So what is forwarded is exactly what was scanned, and protobuf tricks that hide PHI from a naive proxy fail.
 4. **Takes JSON apart.** A string with JSON in it, such as `loaded patient {"name": ...}`, is parsed, and each value is scanned on its own. A JSON dump scanned as one text confuses the models.
 5. **Redacts values under sensitive keys whole.** These are keys like `patient.*`, `*.mrn`, `*.ssn`, `dob`, `*email*`, `enduser.*`, `client.address`, and headers like `authorization`. Their names say what they carry, and a bare `48291337` can't be recognized as an MRN without them.
-6. **Scans every other string** with the recognizers and both models, in one batch per request. It caches the answers.
+6. **Scans every other string** with the recognizers and the name model, in one batch per request. It caches the answers.
 7. **Replaces each detection with its type**, as in `lab results ready for <PERSON> (<MEDICAL_RECORD_NUMBER>)`, and forwards the request as protobuf, over TLS if the upstream is `https://`.
 8. **Reports a finding for each kind of identifier in each field and line of code.** A finding is a log record of the service `qedact`, linked to the trace it came from. It never contains the value.
 

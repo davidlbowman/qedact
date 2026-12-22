@@ -52,7 +52,7 @@ fn the_shipped_policy_parses_and_matches_keys() {
     assert!(!policy.accepts("ORGANIZATION", 1.0));
     assert!(policy.accepts_in_key("EMAIL_ADDRESS"));
     assert!(!policy.accepts_in_key("PERSON"));
-    assert_eq!(policy.models.len(), 2);
+    assert_eq!(policy.models.len(), 1);
 }
 
 #[test]
@@ -140,7 +140,7 @@ fn flag_mode_records_and_changes_nothing() {
 }
 
 fn guessed_name(text: &str, name: &str) -> Vec<Hit> {
-    let guess = |start: usize| Hit { start, end: start + name.len(), entity: "PERSON".to_string(), score: 0.9, detector: "stanford-deidentifier-base".to_string() };
+    let guess = |start: usize| Hit { start, end: start + name.len(), entity: "PERSON".to_string(), score: 0.9, detector: "multilingual-bert-ner-compact".to_string() };
     text.find(name).map(guess).into_iter().collect()
 }
 

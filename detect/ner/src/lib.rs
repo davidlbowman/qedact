@@ -15,7 +15,7 @@ pub use linear::Precision;
 pub use safetensors::{write_safetensors, Tensors};
 pub use tokenizer::{Piece, Tokenizer};
 
-const WINDOW_OVERLAP: usize = 128;
+const WINDOW_OVERLAP: usize = 64;
 const CLS_AND_SEP: usize = 2;
 
 pub struct Model {
@@ -28,11 +28,13 @@ pub struct Model {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Aggregation {
     Simple,
+    WordsAbove(f32),
     Max,
 }
 
 enum Aggregator {
     Simple,
+    WordsAbove(f32),
     MaxExpandedToSpacyTokens(spacy::Tokenizer),
 }
 
@@ -68,6 +70,7 @@ impl Model {
         let default_aggregation = if has_bio_prefixes(&config.labels) { Aggregation::Simple } else { Aggregation::Max };
         let aggregator = match aggregation.unwrap_or(default_aggregation) {
             Aggregation::Simple => Aggregator::Simple,
+            Aggregation::WordsAbove(least) => Aggregator::WordsAbove(least),
             Aggregation::Max => Aggregator::MaxExpandedToSpacyTokens(spacy::Tokenizer::new()),
         };
         let threads = parallel::thread_count();
@@ -113,6 +116,7 @@ impl Model {
                     .collect();
                 match &self.aggregator {
                     Aggregator::Simple => aggregate::simple(&scored, labels),
+                    Aggregator::WordsAbove(least) => aggregate::words_above(*least, &scored, labels),
                     Aggregator::MaxExpandedToSpacyTokens(spacy) => spacy.expand_to_whole_tokens(text, aggregate::max(&scored, labels)),
                 }
             })
@@ -227,7 +231,7 @@ mod tests {
         assert_eq!(window_starts(0, 510), Vec::<usize>::new());
         assert_eq!(window_starts(510, 510), vec![0]);
         assert_eq!(window_starts(511, 510), vec![0, 1]);
-        assert_eq!(window_starts(1225, 510), vec![0, 382, 715]);
+        assert_eq!(window_starts(1225, 510), vec![0, 446, 715]);
     }
 
     #[test]

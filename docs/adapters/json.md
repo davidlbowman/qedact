@@ -11,8 +11,8 @@ curl -s localhost:8792/v1/scan -H 'Content-Type: application/json' -H 'X-App: in
 {"redacted":true,
  "document":{"visit":88120,"note":"<PERSON> called from <PHONE_NUMBER>"},
  "findings":[
-  {"path":"$.note","in":"value","entity":"PERSON","detector":"multilingual-bert-ner-telemetry","score":1.00,"start":0,"end":14},
-  {"path":"$.note","in":"value","entity":"PHONE_NUMBER","detector":"stanford-deidentifier-base","score":1.00,"start":27,"end":39}]}
+  {"path":"$.note","in":"value","entity":"PERSON","detector":"multilingual-bert-ner-compact","score":1.00,"start":0,"end":14},
+  {"path":"$.note","in":"value","entity":"PHONE_NUMBER","detector":"multilingual-bert-ner-compact","score":1.00,"start":27,"end":39}]}
 ```
 
 ## Requests

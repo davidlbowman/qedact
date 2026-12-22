@@ -14,6 +14,13 @@ pub const DATE_TIME: &str = "DATE_TIME";
 pub const LOCATION: &str = "LOCATION";
 pub const ORGANIZATION: &str = "ORGANIZATION";
 pub const PHONE_NUMBER: &str = "PHONE_NUMBER";
+pub const RECORD_NUMBER: &str = "MEDICAL_RECORD_NUMBER";
+
+const JOINED_PERCENT_OF_EXAMPLES: u64 = 8;
+const MOST_JOINED_PARTS: u64 = 14;
+const EVALUATION_SEED: u64 = 1;
+const EVALUATION_TEXTS: usize = 3000;
+const SHORTEST_VOCABULARY_WORD: usize = 3;
 
 const NATIVE_PERCENT_OF_PEOPLE: u64 = 20;
 const MONTH_NAMES: &[&str] = &["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -60,10 +67,10 @@ pub fn excluded_words() -> HashSet<String> {
             words.insert(characters[1..].iter().collect::<String>());
         }
     };
-    for origin in evaluation::names::ORIGINS {
+    for origin in evaluation::names::ORIGINS.iter().chain(evaluation::names::HELD_OUT_ORIGINS) {
         origin.first.iter().chain(origin.last.iter()).for_each(|name| add(name));
     }
-    for (name, _) in evaluation::names::NATIVE_SCRIPT_NAMES {
+    for (name, _) in evaluation::names::NATIVE_SCRIPT_NAMES.iter().chain(evaluation::names::HELD_OUT_NATIVE_SCRIPT_NAMES) {
         add(name);
     }
     for (city, _, _) in evaluation::names::CITIES {
@@ -101,7 +108,10 @@ impl Pools {
     fn new() -> Pools {
         let excluded = excluded_words();
         let clean = |names: &[&'static str]| names.iter().copied().filter(|name| is_clean(name, &excluded)).collect::<Vec<_>>();
-        let latin = LATIN_ORIGINS.iter().map(|origin: &LatinOrigin| (clean(origin.given), clean(origin.family), origin.family_name_first_percent)).collect();
+        let latin = LATIN_ORIGINS
+            .iter()
+            .flat_map(|origin: &LatinOrigin| std::iter::repeat((clean(origin.given), clean(origin.family), origin.family_name_first_percent)).take(origin.weight))
+            .collect();
         let native = NATIVE_SCRIPTS.iter().map(|script| (script, clean(script.given), clean(script.family))).collect();
         let (cities, countries) = (clean(CITIES), clean(COUNTRIES));
         Pools { latin, native, cities, countries, excluded }
@@ -160,8 +170,10 @@ impl Person {
         let given = ascii_fold(&self.given);
         let family = ascii_fold(&self.family);
         let initial = given.chars().next().map(String::from).unwrap_or_default();
-        match random.below(7) {
+        match random.below(9) {
             0 => format!("{given}.{family}"),
+            7 => format!("{given}-{family}"),
+            8 => format!("{given}{}", &family[..family.len().min(1)]),
             1 => format!("{initial}{family}"),
             2 => format!("{given}{}", &family[..family.len().min(1)]),
             3 => format!("{given}_{family}"),
@@ -264,6 +276,7 @@ impl Builder<'_> {
             }
             "given" => (self.name_part(true), Some(PERSON)),
             "family" => (self.name_part(false), Some(PERSON)),
+            "given_lower" => (self.pools.latin_person(self.random).given.to_lowercase(), Some(PERSON)),
             "given_initial" => (self.pools.latin_person(self.random).given.chars().next().map(String::from).unwrap_or_default(), Some(PERSON)),
             "native" => {
                 let person = self.pools.native_person(self.random);
@@ -289,6 +302,17 @@ impl Builder<'_> {
                 (place, Some(LOCATION))
             }
             "organization" => (self.random.pick(ORGANIZATIONS).to_string(), Some(ORGANIZATION)),
+            "record" => (record_number(self.random), Some(RECORD_NUMBER)),
+            "compact_date" => {
+                let (year, month, day) = (self.random.between(2019, 2031), self.random.between(1, 12), self.random.between(1, 28));
+                (format!("{year}{month:02}{day:02}"), Some(DATE_TIME))
+            }
+            "CITY_UPPER" => (self.random.pick(&self.pools.cities).to_uppercase(), Some(LOCATION)),
+            "FAMILY_UPPER" => (self.name_part(false).to_uppercase(), Some(PERSON)),
+            "street" => (street(self.random), Some(LOCATION)),
+            "STREET_UPPER" => (street(self.random).to_uppercase(), Some(LOCATION)),
+            "zip" => (self.random.digits(5), Some(LOCATION)),
+            "any_phone" => (any_phone(self.random), Some(PHONE_NUMBER)),
             "phone" => (format!("+1-{}-555-01{}", self.random.between(201, 989), self.random.digits(2)), Some(PHONE_NUMBER)),
             other => (noise(other, self.random), None),
         };
@@ -296,16 +320,55 @@ impl Builder<'_> {
     }
 }
 
+fn record_number(random: &mut SplitMix64) -> String {
+    match random.below(8) {
+        0 => random.digits(6),
+        1 => format!("{}{}", random.between(1, 9), random.digits(7)),
+        2 => format!("{}{}", random.between(1, 9), random.digits(8)),
+        3 => format!("{}-{}", random.digits(4), random.digits(4)),
+        4 => format!("{}{}-{}", random.uppercase_letters(1), random.digits(2), random.digits(5)),
+        5 => format!("{}{}", random.uppercase_letters(1), random.digits(7)),
+        6 => format!("{}{}", random.uppercase_letters(2), random.digits(6)),
+        _ => format!("{}-{}", random.uppercase_letters(2), random.digits(8)),
+    }
+}
+
+fn street(random: &mut SplitMix64) -> String {
+    let direction = if random.percent_chance(25) { format!("{} ", random.pick(&["N", "S", "E", "W", "SE", "North"])) } else { String::new() };
+    let unit = match random.below(5) {
+        0 => format!(" Apt {}", random.between(1, 40)),
+        1 => format!(", Unit {}", random.uppercase_letters(1)),
+        _ => String::new(),
+    };
+    format!("{} {direction}{} {}{unit}", random.between(2, 19999), random.pick(STREET_NAMES), random.pick(STREET_KINDS))
+}
+
+fn any_phone(random: &mut SplitMix64) -> String {
+    let (area, line) = (random.between(201, 989), random.digits(2));
+    match random.below(8) {
+        0 => format!("({area}) 555-01{line}"),
+        1 => format!("({area})555-01{line}"),
+        2 => format!("{area}-555-01{line}"),
+        3 => format!("{area}.555.01{line}"),
+        4 => format!("{area} 555 01{line}"),
+        5 => format!("{area}55501{line}"),
+        6 => format!("+44 20 7946 09{line}"),
+        _ => format!("+1-{area}-555-01{line}"),
+    }
+}
+
 fn personal_date(random: &mut SplitMix64, first_year: u64, last_year: u64) -> String {
     let (year, month, day) = (random.between(first_year, last_year), random.between(1, 12), random.between(1, 28));
     let month_name = MONTH_NAMES[month as usize - 1];
-    match random.below(7) {
-        0 => format!("{year}-{month:02}-{day:02}"),
+    match random.below(10) {
+        0 | 7 => format!("{year}-{month:02}-{day:02}"),
         1 => format!("{month:02}/{day:02}/{year}"),
         2 => format!("{day:02}.{month:02}.{year}"),
         3 => format!("{day} {} {year}", &month_name[..3]),
         4 => format!("{month_name} {day}, {year}"),
         5 => format!("{year}{month:02}{day:02}"),
+        8 => format!("{} {day:02}, {year}", &month_name[..3]),
+        9 => format!("{day} {} {year}", month_name[..3].to_uppercase()),
         _ => format!("{month}/{day}/{}", year % 100),
     }
 }
@@ -385,6 +448,21 @@ fn noise(slot: &str, random: &mut SplitMix64) -> String {
         "digits2" => random.digits(2),
         "amount" => format!("{}.{}", random.between(1, 4000), random.digits(2)),
         "hex8" => random.hex_digits(8),
+        "tool_name" => pick(random, TOOL_NAMES),
+        "specialty" => pick(random, SPECIALTIES),
+        "short_condition" => pick(random, SHORT_CONDITIONS),
+        "month_name" => pick(random, MONTH_NAMES),
+        "month_short" => pick(random, MONTH_NAMES)[..3].to_string(),
+        "event_year" => random.between(2022, 2031).to_string(),
+        "event_month" => format!("{}-{:02}", random.between(2022, 2031), random.between(1, 12)),
+        "big_number" => random.between(1_000_000, 99_999_999).to_string(),
+        "digits_five" => random.between(10000, 99999).to_string(),
+        "age" => random.between(18, 95).to_string(),
+        "sex" => pick(random, &["M", "F", "man", "woman", "male", "female"]),
+        "systolic" => random.between(95, 185).to_string(),
+        "diastolic" => random.between(55, 110).to_string(),
+        "uuid" => format!("{}-{}-4{}-a{}-{}", random.hex_digits(8), random.hex_digits(4), random.hex_digits(3), random.hex_digits(3), random.hex_digits(12)),
+        "state_code" => pick(random, STATE_CODES),
         "thread" => format!("T-{}", random.hex_digits(6)),
         "desk" => random.uppercase_letters(1),
         "ip" => format!("10.{}.{}.{}", random.below(256), random.below(256), random.between(1, 254)),
@@ -428,19 +506,76 @@ pub fn generate(seed: u64, count: usize, id_prefix: &str) -> Vec<Example> {
     let mut random = SplitMix64::new(seed);
     let mut examples = Vec::with_capacity(count);
     for index in 0..count {
-        let family_index = pick_family(&mut random);
-        let family = &FAMILIES[family_index];
-        let template = *random.pick(family.templates);
-        let with_header = random.percent_chance(family.header_percent);
-        let header = *random.pick(HEADERS);
+        let parts = if random.percent_chance(JOINED_PERCENT_OF_EXAMPLES) { random.between(2, MOST_JOINED_PARTS) } else { 1 };
+        let separator = *random.pick(&["\n", "\n\n", " "]);
         let mut builder = Builder { pools: &pools, random: &mut random, text: String::new(), spans: Vec::new(), unused_name_parts: None };
-        if with_header {
-            builder.fill(header);
+        let mut first_family = None;
+        for part in 0..parts {
+            let family_index = pick_family(builder.random);
+            let family = &FAMILIES[family_index];
+            if part > 0 {
+                builder.push(separator, None);
+            }
+            builder.unused_name_parts = None;
+            if builder.random.percent_chance(family.header_percent) {
+                let header = *builder.random.pick(HEADERS);
+                builder.fill(header);
+            }
+            let template = *builder.random.pick(family.templates);
+            builder.fill(template);
+            first_family.get_or_insert(family_index);
         }
-        builder.fill(template);
-        examples.push(Example { id: format!("{id_prefix}-{index:06}"), family: family_index, text: builder.text, spans: builder.spans });
+        examples.push(Example { id: format!("{id_prefix}-{index:06}"), family: first_family.unwrap_or(0), text: builder.text, spans: builder.spans });
     }
     examples
+}
+
+pub fn evaluation_words() -> HashSet<String> {
+    use evaluation::corpus::{generate, generate_attributes, generate_prompts, generate_tool_definitions, Split};
+    let mut words = HashSet::new();
+    for split in [Split::Dev, Split::Test, Split::HeldOut] {
+        for make in [generate, generate_prompts, generate_attributes, generate_tool_definitions] {
+            for item in make(split, EVALUATION_SEED, EVALUATION_TEXTS) {
+                words.extend(item.text.to_lowercase().split(|character: char| !character.is_alphanumeric()).map(String::from));
+            }
+        }
+    }
+    words
+}
+
+fn capitalized(word: &str) -> String {
+    format!("{}{}", word[..1].to_uppercase(), &word[1..])
+}
+
+pub fn generate_from_vocabulary(vocabulary: &str, seed: u64, count: usize, id_prefix: &str) -> Vec<Example> {
+    let mut withheld = evaluation_words();
+    withheld.extend(LATIN_ORIGINS.iter().flat_map(|origin| origin.given.iter().chain(origin.family)).flat_map(|name| name_words(name)));
+    let words: Vec<&str> = vocabulary
+        .lines()
+        .filter(|word| word.len() >= SHORTEST_VOCABULARY_WORD && word.bytes().all(|byte| byte.is_ascii_lowercase()) && !withheld.contains(*word))
+        .collect();
+    let mut random = SplitMix64::new(seed);
+    (0..count)
+        .map(|index| {
+            let mut text = String::new();
+            let mut rest = *random.pick(VOCABULARY_TEXT);
+            while let Some(open) = rest.find(SLOT_OPEN) {
+                text.push_str(&rest[..open]);
+                let after = &rest[open + SLOT_OPEN.len_utf8()..];
+                let close = after.find(SLOT_CLOSE).unwrap_or(after.len());
+                let value = match &after[..close] {
+                    "word" => random.pick(&words).to_string(),
+                    "Word" => capitalized(random.pick(&words)),
+                    "WORD" => random.pick(&words).to_uppercase(),
+                    slot => noise(slot, &mut random),
+                };
+                text.push_str(&value);
+                rest = after.get(close + SLOT_CLOSE.len_utf8()..).unwrap_or("");
+            }
+            text.push_str(rest);
+            Example { id: format!("{id_prefix}-{index:06}"), family: FAMILIES.len(), text, spans: Vec::new() }
+        })
+        .collect()
 }
 
 pub fn to_json_line(example: &Example) -> String {
@@ -460,7 +595,7 @@ pub fn to_json_line(example: &Example) -> String {
 }
 
 pub fn template_texts() -> Vec<&'static str> {
-    FAMILIES.iter().flat_map(|family| family.templates.iter().copied()).chain(HEADERS.iter().copied()).collect()
+    FAMILIES.iter().flat_map(|family| family.templates.iter().copied()).chain(HEADERS.iter().copied()).chain(VOCABULARY_TEXT.iter().copied()).collect()
 }
 
 pub fn decoy_terms() -> Vec<&'static str> {

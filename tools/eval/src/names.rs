@@ -203,6 +203,173 @@ pub const NATIVE_SCRIPT_NAMES: &[(&str, &str)] = &[
     ("Ægir Sigurðsson", "icelandic"),
 ];
 
+pub const HELD_OUT_ORIGINS: &[Origin] = &[
+    Origin {
+        name: "anglo",
+        first: &[
+            "Joy", "Dale", "Ruby", "Chase", "Miles", "Penny", "Summer", "Grant", "Iris", "Robin", "Pat", "Mason", "Hazel",
+            "Cheryl", "Marcus", "Tiffany", "Curtis", "Denise", "Spencer", "Janelle", "Wesley", "Candace", "Dwight", "Melinda",
+            "Roderick", "Kendra", "Bryce", "Tabitha", "Alvin", "Leanne", "Perry", "Monica", "Gavin", "Kirsten", "Nathaniel",
+            "Sabrina", "Terrence", "Valerie", "Wyatt", "Sheena",
+        ],
+        last: &[
+            "Fox", "Rice", "Long", "Snow", "Cross", "Hill", "Banks", "Frost", "Woods", "Page", "Sharp", "Small", "Winters",
+            "Ashford", "Blevins", "Carmichael", "Dempsey", "Easton", "Farrell", "Gorman", "Hendricks", "Isley", "Kincaid",
+            "Lathrop", "Mayfield", "Newcomb", "Overton", "Pickett", "Rutledge", "Stratton", "Tillman", "Vickers", "Westbrook",
+            "Zeller", "O'Hearn", "McKinney", "MacDougall", "Bowers", "Hobbs", "Whitfield",
+        ],
+        family_name_first_percent: 0,
+        weight_percent: 24,
+    },
+    Origin {
+        name: "hispanic",
+        first: &[
+            "Ángel", "Blanca", "Cruz", "Diego", "Esperanza", "Felipe", "Gabriela", "Hugo", "Isidro", "Josefina", "Lourdes",
+            "Manuel", "Norma Alicia", "Octavio", "Pilar", "Ramiro", "Soledad", "Tomás", "Ulises", "Wendolyn",
+        ],
+        last: &[
+            "Acosta", "Beltrán", "Cárdenas", "Delgado", "Escobar", "Figueroa", "Galván", "Huerta", "Leal", "Macías", "Nájera",
+            "Olvera", "Paredes", "Quintero", "Rincón", "Sandoval", "Tovar", "Urrutia", "Velasco", "de la Rosa",
+        ],
+        family_name_first_percent: 0,
+        weight_percent: 15,
+    },
+    Origin {
+        name: "south_asian",
+        first: &[
+            "Aditya", "Bhavesh", "Chitra", "Dinesh", "Gauri", "Hema", "Ishita", "Jaspreet", "Kiran", "Lalit", "Madhuri", "Naveen",
+            "Parveen", "Rekha", "Sameer", "Tarun", "Usha", "Vidya", "Yash", "Zara",
+        ],
+        last: &[
+            "Acharya", "Bhatt", "Chopra", "Dutta", "Ganguly", "Hegde", "Jain", "Kamath", "Lal", "Mehta", "Narang", "Pandey",
+            "Rana", "Saxena", "Tiwari", "Upadhyay", "Varghese", "Wadhwa", "Yadav", "Zaidi",
+        ],
+        family_name_first_percent: 0,
+        weight_percent: 12,
+    },
+    Origin {
+        name: "chinese",
+        first: &[
+            "Bo", "Chun", "Fei", "Hui", "Jia", "Ling", "Ming", "Qiang", "Rui", "Ting", "Yifan", "Zixuan",
+        ],
+        last: &[
+            "Bai", "Cao", "Ding", "Fan", "Jia", "Kong", "Lei", "Mao", "Peng", "Shi", "Wen", "Yu",
+        ],
+        family_name_first_percent: 35,
+        weight_percent: 4,
+    },
+    Origin {
+        name: "japanese",
+        first: &[
+            "Akira", "Chiyo", "Emi", "Goro", "Hayato", "Kiyomi", "Makoto", "Natsuki", "Riku", "Yumi",
+        ],
+        last: &[
+            "Abe", "Endo", "Fukuda", "Goto", "Hara", "Kondo", "Miura", "Ono", "Sasaki", "Uchida",
+        ],
+        family_name_first_percent: 30,
+        weight_percent: 3,
+    },
+    Origin {
+        name: "korean",
+        first: &[
+            "Bora", "Chanwoo", "Dahyun", "Gyuri", "Hana", "Jihoon", "Kyung-soo", "Mina", "Sang-hoon", "Yuna",
+        ],
+        last: &[
+            "Ahn", "Bang", "Chae", "Gong", "Heo", "Ko", "Min", "Nam", "Song",
+        ],
+        family_name_first_percent: 35,
+        weight_percent: 3,
+    },
+    Origin {
+        name: "vietnamese",
+        first: &[
+            "Chau", "Dung", "Hanh", "Khanh", "Lan Anh", "My", "Nga", "Phuc", "Thao", "Vinh",
+        ],
+        last: &[
+            "Cao", "Dinh", "Duong", "Ha", "Luong", "Ly", "Mai", "Phan", "Truong", "Vo",
+        ],
+        family_name_first_percent: 40,
+        weight_percent: 3,
+    },
+    Origin {
+        name: "arabic",
+        first: &[
+            "Abeer", "Basma", "Dina", "Fadi", "Ghada", "Hisham", "Issam", "Jana", "Kareem", "Lina", "Munir", "Nadia", "Osama",
+            "Qusay", "Rashad", "Sana", "Tamer", "Wafa", "Yahya", "Ziad",
+        ],
+        last: &[
+            "Al-Amari", "Badawi", "Chahine", "Daher", "El-Hadi", "Fawzi", "Ghazal", "Habib", "Issa", "Jabbour", "Kassab", "Lahoud",
+            "Malouf", "Nahas", "Rizk", "Salameh", "Tannous", "Wehbe", "Yassin", "Zogby",
+        ],
+        family_name_first_percent: 0,
+        weight_percent: 10,
+    },
+    Origin {
+        name: "african",
+        first: &[
+            "Ayodele", "Bukola", "Chinwe", "Dalitso", "Efua", "Farai", "Gugu", "Haruna", "Ikenna", "Jabulani", "Kwabena", "Lerato",
+            "Makena", "Njeri", "Olumide", "Rudo", "Sekou", "Temitope", "Uche", "Wambui",
+        ],
+        last: &[
+            "Afolabi", "Agyeman", "Bangura", "Chukwu", "Danso", "Emenike", "Fofana", "Gyasi", "Igwe", "Kamara", "Langa", "Mutasa",
+            "Ndiaye", "Ogunleye", "Phiri", "Quaye", "Sesay", "Toure", "Wekesa", "Zulu",
+        ],
+        family_name_first_percent: 0,
+        weight_percent: 10,
+    },
+    Origin {
+        name: "slavic",
+        first: &[
+            "Anatoly", "Bożena", "Czesław", "Danuta", "Elżbieta", "Fedir", "Galina", "Halyna", "Ivana", "Jaroslav", "Kirill",
+            "Lidia", "Marek", "Nadezhda", "Ondřej", "Przemysław", "Ruslan", "Stanislava", "Tamara", "Zoran",
+        ],
+        last: &[
+            "Babić", "Chernov", "Dudek", "Fedorov", "Grabowska", "Havel", "Ilić", "Jankowski", "Koval", "Lysenko", "Mazur",
+            "Novák", "Orlov", "Pawlak", "Rusnak", "Sikora", "Tomić", "Vasiliev", "Wróbel", "Zając",
+        ],
+        family_name_first_percent: 0,
+        weight_percent: 8,
+    },
+    Origin {
+        name: "other",
+        first: &[
+            "Alessia", "Baran", "Cansu", "Darius", "Eoghan", "Farid", "Greta", "Hinano", "Ingrid", "Jannik", "Kiele", "Liora",
+            "Maeve", "Nasrin", "Oren", "Philippe", "Roya", "Saoirse", "Théo", "Vasilis",
+        ],
+        last: &[
+            "Andersen", "Barzani", "Costa", "Doyle", "Ekström", "Ferrari", "Gerges", "Hakimi", "Isaksen", "Jafari", "Kekoa",
+            "Lindholm", "Meyer", "Nikolaou", "Geraghty", "Peretz", "Quinn", "Rosen", "Shapiro", "van Dijk",
+        ],
+        family_name_first_percent: 0,
+        weight_percent: 8,
+    },
+];
+
+pub const HELD_OUT_NATIVE_SCRIPT_NAMES: &[(&str, &str)] = &[
+    ("Виктор Орлов", "cyrillic"),
+    ("Галина Фёдорова", "cyrillic"),
+    ("Марина Лысенко", "cyrillic"),
+    ("赵敏", "chinese"),
+    ("周杰", "chinese"),
+    ("吴芳", "chinese"),
+    ("孙丽华", "chinese"),
+    ("遠藤 真由美", "japanese"),
+    ("福田 翔太", "japanese"),
+    ("안지훈", "korean"),
+    ("송미나", "korean"),
+    ("خالد حبيب", "arabic"),
+    ("نادية سلامة", "arabic"),
+    ("सुनील मेहता", "devanagari"),
+    ("रेखा पांडे", "devanagari"),
+    ("Βασίλης Νικολάου", "greek"),
+    ("אורן פרץ", "hebrew"),
+    ("ליאורה שפירא", "hebrew"),
+    ("วิชัย ทองดี", "thai"),
+    ("Võ Thị Mai", "vietnamese"),
+    ("Đinh Quốc Khánh", "vietnamese"),
+    ("Sigríður Björnsdóttir", "icelandic"),
+];
+
 pub const CITIES: &[(&str, &str, u32)] = &[
     ("Tucson", "AZ", 857),
     ("Boise", "ID", 837),

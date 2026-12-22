@@ -9,13 +9,14 @@ make_corpus --stream dev|test --texts N --out FILE
 Writes tools/eval/corpus/dev.jsonl and test.jsonl from their seeds, and the chat prompt corpus
 prompts-*.jsonl, the span attribute corpus attributes-*.jsonl, and the corpus of tool definitions,
 metadata and tool results tools-*.jsonl from theirs, or with --check, fails if the files there
-differ from what the seeds give. With --stream, writes N texts of one split's templates
+differ from what the seeds give. The held-out sets use test's templates with names of their own.
+With --stream, writes N texts of one split's templates
 in shuffled order instead, so each template comes back many times with new values, as telemetry
 does: a benchmark for what the detector learns from repetition.";
 
 type Generator = fn(Split, u64, usize) -> Vec<Item>;
 
-const SPLITS: [(&str, Generator, Split, u64, usize); 8] = [
+const SPLITS: [(&str, Generator, Split, u64, usize); 12] = [
     ("", generate, Split::Dev, 0x5EED_0DE5, 1000),
     ("", generate, Split::Test, 0x5EED_7E57, 2000),
     ("prompts-", generate_prompts, Split::Dev, 0x5EED_C4A7_0DE5, 600),
@@ -24,6 +25,10 @@ const SPLITS: [(&str, Generator, Split, u64, usize); 8] = [
     ("attributes-", generate_attributes, Split::Test, 0x5EED_A778_7E57, 1200),
     ("tools-", generate_tool_definitions, Split::Dev, 0x5EED_7001_0DE5, 600),
     ("tools-", generate_tool_definitions, Split::Test, 0x5EED_7001_7E57, 1200),
+    ("", generate, Split::HeldOut, 0x5EED_4E1D, 4000),
+    ("prompts-", generate_prompts, Split::HeldOut, 0x5EED_C4A7_4E1D, 2000),
+    ("attributes-", generate_attributes, Split::HeldOut, 0x5EED_A778_4E1D, 1500),
+    ("tools-", generate_tool_definitions, Split::HeldOut, 0x5EED_7001_4E1D, 1500),
 ];
 const STREAM_SEEDS: [(Split, u64); 2] = [(Split::Dev, 0x5743_0DE5), (Split::Test, 0x5743_7E57)];
 const DEFAULT_STREAM_TEXTS: usize = 10_000;

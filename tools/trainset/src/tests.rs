@@ -40,7 +40,7 @@ fn no_labeled_value_shares_a_word_with_an_evaluation_or_demo_name() {
             if span.entity != PERSON && span.entity != LOCATION {
                 continue;
             }
-            for word in name_words(&example.text[span.start..span.end]) {
+            for word in name_words(&example.text[span.start..span.end]).into_iter().filter(|word| !STREET_KINDS.iter().any(|kind| kind.to_lowercase() == *word)) {
                 assert!(!excluded.contains(&word), "{} reuses the evaluation's {word:?} in {:?}", example.id, example.text);
             }
         }
@@ -67,6 +67,30 @@ fn no_decoy_term_appears_in_an_evaluation_template() {
         let found = templates.iter().find(|template| template.contains(lowered.as_str()));
         assert!(found.is_none(), "decoy {term:?} appears in the evaluation's {found:?}");
     }
+}
+
+#[test]
+fn no_decoy_name_appears_in_text_the_evaluation_generates() {
+    let words = evaluation_words();
+    let shared: Vec<&str> = BAIT
+        .iter()
+        .chain(ALGORITHMS)
+        .chain(FONTS)
+        .chain(BRANDS)
+        .chain(TOOL_NAMES)
+        .chain(LIBRARIES)
+        .chain(INFRASTRUCTURE_NAMES)
+        .copied()
+        .filter(|term| term.to_lowercase().split(|character: char| !character.is_alphanumeric()).next().is_some_and(|name| words.contains(name)))
+        .collect();
+    assert!(shared.is_empty(), "{shared:?}");
+}
+
+#[test]
+fn vocabulary_text_uses_no_name_and_no_word_the_evaluation_uses() {
+    let examples = generate_from_vocabulary("hodgkin\nthornton\nzymurgy\n##ing\nab\n", 1, 300, "check");
+    assert!(examples.iter().any(|example| example.text.to_lowercase().contains("zymurgy")));
+    assert!(examples.iter().all(|example| !example.text.to_lowercase().contains("hodgkin") && !example.text.to_lowercase().contains("thornton") && !example.text.contains(SLOT_OPEN)));
 }
 
 #[test]

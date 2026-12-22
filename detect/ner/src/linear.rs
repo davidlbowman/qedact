@@ -1,13 +1,13 @@
-use std::simd::{f32x8, StdFloat};
+use std::simd::{f32x8, num::SimdFloat, StdFloat};
 
 const PANEL_WIDTH: usize = 16;
 const TILE_ROWS: usize = 6;
 const LANES: usize = 8;
 const INT16_TILE_ROWS: usize = 4;
 const INT16_TILE_COLUMNS: usize = 2;
-const LARGEST_ROUNDED_INPUT: f32 = 8191.0;
+const LARGEST_ROUNDED_INPUT: f32 = 2047.0;
 const LARGEST_ROUNDED_WEIGHT: f32 = 1023.0;
-const INPUTS_PER_EXACT_I32_SUM: usize = 256;
+const INPUTS_PER_EXACT_I32_SUM: usize = 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Precision {
@@ -26,7 +26,9 @@ pub struct Linear {
 }
 
 fn largest_magnitude(values: &[f32]) -> f32 {
-    values.iter().fold(0.0f32, |largest, value| largest.max(value.abs()))
+    let lanes = values.chunks_exact(LANES);
+    let rest = lanes.remainder().iter().fold(0.0f32, |largest, value| largest.max(value.abs()));
+    lanes.fold(f32x8::splat(rest), |largest, lanes| largest.simd_max(f32x8::from_slice(lanes).abs())).to_array().into_iter().fold(0.0, f32::max)
 }
 
 impl Linear {
@@ -155,8 +157,13 @@ fn round_row_to_int16(row: &[f32], rounded: &mut [i16]) -> f32 {
         return 0.0;
     }
     let to_rounded = LARGEST_ROUNDED_INPUT / largest;
-    for (rounded, &value) in rounded.iter_mut().zip(row) {
-        *rounded = (value * to_rounded).round() as i16;
+    let lanes_to_rounded = f32x8::splat(to_rounded);
+    let whole = row.len() / LANES * LANES;
+    for (rounded, lanes) in rounded[..whole].chunks_exact_mut(LANES).zip(row[..whole].chunks_exact(LANES)) {
+        (f32x8::from_slice(lanes) * lanes_to_rounded + f32x8::splat(0.5)).floor().cast::<i16>().copy_to_slice(rounded);
+    }
+    for (rounded, &value) in rounded[whole..].iter_mut().zip(&row[whole..]) {
+        *rounded = (value * to_rounded + 0.5).floor() as i16;
     }
     largest / LARGEST_ROUNDED_INPUT
 }

@@ -66,7 +66,7 @@ impl MachineShapes {
                     || self.time_zone.is_match(run("_/+-"))
                     || self.qualified_class.is_match(run("_$."))
                     || self.workload_replica.is_match(hyphenated)
-                    || self.ampersand_abbreviation.is_match(guessed)
+                    || self.ampersand_abbreviation.is_match(run("&"))
             }
             "DATE_TIME" => guessed.contains("://") || self.decimal.is_match(guessed),
             _ => false,

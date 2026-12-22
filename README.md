@@ -7,7 +7,7 @@ QEDact sits in the path of your data and does two things:
 - **It redacts** names, dates, record numbers, phone numbers and other PHI and PII before they reach a logging backend or an AI provider.
 - **It reports** where each one came from, so someone can fix the code or talk to the team that sent it. A report never contains the value.
 
-You don't tell it what to look for. Two language models read for names, places and dates, and pattern and checksum rules find identifiers.
+You don't tell it what to look for. A language model reads for names, places and dates, and pattern and checksum rules find identifiers.
 
 > **Status: working demo, for trying out.** Detection is statistical and misses some values, so use QEDact as one layer of defense, never the only one. Everything here was tested on made-up data. Don't point it at real patient data without your own testing and review. See [what it doesn't do](docs/security.md#what-it-doesnt-do).
 
@@ -35,14 +35,14 @@ Leaks are the sensitive values that got through. Each test set is labeled, made 
 
 | | Leaked | False alarms per 1,000 texts |
 |---|---:|---:|
-| **QEDact, telemetry** | **0.9%** | **205** |
-| QEDact, telemetry, strict mode | 0.3% | 2,938 |
+| **QEDact, telemetry** | **0.6%** | **186** |
+| QEDact, telemetry, strict mode | 0.1% | 3,070 |
 | Presidio 2.2 with BERT models, telemetry | 11.9% | 617 |
 | OTel Collector `redaction` processor, telemetry | 91.2% | 4 |
-| **QEDact, AI prompts** | **1.0%** | **105** |
+| **QEDact, AI prompts** | **0.8%** | **67** |
 
-- **Weakest spots, in telemetry:** record numbers in unusual formats (5% leak) and parts of addresses (3%). If you know your formats, [add them to the policy](docs/custom-data-types.md).
-- **Speed:** with every text read by the models, it's 3.8 times faster than Presidio with BERT models on the same four cores. Telemetry repeats itself, so in practice most of it is much faster. A new prompt adds about 30 ms at 200 bytes, 0.2 s at 2 KB and 1.6 s at 20 KB ([measured on 24 cores](docs/adapters/openrouter.md#what-it-costs)); text it has already seen adds about a millisecond.
+- **Weakest spots, in telemetry:** dates (1% leak), names (0.6%), and record numbers in formats it has not seen. If you know your formats, [add them to the policy](docs/custom-data-types.md).
+- **Speed:** with every text read by the models, it's 15 times faster than Presidio with BERT models on the same four cores. Telemetry repeats itself, so in practice most of it is much faster. A new prompt adds about 12 ms at 200 bytes, 50 ms at 2 KB and 0.4 s at 20 KB ([measured with 16 threads](docs/adapters/openrouter.md#what-it-costs)); text it has already seen adds about a millisecond.
 - **Method and caveats:** [evaluation](docs/evaluation.md) and [comparison](docs/comparison.md).
 
 ## Try it
@@ -65,7 +65,7 @@ This works right away with the pattern rules alone, which miss most names and pl
 
 ```sh
 make models        # about 1.5 GB, checked by sha256
-make train         # tunes one of them on made-up telemetry, half an hour on 4 cores
+make train         # makes the default model from them, on made-up text: about 40 minutes with TRAIN_THREADS=16
 ```
 
 **Run the full pipeline,** with a sample clinic app, a pretend AI provider and a Grafana dashboard:

@@ -76,12 +76,14 @@ Some decisions behind the labels:
 
 Offsets are bytes. A span may also have `"optional":true`. An item may also say which `"field"` of the telemetry it came from, and `"reviewed":false` marks labels that no one has checked yet. Eval leaves those items out.
 
-`bazel run //tools/eval:make_corpus` writes both files from fixed seeds. `--check` verifies that the committed files are what the seeds give.
+`bazel run //tools/eval:make_corpus` writes them all from fixed seeds. `--check` verifies that the committed files are what the seeds give.
 
-`make_corpus --stream dev|test --texts N --out FILE` writes a stream instead: N texts of one split's templates from their own seed, shuffled, so each template comes back many times with new values, as telemetry does. Run `eval` on it without `--read-all` to measure what the detector learns from repetition. Score with the shipped policy, then with `[detect.slots] enabled = false` added to a copy of it, to see what template slots add. On the test stream, slots take the leak rate from 4.9% to 4.0% and false alarms from 300 to 304 per 1000 texts; strict mode leaks 0.2%.
+`make_corpus --stream dev|test --texts N --out FILE` writes a stream instead: N texts of one split's templates from their own seed, shuffled, so each template comes back many times with new values, as telemetry does. Run `eval` on it without `--read-all` to measure what the detector learns from repetition. Score with the shipped policy, then with `[detect.slots] enabled = false` added to a copy of it, to see what template slots add. On the test stream, slots take the leak rate from 0.6% to 0.4%, with false alarms at 214 and 216 per 1000 texts; strict mode leaks 0.1%.
 - The generator is `src/corpus.rs`, with templates in `src/templates.rs` and the lists in `src/names.rs`.
 - Labels come from filling slots, so they are exact by construction.
 - **Test holds out some templates and formats.** Every fourth template of each category, and every fourth format of each value, is used only in test. Examples of held-out formats are `07.03.84`, `+1 212 555 0147` and `MRN0048213`. So tuning on dev isn't tuning on test.
+
+**The held-out split** (`held-out.jsonl`, 4000 texts, and `prompts-`, `attributes-` and `tools-held-out.jsonl`) uses test's templates with names of its own, which are in no other split and which the training text leaves out. Tune nothing on it: score it once, when a model or a rule is final. Its scores are in `baseline-*held-out.json`.
 
 Two more corpora hold what the ones above don't, 600 texts for dev and 1200 for test each, and every item names its field:
 - `attributes-*.jsonl`: OpenTelemetry attributes by key. Most are infrastructure (`db.system.name`, `http.route`, `k8s.pod.name`, `code.function.name`); the rest are attributes that hold PHI, including ones that usually hold code. `make eval-attributes` scores it.
@@ -157,43 +159,43 @@ bazel build //tools/eval:label //tools/eval:eval
 
 ## Baseline
 
-These numbers are for the shipped policy and both models, Stanford's and the multilingual one fine-tuned on telemetry, with `--read-all`, as the committed engine runs. They're saved in `baseline-test.json` and `baseline-dev.json`.
+These numbers are for the shipped policy and its one model, the six-layer multilingual BERT that `scripts/train-model.sh` makes, with `--read-all`, as the committed engine runs. They're saved in `baseline-test.json` and `baseline-dev.json`.
 
 | | test | dev |
 |---|---:|---:|
-| **leak rate** | **0.9%** (21 of 2341) | 0.2% (2 of 1165) |
-| missed outright | 0.6% | 0.2% |
-| partly covered | 0.3% | 0.0% |
-| character recall | 99.5% | 99.9% |
-| type accuracy | 88.1% | 87.2% |
-| false alarms per 1000 texts | 204.5 | 184.0 |
-| of them `DATE_TIME` | 36.0 | 21.0 |
-| negative texts with a hit | 35.1% | 37.0% |
-| the same, not counting `DATE_TIME` | 27.9% | 32.2% |
-| throughput, `NER_THREADS=4` on four pinned cores | 54 texts/s | 57 texts/s |
+| **leak rate** | **0.6%** (13 of 2341) | 0.1% (1 of 1165) |
+| missed outright | 0.4% | 0.1% |
+| partly covered | 0.2% | 0.0% |
+| character recall | 99.7% | 100.0% |
+| type accuracy | 90.5% | 91.2% |
+| false alarms per 1000 texts | 185.5 | 139.0 |
+| of them `DATE_TIME` | 24.5 | 14.0 |
+| negative texts with a hit | 24.6% | 18.8% |
+| the same, not counting `DATE_TIME` | 18.5% | 15.5% |
+| throughput, `NER_THREADS=4` on four pinned cores | 242 texts/s | 237 texts/s |
 
-With `dslim/bert-base-NER` in place of the multilingual model, test leaked 5.0% with 296.0 false alarms per 1000 texts, and dev 3.1% with 264.0. Before keyed values, whole addresses, usernames and event timestamps, test leaked 11.9% with 550.5, and dev 12.7% with 544.0.
+With the two 12-layer models shipped before, test leaked 0.9% with 204.5 false alarms per 1000 texts, at 54 texts/s.
 
-The other test sets, before and after the rules that tell machine names from people (docs/detection.md) the policy that leaves UUIDs alone, and the rules for record numbers with letters or hyphens and for member ids with no label:
+The other test sets, with the two models and with the default, each under its own release's rules:
 
-| Test set | Leak before | Leak after | False alarms per 1000 before | After |
+| Test set | Leak, two models | Leak, default | False alarms per 1000, two models | Default |
 |---|---:|---:|---:|---:|
-| `test` | 1.9% | 0.9% | 296.5 | 204.5 |
-| `prompts-test` | 1.9% | 1.0% | 240.8 | 105.0 |
-| `attributes-test` | 1.4% | 0.7% | 403.3 | 74.2 |
-| `tools-test` | 5.1% | 2.9% | 356.7 | 160.8 |
+| `test` | 0.9% | 0.6% | 204.5 | 185.5 |
+| `prompts-test` | 1.0% | 0.8% | 105.8 | 66.7 |
+| `attributes-test` | 0.7% | 0.5% | 74.2 | 48.3 |
+| `tools-test` | 2.9% | 2.1% | 161.7 | 119.2 |
 
 Leak rate on test, by entity:
 
 | Entity | Values | Leak | Partial |
 |---|---:|---:|---:|
-| PERSON | 1092 | 0.5% | 0.1% |
-| DATE_TIME | 291 | 0.3% | 0.3% |
-| LOCATION | 221 | 2.7% | 1.4% |
-| MEDICAL_RECORD_NUMBER | 126 | 4.8% | 0.8% |
-| PHONE_NUMBER | 123 | 0.8% | 0 |
+| PERSON | 1092 | 0.6% | 0.1% |
+| DATE_TIME | 291 | 1.0% | 0.3% |
+| LOCATION | 221 | 0.5% | 0 |
+| MEDICAL_RECORD_NUMBER | 126 | 0 | 0 |
+| PHONE_NUMBER | 123 | 0.8% | 0.8% |
 | EMAIL_ADDRESS | 108 | 0 | 0 |
-| US_ZIP_CODE | 93 | 1.1% | 0 |
+| US_ZIP_CODE | 93 | 0 | 0 |
 | IP_ADDRESS | 61 | 0 | 0 |
 | US_HEALTH_INSURANCE_MEMBER_ID | 60 | 1.7% | 1.7% |
 | US_SSN | 49 | 0 | 0 |
@@ -208,36 +210,35 @@ Leak rate on test, by category:
 
 | Category | Leak | | Category | False alarms per 1000 texts |
 |---|---:|---|---|---:|
-| printf | 0.7% | | neg_bait | 650 |
-| url | 0 | | neg_infra | 406 |
-| address | 3.2% | | neg_timestamp | 538 |
-| json | 2.0% | | username | 275 |
-| ids | 0 | | ids | 167 |
-| exception | 1.2% | | logfmt | 109 |
-| fragment | 1.0% | | exception | 22 |
-| clinical | 0.9% | | url | 138 |
-| name_forms | 0.8% | | sql | 175 |
-| sql | 0.7% | | json | 140 |
-| logfmt | 0.4% | | clinical | 150 |
-| script | 0 | | neg_service | 100 |
-| username | 0 | | header | 120 |
-| dates | 0 | | name_forms | 82 |
-| header | 0 | | address | 43 |
+| dates | 3.1% | | neg_bait | 506 |
+| username | 2.2% | | neg_timestamp | 354 |
+| exception | 1.8% | | sql | 325 |
+| clinical | 0.9% | | header | 280 |
+| name_forms | 0.8% | | username | 262 |
+| printf | 0.3% | | neg_infra | 211 |
+| json | 0.3% | | clinical | 125 |
+| address | 0 | | neg_service | 194 |
+| fragment | 0 | | exception | 189 |
+| header | 0 | | ids | 178 |
+| ids | 0 | | json | 130 |
+| logfmt | 0 | | logfmt | 127 |
+| script | 0 | | name_forms | 64 |
+| sql | 0 | | printf | 69 |
+| url | 0 | | url | 50 |
 
 For names, the leak rate by origin on test is:
-- names in a non-Latin script: 0 of 50 in every script (with dslim's model, 100% except Chinese at 88%);
-- vietnamese 3.2%, african 1.7%, arabic 0.9%, anglo 0.4%;
-- chinese, hispanic, japanese, korean, slavic, south_asian and the rest 0%.
+- names in a non-Latin script: 0 of 50;
+- chinese 3.0%, african 1.7%, other 1.3%, hispanic 1.1%, anglo 0.4%;
+- the rest 0%.
 
 ### Where it is weakest
 
-- **Identifiers with no key beside them.** With a key, prescription, claim, referral and license numbers no longer leak, but an MRN named only by the sentence still does: 4.8% of MRNs and 1.7% of member ids leak on test.
+- **Identifiers with no key beside them.** With a key, prescription, claim, referral and license numbers no longer leak, but a record or member number named only by the sentence can: 1.7% of member ids leak on test, and 3% of MRNs on the held-out set.
   - A record number is still missed when it is grouped, as `⟦7-193-921⟧`, or has no telling word near enough.
   - The MRN recognizer is site-specific by design: give it your MRN's shape.
 - **Bare fragments,** such as a lone `⟦E1058347⟧` or `by ⟦Niamh⟧`.
 - **Usernames outside home folders and names in file names,** like `/var/uploads/⟦mfuentes⟧/` and `filename="Chikwanha_Akosua_labs_⟦20250507⟧.pdf"`.
-- **JSON as one text.** The Stanford model often tags a run like `LAN","birthDate":"1980-03-08"},"eligible":false` as one `DATE_TIME`. That leaves `HE, ` of the name `HE, LAN` exposed. The service splits JSON, which avoids most of this.
 - **False alarms the models make on code and bait:**
-  - tool names: `urllib3`, `kube-proxy`, `kerberos`, `jackson` as `PERSON`;
-  - bait as `PERSON`: `Lincoln` Navigator, `Grace` hopper, `Bell`'s palsy, `Marshall` the payload.
+  - tool names and code: `kerberos`, `kafka`, `Hash`, and SQL such as `SET` as `PERSON`;
+  - methods named after someone as `PERSON`: `Newton-Raphson`.
 - **Dates that aren't event times but aren't PHI either,** such as `certificate expires 2025-09-11` or `release notes for March 2026`, are still flagged. A full machine timestamp is left alone unless a personal date word comes before it on its line.

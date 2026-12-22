@@ -107,10 +107,10 @@ The Grafana dashboard has a row for them. Logs give counts, outcomes and timings
 
 | | |
 |---|---|
-| leak rate | 1.0% of values not fully covered (0.7% missed, 0.3% partly) |
-| false alarms | 105 per 1000 texts (241 with every UUID redacted and machine names guessed at) |
-| tool results | 0.0% leak, 125 false alarms per 1000 |
-| tool definitions, schemas, metadata | 2.9% leak, 161 false alarms per 1000, on `corpus/tools-test.jsonl` |
+| leak rate | 0.8% of values not fully covered (0.7% missed, 0.1% partly) |
+| false alarms | 67 per 1000 texts |
+| tool results | 0.0% leak, 65 false alarms per 1000 |
+| tool definitions, schemas, metadata | 2.1% leak, 119 false alarms per 1000, on `corpus/tools-test.jsonl` |
 | what leaks | datetimes at the start of a line, read as log timestamps |
 
 `make eval-prompts` compares against `baseline-prompts-test.json`, and `make eval-tools` does the same for tool definitions, metadata and machine-written tool results.
@@ -123,20 +123,20 @@ The Grafana dashboard has a row for them. Logs give counts, outcomes and timings
 
 | size | requests | text | added p50 | added p99 |
 |---|---|---|---|---|
-| 200 B | 30 | fresh | 30 | 35 |
+| 200 B | 30 | fresh | 12 | 14 |
 | 200 B | 30 | repeat | 0.2 | 0.4 |
-| 2 KB | 20 | fresh | 195 | 230 |
+| 2 KB | 20 | fresh | 52 | 62 |
 | 2 KB | 20 | repeat | 0.25 | 0.55 |
-| 20 KB | 6 | fresh | 1564 | 1579 |
+| 20 KB | 6 | fresh | 405 | 422 |
 | 20 KB | 6 | repeat | 1.1 | 1.4 |
-| 100 KB | 2 | fresh | 7636 | 8819 |
+| 100 KB | 2 | fresh | 1859 | 1883 |
 | 100 KB | 2 | repeat | 9.5 | 9.0 |
 
-These are from a short run (`--scale 10`) with other work on the machine, so take the p99 as rough.
+Fresh times are the median of three short runs (`--scale 10`) with other work on the machine, so take the p99 as rough. With `NER_THREADS=4` on four cores, fresh text adds 15 ms at 200 B, 101 ms at 2 KB, 1.0 s at 20 KB and 5.1 s at 100 KB.
 
 mock-llm itself answers in under 1 ms at every size.
 
-A repeat is the same body again, as a conversation resends its history: its pieces come from the cache, and the added time is parsing, splicing and restoring. Fresh text is all model time, about 0.08 to 0.15 ms a byte: the name models read each new piece in full. In a conversation only the newest message is fresh, so a turn costs what its new text costs. A 100 KB paste of new text adds seconds.
+A repeat is the same body again, as a conversation resends its history: its pieces come from the cache, and the added time is parsing, splicing and restoring. Fresh text is all model time, about 0.02 to 0.06 ms a byte: the name model reads each new piece in full. In a conversation only the newest message is fresh, so a turn costs what its new text costs. A 100 KB paste of new text adds about two seconds.
 
 ## mock-llm
 
