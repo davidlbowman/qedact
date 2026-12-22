@@ -31,7 +31,7 @@ rattle_binary(
         ":evaluation",
         "//tools/cli",
         "//detect/engine",
-        "//adapters/openrouter/redaction:prompt_redaction",
+        "//adapters/prompts/redaction:prompt_redaction",
         "//libs/json",
         "@rattle//library/std",
     ],

@@ -1,11 +1,13 @@
-load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+load("@rattle//bazel:rules.bzl", "rattle_library")
 
 rattle_library(
-    name = "openrouter_adapter",
-    visibility = ["//visibility:public"],
+    name = "prompt_testing",
     const_eval = True,
+    visibility = ["//adapters/prompts:__subpackages__"],
     deps = [
-        "//adapters/openrouter/redaction:prompt_redaction",
+        "//adapters/prompts:prompt_adapter",
+        "//adapters/prompts/format:prompt_format",
+        "//adapters/prompts/redaction:prompt_redaction",
         "//core/detection",
         "//core/findings",
         "//core/service",
@@ -14,9 +16,6 @@ rattle_library(
         "//libs/http",
         "//libs/json",
         "//libs/otlp",
-        "//libs/settings",
         "@rattle//library/std",
     ],
 )
-
-rattle_test(name = "tests", crate = ":openrouter_adapter")

@@ -1,0 +1,13 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "prompt_format",
+    const_eval = True,
+    visibility = ["//adapters/prompts:__subpackages__", "//apps/qedact:__pkg__"],
+    deps = [
+        "//libs/json",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(name = "tests", crate = ":prompt_format")
