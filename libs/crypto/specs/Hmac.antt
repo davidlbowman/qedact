@@ -1,0 +1,34 @@
+from Rattle.crypto.specs.Sha256 use sha256
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, [], bit_and, bit_xor, cond, drop, length, ltb, take, ℕ, ⊤, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌
+from native.List use get_or, replicate
+
+unfoldable pub padded_key : (key : List ℕ) → List ℕ
+padded_key key =
+  let short_key = cond (ltb 64 (length key)) (sha256 key) key in
+  short_key ++ replicate (64 - length short_key) 0
+
+abbrev pub xored : (pad : ℕ) → List ℕ → List ℕ
+xored _ [] = []
+xored pad (byte ∷ bytes) = bit_xor byte pad ∷ xored pad bytes
+
+unfoldable pub hmac_sha256 : (key text : List ℕ) → List ℕ
+hmac_sha256 key text =
+  sha256 (xored 0x5c (padded_key key) ++ sha256 (xored 0x36 (padded_key key) ++ text))
+
+abbrev pub IsBlockKey : (IsHash : List ℕ → List ℕ → Type 0) (block_size : ℕ) (key block_key : List ℕ) → Type 0
+IsBlockKey IsHash block_size key block_key =
+  (short_key : List ℕ) × (block_size < length key → IsHash key short_key) × (length key ≤ block_size → short_key ≡ key)
+  × (block_key ≡ short_key ++ replicate (block_size - length short_key) 0)
+
+abbrev pub IsHmac : (IsHash : List ℕ → List ℕ → Type 0) (block_size : ℕ) (key text result : List ℕ) → Type 0
+IsHmac IsHash block_size key text result =
+  (block_key : List ℕ) × (inner : List ℕ) × IsBlockKey IsHash block_size key block_key
+  × IsHash (xored 0x36 block_key ++ text) inner × IsHash (xored 0x5c block_key ++ inner) result
+
+abbrev pub HoldsText : {Hasher : Type 0} (Holds : Hasher → List ℕ → Type 0) (IsHash : List ℕ → List ℕ → Type 0) (block_size : ℕ)
+    (inner outer : Hasher) (key text : List ℕ) → Type 0
+HoldsText Holds IsHash block_size inner outer key text =
+  (block_key : List ℕ) × IsBlockKey IsHash block_size key block_key
+  × Holds inner (xored 0x36 block_key ++ text) × Holds outer (xored 0x5c block_key)

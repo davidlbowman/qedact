@@ -1,0 +1,155 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from Rattle.crypto.crate.given use
+    aes-expand_key_schedule-given, aes-impl-Aes-new-given,
+    aes-impl-AesGcm-apply_keystream_returning_tag_mask-given,
+    block_buffer-impl-BlockBuffer-State-SIZE-absorb-given, bignum-bit_length_of_public-given, bignum-from_big_endian-given, bignum-to_big_endian-given,
+    bignum-impl-Modulus-double_repeatedly-given, bignum-impl-Modulus-power_by_public_exponent-given,
+    bignum-impl-Modulus-reduce_big_endian-given,
+    ec-impl-Curve-lookup-given, ec-impl-Curve-multiply-given, ec-encode_der_integer-given, rsa-impl-RsaPublicKey-verify_pss-given, rsa-mgf1-given, rsa-strip_leading_zeros-given, constant_time-equal-given, hmac-hkdf_expand-given, hmac-masked-given,
+    hmac-impl-Hmac-D-mac_parts-given,
+    sha2-compress_sha256-given, sha2-impl-Digest-for-Sha256-finish-given, sha2-impl-Sha512State-finish-given
+from Rattle.crypto.specs.Blocks use Absorbed, Consumed
+from Rattle.crypto.specs.Shapes use Coordinates
+from Rattle.crypto.specs.Sha256 use block_words, extended, rounds, schedule, word_bytes, working_of
+from Rattle.crypto.specs.Hmac use HoldsText, xored
+from Rattle.crypto.specs.Joined use joined
+from native.List use get_elem?
+from RattleGenerated.Prelude use
+    Some, List, bit_or, bit_xor, length, take, ℕ, ⊤, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌, ◌↔◌
+
+abbrev pub aes-expand_key_schedule {𝓁} : aes-expand_key_schedule-given {𝓁, _}
+aes-expand_key_schedule = record {
+  loop-i = λ now. length now.schedule ≡ 4 * (now.args.rounds + 1);
+  loop-i-2 = λ now. length now.schedule ≡ 4 * (now.args.rounds + 1);
+}
+
+abbrev pub aes-impl-Aes-new {𝓁} : aes-impl-Aes-new-given {𝓁, _}
+aes-impl-Aes-new = record {
+  loop-round = λ now. (length now.round_keys ≡ 8 * now.round) × (now.round ≤ now.rounds + 1) × (now.round-end ≡ now.rounds + 1);
+}
+
+abbrev pub aes-impl-AesGcm-apply_keystream_returning_tag_mask {𝓁} : aes-impl-AesGcm-apply_keystream_returning_tag_mask-given {𝓁, _}
+aes-impl-AesGcm-apply_keystream_returning_tag_mask = record {
+  loop-first_batch = λ now. now.offset ≤ length now.data.old;
+  loop-block = λ _. ⊤;
+  loop-byte = λ _. ⊤;
+  loop-key_block = λ now. now.offset ≤ length now.data.old;
+}
+
+abbrev pub hmac-hkdf_expand {𝓁} : (generics : _) → hmac-hkdf_expand-given {𝓁, _} generics
+hmac-hkdf_expand generics = record {
+  loop-output = λ now. length now.output ≤ now.output_length;
+}
+
+abbrev pub block_buffer-impl-BlockBuffer-State-SIZE-absorb {𝓁} : (generics : _) → block_buffer-impl-BlockBuffer-State-SIZE-absorb-given {𝓁, _} generics
+block_buffer-impl-BlockBuffer-State-SIZE-absorb generics = record {
+  loop-rest = λ now.
+    (start : _) (message : List ℕ)
+    → Absorbed generics.State-Compression.Step generics.SIZE start message now.args.self.old.state now.args.self.old.pending now.args.self.old.filled
+    → Consumed generics.State-Compression.Step generics.SIZE start (message ++ now.args.data.now) now.self.old.state now.rest.now;
+}
+
+abbrev pub constant_time-equal {𝓁} : constant_time-equal-given {𝓁, _}
+constant_time-equal = record {
+  loop-i = λ now. (now.i ≤ length now.a.now) × (length now.a.now ≡ length now.b.now) × (now.difference < 256)
+    × (now.difference ≡ 0 ↔ take now.i now.a.now ≡ take now.i now.b.now);
+}
+
+abbrev pub sha2-compress_sha256 {𝓁} : sha2-compress_sha256-given {𝓁, _}
+sha2-compress_sha256 = record {
+  loop-i = λ now. (length now.w ≡ 64) × (now.i ≤ 16) × (take now.i now.w ≡ block_words now.i now.block.now);
+  loop-i-2 = λ now. (length now.w ≡ 64) × (16 ≤ now.i) × (now.i ≤ 64)
+    × (take now.i now.w ≡ extended (now.i - 16) (block_words 16 now.block.now));
+  loop-i-3 = λ now. (now.i ≤ 64) × (now.w ≡ schedule now.block.now)
+    × ((now.a, now.b, now.c, now.d, now.e, now.f, now.g, now.h) ≡ rounds now.i now.w (working_of now.state.old));
+}
+
+abbrev pub sha2-impl-Digest-for-Sha256-finish {𝓁} : sha2-impl-Digest-for-Sha256-finish-given {𝓁, _}
+sha2-impl-Digest-for-Sha256-finish = record {
+  loop-word = λ now. now.output ++ word_bytes now.word-iterator ≡ word_bytes now.self.buffer.state;
+}
+
+abbrev pub sha2-impl-Sha512State-finish {𝓁} : sha2-impl-Sha512State-finish-given {𝓁, _}
+sha2-impl-Sha512State-finish = record {
+  loop-word = λ now. length now.output + 8 * length now.word-iterator ≡ 8 * now.output_words;
+}
+
+abbrev pub hmac-masked {𝓁} : hmac-masked-given {𝓁, _}
+hmac-masked = record {
+  loop-byte = λ now. now.masked ++ xored now.pad now.byte-iterator ≡ xored now.pad now.block.now;
+}
+
+abbrev pub hmac-impl-Hmac-D-mac_parts {𝓁} : (generics : _) → hmac-impl-Hmac-D-mac_parts-given {𝓁, _} generics
+hmac-impl-Hmac-D-mac_parts generics = record {
+  loop-part = λ now. (text : List ℕ) × (text ++ joined (λ part. part.now) now.part-iterator ≡ joined (λ part. part.now) now.parts.now)
+    × HoldsText generics.D-Digest.Holds generics.D-Digest.IsHash generics.D-Digest.BLOCK_SIZE now.hmac.inner now.hmac.outer now.key.now text;
+}
+
+abbrev pub bignum-from_big_endian {𝓁} : bignum-from_big_endian-given {𝓁, _}
+bignum-from_big_endian = record {
+  loop-index = λ now. length now.value ≡ now.args.limbs;
+}
+
+abbrev pub bignum-to_big_endian {𝓁} : bignum-to_big_endian-given {𝓁, _}
+bignum-to_big_endian = record {
+  loop-index = λ now. length now.bytes ≡ now.args.size;
+}
+
+abbrev pub bignum-bit_length_of_public {𝓁} : bignum-bit_length_of_public-given {𝓁, _}
+bignum-bit_length_of_public = record {
+  loop-i = λ now. now.i ≤ length now.value.now;
+}
+
+abbrev pub bignum-impl-Modulus-double_repeatedly {𝓁} : bignum-impl-Modulus-double_repeatedly-given {𝓁, _}
+bignum-impl-Modulus-double_repeatedly = record {
+  loop-value = λ now. length now.value ≡ length now.self.now.value;
+}
+
+abbrev pub bignum-impl-Modulus-power_by_public_exponent {𝓁} : bignum-impl-Modulus-power_by_public_exponent-given {𝓁, _}
+bignum-impl-Modulus-power_by_public_exponent = record {
+  loop-byte = λ now. (length now.result ≡ length now.self.now.value) × (length now.squared ≡ length now.self.now.value);
+  loop-position = λ now. (length now.result ≡ length now.self.now.value) × (length now.squared ≡ length now.self.now.value);
+}
+
+abbrev pub bignum-impl-Modulus-reduce_big_endian {𝓁} : bignum-impl-Modulus-reduce_big_endian-given {𝓁, _}
+bignum-impl-Modulus-reduce_big_endian = record {
+  loop-byte = λ now. (length now.result ≡ length now.self.now.value) × (length now.bit ≡ length now.self.now.value) × (length now.doubled ≡ length now.self.now.value);
+  loop-position = λ now. (length now.result ≡ length now.self.now.value) × (length now.bit ≡ length now.self.now.value) × (length now.doubled ≡ length now.self.now.value);
+}
+
+abbrev pub ec-impl-Curve-lookup {𝓁} : ec-impl-Curve-lookup-given {𝓁, _}
+ec-impl-Curve-lookup = record {
+  loop-position = λ now. Coordinates (length now.self.now.field.value) now.chosen.x now.chosen.y now.chosen.z;
+}
+
+abbrev pub ec-impl-Curve-multiply {𝓁} : ec-impl-Curve-multiply-given {𝓁, _}
+ec-impl-Curve-multiply = record {
+  loop-i = λ now. (length now.table ≡ now.i)
+    × ((position : ℕ) → (point : _) → get_elem? now.table position ≡ Some point → Coordinates (length now.self.now.field.value) point.x point.y point.z);
+  loop-byte = λ now. Coordinates (length now.self.now.field.value) now.result.x now.result.y now.result.z;
+  loop-nibble = λ now. Coordinates (length now.self.now.field.value) now.result.x now.result.y now.result.z;
+  loop-result = λ now. Coordinates (length now.self.now.field.value) now.result.x now.result.y now.result.z;
+}
+
+abbrev pub rsa-strip_leading_zeros {𝓁} : rsa-strip_leading_zeros-given {𝓁, _}
+rsa-strip_leading_zeros = record {
+  loop-start = λ now. now.start ≤ length now.bytes.now;
+}
+
+abbrev pub rsa-mgf1 {𝓁} : rsa-mgf1-given {𝓁, _}
+rsa-mgf1 = record {
+  loop-mask = λ now. now.counter ≤ length now.mask;
+}
+
+abbrev pub ec-encode_der_integer {𝓁} : ec-encode_der_integer-given {𝓁, _}
+ec-encode_der_integer = record {
+  loop-start = λ now. now.start < length now.big_endian.now;
+}
+
+abbrev pub rsa-impl-RsaPublicKey-verify_pss {𝓁} : rsa-impl-RsaPublicKey-verify_pss-given {𝓁, _}
+rsa-impl-RsaPublicKey-verify_pss = record {
+  loop-i = λ now. length now.data_block ≡ length now.masked_data_block.now;
+}

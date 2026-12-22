@@ -1,0 +1,66 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.toml.crate.given use
+    impl-Parser-a-skip_spaces-given,
+    impl-Parser-a-skip_comment-given,
+    impl-Parser-a-skip_blank_lines-given,
+    impl-Parser-a-key-given,
+    impl-Parser-a-array-given,
+    impl-Parser-a-inline_table-given,
+    impl-Parser-a-number-given,
+    impl-Parser-a-basic_string-given,
+    impl-Parser-a-literal_string-given,
+    impl-Parser-a-key_path-given
+from Rattle.toml.specs use Inside
+from RattleGenerated.Prelude use length, ◌<◌, ◌≤◌
+
+abbrev pub impl-Parser-a-skip_spaces {𝓁} : impl-Parser-a-skip_spaces-given {𝓁, _}
+impl-Parser-a-skip_spaces = record {
+  loop-self = λ now. Inside now.self.old.bytes.now now.self.old.at now.self.old.line;
+}
+
+abbrev pub impl-Parser-a-skip_comment {𝓁} : impl-Parser-a-skip_comment-given {𝓁, _}
+impl-Parser-a-skip_comment = record {
+  loop-self = λ now. Inside now.self.old.bytes.now now.self.old.at now.self.old.line;
+}
+
+abbrev pub impl-Parser-a-skip_blank_lines {𝓁} : impl-Parser-a-skip_blank_lines-given {𝓁, _}
+impl-Parser-a-skip_blank_lines = record {
+  loop-self = λ now. Inside now.self.old.bytes.now now.self.old.at now.self.old.line;
+}
+
+abbrev pub impl-Parser-a-key {𝓁} : impl-Parser-a-key-given {𝓁, _}
+impl-Parser-a-key = record {
+  loop-self = λ now. Inside now.self.old.bytes.now now.self.old.at now.self.old.line × (now.start ≤ now.self.old.at);
+}
+
+abbrev pub impl-Parser-a-array {𝓁} : impl-Parser-a-array-given {𝓁, _}
+impl-Parser-a-array = record {
+  loop-self = λ now. Inside now.self.old.bytes.now now.self.old.at now.self.old.line;
+}
+
+abbrev pub impl-Parser-a-inline_table {𝓁} : impl-Parser-a-inline_table-given {𝓁, _}
+impl-Parser-a-inline_table = record {
+  loop-self = λ now. Inside now.self.old.bytes.now now.self.old.at now.self.old.line;
+}
+
+abbrev pub impl-Parser-a-number {𝓁} : impl-Parser-a-number-given {𝓁, _}
+impl-Parser-a-number = record {
+  loop-self = λ now. Inside now.self.old.bytes.now now.self.old.at now.self.old.line × (now.start ≤ now.self.old.at);
+}
+
+abbrev pub impl-Parser-a-basic_string {𝓁} : impl-Parser-a-basic_string-given {𝓁, _}
+impl-Parser-a-basic_string = record {
+  loop-self = λ now. Inside now.self.old.bytes.now now.self.old.at now.self.old.line × (now.start ≤ now.self.old.at);
+}
+
+abbrev pub impl-Parser-a-literal_string {𝓁} : impl-Parser-a-literal_string-given {𝓁, _}
+impl-Parser-a-literal_string = record {
+  loop-self = λ now. Inside now.self.old.bytes.now now.self.old.at now.self.old.line × (now.start ≤ now.self.old.at);
+}
+
+abbrev pub impl-Parser-a-key_path {𝓁} : impl-Parser-a-key_path-given {𝓁, _}
+impl-Parser-a-key_path = record {
+  loop-self = λ now. Inside now.self.old.bytes.now now.self.old.at now.self.old.line × (0 < length now.path);
+}

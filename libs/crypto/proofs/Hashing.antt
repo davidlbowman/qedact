@@ -1,0 +1,69 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Hashing ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_appends
+from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.crypto.crate.needs use
+    sha2-impl-Digest-for-Sha256-finish-loop-word-preserved-goal, sha2-impl-Digest-for-Sha256-finish-returns-goal,
+    sha2-padding-returns-clause-of_sha256-goal
+from Rattle.crypto.crate.proofs.Authentication use equal_copied_appends
+from Rattle.crypto.crate.proofs.Padding use hashed, low_half, padding_of_wrapped, same_low_bytes
+from Rattle.crypto.crate.proofs.Words use first_word_bytes, no_word_bytes
+from Rattle.crypto.specs.Lemmas use length-word_bytes
+from Rattle.crypto.specs.Blocks use Consumed
+from Rattle.crypto.specs.Sha256 use compressed, initial_hash, padding, sha256, word_bytes, zero_bytes
+from RattleGenerated.Prelude use
+    List, [], drop, length, refl, take, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌
+from native.List use lengths, replicate, take_of_length-le
+from std.List use append-nil, append_assoc
+from std.Path use ap, subst, sym, ◌∙◌
+
+resized_from_one : (zeros : ℕ) → ◌++◌ {A = ℕ} (take (1 + zeros) [ 0x80 ]) (replicate (1 + zeros - 1) 0) ≡ 0x80 ∷ replicate zeros 0
+resized_from_one zeros = grind (take_of_length-le {A = ℕ} [ 0x80 ] {i = 1 + zeros} omega)
+
+pub sha2-padding-returns-clause-of_sha256 {𝓁} : sha2-padding-returns-clause-of_sha256-goal {𝓁}
+sha2-padding-returns-clause-of_sha256 known by_64 by_8 =
+    let message_length : ℕ = known.args.message_length in
+    let filled : known.filled.result ≡ message_length % 64 = grind (known.filled.is, by_64, known.ranges.block_size) in
+    let zeros : known.zeros.result ≡ zero_bytes message_length = grind (known.zeros.is, filled, by_64, by_8) in
+    let resized = known.resize.ensures.value in
+    let tail = known.checked_subslice.ensures.picks in
+    let made : List ℕ = 0x80 ∷ replicate (zero_bytes message_length) 0 in
+    let zeroed : known.borrow-resize.new ≡ made = equal_copied_appends resized
+      ∙ rw (known.vec!from_array-padding.ensures.value, zeros) (resized_from_one (zero_bytes message_length)) in
+    let bits : known.to_be_bytes-bit_length.result ≡ big_endian 16 (message_length * 8) = known.to_be_bytes-bit_length.ensures.value
+      ∙ ap (λ it. big_endian 16 it) (omega (known.wrapping_mul.ensures.value, known.ranges.message_length)) in
+    let low : known.checked_subslice.result.now ≡ big_endian 8 (8 * message_length) =
+      let low_bits : drop (16 - known.args.length_field_size) known.to_be_bytes-bit_length.result ≡ big_endian 8 (message_length * 8) =
+        rw (by_8, bits) (low_half (message_length * 8)) in
+      tail ∙ low_bits ∙ ap (λ it. big_endian 8 it) omega in
+    let appended : known.borrow-extend_from_slice.new ≡ known.borrow-resize.new ++ known.checked_subslice.result.now = equal_appends known.extend_from_slice.ensures.value in
+    appended ∙ rw (zeroed, low) refl
+
+pub sha2-impl-Digest-for-Sha256-finish-loop-word-preserved {𝓁} : sha2-impl-Digest-for-Sha256-finish-loop-word-preserved-goal {𝓁}
+sha2-impl-Digest-for-Sha256-finish-loop-word-preserved known =
+    let step = known.next.ensures.value in
+    let first : known.loop-word.word-iterator ≡ known.in-Some.field-0 ∷ known.borrow-next.new = grind_qf only (known.next.ensures.value, known.in-Some.is) in
+    let appended : known.borrow-extend_from_slice.new ≡ known.loop-word.output ++ big_endian 4 known.in-Some.field-0 =
+      equal_appends known.extend_from_slice.ensures.value ∙ ap (λ it. known.loop-word.output ++ it) known.to_be_bytes.ensures.value in
+    ap (λ it. it ++ word_bytes known.borrow-next.new) appended
+    ∙ append_assoc known.loop-word.output (big_endian 4 known.in-Some.field-0) (word_bytes known.borrow-next.new)
+    ∙ ap (λ it. known.loop-word.output ++ it) (sym (first_word_bytes known.in-Some.field-0 known.borrow-next.new) ∙ ap (λ it. word_bytes it) (sym first))
+    ∙ known.loop-word.invariant
+
+pub sha2-impl-Digest-for-Sha256-finish-returns {𝓁} : sha2-impl-Digest-for-Sha256-finish-returns-goal {𝓁}
+sha2-impl-Digest-for-Sha256-finish-returns known =
+    let buffer = known.borrow-update.new.buffer in
+    let nothing_left : known.loop-word.word-iterator ≡ [] = grind_qf only (known.next.ensures.value, known.in-None.is) in
+    let output_is : known.loop-word.output ≡ word_bytes buffer.state =
+      sym (append-nil known.loop-word.output) ∙ ap (λ it. known.loop-word.output ++ it) (sym no_word_bytes ∙ ap (λ it. word_bytes it) (sym nothing_left)) ∙ known.loop-word.invariant in
+    record {
+      sized = ap (λ it. length it) output_is ∙ length-word_bytes buffer.state ∙ ap (λ n. 4 * n) known.ranges-returned-self.self-buffer-state-length;
+      hashed = λ message holds.
+        let added : known.deref.result.now ≡ padding (length message) =
+          known.deref.ensures.value ∙ known.padding-padding.ensures.of_sha256 refl refl ∙ ap (λ n. padding n) holds.1 ∙ padding_of_wrapped (length message) in
+        let after = known.update.ensures.value message holds in
+        output_is ∙ hashed message buffer.state buffer.pending buffer.filled known.ranges-returned-self.self-buffer-invariant.within
+          known.ranges-returned-self.self-buffer-pending-length
+          (subst (λ it. Consumed (λ old block new. new ≡ compressed old block) 64 initial_hash (message ++ it) buffer.state (take buffer.filled buffer.pending)) added after.0);
+    }

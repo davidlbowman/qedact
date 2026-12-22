@@ -1,0 +1,53 @@
+from Rattle.crypto.specs.Blocks use AllOfLength, Consumed, Runs, concatenated
+from RattleGenerated.Prelude use List, [], length, min, drop, take, refl, ℕ, ⊤, ◌++◌, ◌∷◌, ◌≡◌, ◌+◌, ◌≤◌
+from native.List use lengths, take-take, take_left
+from std.List use append-nil, append_assoc
+from std.Path use ap, subst, sym, ◌∙◌
+
+all_with_last : (size : ℕ) (blocks : List (List ℕ)) (block : List ℕ) → AllOfLength size blocks → length block ≡ size → AllOfLength size (blocks ++ [ block ])
+all_with_last size [] block _ is_whole = (is_whole, tt)
+all_with_last size (first ∷ blocks) block all is_whole = (all.0, all_with_last size blocks block all.1 is_whole)
+
+concatenated_with_last : (blocks : List (List ℕ)) (block : List ℕ) → concatenated (blocks ++ [ block ]) ≡ concatenated blocks ++ block
+concatenated_with_last [] block = append-nil block
+concatenated_with_last (first ∷ blocks) block = ap (λ rest. first ++ rest) (concatenated_with_last blocks block) ∙ sym (append_assoc first (concatenated blocks) block)
+
+runs_with_last : {State : Type 0} (Step : State → List ℕ → State → Type 0) (start : State) (blocks : List (List ℕ)) (block : List ℕ) (state next : State)
+    → Runs Step start blocks state → Step state block next → Runs Step start (blocks ++ [ block ]) next
+runs_with_last Step start [] block state next run step = (next, subst (λ from. Step from block next) run step, refl)
+runs_with_last Step start (first ∷ blocks) block state next run step = (run.0, run.1, runs_with_last Step run.0 blocks block state next run.2 step)
+
+mod _ {State : Type 0} (Step : State → List ℕ → State → Type 0) (size : ℕ) (start : State) where
+  pub with_rest : (message : List ℕ) (state : State) (rest other : List ℕ) → rest ≡ other → Consumed Step size start message state rest → Consumed Step size start message state other
+  with_rest message state rest other same consumed = subst (λ it. Consumed Step size start message state it) same consumed
+
+  pub with_block : (message : List ℕ) (state next : State) (block rest : List ℕ) → length block ≡ size → Step state block next
+      → Consumed Step size start message state (block ++ rest) → Consumed Step size start message next rest
+  with_block message state next block rest is_whole step consumed = record {
+    blocks = consumed.blocks ++ [ block ];
+    are_whole = all_with_last size consumed.blocks block consumed.are_whole is_whole;
+    make_message = consumed.make_message ∙ sym (append_assoc (concatenated consumed.blocks) block rest)
+      ∙ ap (λ it. it ++ rest) (sym (concatenated_with_last consumed.blocks block));
+    run = runs_with_last Step start consumed.blocks block state next consumed.run step;
+  }
+
+  pub with_data : (message : List ℕ) (state : State) (rest more : List ℕ) → Consumed Step size start message state rest → Consumed Step size start (message ++ more) state (rest ++ more)
+  with_data message state rest more consumed = record {
+    blocks = consumed.blocks;
+    are_whole = consumed.are_whole;
+    make_message = ap (λ it. it ++ more) consumed.make_message ∙ append_assoc (concatenated consumed.blocks) rest more;
+    run = consumed.run;
+  }
+
+  pub nothing : Consumed Step size start [] start []
+  nothing = record { blocks = []; are_whole = tt; make_message = refl; run = refl; }
+
+pub written_front : (old new more : List ℕ) (filled count : ℕ) → filled + count ≤ length old → count ≤ length more
+    → new ≡ (take filled (take (filled + count) old) ++ take count more) ++ drop (filled + count) old
+    → take (filled + count) new ≡ take filled old ++ take count more
+written_front old new more filled count fits enough is_new =
+    let before : take filled (take (filled + count) old) ≡ take filled old = take-take filled (filled + count) old ∙ ap (λ n. take n old) omega in
+    let front : List ℕ = take filled old ++ take count more in
+    let long : length front ≡ filled + count = grind (lengths) in
+    let is_front : new ≡ front ++ drop (filled + count) old = is_new ∙ ap (λ it. (it ++ take count more) ++ drop (filled + count) old) before in
+    ap (λ n. take n new) (sym long) ∙ ap (λ it. take (length front) it) is_front ∙ take_left front (drop (filled + count) old)

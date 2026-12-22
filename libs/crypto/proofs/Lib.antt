@@ -1,1 +1,107 @@
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Blocks
+pub mod Compression
+pub mod ConstantTime
+pub mod Hashing
+pub mod Authentication
+pub mod Padding
+pub mod Tables
+pub mod Words
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.crypto.crate.needs use
+    block_buffer-impl-BlockBuffer-State-SIZE-absorb-loop-rest-init-goal,
+    block_buffer-impl-BlockBuffer-State-SIZE-absorb-loop-rest-preserved-goal,
+    block_buffer-impl-BlockBuffer-State-SIZE-absorb-returns-goal,
+    block_buffer-impl-BlockBuffer-State-SIZE-absorb-returns-then-add-goal
+pub from Rattle.crypto.crate.proofs.ConstantTime use
+    constant_time-equal-loop-i-preserved, constant_time-equal-returns, constant_time-equal_mask-returns-clause-different,
+    constant_time-equal_mask-returns-clause-same, constant_time-nonzero_bit-returns-clause-nonzero
+pub from Rattle.crypto.crate.proofs.Compression use
+    sha2-compress_sha256-loop-i-2-init, sha2-compress_sha256-loop-i-2-preserved, sha2-compress_sha256-loop-i-3-init,
+    sha2-compress_sha256-loop-i-3-preserved, sha2-compress_sha256-loop-i-init, sha2-compress_sha256-loop-i-preserved,
+    sha2-compress_sha256-returns
+pub from Rattle.crypto.crate.proofs.Authentication use
+    hmac-block_key-returns, hmac-impl-Hash-mac-returns-clause-of_sha256, hmac-impl-Hmac-D-mac_parts-loop-part-preserved, hmac-impl-Hmac-D-new-returns, hmac-impl-Hmac-D-update-returns
+pub from Rattle.crypto.crate.proofs.Hashing use
+    sha2-impl-Digest-for-Sha256-finish-loop-word-preserved, sha2-impl-Digest-for-Sha256-finish-returns,
+    sha2-padding-returns-clause-of_sha256
+pub from Rattle.crypto.crate.proofs.Tables use ec-impl-Curve-multiply-loop-i-preserved
+from Rattle.crypto.crate.proofs.Blocks use with_block, with_data, with_rest, written_front
+from RattleGenerated.Prelude use inl, inr, length, min, take, drop, ℕ, ◌++◌, ◌+◌, ◌≡◌, ◌<◌, ◌≤◌, List, refl, []
+from native.List use lengths, take-append, take-append-drop, take_of_length-le, drop_of_length-le, take_left
+from std.List use append-nil, append_assoc
+from std.Path use ap, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc)
+
+pub block_buffer-impl-BlockBuffer-State-SIZE-absorb-returns-then-add {𝓁} : block_buffer-impl-BlockBuffer-State-SIZE-absorb-returns-then-add-goal {𝓁}
+block_buffer-impl-BlockBuffer-State-SIZE-absorb-returns-then-add generics known start message absorbed =
+    let old : List ℕ = known.args.self.old.pending in
+    let more : List ℕ = known.args.data.now in
+    let filled : ℕ = known.args.self.old.filled in
+    let count : ℕ = known.min-take.result in
+    let is_new = known.checked_subslice.ensures.picks.1 ∙ ap (λ it. (take filled (take (filled + count) old) ++ it) ++ drop (filled + count) old)
+      (known.copy_from_slice.ensures.value ∙ known.checked_subslice-then-filled-gt0.ensures.picks) in
+    let short : count ≡ length more = grind (known.min-take.ensures.value, known.len.ensures.value, known.if-add.is) in
+    let front : take (filled + count) known.borrow-checked_subslice.new ≡ take filled old ++ more =
+      written_front old known.borrow-checked_subslice.new more filled count (omega (known.if-add.is, known.ranges.self-pending-length)) (omega short) is_new
+      ∙ ap (λ it. take filled old ++ it) (take_of_length-le more (omega short)) in
+    rw known.end-self (with_rest generics.State-Compression.Step generics.SIZE start (message ++ more) known.args.self.old.state
+      (take filled old ++ more) (take (filled + count) known.borrow-checked_subslice.new) (sym front)
+      (with_data generics.State-Compression.Step generics.SIZE start message known.args.self.old.state (take filled old) more absorbed))
+
+pub block_buffer-impl-BlockBuffer-State-SIZE-absorb-loop-rest-preserved {𝓁} : block_buffer-impl-BlockBuffer-State-SIZE-absorb-loop-rest-preserved-goal {𝓁}
+block_buffer-impl-BlockBuffer-State-SIZE-absorb-loop-rest-preserved generics known start message absorbed =
+    let whole : List ℕ = known.loop-rest.rest.now in
+    let after : List ℕ = known.checked_subslice-rest-2.result.now in
+    with_block generics.State-Compression.Step generics.SIZE start (message ++ known.args.data.now)
+      known.loop-rest.self-state known.borrow-compress-2.new known.checked_subslice-2.result.now after
+      (grind (lengths, known.checked_subslice-2.ensures.picks)) known.compress-2.ensures.value
+      (with_rest generics.State-Compression.Step generics.SIZE start (message ++ known.args.data.now) known.loop-rest.self-state
+        whole (known.checked_subslice-2.result.now ++ after)
+        (rw (known.checked_subslice-2.ensures.picks, known.checked_subslice-rest-2.ensures.picks) (sym (take-append-drop generics.SIZE whole)))
+        (known.loop-rest.invariant start message absorbed))
+
+pub block_buffer-impl-BlockBuffer-State-SIZE-absorb-loop-rest-init {𝓁} : block_buffer-impl-BlockBuffer-State-SIZE-absorb-loop-rest-init-goal {𝓁}
+block_buffer-impl-BlockBuffer-State-SIZE-absorb-loop-rest-init generics known start message absorbed =
+    let old : List ℕ = known.args.self.old.pending in
+    let more : List ℕ = known.args.data.now in
+    let filled : ℕ = known.args.self.old.filled in
+    let Step = generics.State-Compression.Step in
+    let extended = with_data Step generics.SIZE start message known.args.self.old.state (take filled old) more absorbed in
+    elim known.if-filled-gt0.branch [
+      | inl way ↦
+        let count : ℕ = way.min-take.result in
+        let new : List ℕ = way.borrow-checked_subslice.new in
+        let is_new = way.checked_subslice.ensures.picks.1 ∙ ap (λ it. (take filled (take (filled + count) old) ++ it) ++ drop (filled + count) old)
+          (way.copy_from_slice.ensures.value ∙ way.checked_subslice-then-filled-gt0.ensures.picks) in
+        let whole : filled + count ≡ generics.SIZE = grind (way.min-take.ensures.value, way.len.ensures.value, way.if-add.is) in
+        let long : length new ≡ generics.SIZE = ap (λ it. length it) (sym way.self-pending-is) ∙ known.ranges-if-filled-gt0.self-pending-length in
+        let front : new ≡ take filled old ++ take count more =
+          sym (take_of_length-le new (omega (whole, long)))
+          ∙ written_front old new more filled count (omega (whole, known.ranges.self-pending-length)) (grind (way.min-take.ensures.value, way.len.ensures.value)) is_new in
+        let split : take filled old ++ more ≡ new ++ way.checked_subslice-rest.result.now =
+          ap (λ it. take filled old ++ it) (sym (take-append-drop count more)) ∙ sym (append_assoc (take filled old) (take count more) (drop count more))
+          ∙ ap (λ it. it ++ drop count more) (sym front) ∙ ap (λ it. new ++ it) (sym way.checked_subslice-rest.ensures.picks) in
+        rw (way.self-state-is, way.rest-is) (with_block Step generics.SIZE start (message ++ more) known.args.self.old.state way.borrow-compress.new new
+          way.checked_subslice-rest.result.now long way.compress.ensures.value
+          (with_rest Step generics.SIZE start (message ++ more) known.args.self.old.state (take filled old ++ more) (new ++ way.checked_subslice-rest.result.now) split extended))
+      | inr way ↦
+        let none : take filled old ≡ [] = ap (λ n. take n old) {y = 0} (omega way.if-filled-gt0.is) in
+        rw (way.self-state-is, way.rest-is) (with_rest Step generics.SIZE start (message ++ more) known.args.self.old.state (take filled old ++ more) more
+          (ap {A = List ℕ} {B = List ℕ} (λ it. it ++ more) none) extended)
+    ]
+
+pub block_buffer-impl-BlockBuffer-State-SIZE-absorb-returns {𝓁} : block_buffer-impl-BlockBuffer-State-SIZE-absorb-returns-goal {𝓁}
+block_buffer-impl-BlockBuffer-State-SIZE-absorb-returns generics known start message absorbed =
+    let rest : List ℕ = known.loop-rest.rest.now in
+    let long : known.len-filled.result ≡ length rest = known.len-filled.ensures.value in
+    let new : known.borrow-checked_subslice-2.new ≡ rest ++ drop known.len-3.result known.if-filled-gt0.self-pending =
+      known.checked_subslice-3.ensures.picks.1 ∙ ap (λ it. it ++ drop known.len-3.result known.if-filled-gt0.self-pending) known.copy_from_slice-2.ensures.value in
+    let front : take known.len-filled.result known.borrow-checked_subslice-2.new ≡ rest =
+      ap (λ n. take n known.borrow-checked_subslice-2.new) long ∙ ap (λ it. take (length rest) it) new ∙ take_left rest (drop known.len-3.result known.if-filled-gt0.self-pending) in
+    rw known.end-self (with_rest generics.State-Compression.Step generics.SIZE start (message ++ known.args.data.now) known.loop-rest.self-state
+      rest (take known.len-filled.result known.borrow-checked_subslice-2.new) (sym front) (known.loop-rest.invariant start message absorbed))

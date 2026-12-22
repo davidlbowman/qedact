@@ -1,0 +1,46 @@
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
+from Rattle.core.specs.Numbers.Bits use little_endian, of_little_endian
+from Rattle.core.specs.Sequences.Slice use between
+from Rattle.crypto.specs.Lemmas use length-sha256
+from Rattle.crypto.specs.Sha256 use sha256
+from Rattle.otlp.types use schema-Signal, Logs, Metrics, Traces
+from Rattle.otlp_adapter.specs.Journal use checksummed, code_of, magic, record_of
+from RattleGenerated.Prelude use List, Some, [], drop, length, refl, take, ℕ, ◌++◌, ◌+◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌-◌, ◌%◌, ◌/◌, ◌^◌, ◌*◌
+from native.List use drop-append_of_le, drop_left, get_elem?, lengths, take-append-drop, take_left
+from std.List use append_assoc
+from std.Path use ap, sym, ◌∙◌
+
+abbrev pub digest_of : (signal : schema-Signal) (body : List ℕ) → List ℕ
+digest_of signal body = sha256 (checksummed (code_of signal) body)
+
+pub length-record_of : (signal : schema-Signal) (body : List ℕ) → length (record_of signal body) ≡ 49 + length body
+length-record_of signal body = grind (lengths, length-sha256 (checksummed (code_of signal) body))
+
+pub payload_of_record : (signal : schema-Signal) (body : List ℕ) → drop 49 (record_of signal body) ≡ body
+payload_of_record signal body =
+    let digest : List ℕ = sha256 (checksummed (code_of signal) body) in
+    ap (λ n. drop n (digest ++ body)) (sym (length-sha256 (checksummed (code_of signal) body))) ∙ drop_left digest body
+
+pub digest_of_record : (signal : schema-Signal) (body : List ℕ) → between (record_of signal body) 17 49 ≡ digest_of signal body
+digest_of_record signal body =
+    let digest : List ℕ = sha256 (checksummed (code_of signal) body) in
+    ap (λ n. take n (digest ++ body)) (sym (length-sha256 (checksummed (code_of signal) body))) ∙ take_left digest body
+
+pub code_of_record : (signal : schema-Signal) (body : List ℕ) (code : ℕ) → get_elem? (record_of signal body) 8 ≡ Some code → code ≡ code_of signal
+code_of_record signal body code found = cc only found
+
+pub read_length : (n : ℕ) → of_little_endian (little_endian 8 n) ≡ n % 2 ^ 64
+read_length n = omega
+
+split : (list : List ℕ) (start end : ℕ) → start ≤ end → end ≤ length list → drop start list ≡ between list start end ++ drop end list
+split list start end ordered fits =
+    ap (λ it. drop start it) (sym (take-append-drop end list))
+    ∙ drop-append_of_le start (take end list) (drop end list) (grind only (lengths, ordered, fits))
+
+pub reassembled : (bytes : List ℕ) (code : ℕ) → 49 ≤ length bytes → get_elem? bytes 8 ≡ Some code
+    → bytes ≡ take 8 bytes ++ code ∷ (between bytes 9 17 ++ (between bytes 17 49 ++ drop 49 bytes))
+reassembled bytes code long at_code =
+    sym (take-append-drop 8 bytes)
+    ∙ ap (λ it. take 8 bytes ++ it) (drop_next bytes 8 at_code)
+    ∙ ap (λ it. take 8 bytes ++ code ∷ it) (split bytes 9 17 omega (omega long))
+    ∙ ap (λ it. take 8 bytes ++ code ∷ (between bytes 9 17 ++ it)) {x = drop 17 bytes} {y = between bytes 17 49 ++ drop 49 bytes} (split bytes 17 49 omega long)

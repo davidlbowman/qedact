@@ -1,0 +1,71 @@
+#![dialect(Rust)]
+
+use super::*;
+
+#[test]
+fn reads_a_config()
+    panics_only_if { ⊤ }
+{
+    let text = r#"
+# comment
+title = "qedact" # trailing
+[keys]
+redact = [
+    # a pattern
+    '(?i)address',
+    "enduser\\..*",
+]
+[detect]
+score_threshold = 0.4
+min_length = 3
+on = true
+[detect.entity_thresholds]
+URL = 0.6
+[[models]]
+name = "a"
+labels = { PER = "PERSON", "B" = 'x' }
+[[models]]
+name = "b"
+"#;
+    let config = parse(text).unwrap();
+    assert_eq!(config.get("title").and_then(Value::as_str), Some("qedact"));
+    let redact = config.get("keys").and_then(|keys| keys.get("redact")).and_then(Value::as_array).unwrap();
+    assert_eq!(redact[0].as_str(), Some("(?i)address"));
+    assert_eq!(redact[1].as_str(), Some("enduser\\..*"));
+    let detect = config.get("detect").unwrap();
+    assert_eq!(detect.get("min_length").and_then(Value::as_u64), Some(3));
+    assert_eq!(detect.get("on").and_then(Value::as_bool), Some(true));
+    let url = detect.get("entity_thresholds").and_then(|thresholds| thresholds.get("URL")).and_then(Value::as_f64).unwrap();
+    assert!(url > 0.59 && url < 0.61);
+    let models = config.get("models").and_then(Value::as_array).unwrap();
+    assert_eq!(models.len(), 2);
+    assert_eq!(models[0].get("labels").and_then(|labels| labels.get("PER")).and_then(Value::as_str), Some("PERSON"));
+    assert_eq!(models[1].get("name").and_then(Value::as_str), Some("b"));
+}
+
+#[test]
+fn refuses_what_it_does_not_take()
+    panics_only_if { ⊤ }
+{
+    assert!(parse("a = 1\na = 2").is_err());
+    assert!(parse("[t]\n[t]").is_err());
+    assert!(parse("a = 1979-05-27").is_err());
+    assert!(parse("a = \"\"\"x\"\"\"").is_err());
+    assert!(parse("a = 01").is_err());
+    assert!(parse("a = 1 b = 2").is_err());
+    assert_eq!(parse("a = 1 b").unwrap_err().line, 1);
+    assert!(parse("a = 'x\nb = 1").is_err());
+    assert!(parse("a = \"x\\").is_err());
+    assert!(parse("t = { a = 1, a = 2 }").is_err());
+}
+
+#[test]
+fn reads_dotted_keys()
+    panics_only_if { ⊤ }
+{
+    let config = parse("a.b = 1\n[x.y]\nz.w = 'q'").unwrap();
+    assert_eq!(config.get("a").and_then(|a| a.get("b")).and_then(Value::as_u64), Some(1));
+    let nested = config.get("x").and_then(|x| x.get("y")).and_then(|y| y.get("z")).and_then(|z| z.get("w"));
+    assert_eq!(nested.and_then(Value::as_str), Some("q"));
+    assert_eq!(parse("n = 1_000").unwrap().get("n").and_then(Value::as_u64), Some(1000));
+}

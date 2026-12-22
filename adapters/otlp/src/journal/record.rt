@@ -1,0 +1,94 @@
+#![dialect(Rust)]
+
+ghost { from Rattle.otlp_adapter.specs.Journal use checksummed, code_of, record_of };
+ghost { from Rattle.crypto.specs.Sha256 use sha256 };
+
+use crypto::constant_time::equal;
+use crypto::sha2::{Digest, Sha256};
+use otlp::Signal;
+
+const MAGIC: [u8; 8] = *b"QEDACTQ1";
+const LENGTH_START: usize = 9;
+const DIGEST_START: usize = 17;
+const HEADER_SIZE: usize = 49;
+
+#[derive(Debug, PartialEq)]
+pub enum Damage {
+    Torn,
+    Corrupt,
+}
+
+#[never_panics]
+fn signal_code(signal: Signal) -> u8
+    ensures { result ≡ code_of signal }
+{
+    match signal {
+        Signal::Traces => 0,
+        Signal::Logs => 1,
+        Signal::Metrics => 2,
+    }
+}
+
+#[never_panics]
+fn signal_from_code(code: u8) -> Option<Signal>
+    ensures decodes { (signal : _) → code ≡ code_of signal → result ≡ Some signal }
+    ensures encoded { (signal : _) → result ≡ Some signal → code ≡ code_of signal }
+{
+    match code {
+        0 => Some(Signal::Traces),
+        1 => Some(Signal::Logs),
+        2 => Some(Signal::Metrics),
+        _ => None,
+    }
+}
+
+#[never_panics]
+fn record_digest(code: u8, payload: &[u8]) -> Vec<u8>
+    ensures { result ≡ sha256 (checksummed code payload.now) }
+{
+    let mut hasher = Sha256::new();
+    hasher.update(&[code]);
+    hasher.update(&(payload.len() as u64).to_le_bytes());
+    hasher.update(payload);
+    hasher.finish()
+}
+
+#[never_panics]
+pub fn encode_record(signal: Signal, payload: &[u8]) -> Vec<u8>
+    ensures { result ≡ record_of signal payload.now }
+{
+    let code = signal_code(signal);
+    let mut record = Vec::new();
+    record.extend_from_slice(&MAGIC);
+    record.push(code);
+    record.extend_from_slice(&(payload.len() as u64).to_le_bytes());
+    record.extend_from_slice(&record_digest(code, payload));
+    record.extend_from_slice(payload);
+    record
+}
+
+#[never_panics]
+pub fn decode_record(record: &[u8]) -> Result<(Signal, &[u8]), Damage>
+    ensures only_whole_records { (signal : _) → (payload : _) → result ≡ Ok (signal, payload) → record.now ≡ record_of signal payload.now }
+    ensures every_whole_record {
+        (signal : _) → (body : List ℕ) → record.now ≡ record_of signal body → (payload : _) × (result ≡ Ok (signal, payload)) × (payload.now ≡ body)
+    }
+{
+    if record.len() < HEADER_SIZE || !equal(&record[..LENGTH_START - 1], &MAGIC) {
+        return Err(Damage::Torn);
+    }
+    let code = record[LENGTH_START - 1];
+    let mut length_bytes = [0u8; 8];
+    length_bytes.copy_from_slice(&record[LENGTH_START..DIGEST_START]);
+    let payload = &record[HEADER_SIZE..];
+    if payload.len() as u64 != u64::from_le_bytes(length_bytes) {
+        return Err(Damage::Torn);
+    }
+    let Some(signal) = signal_from_code(code) else {
+        return Err(Damage::Corrupt);
+    };
+    if !equal(&record_digest(code, payload), &record[DIGEST_START..HEADER_SIZE]) {
+        return Err(Damage::Corrupt);
+    }
+    Ok((signal, payload))
+}

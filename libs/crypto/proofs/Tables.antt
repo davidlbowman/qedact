@@ -1,0 +1,39 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Tables ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_back, at_front
+from Rattle.crypto.crate.needs use ec-impl-Curve-multiply-loop-i-preserved-goal
+from Rattle.crypto.specs.Shapes use Coordinates
+from RattleGenerated.Prelude use List, None, Some, [], inl, inr, length, refl, ℕ, ◌%◌, ◌++◌, ◌+◌, ◌∷◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from RattleLanguage.Target use address_space
+from native.List use get_elem?, get_elem?-eq-none, lengths
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub all_after_push : {Item : Type 0} (Fits : Item → Type 0) (table : List Item) (item : Item)
+    → ((position : ℕ) → (entry : Item) → get_elem? table position ≡ Some entry → Fits entry) → Fits item
+    → (position : ℕ) → (entry : Item) → get_elem? (table ++ [ item ]) position ≡ Some entry → Fits entry
+all_after_push Fits table item all fits position entry found =
+    let cases : (position < length table) ⊎ (length table ≤ position) = omega in
+    elim cases [
+      inl inside ↦ all position entry (sym (at_front table [ item ] position inside) ∙ found)
+    | inr outside ↦
+        let beyond : (position ≡ length table) ⊎ (length table + 1 ≤ position) = omega in
+        elim beyond [
+          inl last ↦
+            let same : Some item ≡ Some entry = sym (at_back table [ item ] position 0 (omega last)) ∙ found in
+            let entry_is : item ≡ entry = cc only same in
+            subst Fits entry_is fits
+        | inr past ↦
+            let after : get_elem? (table ++ [ item ]) position ≡ None = get_elem?-eq-none (table ++ [ item ]) (grind only (lengths, past)) in
+            absurd (cc only (after, found)) ] ]
+
+pub ec-impl-Curve-multiply-loop-i-preserved {𝓁} : ec-impl-Curve-multiply-loop-i-preserved-goal {𝓁}
+ec-impl-Curve-multiply-loop-i-preserved known =
+    let i : ℕ = known.loop-i.i in
+    let invariant = known.loop-i.invariant in
+    let pushed = known.push.ensures.value in
+    let size : ℕ = length known.args.self.now.field.value in
+    let next : (i + 1) % address_space known.target ≡ i + 1 = grind (known.loop-i-test.is) in
+    rw (next, pushed)
+      ( grind (lengths, invariant.0)
+      , all_after_push (λ point. Coordinates size point.x point.y point.z) known.loop-i.table known.add-next.result invariant.1 known.add-next.ensures.value)

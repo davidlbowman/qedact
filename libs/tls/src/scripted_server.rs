@@ -51,10 +51,15 @@ pub struct ClientHelloSeen {
     pub x25519_share: Vec<u8>,
 }
 
+pub fn whole_message_body(message: &[u8]) -> &[u8] {
+    assert!(message.len() >= 4);
+    handshake_body(message)
+}
+
 pub fn first_client_hello(from_client: &[u8]) -> ClientHelloSeen {
     let length = u16::from_be_bytes([from_client[3], from_client[4]]) as usize;
     let message = from_client[RECORD_HEADER_LENGTH..RECORD_HEADER_LENGTH + length].to_vec();
-    let mut reader = Reader::new(handshake_body(&message));
+    let mut reader = Reader::new(whole_message_body(&message));
     reader.u16().unwrap();
     reader.bytes(RANDOM_LENGTH).unwrap();
     let session_id = reader.vector(1).unwrap().to_vec();

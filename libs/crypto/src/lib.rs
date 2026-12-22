@@ -4,6 +4,7 @@ mod block_buffer;
 pub mod chacha;
 pub mod constant_time;
 pub mod curve25519;
+pub mod digest;
 pub mod ec;
 pub mod hmac;
 pub mod rng;

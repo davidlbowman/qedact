@@ -1,0 +1,4 @@
+from RattleGenerated.Prelude use List, length, ℕ, ◌+◌, ◌≤◌
+
+abbrev pub Inside : (bytes : List ℕ) (at line : ℕ) → Type 0
+Inside bytes at line = (at ≤ length bytes) × (line ≤ at + 1)
