@@ -24,6 +24,10 @@ impl Crate {
     }
 }
 
+pub fn path_inside<'a>(path: &'a str, workspace: &str) -> Option<&'a str> {
+    path.strip_prefix(workspace).map(|inside| inside.trim_start_matches('/'))
+}
+
 pub fn is_standard_library(label: &str) -> bool {
     label.starts_with(STANDARD_LIBRARY_PACKAGE)
 }
@@ -68,18 +72,7 @@ fn package_directory(location: &str, resolve: &dyn Fn(&str) -> String) -> String
     resolve(directory)
 }
 
-struct Rule {
-    label: String,
-    is_binary: bool,
-    root_file: String,
-    directory: String,
-    dependencies: Vec<String>,
-    edition: String,
-    features: Vec<String>,
-    environment: Vec<(String, String)>,
-}
-
-fn read_rule(line: &str, resolve: &dyn Fn(&str) -> String) -> Result<Option<Rule>, String> {
+fn read_rule(line: &str, resolve: &dyn Fn(&str) -> String) -> Result<Option<Crate>, String> {
     let document = json::parse(line).map_err(|error| format!("a query line is not JSON: {}", error.reason))?;
     let Some(rule) = document.get("rule") else { return Ok(None) };
     let rule_class = rule.get("ruleClass").and_then(Value::as_str).unwrap_or_default();
@@ -89,14 +82,16 @@ fn read_rule(line: &str, resolve: &dyn Fn(&str) -> String) -> Result<Option<Rule
     let Some(root) = string_attribute(rule, "root") else { return Ok(None) };
     let label = rule.get("name").and_then(Value::as_str).unwrap_or_default().to_string();
     let location = rule.get("location").and_then(Value::as_str).unwrap_or_default();
-    Ok(Some(Rule {
-        is_binary: rule_class == "_binary",
-        root_file: target_name(&root).to_string(),
-        directory: package_directory(location, resolve),
+    let directory = package_directory(location, resolve);
+    Ok(Some(Crate {
+        name: target_name(&label).to_string(),
+        root: format!("{directory}/{}", target_name(&root)),
+        directory,
         dependencies: string_list_attribute(rule, "deps"),
         edition: string_attribute(rule, "crate_edition").unwrap_or_else(|| DEFAULT_EDITION.to_string()),
         features: string_list_attribute(rule, "crate_features"),
         environment: string_dictionary_attribute(rule, "crate_env"),
+        is_binary: rule_class == "_binary",
         label,
     }))
 }
@@ -113,25 +108,14 @@ pub fn read(query: &str, resolve: &dyn Fn(&str) -> String) -> Result<Vec<Crate>,
     let mut crates: Vec<Crate> = Vec::new();
     let mut test_dependencies: Vec<(String, Vec<String>)> = Vec::new();
     for line in query.lines().filter(|line| !line.trim().is_empty()) {
-        let Some(rule) = read_rule(line, resolve)? else { continue };
-        if is_standard_library(&rule.label) || is_harness(&rule.label) {
+        let Some(read) = read_rule(line, resolve)? else { continue };
+        if is_standard_library(&read.label) || is_harness(&read.label) {
             continue;
         }
-        if let Some(base) = rule.label.strip_suffix(TEST_VARIANT_SUFFIX) {
-            test_dependencies.push((base.to_string(), rule.dependencies));
-            continue;
+        match read.label.strip_suffix(TEST_VARIANT_SUFFIX) {
+            Some(base) => test_dependencies.push((base.to_string(), read.dependencies)),
+            None => crates.push(read),
         }
-        crates.push(Crate {
-            name: target_name(&rule.label).to_string(),
-            root: format!("{}/{}", rule.directory, rule.root_file),
-            label: rule.label,
-            directory: rule.directory,
-            dependencies: rule.dependencies,
-            edition: rule.edition,
-            features: rule.features,
-            environment: rule.environment,
-            is_binary: rule.is_binary,
-        });
     }
     for (base, dependencies) in &test_dependencies {
         if let Some(found) = crates.iter_mut().find(|candidate| &candidate.label == base) {
@@ -143,8 +127,22 @@ pub fn read(query: &str, resolve: &dyn Fn(&str) -> String) -> Result<Vec<Crate>,
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
+
+    pub fn library(label: &str, directory: &str, dependencies: &[&str]) -> Crate {
+        Crate {
+            label: label.to_string(),
+            name: target_name(label).to_string(),
+            root: format!("{directory}/src/lib.rs"),
+            directory: directory.to_string(),
+            dependencies: dependencies.iter().map(|label| label.to_string()).collect(),
+            edition: DEFAULT_EDITION.to_string(),
+            features: Vec::new(),
+            environment: Vec::new(),
+            is_binary: false,
+        }
+    }
 
     const LIBRARY: &str = r#"{"type":"RULE","rule":{"name":"//core/findings:findings","ruleClass":"_library","location":"/work/core/findings/BUILD.bazel:3:15","attribute":[{"name":"root","stringValue":"//core/findings:src/lib.rs"},{"name":"deps","stringListValue":["@rattle//library/core:core","//libs/json:json","@rattle//library/std:std"]},{"name":"crate_edition","stringValue":""},{"name":"crate_env","stringDictValue":[{"key":"VERSION","value":"1"}]}]}}"#;
     const TESTS: &str = r#"{"type":"RULE","rule":{"name":"//core/findings:findings.tests","ruleClass":"_library","location":"/work/core/findings/BUILD.bazel:3:15","attribute":[{"name":"root","stringValue":"//core/findings:src/lib.rs"},{"name":"deps","stringListValue":["//libs/json:json","//libs/hex:hex"]}]}}"#;

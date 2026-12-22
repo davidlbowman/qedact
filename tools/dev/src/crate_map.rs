@@ -1,10 +1,7 @@
-use crate::build_graph::{is_standard_library, Crate};
+use crate::build_graph::{is_standard_library, path_inside, Crate};
 
-fn shown_path(path: &str, workspace: &str) -> String {
-    match path.strip_prefix(workspace) {
-        Some(inside) => inside.trim_start_matches('/').to_string(),
-        None => path.to_string(),
-    }
+fn shown_path<'a>(path: &'a str, workspace: &str) -> &'a str {
+    path_inside(path, workspace).unwrap_or(path)
 }
 
 fn dependency_names(described: &Crate, crates: &[Crate]) -> Vec<String> {
@@ -37,28 +34,14 @@ pub fn write(crates: &[Crate], workspace: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::build_graph::DEFAULT_EDITION;
-
-    fn described(label: &str, directory: &str, dependencies: &[&str]) -> Crate {
-        Crate {
-            label: label.to_string(),
-            name: label.rsplit(':').next().unwrap().to_string(),
-            root: format!("{directory}/src/lib.rs"),
-            directory: directory.to_string(),
-            dependencies: dependencies.iter().map(|label| label.to_string()).collect(),
-            edition: DEFAULT_EDITION.to_string(),
-            features: Vec::new(),
-            environment: Vec::new(),
-            is_binary: false,
-        }
-    }
+    use crate::build_graph::tests::library;
 
     #[test]
     fn lists_workspace_crates_with_their_direct_dependencies() {
         let crates = vec![
-            described("//libs/json:json", "/work/libs/json", &["@rattle//library/std:std"]),
-            described("//core/findings:findings", "/work/core/findings", &["//libs/json:json", "@rattle//examples/zlib:codec"]),
-            described("@rattle//examples/zlib:codec", "/rattle/examples/zlib", &[]),
+            library("//libs/json:json", "/work/libs/json", &["@rattle//library/std:std"]),
+            library("//core/findings:findings", "/work/core/findings", &["//libs/json:json", "@rattle//examples/zlib:codec"]),
+            library("@rattle//examples/zlib:codec", "/rattle/examples/zlib", &[]),
         ];
         let written = write(&crates, "/work");
         let lines: Vec<&str> = written.lines().collect();

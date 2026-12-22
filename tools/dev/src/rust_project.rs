@@ -64,26 +64,12 @@ pub fn write(crates: &[Crate], sysroot: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::build_graph::DEFAULT_EDITION;
-
-    fn described(label: &str, dependencies: &[&str]) -> Crate {
-        let name = label.rsplit(':').next().unwrap().to_string();
-        Crate {
-            label: label.to_string(),
-            root: format!("/work/{name}/src/lib.rs"),
-            directory: format!("/work/{name}"),
-            name,
-            dependencies: dependencies.iter().map(|label| label.to_string()).collect(),
-            edition: DEFAULT_EDITION.to_string(),
-            features: vec!["fast".to_string()],
-            environment: Vec::new(),
-            is_binary: false,
-        }
-    }
+    use crate::build_graph::tests::library;
 
     #[test]
     fn names_dependencies_by_index_and_leaves_the_standard_library_to_the_sysroot() {
-        let crates = vec![described("//libs/json:json", &[]), described("//core/findings:findings", &["//libs/json:json", "@rattle//library/std:std"])];
+        let findings = library("//core/findings:findings", "/work/findings", &["//libs/json:json", "@rattle//library/std:std"]);
+        let crates = vec![library("//libs/json:json", "/work/json", &[]), Crate { features: vec!["fast".to_string()], ..findings }];
         let written = write(&crates, "/toolchain/");
         let document = json::parse(&written).unwrap();
         assert_eq!(document.get("sysroot_src").and_then(Value::as_str), Some("/toolchain/lib/rustlib/src/rust/library"));

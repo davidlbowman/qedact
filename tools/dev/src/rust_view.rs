@@ -1,32 +1,24 @@
-use crate::build_graph::Crate;
+use crate::build_graph::{path_inside, Crate};
 
 pub const STUB_FOLDER: &str = ".rust-analyzer/stubs";
 const CLAUSES: &[&str] = &["requires", "ensures", "invariant", "decreases"];
 const GHOST: &str = "ghost";
 const SURFACE_EXTENSION: &str = ".rt";
 
-fn identifier_end(characters: &[char], start: usize) -> usize {
-    let mut end = start;
-    while end < characters.len() && (characters[end].is_ascii_alphanumeric() || characters[end] == '_') {
-        end += 1;
-    }
-    end
+fn skip_while(characters: &[char], start: usize, skips: impl Fn(char) -> bool) -> usize {
+    characters[start..].iter().position(|&character| !skips(character)).map_or(characters.len(), |count| start + count)
 }
 
-fn skip_spaces(characters: &[char], start: usize) -> usize {
-    let mut end = start;
-    while end < characters.len() && characters[end] != '\n' && characters[end].is_whitespace() {
-        end += 1;
-    }
-    end
+fn identifier_end(characters: &[char], start: usize) -> usize {
+    skip_while(characters, start, |character| character.is_ascii_alphanumeric() || character == '_')
+}
+
+fn skip_spaces_on_the_line(characters: &[char], start: usize) -> usize {
+    skip_while(characters, start, |character| character != '\n' && character.is_whitespace())
 }
 
 fn skip_whitespace(characters: &[char], start: usize) -> usize {
-    let mut end = start;
-    while end < characters.len() && characters[end].is_whitespace() {
-        end += 1;
-    }
-    end
+    skip_while(characters, start, char::is_whitespace)
 }
 
 fn matching_close(characters: &[char], open: usize, opening: char, closing: char) -> Option<usize> {
@@ -51,19 +43,19 @@ fn contract_end(characters: &[char], start: usize) -> Option<usize> {
     let word_end = identifier_end(characters, start);
     let word: String = characters[start..word_end].iter().collect();
     if CLAUSES.contains(&word.as_str()) {
-        let mut cursor = skip_spaces(characters, word_end);
+        let mut cursor = skip_spaces_on_the_line(characters, word_end);
         let name_end = identifier_end(characters, cursor);
-        cursor = skip_spaces(characters, name_end);
+        cursor = skip_spaces_on_the_line(characters, name_end);
         if characters.get(cursor) == Some(&'{') {
             return matching_close(characters, cursor, '{', '}');
         }
     }
     if word == GHOST {
-        let mut cursor = skip_spaces(characters, word_end);
+        let mut cursor = skip_spaces_on_the_line(characters, word_end);
         let field_name_end = identifier_end(characters, cursor);
-        let is_field = field_name_end > cursor && characters.get(skip_spaces(characters, field_name_end)) == Some(&':');
+        let is_field = field_name_end > cursor && characters.get(skip_spaces_on_the_line(characters, field_name_end)) == Some(&':');
         if is_field {
-            cursor = skip_spaces(characters, skip_spaces(characters, field_name_end) + 1);
+            cursor = skip_spaces_on_the_line(characters, skip_spaces_on_the_line(characters, field_name_end) + 1);
         }
         if characters.get(cursor) == Some(&'{') {
             let close = matching_close(characters, cursor, '{', '}')?;
@@ -99,11 +91,8 @@ pub fn rust_view(text: &str) -> String {
     characters.into_iter().collect()
 }
 
-fn relative_to(path: &str, workspace: &str) -> String {
-    match path.strip_prefix(workspace) {
-        Some(inside) => inside.trim_start_matches('/').to_string(),
-        None => path.trim_start_matches('/').to_string(),
-    }
+fn relative_to<'a>(path: &'a str, workspace: &str) -> &'a str {
+    path_inside(path, workspace).unwrap_or_else(|| path.trim_start_matches('/'))
 }
 
 fn surface_files(directory: &str) -> Vec<String> {
@@ -127,7 +116,7 @@ fn surface_files(directory: &str) -> Vec<String> {
 
 fn stub_path(path: &str, workspace: &str) -> String {
     let relative = relative_to(path, workspace);
-    let without_extension = relative.strip_suffix(SURFACE_EXTENSION).unwrap_or(&relative);
+    let without_extension = relative.strip_suffix(SURFACE_EXTENSION).unwrap_or(relative);
     format!("{workspace}/{STUB_FOLDER}/{without_extension}.rs")
 }
 
