@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use detection::{Detection, Sources};
 use findings::Mode;
 use http::{Client, Headers, Limits, Url};
+use openrouter_adapter::OpenRouterAdapter;
 use otlp_adapter::OtlpAdapter;
 use service::lifecycle::Lifecycle;
 use service::Service;
@@ -16,7 +17,7 @@ use telemetry::metrics::Metrics;
 
 use configuration::{Configuration, DEFAULT_HEALTH_LISTEN};
 
-const USAGE: &str = "qedact: finds, redacts and reports PHI and PII in OTLP telemetry.
+const USAGE: &str = "qedact: finds, redacts and reports PHI and PII in OTLP telemetry and in AI chat requests.
 
 Settings, from the environment:
   QEDACT_UPSTREAM            where redacted telemetry goes, as http(s)://host:4318 (required)
@@ -53,6 +54,16 @@ Settings, from the environment:
   QEDACT_SHUTDOWN_TIMEOUT    seconds to drain on SIGTERM before exiting (10)
   QEDACT_NO_FINDING_LOGS     set to send no findings upstream
 
+The prompt adapter, a proxy for OpenRouter-style chat completions (off unless listening):
+  QEDACT_PROMPT_LISTEN       the address for POST /api/v1/chat/completions, or off (off); TLS as
+                               for OTLP/HTTP when QEDACT_TLS_CERT and QEDACT_TLS_KEY are set
+  QEDACT_PROMPT_UPSTREAM     the provider's API base (https://openrouter.ai/api/v1)
+  QEDACT_PROMPT_KEY          hex, 16 bytes or more: the key stand-ins are derived from, so the same
+                               value gets the same stand-in on every turn (a new key each start)
+  QEDACT_PROMPT_THREADS      chat connections served at once (32)
+  QEDACT_PROMPT_TIMEOUT      seconds to wait on each read from the provider (300)
+  QEDACT_PROMPT_MAX_BODY_MIB the largest chat request (32)
+
 SIGHUP reloads the policy. SIGTERM and SIGINT stop taking requests, drain, and exit.
 qedact healthcheck exits 0 if the qedact on this host is ready.";
 
@@ -62,6 +73,7 @@ const SUBSCRIBED_SIGNALS: [Signal; 3] = [Signal::Terminate, Signal::Interrupt, S
 struct App {
     service: Service,
     otlp: OtlpAdapter,
+    prompts: Option<OpenRouterAdapter>,
     metrics_interval: Option<Duration>,
 }
 
@@ -94,8 +106,12 @@ fn main() {
             ("tls", Field::Flag(listening.http_tls.is_some())),
             ("health", Field::Text(&timings.health_listen)),
             ("queue", Field::Text(app.otlp.queue_name())),
+            ("prompts", Field::Text(app.prompts.as_ref().map_or("off", |prompts| prompts.listen_address()))),
         ],
     );
+    if app.prompts.as_ref().is_some_and(|prompts| prompts.key_is_generated()) {
+        log::warn("QEDACT_PROMPT_KEY is unset: stand-ins come from a key made at this start, so they change when qedact restarts", &[]);
+    }
     let app = &app;
     let timings = &timings;
     std::thread::scope(|scope| {
@@ -108,6 +124,9 @@ fn main() {
         }
         if let Some(signals) = &signals {
             scope.spawn(move || watch_signals(app, signals, timings.shutdown_timeout));
+        }
+        if let Some(prompts) = &app.prompts {
+            scope.spawn(move || prompts.serve(&app.service, &app.otlp));
         }
         app.otlp.serve(&app.service);
     });
@@ -127,6 +146,8 @@ fn start(configuration: Configuration) -> (App, Timings) {
         "models loaded",
         &[("models", Field::Text(&detection.model_names().join(","))), ("ms", Field::Number(started.elapsed().as_millis() as u64))],
     );
+    let prompt_tls = configuration.otlp.listening.http_tls.clone();
+    let prompts = configuration.prompts.map(|settings| OpenRouterAdapter::open(settings, prompt_tls));
     let otlp = OtlpAdapter::open(configuration.otlp, &metrics);
     if configuration.mode == Mode::Flag {
         log::warn("flag mode: findings are reported, and the data is forwarded UNREDACTED", &[]);
@@ -144,7 +165,7 @@ fn start(configuration: Configuration) -> (App, Timings) {
         policy_reload_interval: configuration.policy_reload_interval,
         shutdown_timeout: configuration.shutdown_timeout,
     };
-    (App { service, otlp, metrics_interval: configuration.metrics_interval }, timings)
+    (App { service, otlp, prompts, metrics_interval: configuration.metrics_interval }, timings)
 }
 
 fn health_listener_is_ready(health_listen: &str) -> bool {

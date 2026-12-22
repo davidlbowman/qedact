@@ -7,6 +7,7 @@ rattle_binary(
     o3 = True,
     root = "main.rs",
     deps = [
+        "//adapters/openrouter:openrouter_adapter",
         "//adapters/otlp:otlp_adapter",
         "//adapters/otlp/redaction:otlp_redaction",
         "//core/detection",

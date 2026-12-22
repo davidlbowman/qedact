@@ -4,6 +4,7 @@ use findings::Mode;
 
 pub struct Configuration {
     pub otlp: otlp_adapter::Settings,
+    pub prompts: Option<openrouter_adapter::Settings>,
     pub mode: Mode,
     pub policy_path: String,
     pub codeowners_path: Option<String>,
@@ -23,6 +24,7 @@ impl Configuration {
     pub fn from_environment() -> Result<Configuration, String> {
         Ok(Configuration {
             otlp: otlp_adapter::Settings::from_environment()?,
+            prompts: openrouter_adapter::Settings::from_environment()?,
             mode: mode()?,
             policy_path: settings::text_or("QEDACT_POLICY", "/etc/qedact/qedact.toml"),
             codeowners_path: settings::text("QEDACT_CODEOWNERS"),
