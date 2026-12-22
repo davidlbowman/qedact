@@ -37,7 +37,7 @@ pub fn describe(models: &[Model]) -> Coverage {
         (
             "full",
             "The full default is loaded: pattern rules and the language model.",
-            "On our synthetic test set, 0.6% of sensitive values still leaked, with 186 false alarms per 1,000 texts.",
+            "On our synthetic test set, 0.6% of sensitive values still leaked, with 156 false alarms per 1,000 texts.",
             None,
         )
     } else {
