@@ -7,6 +7,14 @@ fn evaluation_categories() -> impl Iterator<Item = &'static evaluation::template
     evaluation::templates::CATEGORIES.iter().chain(evaluation::prompts::CATEGORIES.iter()).chain(evaluation::languages::CATEGORIES.iter()).chain(evaluation::replies::CATEGORIES.iter())
 }
 
+fn template_texts() -> Vec<&'static str> {
+    families_of(Stage::Styles).iter().flat_map(|weighted| weighted.family.templates.iter().copied()).chain(HEADERS.iter().copied()).chain(VOCABULARY_TEXT.iter().copied()).collect()
+}
+
+fn decoy_terms() -> Vec<&'static str> {
+    BAIT.iter().chain(FONTS).chain(ALGORITHMS).chain(BRANDS).chain(INFRASTRUCTURE_NAMES).copied().collect()
+}
+
 fn evaluation_fragments() -> Vec<String> {
     let mut fragments = Vec::new();
     let templates = evaluation_categories().flat_map(|category| category.templates.iter()).chain(evaluation::templates::LOG_HEADERS.iter());
@@ -33,7 +41,7 @@ fn evaluation_fragments() -> Vec<String> {
 
 #[test]
 fn no_labeled_value_shares_a_word_with_an_evaluation_or_demo_name() {
-    let excluded = excluded_words();
+    let excluded = Pools::new(Stage::Styles).excluded;
     assert!(excluded.contains("thompson") && excluded.contains("李") && excluded.contains("娜") && excluded.contains("okafor"));
     for example in generate(Stage::Styles, 7, SAMPLE, "check") {
         for span in &example.spans {
@@ -81,15 +89,9 @@ fn no_decoy_term_appears_in_an_evaluation_template() {
 #[test]
 fn no_decoy_name_appears_in_text_the_evaluation_generates() {
     let words = evaluation_words(Stage::Styles);
-    let shared: Vec<&str> = BAIT
-        .iter()
-        .chain(ALGORITHMS)
-        .chain(FONTS)
-        .chain(BRANDS)
-        .chain(TOOL_NAMES)
-        .chain(LIBRARIES)
-        .chain(INFRASTRUCTURE_NAMES)
-        .copied()
+    let shared: Vec<&str> = decoy_terms()
+        .into_iter()
+        .chain(TOOL_NAMES.iter().chain(LIBRARIES).copied())
         .filter(|term| term.to_lowercase().split(|character: char| !character.is_alphanumeric()).next().is_some_and(|name| words.contains(name)))
         .collect();
     assert!(shared.is_empty(), "{shared:?}");
