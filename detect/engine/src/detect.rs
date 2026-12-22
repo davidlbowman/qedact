@@ -113,7 +113,8 @@ impl Detector {
         let mut models = Vec::new();
         for config in &policy.models {
             let path = if config.path.starts_with('/') { config.path.clone() } else { format!("{}/{}", models_folder.trim_end_matches('/'), config.path) };
-            let model = ner::Model::load(&path, config.precision).map_err(|error| format!("model {}: {error}", config.name))?;
+            let aggregation = config.find_above.map(|least| ner::Aggregation::WordsAbove(least as f32));
+            let model = ner::Model::load_with_aggregation(&path, aggregation, config.precision).map_err(|error| format!("model {}: {error}", config.name))?;
             models.push(LoadedModel { config: config.clone(), model });
         }
         Ok(Detector::with_models(models, cache, policy.template_cache, policy.gate.words))

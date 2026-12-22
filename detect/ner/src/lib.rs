@@ -28,11 +28,13 @@ pub struct Model {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Aggregation {
     Simple,
+    WordsAbove(f32),
     Max,
 }
 
 enum Aggregator {
     Simple,
+    WordsAbove(f32),
     MaxExpandedToSpacyTokens(spacy::Tokenizer),
 }
 
@@ -68,6 +70,7 @@ impl Model {
         let default_aggregation = if has_bio_prefixes(&config.labels) { Aggregation::Simple } else { Aggregation::Max };
         let aggregator = match aggregation.unwrap_or(default_aggregation) {
             Aggregation::Simple => Aggregator::Simple,
+            Aggregation::WordsAbove(least) => Aggregator::WordsAbove(least),
             Aggregation::Max => Aggregator::MaxExpandedToSpacyTokens(spacy::Tokenizer::new()),
         };
         let threads = parallel::thread_count();
@@ -113,6 +116,7 @@ impl Model {
                     .collect();
                 match &self.aggregator {
                     Aggregator::Simple => aggregate::simple(&scored, labels),
+                    Aggregator::WordsAbove(least) => aggregate::words_above(*least, &scored, labels),
                     Aggregator::MaxExpandedToSpacyTokens(spacy) => spacy.expand_to_whole_tokens(text, aggregate::max(&scored, labels)),
                 }
             })

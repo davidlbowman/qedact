@@ -1,6 +1,7 @@
 use crate::Entity;
 
 const OUTSIDE: &str = "O";
+const SCORE_OF_A_REPORTED_WORD: f32 = 0.5;
 
 pub struct Scored<'a> {
     pub start: usize,
@@ -46,6 +47,46 @@ pub fn max(tokens: &[Scored], labels: &[String]) -> Vec<Entity> {
         }
     }
     group_neighbours(&words, labels)
+}
+
+pub fn words_above(least_probability: f32, tokens: &[Scored], labels: &[String]) -> Vec<Entity> {
+    let mut words = Vec::new();
+    let mut first = 0;
+    while first < tokens.len() {
+        let continuing = tokens[first + 1..].iter().take_while(|token| token.continues_word).count();
+        let word = &tokens[first..first + 1 + continuing];
+        words.push(label_whole_word(word, least_probability, labels));
+        first += word.len();
+    }
+    group_neighbours(&words, labels)
+}
+
+fn label_whole_word(word: &[Scored], least_probability: f32, labels: &[String]) -> Labeled {
+    let group_of = |label: usize| split_bio_tag(&labels[label]).1;
+    let mean_of_group = |group: &str| {
+        let total: f32 = word
+            .iter()
+            .flat_map(|token| token.probabilities.iter().enumerate())
+            .filter(|(label, _)| group_of(*label) == group)
+            .map(|(_, probability)| probability)
+            .sum();
+        total / word.len() as f32
+    };
+    let opening = word[0].probabilities;
+    let mut best = (0, f32::NEG_INFINITY);
+    for label in (0..labels.len()).filter(|&label| group_of(label) != OUTSIDE) {
+        let mean = mean_of_group(group_of(label));
+        let opens_likelier = mean == best.1 && group_of(label) == group_of(best.0) && opening[label] > opening[best.0];
+        if mean > best.1 || opens_likelier {
+            best = (label, mean);
+        }
+    }
+    let (label, score) = if best.1 >= least_probability {
+        (best.0, best.1.max(SCORE_OF_A_REPORTED_WORD))
+    } else {
+        (labels.iter().position(|label| label == OUTSIDE).unwrap_or(0), 1.0 - best.1)
+    };
+    Labeled { start: word[0].start, end: word[word.len() - 1].end, label, score }
 }
 
 fn likeliest_label(probabilities: &[f32]) -> (usize, f32) {
@@ -129,5 +170,14 @@ mod tests {
         let probabilities = [[0.2, 0.7, 0.1, 0.0], [0.05, 0.05, 0.9, 0.0], [0.1, 0.8, 0.1, 0.0], [0.9, 0.05, 0.05, 0.0], [0.1, 0.1, 0.8, 0.0]];
         let tokens = scored(&[(0, 3, false), (3, 5, true), (6, 9, false), (10, 11, false), (12, 14, false)], &probabilities);
         assert_entities(&max(&tokens, &names), &[(0, 5, "ID", 0.9), (6, 9, "PATIENT", 0.8), (12, 14, "ID", 0.8)]);
+    }
+
+    #[test]
+    fn words_above_reports_whole_words_by_their_pieces_mean() {
+        let names = labels(&["O", "B-PER", "I-PER", "B-LOC"]);
+        let probabilities = [[0.9, 0.05, 0.05, 0.0], [0.4, 0.1, 0.5, 0.0], [0.1, 0.8, 0.1, 0.0], [0.6, 0.1, 0.3, 0.0], [0.1, 0.1, 0.8, 0.0], [0.1, 0.8, 0.1, 0.0]];
+        let tokens = scored(&[(0, 2, false), (2, 5, true), (6, 9, false), (9, 12, true), (13, 16, false), (17, 20, false)], &probabilities);
+        assert_entities(&words_above(0.5, &tokens, &names), &[(6, 16, "PER", 0.775), (17, 20, "PER", 0.9)]);
+        assert_entities(&words_above(0.3, &tokens, &names)[..1], &[(0, 5, "PER", 0.5)]);
     }
 }

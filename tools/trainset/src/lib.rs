@@ -543,10 +543,11 @@ fn capitalized(word: &str) -> String {
 }
 
 pub fn generate_from_vocabulary(vocabulary: &str, seed: u64, count: usize, id_prefix: &str) -> Vec<Example> {
-    let used_by_evaluation = evaluation_words();
+    let mut withheld = evaluation_words();
+    withheld.extend(LATIN_ORIGINS.iter().flat_map(|origin| origin.given.iter().chain(origin.family)).flat_map(|name| name_words(name)));
     let words: Vec<&str> = vocabulary
         .lines()
-        .filter(|word| word.len() >= SHORTEST_VOCABULARY_WORD && word.bytes().all(|byte| byte.is_ascii_lowercase()) && !used_by_evaluation.contains(*word))
+        .filter(|word| word.len() >= SHORTEST_VOCABULARY_WORD && word.bytes().all(|byte| byte.is_ascii_lowercase()) && !withheld.contains(*word))
         .collect();
     let mut random = SplitMix64::new(seed);
     (0..count)

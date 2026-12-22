@@ -41,6 +41,7 @@ pub struct Model {
     pub path: String,
     pub labels: Vec<(String, String)>,
     pub low_scores: Vec<(String, f64)>,
+    pub find_above: Option<f64>,
     pub precision: ner::Precision,
 }
 
@@ -145,7 +146,7 @@ fn parse_strict(table: Option<&Value>) -> Result<(RegexSet, IdShapes), String> {
 }
 
 fn parse_model(model: &Value) -> Result<Model, String> {
-    refuse_unknown_keys(Some(model), "[[detect.models]]", &["name", "path", "labels", "low_scores", "precision"])?;
+    refuse_unknown_keys(Some(model), "[[detect.models]]", &["name", "path", "labels", "low_scores", "find_above", "precision"])?;
     let required_string = |key: &str| model.get(key).and_then(Value::as_str).map(str::to_string).ok_or_else(|| format!("[[detect.models]] needs {key}"));
     let mut labels = Vec::new();
     for (label, entity) in table_members(model.get("labels"), "labels")? {
@@ -156,12 +157,16 @@ fn parse_model(model: &Value) -> Result<Model, String> {
     for (label, factor) in table_members(model.get("low_scores"), "low_scores")? {
         low_scores.push((label.clone(), number(factor, label)?));
     }
+    let find_above = model.get("find_above").map(|least| number(least, "find_above")).transpose()?;
+    if find_above.is_some_and(|least| !(least > 0.0 && least <= 1.0)) {
+        return Err("[[detect.models]] find_above must be above 0 and at most 1".to_string());
+    }
     let precision = match model.get("precision").map(Value::as_str) {
         None | Some(Some("int16")) => ner::Precision::Int16,
         Some(Some("f32")) => ner::Precision::F32,
         _ => return Err("[[detect.models]] precision must be \"int16\" or \"f32\"".to_string()),
     };
-    Ok(Model { name: required_string("name")?, path: required_string("path")?, labels, low_scores, precision })
+    Ok(Model { name: required_string("name")?, path: required_string("path")?, labels, low_scores, find_above, precision })
 }
 
 fn parse_models(models: Option<&Value>) -> Result<Vec<Model>, String> {
@@ -339,6 +344,10 @@ mod tests {
         assert!(Policy::parse("[[detect.models]]\nname = 'a'\npath = 'b'\nprecision = 'int4'").is_err());
         let policy = Policy::parse("[[detect.models]]\nname = 'a'\npath = 'b'\nprecision = 'f32'").unwrap();
         assert_eq!(policy.models[0].precision, ner::Precision::F32);
+        assert_eq!(policy.models[0].find_above, None);
+        assert!(Policy::parse("[[detect.models]]\nname = 'a'\npath = 'b'\nfind_above = 0").is_err());
+        let policy = Policy::parse("[[detect.models]]\nname = 'a'\npath = 'b'\nfind_above = 0.2").unwrap();
+        assert_eq!(policy.models[0].find_above, Some(0.2));
     }
 
     #[test]

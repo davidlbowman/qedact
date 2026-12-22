@@ -87,10 +87,10 @@ fn no_decoy_name_appears_in_text_the_evaluation_generates() {
 }
 
 #[test]
-fn vocabulary_text_uses_no_word_the_evaluation_uses() {
-    let examples = generate_from_vocabulary("hodgkin\nzymurgy\n##ing\nab\n", 1, 300, "check");
+fn vocabulary_text_uses_no_name_and_no_word_the_evaluation_uses() {
+    let examples = generate_from_vocabulary("hodgkin\nthornton\nzymurgy\n##ing\nab\n", 1, 300, "check");
     assert!(examples.iter().any(|example| example.text.to_lowercase().contains("zymurgy")));
-    assert!(examples.iter().all(|example| !example.text.to_lowercase().contains("hodgkin") && !example.text.contains(SLOT_OPEN)));
+    assert!(examples.iter().all(|example| !example.text.to_lowercase().contains("hodgkin") && !example.text.to_lowercase().contains("thornton") && !example.text.contains(SLOT_OPEN)));
 }
 
 #[test]

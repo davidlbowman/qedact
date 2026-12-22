@@ -557,8 +557,6 @@ pub const VOCABULARY_TEXT: &[&str] = &[
     "‹WORD› ‹WORD› ‹word› ‹WORD› ‹number›",
     "vendor ‹Word› ‹Word› shipped ‹small› ‹word› units",
     "font ‹Word› missing, trying ‹Word›",
-    "‹word›",
-    "‹Word›",
     "Returns the ‹word› of a ‹word›, or null if the ‹word› has none.",
     "import { ‹word›, ‹Word› } from \"‹word›\"",
     "Is the ‹Word› method better than ‹Word› here?",
