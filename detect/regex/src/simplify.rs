@@ -1,4 +1,5 @@
 use crate::ast::Node;
+use crate::class;
 
 const MAX_TRIE_DEPTH: usize = 64;
 
@@ -28,7 +29,7 @@ struct LiteralChar {
 fn literal_char(node: &Node) -> Option<LiteralChar> {
     let members = match node {
         Node::Char(character) => vec![*character],
-        Node::Class(class) => class.small_members()?,
+        Node::Class(class) => class::small_members(class)?,
         _ => return None,
     };
     Some(LiteralChar { members, node: node.clone() })

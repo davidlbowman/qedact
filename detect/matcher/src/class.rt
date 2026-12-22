@@ -1,0 +1,90 @@
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PerlClass {
+    Digit,
+    NotDigit,
+    Word,
+    NotWord,
+    Space,
+    NotSpace,
+}
+
+impl PerlClass {
+    pub fn contains(self, character: char) -> bool {
+        match self {
+            PerlClass::Digit => is_digit(character),
+            PerlClass::NotDigit => !is_digit(character),
+            PerlClass::Word => is_word(character),
+            PerlClass::NotWord => !is_word(character),
+            PerlClass::Space => is_space(character),
+            PerlClass::NotSpace => !is_space(character),
+        }
+    }
+}
+
+pub fn is_digit(character: char) -> bool {
+    if character.is_ascii() { character.is_ascii_digit() } else { character.is_numeric() }
+}
+
+pub fn is_word(character: char) -> bool {
+    if character.is_ascii() { character.is_ascii_alphanumeric() || character == '_' } else { character.is_alphanumeric() }
+}
+
+pub fn is_space(character: char) -> bool {
+    matches!(
+        character,
+        '\t'..='\r'
+            | '\u{1c}'..='\u{20}'
+            | '\u{85}'
+            | '\u{a0}'
+            | '\u{1680}'
+            | '\u{2000}'..='\u{200a}'
+            | '\u{2028}'
+            | '\u{2029}'
+            | '\u{202f}'
+            | '\u{205f}'
+            | '\u{3000}'
+    )
+}
+
+#[derive(Clone, Debug, PartialEq, Drop)]
+pub struct CharacterClass {
+    pub ascii_members_after_negation: [u64; 2],
+    pub sorted_disjoint_ranges: Vec<(char, char)>,
+    pub perl_classes: Vec<PerlClass>,
+    pub negated: bool,
+}
+
+impl CharacterClass {
+    #[inline]
+    pub fn matches(&self, character: char) -> bool {
+        let code = character as u32;
+        if code < 128 {
+            return self.has_ascii_member(code as u8);
+        }
+        (self.has_in_a_range(character) || self.has_in_a_perl_class(character)) != self.negated
+    }
+
+    #[inline]
+    pub fn has_ascii_member(&self, code: u8) -> bool {
+        let members = if code < 64 { self.ascii_members_after_negation[0] } else { self.ascii_members_after_negation[1] };
+        members >> (code % 64) & 1 == 1
+    }
+
+    fn has_in_a_range(&self, character: char) -> bool {
+        for range in self.sorted_disjoint_ranges.as_slice() {
+            if range.0 <= character && character <= range.1 {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn has_in_a_perl_class(&self, character: char) -> bool {
+        for class in self.perl_classes.as_slice() {
+            if class.contains(character) {
+                return true;
+            }
+        }
+        false
+    }
+}

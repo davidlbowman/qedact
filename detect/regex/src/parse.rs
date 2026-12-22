@@ -1,5 +1,7 @@
-use crate::ast::{Assertion, Node};
-use crate::class::{Class, PerlClass};
+use matcher::{Assertion, PerlClass};
+
+use crate::ast::Node;
+use crate::class;
 use crate::Error;
 
 const MAX_GROUP_DEPTH: usize = 128;
@@ -74,14 +76,14 @@ impl<'a> Parser<'a> {
 
     fn literal(&self, character: char) -> Node {
         if self.flags.ignore_case && character.is_ascii_alphabetic() {
-            Node::Class(Class::of_char(character, true))
+            Node::Class(class::of_char(character, true))
         } else {
             Node::Char(character)
         }
     }
 
     fn perl_class(&self, class: PerlClass) -> Node {
-        Node::Class(Class::new(Vec::new(), vec![class], false, false))
+        Node::Class(class::from_ranges(Vec::new(), vec![class], false, false))
     }
 
     fn alternation(&mut self) -> Result<Node, Error> {
@@ -111,7 +113,7 @@ impl<'a> Parser<'a> {
         let node = match character {
             '(' => return self.group(),
             '[' => self.set()?,
-            '.' => Node::Class(Class::any(self.flags.dot_all)),
+            '.' => Node::Class(class::any(self.flags.dot_all)),
             '^' => Node::Assertion(if self.flags.multi_line { Assertion::LineStart } else { Assertion::TextStart }),
             '$' => Node::Assertion(if self.flags.multi_line { Assertion::LineEnd } else { Assertion::TextEndOrFinalNewline }),
             '\\' => self.escape()?,
@@ -426,7 +428,7 @@ impl<'a> Parser<'a> {
                 _ => return Err(self.error("bad character range")),
             }
         }
-        Ok(Node::Class(Class::new(ranges, perl_classes, negated, self.flags.ignore_case)))
+        Ok(Node::Class(class::from_ranges(ranges, perl_classes, negated, self.flags.ignore_case)))
     }
 
     fn set_item(&mut self, character: char) -> Result<SetItem, Error> {

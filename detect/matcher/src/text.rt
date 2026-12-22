@@ -1,0 +1,97 @@
+use crate::class::is_word;
+use crate::program::{Assertion, Program};
+
+#[inline]
+pub(crate) fn char_at(text: &[u8], at: usize) -> Option<(char, usize)>
+    ensures { (character length_in_bytes : ℕ) → result ≡ Some (character, length_in_bytes) → (0 < length_in_bytes) × (at + length_in_bytes ≤ length text.now) }
+{
+    if at >= text.len() {
+        return None;
+    }
+    let lead_byte = text[at] as u32;
+    if lead_byte < 0x80 {
+        return Some((text[at] as char, 1));
+    }
+    let left = text.len() - at;
+    let (length, lead_bits) = if lead_byte < 0xE0 {
+        (2, lead_byte & 0x1F)
+    } else if lead_byte < 0xF0 {
+        (3, lead_byte & 0x0F)
+    } else {
+        (4, lead_byte & 0x07)
+    };
+    if left < length {
+        return None;
+    }
+    let mut code = lead_bits;
+    let mut continuation = 1;
+    while continuation < length {
+        code = (code << 6) | (text[at + continuation] as u32 & 0x3F);
+        continuation += 1;
+    }
+    let character = match char::from_u32(code) {
+        Some(character) => character,
+        None => '\u{fffd}',
+    };
+    Some((character, length))
+}
+
+pub(crate) fn char_before(text: &[u8], at: usize) -> Option<(char, usize)>
+    ensures { (character length_in_bytes : ℕ) → result ≡ Some (character, length_in_bytes) → (0 < length_in_bytes) × (length_in_bytes ≤ at) }
+{
+    if at == 0 || at > text.len() {
+        return None;
+    }
+    let mut start = at - 1;
+    while start > 0 && at - start < 4 && text[start] & 0xC0 == 0x80 {
+        start -= 1;
+    }
+    match char_at(text, start) {
+        Some((character, _)) => Some((character, at - start)),
+        None => None,
+    }
+}
+
+fn is_newline_at(text: &[u8], at: usize) -> bool {
+    at < text.len() && text[at] == b'\n'
+}
+
+fn is_word_char(neighbour: Option<(char, usize)>) -> bool {
+    match neighbour {
+        Some((character, _)) => is_word(character),
+        None => false,
+    }
+}
+
+pub(crate) fn assertion_holds(assertion: Assertion, text: &[u8], at: usize) -> bool {
+    let is_at_end = at == text.len();
+    match assertion {
+        Assertion::TextStart => at == 0,
+        Assertion::TextEnd => is_at_end,
+        Assertion::LineStart => at == 0 || is_newline_at(text, at - 1),
+        Assertion::LineEnd => is_at_end || is_newline_at(text, at),
+        Assertion::TextEndOrFinalNewline => is_at_end || at < text.len() && text.len() - at == 1 && is_newline_at(text, at),
+        Assertion::WordBoundary => is_word_char(char_before(text, at)) != is_word_char(char_at(text, at)),
+        Assertion::NotWordBoundary => is_word_char(char_before(text, at)) == is_word_char(char_at(text, at)),
+    }
+}
+
+pub(crate) fn neighbour_in_class(program: &Program, class: usize, ahead: bool, text: &[u8], at: usize) -> bool {
+    match if ahead { char_at(text, at) } else { char_before(text, at) } {
+        Some((character, _)) => program.class_matches(class, character),
+        None => false,
+    }
+}
+
+pub fn next_char_boundary(text: &[u8], start: usize) -> Option<usize>
+    ensures { (boundary : ℕ) → result ≡ Some boundary → (start ≤ boundary) × (boundary ≤ length text.now) }
+{
+    let mut at = start;
+    while at < text.len() {
+        if text[at] & 0xC0 != 0x80 {
+            return Some(at);
+        }
+        at += 1;
+    }
+    if at == text.len() { Some(at) } else { None }
+}

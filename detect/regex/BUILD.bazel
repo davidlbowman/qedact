@@ -4,7 +4,10 @@ rattle_library(
     name = "regex",
     const_eval = True,
     visibility = ["//visibility:public"],
-    deps = ["@rattle//library/std"],
+    deps = [
+        "//detect/matcher",
+        "@rattle//library/std",
+    ],
 )
 
 rattle_test(name = "tests", crate = ":regex")

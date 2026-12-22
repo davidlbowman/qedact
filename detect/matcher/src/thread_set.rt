@@ -1,0 +1,57 @@
+ghost { from Prim.Native.Nat use suc };
+
+#[derive(Drop)]
+pub(crate) struct ThreadSet {
+    dense: Vec<usize>,
+    sparse: Vec<usize>,
+    length: usize,
+}
+
+impl ThreadSet {
+    pub(crate) fn new() -> ThreadSet {
+        ThreadSet { dense: Vec::new(), sparse: Vec::new(), length: 0 }
+    }
+
+    pub(crate) fn clear_with_capacity(&mut self, capacity: usize) {
+        if self.sparse.len() < capacity {
+            self.sparse.resize(capacity, 0);
+        }
+        if self.dense.len() < capacity {
+            self.dense.resize(capacity, 0);
+        }
+        self.length = 0;
+    }
+
+    #[inline]
+    pub(crate) fn insert(&mut self, value: usize) -> bool
+        ensures takes_room { result ≡ true → suc (specs.room self.new) ≡ specs.room self.old }
+        ensures keeps_room { result ≡ false → self.new ≡ self.old }
+    {
+        if value >= self.sparse.len() || self.length >= self.dense.len() {
+            return false;
+        }
+        let place = self.sparse[value];
+        if place < self.length && self.dense[place] == value {
+            return false;
+        }
+        self.dense[self.length] = value;
+        self.sparse[value] = self.length;
+        self.length += 1;
+        true
+    }
+
+    #[inline]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.length == 0
+    }
+
+    #[inline]
+    pub(crate) fn len(&self) -> usize {
+        self.length
+    }
+
+    #[inline]
+    pub(crate) fn get(&self, position: usize) -> Option<usize> {
+        if position < self.dense.len() { Some(self.dense[position]) } else { None }
+    }
+}

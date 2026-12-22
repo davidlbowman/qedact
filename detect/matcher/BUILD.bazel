@@ -1,0 +1,9 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+rattle_library(
+    name = "matcher",
+    visibility = ["//detect:__subpackages__"],
+    deps = [
+        "@rattle//library/std",
+    ],
+)
+

@@ -1,0 +1,12 @@
+from RattleGenerated.Prelude use List, None, Option, Some, cond, eqb, length, ℕ, ◌*◌, ◌+◌, ◌-◌
+from Rattle.matcher.types use thread_set-ThreadSet as ThreadSet
+
+abbrev pub room : ThreadSet → ℕ
+room threads = length threads.dense - threads.length
+
+abbrev pub work : {A : Type 0} → ThreadSet → List A → ℕ
+work threads pending = 3 * room threads + length pending
+
+abbrev pub empty_matches_left : Option ℕ → ℕ → ℕ
+empty_matches_left None start = 1
+empty_matches_left (Some forbidden) start = cond (eqb forbidden start) 0 1

@@ -1,0 +1,351 @@
+use std::collections::HashMap;
+
+use crate::class::is_word;
+use crate::program::{Assertion, Instruction, Program};
+use crate::text::{char_at, char_before};
+use crate::thread_set::ThreadSet;
+
+const MAX_STATES: usize = 4096;
+const MAX_BYTE_CLASSES: usize = 128;
+const UNKNOWN_TRANSITION: u32 = 0xFFFF_FFFF;
+const MATCH_ENDS_BEFORE_CHAR: u32 = 1;
+const TARGET_HAS_NO_THREADS: u32 = 2;
+const TRANSITION_FLAG_BITS: u32 = 2;
+
+#[derive(Clone, Copy, PartialEq)]
+enum CharBefore {
+    TextStart,
+    Newline,
+    Word,
+    Other,
+}
+
+impl CharBefore {
+    fn of(character: char) -> CharBefore {
+        if character == '\n' {
+            CharBefore::Newline
+        } else if is_word(character) {
+            CharBefore::Word
+        } else {
+            CharBefore::Other
+        }
+    }
+
+    fn code(self) -> usize {
+        match self {
+            CharBefore::TextStart => 0,
+            CharBefore::Newline => 1,
+            CharBefore::Word => 2,
+            CharBefore::Other => 3,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum CharAfter {
+    Char(char),
+    FinalNewline,
+    TextEnd,
+}
+
+impl CharAfter {
+    fn char(self) -> Option<char> {
+        match self {
+            CharAfter::Char(character) => Some(character),
+            CharAfter::FinalNewline => Some('\n'),
+            CharAfter::TextEnd => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum MatchAtTextEnd {
+    Unknown,
+    No,
+    Yes,
+}
+
+#[derive(Drop)]
+struct State {
+    waiting: Vec<usize>,
+    before: CharBefore,
+    match_at_text_end: MatchAtTextEnd,
+}
+
+#[derive(Drop)]
+struct Step {
+    waiting: Vec<usize>,
+    matched: bool,
+}
+
+#[derive(Drop)]
+pub struct Dfa {
+    pub(crate) exact: bool,
+    byte_classes: Vec<u8>,
+    byte_class_representatives: Vec<char>,
+    states: Vec<State>,
+    state_ids: HashMap<Vec<usize>, u32>,
+    transitions: Vec<u32>,
+    visited: ThreadSet,
+    pending: Vec<usize>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Found {
+    Nothing,
+    Candidate { earliest_start: usize, first_end: usize },
+}
+
+impl Dfa {
+    pub fn new(program: &Program) -> Option<Dfa> {
+        if program.anchored_at_text_start {
+            return None;
+        }
+        let mut signatures: Vec<Vec<bool>> = Vec::new();
+        let mut byte_classes = Vec::with_capacity(128);
+        let mut byte_class_representatives = Vec::new();
+        for byte in 0..128u8 {
+            let character = byte as char;
+            let signature = byte_signature(program, character);
+            let class = position_of(&signatures, &signature);
+            if class == signatures.len() {
+                if class >= MAX_BYTE_CLASSES {
+                    return None;
+                }
+                signatures.push(signature);
+                byte_class_representatives.push(character);
+            }
+            byte_classes.push(class as u8);
+        }
+        Some(Dfa {
+            exact: decides_every_assertion(program),
+            byte_classes,
+            byte_class_representatives,
+            states: Vec::new(),
+            state_ids: HashMap::new(),
+            transitions: Vec::new(),
+            visited: ThreadSet::new(),
+            pending: Vec::new(),
+        })
+    }
+
+    pub(crate) fn find(&mut self, program: &Program, text: &[u8], start: usize) -> Option<Found>
+        ensures ends_after_start {
+            (earliest_start first_end : ℕ) → result ≡ Some (types.dfa-Found.Candidate earliest_start first_end) → start ≤ first_end
+        }
+    {
+        let before = match char_before(text, start) {
+            Some((character, _)) => CharBefore::of(character),
+            None => CharBefore::TextStart,
+        };
+        let mut state = self.state_id(Vec::new(), before)?;
+        let mut earliest_start = start;
+        let mut at = start;
+        while at < text.len() {
+            let char_start = at;
+            let byte = text[at];
+            let is_cacheable_ascii = byte < 0x80 && !(byte == b'\n' && text.len() - at == 1);
+            let transition = if is_cacheable_ascii {
+                at += 1;
+                self.cached_transition(program, state, byte)?
+            } else {
+                let (character, character_length) = char_at(text, at)?;
+                let after = if character == '\n' { CharAfter::FinalNewline } else { CharAfter::Char(character) };
+                at += character_length;
+                self.transition(program, state, after)?
+            };
+            if transition & MATCH_ENDS_BEFORE_CHAR != 0 {
+                return Some(Found::Candidate { earliest_start, first_end: char_start });
+            }
+            state = transition >> TRANSITION_FLAG_BITS;
+            if transition & TARGET_HAS_NO_THREADS != 0 {
+                earliest_start = at;
+            }
+        }
+        if self.matches_at_text_end(program, state)? {
+            Some(Found::Candidate { earliest_start, first_end: at })
+        } else {
+            Some(Found::Nothing)
+        }
+    }
+
+    fn matches_at_text_end(&mut self, program: &Program, state: u32) -> Option<bool> {
+        let state = state as usize;
+        if state >= self.states.len() {
+            return None;
+        }
+        match self.states[state].match_at_text_end {
+            MatchAtTextEnd::Yes => Some(true),
+            MatchAtTextEnd::No => Some(false),
+            MatchAtTextEnd::Unknown => {
+                let matched = self.step(program, state, CharAfter::TextEnd)?.matched;
+                if state < self.states.len() {
+                    self.states[state].match_at_text_end = if matched { MatchAtTextEnd::Yes } else { MatchAtTextEnd::No };
+                }
+                Some(matched)
+            }
+        }
+    }
+
+    #[inline]
+    fn cached_transition(&mut self, program: &Program, state: u32, byte: u8) -> Option<u32> {
+        let byte = byte as usize;
+        if byte >= self.byte_classes.len() {
+            return None;
+        }
+        let class = self.byte_classes[byte] as usize;
+        let slot = (state as usize).wrapping_mul(self.byte_class_representatives.len()).wrapping_add(class);
+        if slot >= self.transitions.len() {
+            return None;
+        }
+        let known = self.transitions[slot];
+        if known != UNKNOWN_TRANSITION { Some(known) } else { self.learn_transition(program, state, class, slot) }
+    }
+
+    fn learn_transition(&mut self, program: &Program, state: u32, class: usize, slot: usize) -> Option<u32> {
+        if class >= self.byte_class_representatives.len() {
+            return None;
+        }
+        let representative = self.byte_class_representatives[class];
+        let transition = self.transition(program, state, CharAfter::Char(representative))?;
+        if slot < self.transitions.len() {
+            self.transitions[slot] = transition;
+        }
+        Some(transition)
+    }
+
+    fn transition(&mut self, program: &Program, state: u32, after: CharAfter) -> Option<u32> {
+        let step = self.step(program, state as usize, after)?;
+        let character = after.char()?;
+        let match_flag = if step.matched { MATCH_ENDS_BEFORE_CHAR } else { 0 };
+        let idle_flag = if step.waiting.is_empty() { TARGET_HAS_NO_THREADS } else { 0 };
+        let target = self.state_id(step.waiting, CharBefore::of(character))?;
+        Some(target << TRANSITION_FLAG_BITS | match_flag | idle_flag)
+    }
+
+    fn step(&mut self, program: &Program, state: usize, after: CharAfter) -> Option<Step> {
+        if state >= self.states.len() {
+            return None;
+        }
+        let before = self.states[state].before;
+        self.visited.clear_with_capacity(program.instructions.len());
+        self.pending.clear();
+        self.pending.push(0);
+        self.pending.extend_from_slice(&self.states[state].waiting);
+        let mut matched = false;
+        let mut waiting = Vec::new();
+        let after_char = after.char();
+        while let Some(index) = self.pending.pop() {
+            let Some(instruction) = program.instruction(index) else { continue };
+            if !self.visited.insert(index) {
+                continue;
+            }
+            let next = index.saturating_add(1);
+            match instruction {
+                Instruction::Jump(target) => self.pending.push(target),
+                Instruction::Split { preferred, other } => {
+                    self.pending.push(other);
+                    self.pending.push(preferred);
+                }
+                Instruction::SaveSlot(_) | Instruction::Lookaround { .. } => self.pending.push(next),
+                Instruction::Assertion(assertion) => {
+                    if assertion_holds_between(assertion, before, after) {
+                        self.pending.push(next);
+                    }
+                }
+                Instruction::NeighbourInClass { ahead, negated, class } => {
+                    let inside = match after_char {
+                        Some(character) => program.class_matches(class, character),
+                        None => false,
+                    };
+                    if !ahead || inside != negated {
+                        self.pending.push(next);
+                    }
+                }
+                Instruction::Match => matched = true,
+                Instruction::Char(_) | Instruction::Class(_) => {
+                    if let Some(character) = after_char {
+                        if program.consumes(instruction, character) {
+                            waiting.push(next);
+                        }
+                    }
+                }
+            }
+        }
+        waiting.sort_unstable();
+        Some(Step { waiting, matched })
+    }
+
+    fn state_id(&mut self, waiting: Vec<usize>, before: CharBefore) -> Option<u32> {
+        let mut key = waiting.clone();
+        key.push(before.code());
+        if let Some(&id) = self.state_ids.get(key.as_slice()) {
+            return Some(id);
+        }
+        if self.states.len() >= MAX_STATES {
+            return None;
+        }
+        let id = self.states.len() as u32;
+        self.state_ids.insert(key, id);
+        self.states.push(State { waiting, before, match_at_text_end: MatchAtTextEnd::Unknown });
+        for _ in 0..self.byte_class_representatives.len() {
+            self.transitions.push(UNKNOWN_TRANSITION);
+        }
+        Some(id)
+    }
+}
+
+fn position_of(signatures: &[Vec<bool>], wanted: &Vec<bool>) -> usize
+    ensures { result ≤ length signatures.now }
+{
+    let mut position: usize = 0;
+    while position < signatures.len() {
+        if signatures[position] == *wanted {
+            return position;
+        }
+        position += 1;
+    }
+    position
+}
+
+fn decides_every_assertion(program: &Program) -> bool {
+    for &instruction in program.instructions.as_slice() {
+        if matches!(instruction, Instruction::NeighbourInClass { ahead: false, .. } | Instruction::Lookaround { .. }) {
+            return false;
+        }
+    }
+    true
+}
+
+fn byte_signature(program: &Program, character: char) -> Vec<bool> {
+    let mut signature = Vec::new();
+    signature.push(character == '\n');
+    signature.push(is_word(character));
+    for &instruction in program.instructions.as_slice() {
+        match instruction {
+            Instruction::Char(expected) => signature.push(expected == character),
+            Instruction::Class(class) | Instruction::NeighbourInClass { class, .. } => signature.push(program.class_matches(class, character)),
+            _ => {}
+        }
+    }
+    signature
+}
+
+fn assertion_holds_between(assertion: Assertion, before: CharBefore, after: CharAfter) -> bool {
+    let is_word_after = match after.char() {
+        Some(character) => is_word(character),
+        None => false,
+    };
+    match assertion {
+        Assertion::TextStart => before == CharBefore::TextStart,
+        Assertion::TextEnd => after == CharAfter::TextEnd,
+        Assertion::LineStart => before == CharBefore::TextStart || before == CharBefore::Newline,
+        Assertion::LineEnd => match after.char() {
+            Some(character) => character == '\n',
+            None => true,
+        },
+        Assertion::TextEndOrFinalNewline => after == CharAfter::TextEnd || after == CharAfter::FinalNewline,
+        Assertion::WordBoundary => (before == CharBefore::Word) != is_word_after,
+        Assertion::NotWordBoundary => (before == CharBefore::Word) == is_word_after,
+    }
+}

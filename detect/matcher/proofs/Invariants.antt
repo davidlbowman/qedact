@@ -1,0 +1,96 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use cond, length, ⊤, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌
+from Rattle.matcher.crate.given use
+    dfa-impl-Dfa-find-given, dfa-impl-Dfa-new-given, dfa-impl-Dfa-step-given, dfa-position_of-given, search-find-given,
+    search-successive_matches-given,
+    lookarounds-add_thread-given, lookarounds-impl-Lookarounds-decide-size-type, lookarounds-sweep-given,
+    pike-add_thread-given, pike-follow-given, pike-next_possible_start-given, pike-search-given, text-char_at-given, text-char_before-given, text-next_char_boundary-given
+use Rattle.matcher.specs as specs
+
+abbrev pub text-char_at {𝓁} : text-char_at-given {𝓁, _}
+text-char_at = record {
+  loop-continuation = λ now. (0 < now.continuation) × (now.continuation ≤ now.length);
+  loop-continuation-measure = λ now. now.length - now.continuation;
+}
+
+abbrev pub text-char_before {𝓁} : text-char_before-given {𝓁, _}
+text-char_before = record { loop-start = λ now. now.start < now.at; loop-start-measure = λ now. now.start; }
+
+abbrev pub text-next_char_boundary {𝓁} : text-next_char_boundary-given {𝓁, _}
+text-next_char_boundary = record {
+  loop-at = λ now. now.start ≤ now.at;
+  loop-at-measure = λ now. length now.text - now.at;
+}
+
+abbrev pub pike-next_possible_start {𝓁} : pike-next_possible_start-given {𝓁, _}
+pike-next_possible_start = record {
+  loop-at = λ now. (now.start ≤ now.at) × (now.start ≤ length now.text.now → now.at ≤ length now.text.now);
+  loop-at-measure = λ now. length now.text - now.at;
+}
+
+abbrev pub pike-follow {𝓁} : pike-follow-given {𝓁, _}
+pike-follow = record {
+  loop-program = λ now.
+    specs.work now.threads.old.instructions now.pending.old ≤ specs.work now.args.threads.old.instructions now.args.pending.old;
+  loop-program-measure = λ now. specs.room now.threads.instructions;
+}
+
+abbrev pub pike-add_thread {𝓁} : pike-add_thread-given {𝓁, _}
+pike-add_thread = record {
+  loop-pending = λ now. ⊤;
+  loop-pending-measure = λ now. specs.work now.threads.instructions now.pending;
+}
+
+abbrev pub pike-search {𝓁} : pike-search-given {𝓁, _}
+pike-search = record {
+  loop-may_start_thread = λ now. (length now.found.old ≡ now.slot_count) × (length now.args.found.old ≡ now.slot_count);
+  loop-may_start_thread-measure = λ now. length now.text - now.at;
+  loop-position = λ now. length now.found.old ≡ now.slot_count;
+}
+
+abbrev pub lookarounds-add_thread {𝓁} : lookarounds-add_thread-given {𝓁, _}
+lookarounds-add_thread = record {
+  loop-pending = λ now. ⊤;
+  loop-pending-measure = λ now. specs.work now.threads now.pending;
+}
+
+abbrev pub lookarounds-sweep {𝓁} : lookarounds-sweep-given {𝓁, _}
+lookarounds-sweep = record {
+  loop-step = λ now. now.at ≤ length now.text.now;
+  loop-step-measure = λ now. cond now.backwards now.at (length now.text - now.at);
+  loop-position = λ now. ⊤;
+}
+
+abbrev pub lookarounds-impl-Lookarounds-decide-size {𝓁} : lookarounds-impl-Lookarounds-decide-size-type {𝓁}
+lookarounds-impl-Lookarounds-decide-size self compiled text index = index
+
+abbrev pub dfa-position_of {𝓁} : dfa-position_of-given {𝓁, _}
+dfa-position_of = record { loop-position = λ now. now.position ≤ length now.signatures.now; loop-position-measure = λ now. length now.signatures - now.position; }
+
+abbrev pub dfa-impl-Dfa-step {𝓁} : dfa-impl-Dfa-step-given {𝓁, _}
+dfa-impl-Dfa-step = record {
+  loop-self = λ now. ⊤;
+  loop-self-measure = λ now. specs.work now.self.visited now.self.pending;
+}
+
+abbrev pub dfa-impl-Dfa-find {𝓁} : dfa-impl-Dfa-find-given {𝓁, _}
+dfa-impl-Dfa-find = record {
+  loop-at = λ now. now.start ≤ now.at;
+  loop-at-measure = λ now. length now.text - now.at;
+}
+
+abbrev pub dfa-impl-Dfa-new {𝓁} : dfa-impl-Dfa-new-given {𝓁, _}
+dfa-impl-Dfa-new = record { loop-byte = λ now. length now.signatures ≤ 128; }
+
+abbrev pub search-find {𝓁} : search-find-given {𝓁, _}
+search-find = record {
+  loop-dfa = λ now. length now.slots.old ≡ length now.args.slots.old;
+  loop-dfa-measure = λ now. length now.text + 1 - now.from; }
+
+abbrev pub search-successive_matches {𝓁} : search-successive_matches-given {𝓁, _}
+search-successive_matches = record {
+  loop-start = λ now. 2 ≤ length now.slots;
+  loop-start-measure = λ now. 2 * (length now.text + 1 - now.start) + specs.empty_matches_left now.forbid_empty_match_at now.start;
+}

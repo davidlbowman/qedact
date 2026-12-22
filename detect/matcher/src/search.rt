@@ -1,0 +1,93 @@
+use crate::dfa::{Dfa, Found};
+use crate::pike::{self, Cache, Search, UNSET};
+use crate::program::Compiled;
+use crate::text::next_char_boundary;
+
+#[derive(Clone, Copy)]
+pub struct FindOptions {
+    pub start: usize,
+    pub forbid_empty_match_at: Option<usize>,
+    pub text_is_new_to_cache: bool,
+    pub any_match_will_do: bool,
+}
+
+pub fn find(compiled: &Compiled, text: &[u8], options: FindOptions, dfa: &mut Option<Dfa>, cache: &mut Cache, slots: &mut [usize]) -> bool
+    ensures { length slots.new ≡ length slots.old }
+{
+    let program = &compiled.main;
+    let mut from = options.start;
+    let mut text_is_new_to_cache = options.text_is_new_to_cache;
+    loop {
+        let mut start = from;
+        let mut last_start = UNSET;
+        let mut dfa_gave_up = false;
+        if let Some(machine) = dfa {
+            match machine.find(program, text, from) {
+                Some(Found::Nothing) => return false,
+                Some(Found::Candidate { earliest_start, first_end }) => {
+                    if options.any_match_will_do && machine.exact {
+                        return true;
+                    }
+                    start = earliest_start;
+                    if !machine.exact {
+                        last_start = first_end;
+                    }
+                }
+                None => dfa_gave_up = true,
+            }
+        }
+        if dfa_gave_up {
+            *dfa = None;
+        }
+        let search = Search {
+            start,
+            anchored: false,
+            must_reach_text_end: false,
+            forbid_empty_match_at: options.forbid_empty_match_at,
+            any_match_will_do: options.any_match_will_do,
+            text_is_new_to_cache,
+            last_start,
+        };
+        if pike::search(compiled, text, search, cache, slots) {
+            return true;
+        }
+        text_is_new_to_cache = false;
+        if last_start >= text.len() {
+            return false;
+        }
+        match next_char_boundary(text, last_start + 1) {
+            Some(next) => from = next,
+            None => return false,
+        }
+    }
+}
+
+pub fn successive_matches(compiled: &Compiled, text: &[u8], slot_count: usize, dfa: &mut Option<Dfa>, cache: &mut Cache) -> Vec<Vec<usize>> {
+    let mut matches = Vec::new();
+    let mut start = 0;
+    let mut forbid_empty_match_at = None;
+    let mut text_is_new_to_cache = true;
+    let mut slots = Vec::new();
+    slots.resize(slot_count, UNSET);
+    if slot_count < 2 {
+        return matches;
+    }
+    while start <= text.len() {
+        let options = FindOptions { start, forbid_empty_match_at, text_is_new_to_cache, any_match_will_do: false };
+        if !find(compiled, text, options, dfa, cache, &mut slots) {
+            break;
+        }
+        text_is_new_to_cache = false;
+        let match_start = slots[0];
+        let match_end = slots[1];
+        let is_empty_match = match_start == match_end;
+        let was_forbidden = forbid_empty_match_at == Some(match_end);
+        if match_end < start || match_end == start && (was_forbidden || !is_empty_match) {
+            break;
+        }
+        matches.push(slots.clone());
+        forbid_empty_match_at = if is_empty_match { Some(match_end) } else { None };
+        start = match_end;
+    }
+    matches
+}
