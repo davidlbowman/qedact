@@ -1,0 +1,10 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_test")
+
+rattle_binary(
+    name = "mock_llm",
+    const_eval = True,
+    o3 = True,
+    deps = ["//tools/cli", "//libs/http", "//libs/json", "@rattle//library/std"],
+)
+
+rattle_test(name = "tests", crate = ":mock_llm")
