@@ -1,0 +1,212 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc
+from RattleGenerated.Prelude use Some, [], cond, drop, eqb, false, inl, inr, length, take, true, ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌
+from Rattle.checksums.crate.needs use
+    assigned-starts_with_at-loop-byte-preserved-goal, assigned-starts_with_at-returns-then-rest-byte-goal,
+    base58-decode_base58-loop-index-init-goal, base58-decode_base58-loop-index-preserved-goal,
+    base58-decode_base58-loop-zeros_left-preserved-goal, base58-decode_base58-returns-clause-keeps_the_number-goal,
+    base58-times_58_plus-loop-byte-preserved-goal, base58-times_58_plus-returns-goal, bech32-is_valid_bech32-returns-goal,
+    iban_check_digits_match-returns-goal, iban_remainder-loop-byte-preserved-goal
+from Rattle.checksums.crate.proofs.Numbers use
+    all-hold, big-endian-of-zeros, big-endian-reversed, checksum-in-parts, decided-by, product-continues, replicate-front, starts-with-next, starts-with-nothing, iban-appended-mod, iban-number-mod, iban-parts, no-zeros-left, value-append
+from Rattle.core.specs.Lemmas.Unsafe.Elements use take_next
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+from native.List use elements, get_elem?-eq-get_or, get_elem?, get_or, lengths, replicate, take-length
+from native.Nat use mod-lt
+from std.List use append-nil, append_assoc, reverse, reverse-append
+from std.Path use ap, subst, sym, ◌∙◌
+use Rattle.checksums.specs as specs
+
+pub mod Numbers
+
+pub ruleset default_tactic = (auto, with_elements, append-nil, append_assoc, elements, lengths)
+
+pub iban_remainder-loop-byte-preserved {𝓁} : iban_remainder-loop-byte-preserved-goal {𝓁}
+iban_remainder-loop-byte-preserved known =
+  let before = known.loop-byte.remainder in
+  let byte = known.in-Some.field-0.now in
+  let rest = known.borrow-next.new in
+  let split : known.loop-byte.byte-iterator ≡ byte ∷ rest = grind_qf in
+  let value : known.if-is_ascii_digit.value ≡ specs.iban_appended before byte % 97 = grind_qf in
+  ( rw value (mod-lt (specs.iban_appended before byte) omega)
+  , ap (λ start. specs.iban_number start rest % 97) value
+    ∙ iban-number-mod (specs.iban_appended before byte) rest
+    ∙ ap (λ list. specs.iban_number before list % 97) (sym split)
+    ∙ known.loop-byte.invariant.1 )
+
+pub iban_check_digits_match-returns {𝓁} : iban_check_digits_match-returns-goal {𝓁}
+iban_check_digits_match-returns known =
+  let parts = iban-parts (drop 4 known.args.iban.now) (take 2 known.args.iban.now) in
+  let account : known.iban_remainder-account.result ≡ specs.iban_number 0 (drop 4 known.args.iban.now) % 97 = grind_qf in
+  let country : known.iban_remainder-country.result
+      ≡ specs.iban_number (specs.iban_number 0 (drop 4 known.args.iban.now) % 97) (take 2 known.args.iban.now) % 97 =
+    grind_qf in
+  let number = parts ∙ ap (λ remainder. remainder * 100 % 97) (sym country) in
+  let third : get_or known.args.iban.now 2 0 ≡ known.element-iban.value = grind (get_elem?-eq-get_or) in
+  let fourth : get_or known.args.iban.now 3 0 ≡ known.element-iban-2.value = grind (get_elem?-eq-get_or) in
+  grind_qf (number, third, fourth)
+
+pub bech32-is_valid_bech32-returns {𝓁} : bech32-is_valid_bech32-returns-goal {𝓁}
+bech32-is_valid_bech32-returns known =
+  let text = known.args.text.now in
+  let separator = known.last_separator-separator.result in
+  let prefix = take separator text in
+  let payload = drop (separator + 1) text in
+  let checksum : known.with_symbols-checksum.result ≡ specs.bech32_checksum prefix payload =
+    let high : known.with_prefix_high_bits.result ≡ specs.polymod 1 (specs.high_bits prefix) =
+      known.with_prefix_high_bits.ensures.value ∙ ap (λ list. specs.polymod 1 (specs.high_bits list)) known.index-prefix.ensures.value in
+    let low : known.with_prefix_low_bits-with_prefix.result
+        ≡ specs.polymod (specs.absorbed (specs.polymod 1 (specs.high_bits prefix)) 0) (specs.low_bits prefix) =
+      known.with_prefix_low_bits-with_prefix.ensures.value
+      ∙ ap (λ list. specs.polymod known.absorbed.result (specs.low_bits list)) known.index-prefix.ensures.value
+      ∙ ap (λ start. specs.polymod start (specs.low_bits prefix))
+          (known.absorbed.ensures.value ∙ ap (λ start. specs.absorbed start 0) high) in
+    known.with_symbols-checksum.ensures.value
+    ∙ ap (λ list. specs.polymod known.with_prefix_low_bits-with_prefix.result (specs.symbols list)) known.index-payload.ensures.value
+    ∙ ap (λ start. specs.polymod start (specs.symbols payload)) low ∙ sym (checksum-in-parts prefix payload) in
+  let found : separator ≡ specs.last_separator 0 0 text = known.last_separator-separator.ensures.value in
+  let decided : known.after-if-checksum-eq1.value
+      ≡ (eqb known.with_symbols-checksum.result 1 || eqb known.with_symbols-checksum.result 0x2bc830a3) =
+    decided-by known.with_symbols-checksum.result known.after-if-checksum-eq1.value
+      (elim known.after-if-checksum-eq1.branch [
+        | inl way ↦ inl ((elim way.after-if-checksum-eq1-2.branch [
+            | inl plain ↦ inl plain.if-checksum-eq1.is
+            | inr later ↦ inr later.if-checksum-eq734539939.is
+          ]), way.value-is)
+        | inr way ↦ inr (way.if-checksum-eq1.is, way.if-checksum-eq734539939.is, way.value-is)
+      ]) in
+  let text_length = known.len.ensures.value in
+  subst (λ place. known.after-if-checksum-eq1.value ≡ specs.is_valid_bech32_at place text) found
+  ( decided
+  ∙ ap (λ checksum. eqb checksum 1 || eqb checksum 0x2bc830a3) checksum
+  ∙ sym (all-hold _ _ _ _ _ _
+      (sym known.is_printable_in_one_case.ensures.value ∙ known.if-not-is_printable_in_one_case.is)
+      (grind only (text_length, known.if-len-gt90.is))
+      (grind only (known.if-separator-eq0.is))
+      (grind only (known.len-else-separator-eq0.ensures.value, known.if-len-separator.is))
+      (ap specs.are_symbols (sym known.index-payload.ensures.value) ∙ sym known.are_symbols.ensures.value ∙ known.if-not-are_symbols.is)))
+
+pub base58-times_58_plus-loop-byte-preserved {𝓁} : base58-times_58_plus-loop-byte-preserved-goal {𝓁}
+base58-times_58_plus-loop-byte-preserved known =
+  let value = known.in-Some.field-0.now * 58 + known.loop-byte.carry in
+  let before = known.loop-byte.product in
+  let scale = 256 ^ length before in
+  let rest = specs.little_endian_value known.borrow-next.new in
+  let split : known.loop-byte.byte-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new = grind_qf in
+  let pushed : known.borrow-push.new ≡ before ++ [ value % 256 ] = grind_qf in
+  let carry : known.carry.result ≡ value / 256 = grind_qf in
+  ( grind only (carry, known.loop-byte.invariant.0, known.ranges-byte.byte)
+  , ap (λ list. specs.little_endian_value list + 256 ^ length list * (known.carry.result + 58 * rest)) pushed
+    ∙ ap (λ next. specs.little_endian_value (before ++ [ value % 256 ]) + 256 ^ length (before ++ [ value % 256 ]) * (next + 58 * rest)) carry
+    ∙ product-continues before known.loop-byte.carry known.in-Some.field-0.now rest
+    ∙ ap (λ list. specs.little_endian_value before + scale * (known.loop-byte.carry + 58 * specs.little_endian_value list)) (sym split)
+    ∙ known.loop-byte.invariant.1 )
+
+pub base58-times_58_plus-returns {𝓁} : base58-times_58_plus-returns-goal {𝓁}
+base58-times_58_plus-returns known = 
+  let before = known.loop-byte.product in
+  let ends : known.loop-byte.byte-iterator ≡ [] = grind_qf in
+  let total : specs.little_endian_value before + 256 ^ length before * known.loop-byte.carry
+      ≡ specs.little_endian_value known.args.little_endian.now * 58 + known.args.digit =
+    ap (λ sum. specs.little_endian_value before + 256 ^ length before * sum) omega
+    ∙ ap (λ list. specs.little_endian_value before + 256 ^ length before * (known.loop-byte.carry + 58 * specs.little_endian_value list)) (sym ends)
+    ∙ known.loop-byte.invariant.1 in
+  elim known.if-carry-gt0.branch [
+    | inl way ↦
+      ap specs.little_endian_value (way.product-is ∙ way.push-then-carry-gt0.ensures.value)
+      ∙ value-append before known.loop-byte.carry ∙ total
+    | inr way ↦
+      ap specs.little_endian_value way.product-is ∙ grind (total, way.if-carry-gt0.is)
+  ]
+
+pub base58-decode_base58-loop-zeros_left-preserved {𝓁} : base58-decode_base58-loop-zeros_left-preserved-goal {𝓁}
+base58-decode_base58-loop-zeros_left-preserved known = 
+  ap (λ list. list ++ replicate known.zeros_left.result 0) known.push.ensures.value
+  ∙ append_assoc known.loop-zeros_left.decoded [ 0 ] _
+  ∙ ap (λ count. known.loop-zeros_left.decoded ++ (0 ∷ replicate count 0)) known.zeros_left.is
+  ∙ ap (λ list. known.loop-zeros_left.decoded ++ list) (sym (replicate-front known.loop-zeros_left.zeros_left known.loop-zeros_left-test.is))
+  ∙ known.loop-zeros_left.invariant
+
+pub base58-decode_base58-loop-index-init {𝓁} : base58-decode_base58-loop-index-init-goal {𝓁}
+base58-decode_base58-loop-index-init known = 
+  let number = known.loop-byte.number in
+  let none : known.loop-zeros_left.zeros_left ≡ 0 = omega (known.loop-zeros_left-test.is) in
+  let zeros : known.loop-zeros_left.decoded ≡ replicate (specs.leading_ones known.args.text.now) 0 =
+    sym (no-zeros-left known.loop-zeros_left.decoded known.loop-zeros_left.zeros_left none)
+    ∙ known.loop-zeros_left.invariant in
+  let size = known.len-index.ensures.value in
+  ( grind only (size)
+  , ap (λ list. list ++ reverse (take known.len-index.result number)) zeros
+    ∙ ap (λ count. replicate (specs.leading_ones known.args.text.now) 0 ++ reverse (take count number)) size
+    ∙ ap (λ list. replicate (specs.leading_ones known.args.text.now) 0 ++ reverse list) (take-length number) )
+
+pub base58-decode_base58-loop-index-preserved {𝓁} : base58-decode_base58-loop-index-preserved-goal {𝓁}
+base58-decode_base58-loop-index-preserved known = 
+  let number = known.loop-byte.number in
+  let before = known.loop-index.decoded in
+  let last = known.element-value.value in
+  let found : get_elem? number known.index.result ≡ Some last = grind_qf in
+  let next : known.loop-index.index ≡ known.index.result + 1 = omega (known.index.is, known.loop-index-test.is) in
+  ( omega (next, known.loop-index.invariant.0)
+  , ap (λ list. list ++ reverse (take known.index.result number)) known.push-2.ensures.value
+    ∙ append_assoc before [ last ] _
+    ∙ ap (λ list. before ++ list) (sym (reverse-append (take known.index.result number) [ last ]))
+    ∙ ap (λ list. before ++ reverse list) (sym (take_next number known.index.result found))
+    ∙ ap (λ count. before ++ reverse (take count number)) (sym next)
+    ∙ known.loop-index.invariant.1 )
+
+pub base58-decode_base58-returns-clause-keeps_the_number {𝓁} : base58-decode_base58-returns-clause-keeps_the_number-goal {𝓁}
+base58-decode_base58-returns-clause-keeps_the_number known decoded same = 
+  let number = known.loop-byte.number in
+  let text = known.args.text.now in
+  let zeros = replicate {A = ℕ} (specs.leading_ones text) 0 in
+  let ends : known.loop-byte.byte-iterator ≡ [] = grind_qf in
+  let unwrapped : known.loop-index.decoded ≡ decoded = grind only (same) in
+  let start : 0 ≡ known.loop-index.index = omega (known.loop-index-test.is) in
+  let whole : decoded ≡ zeros ++ reverse number =
+    sym unwrapped ∙ sym (append-nil _)
+    ∙ ap (λ count. known.loop-index.decoded ++ reverse (take count number)) start
+    ∙ known.loop-index.invariant.1 in
+  let checked = known.loop-byte.invariant in
+  ( sym checked.0 ∙ ap specs.is_base58 ends
+  , ( ap (specs.big_endian_value 0) whole
+      ∙ big-endian-of-zeros (specs.leading_ones text) (reverse number)
+      ∙ big-endian-reversed number
+      ∙ ap (specs.base58_value (specs.little_endian_value number)) (sym ends)
+      ∙ checked.1
+    , (reverse number, whole) ) )
+
+pub assigned-starts_with_at-loop-byte-preserved {𝓁} : assigned-starts_with_at-loop-byte-preserved-goal {𝓁}
+assigned-starts_with_at-loop-byte-preserved known =
+  let rest = known.index-rest.result.now in
+  let index = known.loop-byte.index in
+  let byte = known.in-Some.field-0.now in
+  let more = known.borrow-next.new in
+  let split : known.loop-byte.byte-iterator ≡ byte ∷ more = grind_qf in
+  let next = starts-with-next rest more index byte known.element-rest.value known.element-rest.is in
+  let equal : eqb known.element-rest.value byte ≡ true = grind only (known.if-rest-byte.is) in
+  ( grind only (known.loop-byte.invariant.0, split, known.index.is)
+  , ap (λ at. specs.starts_with (drop at rest) more) known.index.is
+    ∙ ap (λ same. same && specs.starts_with (drop (index + 1) rest) more) (sym equal)
+    ∙ sym next
+    ∙ ap (λ list. specs.starts_with (drop index rest) list) (sym split)
+    ∙ known.loop-byte.invariant.1 )
+
+pub assigned-starts_with_at-returns-then-rest-byte {𝓁} : assigned-starts_with_at-returns-then-rest-byte-goal {𝓁}
+assigned-starts_with_at-returns-then-rest-byte known =
+  let rest = known.index-rest.result.now in
+  let index = known.loop-byte.index in
+  let byte = known.in-Some.field-0.now in
+  let more = known.borrow-next.new in
+  let split : known.loop-byte.byte-iterator ≡ byte ∷ more = grind_qf in
+  let fails : specs.starts_with (drop index rest) (byte ∷ more) ≡ false = elim known.after-if-index-len-2.branch [
+    | inl way ↦ starts-with-nothing rest more index byte (grind only (way.if-index-len.is, known.len-2.ensures.value))
+    | inr way ↦
+      let differs : eqb way.element-rest.value byte ≡ false = grind only (way.if-rest-byte.is) in
+      starts-with-next rest more index byte way.element-rest.value way.element-rest.is
+      ∙ ap (λ same. same && specs.starts_with (drop (index + 1) rest) more) differs
+  ] in
+  sym fails ∙ ap (λ list. specs.starts_with (drop index rest) list) (sym split) ∙ known.loop-byte.invariant.1
+  ∙ ap (λ list. specs.starts_with list known.args.expected.now) known.index-rest.ensures.value

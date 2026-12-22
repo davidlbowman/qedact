@@ -1,0 +1,130 @@
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, not, take, true, ℕ, ⊤, ◌&&◌, ◌++◌, ◌+◌, ◌<◌, ◌||◌,
+    ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+pub from Rattle.core.specs.Text.Char use
+    is_ascii_alphanumeric, is_ascii_digit, is_ascii_hexdigit, is_whitespace, is_within, to_ascii_lowercase
+pub from Rattle.core.specs.Text.Characters use characters_of
+pub from Rattle.core.specs.Text.Utf8 use encode
+from Rattle.strict.types use shapes-IdShapes as IdShapes, tokens-Token as Token, vocabulary-Vocabulary as Vocabulary
+from native.List use get_elem?, get_or
+
+abbrev pub is_separator_mark : ℕ → Bool
+is_separator_mark character =
+  is_within 40 41 character || eqb character 91 || eqb character 93 || eqb character 123 || eqb character 125
+  || eqb character 60 || eqb character 62 || eqb character 44 || is_within 58 59 character || eqb character 61
+  || eqb character 34 || eqb character 39 || eqb character 96 || eqb character 47 || eqb character 92 || eqb character 124
+  || eqb character 63 || eqb character 38
+
+abbrev pub is_separator : ℕ → Bool
+is_separator character = is_whitespace character || is_separator_mark character
+
+abbrev pub InSeparator : List ℕ → ℕ → Type 0
+InSeparator text position =
+  (before : List ℕ) × (character : ℕ) × (after : List ℕ) × (text ≡ before ++ (encode character ++ after))
+  × (is_separator character ≡ true) × (length before ≤ position) × (position < length before + length (encode character))
+
+abbrev pub tokens_from : ℕ → Option ℕ → List ℕ → List (ℕ × ℕ)
+tokens_from position None [] = []
+tokens_from position (Some start) [] = [ (start, position) ]
+tokens_from position None (character ∷ rest) =
+  cond (is_separator character) (tokens_from (position + length (encode character)) None rest)
+    (tokens_from (position + length (encode character)) (Some position) rest)
+tokens_from position (Some start) (character ∷ rest) =
+  cond (is_separator character) ((start, position) ∷ tokens_from (position + length (encode character)) None rest)
+    (tokens_from (position + length (encode character)) (Some start) rest)
+
+abbrev pub tokens_of : List ℕ → List (ℕ × ℕ)
+tokens_of text = tokens_from 0 None (characters_of text)
+
+abbrev pub token_spans : List Token → List (ℕ × ℕ)
+token_spans [] = []
+token_spans (token ∷ rest) = (token.start, token.end) ∷ token_spans rest
+
+abbrev pub HasNoAsciiLetterOrDigit : List ℕ → ℕ → ℕ → Type 0
+HasNoAsciiLetterOrDigit text start end =
+  (position : ℕ) → start ≤ position → position < end → is_ascii_alphanumeric (get_or text position 0) ≡ false
+
+abbrev pub IsSound : List ℕ → Token → Type 0
+IsSound text token =
+  (token.start ≤ token.end) × (token.end ≤ length text)
+  × (token.is_wordless ≡ true → HasNoAsciiLetterOrDigit text token.start token.end)
+
+abbrev pub Listed : List ℕ → List (List ℕ) → Type 0
+Listed word words = (index : ℕ) × (get_elem? words index ≡ Some word)
+
+abbrev pub in_lowercase : List ℕ → List ℕ
+in_lowercase [] = []
+in_lowercase (byte ∷ rest) = to_ascii_lowercase byte ∷ in_lowercase rest
+
+abbrev pub without_sign : List ℕ → List ℕ
+without_sign [] = []
+without_sign (byte ∷ rest) = cond (eqb byte 43 || eqb byte 45) (without_sign rest) (byte ∷ rest)
+
+abbrev pub all_digits : List ℕ → Bool
+all_digits [] = true
+all_digits (byte ∷ rest) = is_ascii_digit byte && all_digits rest
+
+abbrev pub is_integer : List ℕ → Bool
+is_integer token = all_digits token && ltb 0 (length token)
+
+abbrev pub IsDecimal : List ℕ → Type 0
+IsDecimal token =
+  (whole : List ℕ) × (fraction : List ℕ) × (token ≡ whole ++ 46 ∷ fraction) × (is_integer whole ≡ true) × (is_integer fraction ≡ true)
+
+abbrev pub IsMeasurement : List (List ℕ) → List ℕ → Type 0
+IsMeasurement units token =
+  (number : List ℕ) × (unit : List ℕ) × (token ≡ number ++ unit) × ((is_integer number ≡ true) ⊎ IsDecimal number)
+  × Listed (in_lowercase unit) units
+
+abbrev pub is_uuid_from : ℕ → List ℕ → Bool
+is_uuid_from index [] = true
+is_uuid_from index (byte ∷ rest) =
+  cond (eqb index 8 || eqb index 13 || eqb index 18 || eqb index 23) (eqb byte 45) (is_ascii_hexdigit byte)
+  && is_uuid_from (index + 1) rest
+
+abbrev pub is_uuid : List ℕ → Bool
+is_uuid token = eqb (length token) 36 && is_uuid_from 0 token
+
+abbrev pub all_hex_digits : List ℕ → Bool
+all_hex_digits [] = true
+all_hex_digits (byte ∷ rest) = is_ascii_hexdigit byte && all_hex_digits rest
+
+abbrev pub has_digit : List ℕ → Bool
+has_digit [] = false
+has_digit (byte ∷ rest) = is_ascii_digit byte || has_digit rest
+
+abbrev pub has_other_than_digit : List ℕ → Bool
+has_other_than_digit [] = false
+has_other_than_digit (byte ∷ rest) = not (is_ascii_digit byte) || has_other_than_digit rest
+
+abbrev pub is_hex_hash : List ℕ → Bool
+is_hex_hash token = all_hex_digits token && leb 16 (length token) && has_digit token && has_other_than_digit token
+
+abbrev pub IsSafeShape : IdShapes → Vocabulary → List ℕ → Type 0
+IsSafeShape shapes vocabulary token =
+  Listed token vocabulary.exact_words
+  ⊎ Listed (in_lowercase token) vocabulary.any_case_words
+  ⊎ ((is_integer (without_sign token) ≡ true) × (length (without_sign token) ≤ 4))
+  ⊎ IsDecimal (without_sign token)
+  ⊎ IsMeasurement vocabulary.units token
+  ⊎ ((shapes.allow_uuids ≡ true) × (is_uuid token ≡ true))
+  ⊎ ((shapes.allow_hex_ids ≡ true) × (is_hex_hash token ≡ true))
+
+abbrev pub within_one : ℕ → ℕ → List (ℕ × ℕ) → Bool
+within_one start end [] = false
+within_one start end (span ∷ rest) = (leb span.0 start && leb end span.1) || within_one start end rest
+
+abbrev pub IsSafeToken : List ℕ → List Bool → List (ℕ × ℕ) → IdShapes → Vocabulary → ℕ → ℕ → ℕ → Type 0
+IsSafeToken text verified safe_spans shapes vocabulary index start end =
+  (get_elem? verified index ≡ Some true)
+  ⊎ (within_one start end safe_spans ≡ true)
+  ⊎ HasNoAsciiLetterOrDigit text start end
+  ⊎ IsSafeShape shapes vocabulary (drop start (take end text))
+
+abbrev pub InSafeToken : List ℕ → List Bool → List (ℕ × ℕ) → IdShapes → Vocabulary → ℕ → Type 0
+InSafeToken text verified safe_spans shapes vocabulary position =
+  (index : ℕ) × (token : ℕ × ℕ) × (get_elem? (tokens_of text) index ≡ Some token) × (token.0 ≤ position) × (position < token.1)
+  × IsSafeToken text verified safe_spans shapes vocabulary index token.0 token.1
+
+abbrev pub InSpan : List (ℕ × ℕ) → ℕ → Type 0
+InSpan spans position = (index : ℕ) × (span : ℕ × ℕ) × (get_elem? spans index ≡ Some span) × (span.0 ≤ position) × (position < span.1)

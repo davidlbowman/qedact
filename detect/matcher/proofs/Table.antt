@@ -1,0 +1,172 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, length, not, refl, true, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌,
+    ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_end, at_front, at_set
+from Rattle.matcher.specs use
+    Alike, Carries, Describes, Extends, Fits, Follows, Grows, IsKindOf, Leads, NeverEnds, Starts, WordSays, character_after,
+    character_at, signature
+from Rattle.matcher.types use
+    dfa-CharAfter as CharAfter, dfa-CharBefore as CharBefore, dfa-Dfa as Dfa, dfa-MatchAtTextEnd as MatchAtTextEnd, dfa-State as State,
+    program-Program as Program
+use Rattle.matcher.types as types
+from Rattle.matcher.crate.proofs.Decoding use size-is, steps-back
+from Rattle.matcher.crate.proofs.ThreadSets use member-split
+from Rattle.matcher.crate.proofs.Transfers use newline-alike, word-alike
+from native.List use get_elem?, set
+from native.Nat use add-mul-div_right, add-mul-mod_self_right, div-eq_of_lt, mod-eq_of_lt
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub grows-refl : (dfa : Dfa) → Grows dfa dfa
+grows-refl dfa = ((λ state here found. found, refl, refl, omega), λ slot transition found known. found, λ state found. found)
+
+pub grows-trans : (one two three : Dfa) → Grows one two → Grows two three → Grows one three
+grows-trans one two three first second =
+  ( ( λ state here found. second.0.0 state here (first.0.0 state here found)
+    , second.0.1 ∙ first.0.1
+    , second.0.2 ∙ first.0.2
+    , omega (first.0.3, second.0.3) )
+  , λ slot transition found known. first.1 slot transition (second.1 slot transition found known) known
+  , λ state found. first.2 state (second.2 state found) )
+
+pub not-last : {A : Type 0} (values : List A) (last value : A) (index : ℕ) → get_elem? (values ++ [ last ]) index ≡ Some value
+    → value ≢ last → get_elem? values index ≡ Some value
+not-last [] last value zero found other = absurd (other (grind only found))
+not-last [] last value (suc index) found other = absurd (grind (at_bound [] index found))
+not-last (first ∷ rest) last value zero found other = found
+not-last (first ∷ rest) last value (suc index) found other = not-last rest last value index found other
+
+pub present : {A : Type 0} (values : List A) (index : ℕ) → index < length values → (value : A) × (get_elem? values index ≡ Some value)
+present [] index inside = absurd omega
+present (first ∷ rest) zero inside = (first, refl)
+present (first ∷ rest) (suc index) inside = present rest index omega
+
+pub leads-on : (program : Program) (before after : List State) (here : State) (reading : CharAfter) (transition : ℕ)
+    → ((state : ℕ) (known : State) → get_elem? before state ≡ Some known → get_elem? after state ≡ Some known)
+    → Leads program before here reading transition → Leads program after here reading transition
+leads-on program before after here reading transition extends leads = record {
+  target = leads.target;
+  at_target = extends (transition / 4) leads.target leads.at_target;
+  idle = leads.idle;
+  carries = leads.carries;
+}
+
+pub fits-on : (program : Program) (before after : Dfa) → Grows before after → Fits program before → Fits program after
+fits-on program before after grows fits = record {
+  few = rw grows.0.2 fits.few;
+  classes = rw (grows.0.1, grows.0.2) fits.classes;
+  known = λ slot transition found is-known.
+    let old = fits.known slot transition (grows.1 slot transition found is-known) is-known in
+    rw grows.0.2
+      ( old.0, old.1, grows.0.0 (slot / length before.byte_class_representatives) old.0 old.2, old.3
+      , leads-on program before.states after.states old.0 (types.dfa-CharAfter.Char old.1) transition grows.0.0 old.4 );
+  endings = λ state found.
+    let old = fits.endings state (grows.2 state found) in (old.0, grows.0.0 state old.0 old.1, old.2);
+}
+
+pub slot-parts : (state count class : ℕ) → class < count → ((state * count + class) / count ≡ state) × ((state * count + class) % count ≡ class)
+slot-parts state count class inside =
+  let positive : 0 < count = omega in
+  let swapped : state * count + class ≡ class + state * count = omega in
+  ( rw (swapped, add-mul-div_right class state positive, div-eq_of_lt inside) omega
+  , rw (swapped, add-mul-mod_self_right class state count) (mod-eq_of_lt inside) )
+
+pub kind-alike : (program : Program) (representative character : ℕ) (kind : CharBefore) → Alike program representative character
+    → IsKindOf representative kind → IsKindOf character kind
+kind-alike program representative character types.dfa-CharBefore.TextStart alike is = is
+kind-alike program representative character types.dfa-CharBefore.Newline alike is =
+  grind only (newline-alike program representative character alike, is)
+kind-alike program representative character types.dfa-CharBefore.Word alike is =
+  (grind only (newline-alike program representative character alike, is.0), word-alike program representative character true alike is.1)
+kind-alike program representative character types.dfa-CharBefore.Other alike is =
+  (grind only (newline-alike program representative character alike, is.0), word-alike program representative character false alike is.1)
+
+pub describes-next : (program : Program) (text : List ℕ) (at character size representative : ℕ) (after : CharAfter) (kind : CharBefore)
+    → character_at text at ≡ Some (character, size) → character_after after ≡ Some representative
+    → Follows program text at after (Some (character, size)) → IsKindOf representative kind → Describes text (at + size) kind
+describes-next program text at character size representative after kind is is-after follows is-kind =
+  inr (omega ((size-is text at character size is).0), character, steps-back text at character size is, seen after is-after follows)
+  where
+    seen : (after : CharAfter) → character_after after ≡ Some representative → Follows program text at after (Some (character, size)) → IsKindOf character kind
+    seen (types.dfa-CharAfter.Char other) is-other follows-other =
+      let same : representative ≡ other = grind only is-other in
+      kind-alike program representative character kind (rw same follows-other.0) is-kind
+    seen types.dfa-CharAfter.FinalNewline is-other follows-other =
+      let same : representative ≡ character = grind only (is-other, follows-other.0) in subst (λ it. IsKindOf it kind) same is-kind
+    seen types.dfa-CharAfter.TextEnd is-other follows-other = absurd follows-other
+
+pub leads-now : (program : Program) (states : List State) (here target : State) (after : CharAfter) (representative place idle win : ℕ)
+    (matched : Bool) → character_after after ≡ Some representative → IsKindOf representative target.before
+    → get_elem? states place ≡ Some target → ((idle ≡ 2) × (target.waiting ≡ [])) ⊎ (idle ≡ 0)
+    → ((win ≡ 1) × (matched ≡ true)) ⊎ ((win ≡ 0) × (matched ≡ false))
+    → ((text : List ℕ) (at : ℕ) (read : Option (ℕ × ℕ)) → Describes text at here.before → character_at text at ≡ read
+      → Follows program text at after read → Carries program text at here.waiting read matched target.waiting)
+    → Leads program states here after (place * 4 + idle + win)
+leads-now program states here target after representative place idle win matched is-after kind at_place idles wins carries =
+  let small : (win < 2) × ((idle ≡ 2) ⊎ (idle ≡ 0)) = (elim wins [ inl one ↦ omega one.0 | inr none ↦ omega none.0 ], elim idles [ inl is ↦ inl is.0 | inr is ↦ inr is ]) in
+  let place-is : (place * 4 + idle + win) / 4 ≡ place = elim small.1 [ inl two ↦ omega (two, small.0) | inr none ↦ omega (none, small.0) ] in
+  let matched-is : eqb ((place * 4 + idle + win) % 2) 1 ≡ matched =
+    elim wins [
+      | inl one ↦ elim small.1 [ inl two ↦ grind (one.0, one.1, two) | inr none ↦ grind (one.0, one.1, none) ]
+      | inr lost ↦ elim small.1 [ inl two ↦ grind (lost.0, lost.1, two) | inr none ↦ grind (lost.0, lost.1, none) ]
+    ] in
+  record {
+    target = target;
+    at_target = rw place-is at_place;
+    idle = λ is. elim idles [ inl empty ↦ empty.1 | inr zero-is ↦ absurd (omega (is, zero-is, small.0)) ];
+    carries = λ text at character size describes is follows.
+      ( describes-next program text at character size representative after target.before is is-after follows kind
+      , rw matched-is (carries text at (Some (character, size)) describes is follows) );
+  }
+
+mod _ (program : Program) (dfa changed : Dfa) (classes : changed.byte_classes ≡ dfa.byte_classes)
+    (representatives : changed.byte_class_representatives ≡ dfa.byte_class_representatives) (states : changed.states ≡ dfa.states)
+    (fits : Fits program dfa) where
+
+  pub learns : (state class slot transition representative : ℕ) (here : State)
+      → changed.transitions ≡ set dfa.transitions slot transition → changed.matches_at_text_end ≡ dfa.matches_at_text_end
+      → slot ≡ state * length dfa.byte_class_representatives + class → get_elem? dfa.states state ≡ Some here
+      → get_elem? dfa.byte_class_representatives class ≡ Some representative
+      → Leads program dfa.states here (types.dfa-CharAfter.Char representative) transition → Fits program changed
+  learns state class slot transition representative here transitions endings-same slot-is at_state at_class leads = record {
+    few = rw representatives fits.few;
+    classes = rw (classes, representatives) fits.classes;
+    known = λ other learned found is-known.
+      rw (representatives, states)
+        (elim (at_set dfa.transitions slot other transition (rw transitions at found)) [
+          | inl same ↦
+              let parts = slot-parts state (length dfa.byte_class_representatives) class (at_bound dfa.byte_class_representatives class at_class) in
+              rw (same.0, slot-is, parts.0, parts.1) (here, representative, at_state, at_class, rw same.1 leads)
+          | inr apart ↦ fits.known other learned apart.1 is-known
+        ]);
+    endings = λ other found. rw states (fits.endings other (rw endings-same at found));
+  }
+
+  pub ends-learned : (state : ℕ) (ending : MatchAtTextEnd) (here : State) → changed.transitions ≡ dfa.transitions
+      → changed.matches_at_text_end ≡ set dfa.matches_at_text_end state ending → get_elem? dfa.states state ≡ Some here
+      → (ending ≡ types.dfa-MatchAtTextEnd.No → NeverEnds program here) → Fits program changed
+  ends-learned state ending here transitions endings-are at_state never = record {
+    few = rw representatives fits.few;
+    classes = rw (classes, representatives) fits.classes;
+    known = λ other learned found is-known. rw (representatives, states) (fits.known other learned (rw transitions at found) is-known);
+    endings = λ other found.
+      rw states
+        (elim (at_set dfa.matches_at_text_end state other ending (rw endings-are at found)) [
+          | inl same ↦ (here, rw same.0 at_state, never (sym same.1))
+          | inr apart ↦ fits.endings other apart.1
+        ]);
+  }
+
+pub never-ends : (program : Program) (here : State) (waiting-next : List ℕ)
+    → ((text : List ℕ) (at : ℕ) (read : Option (ℕ × ℕ)) → Describes text at here.before → character_at text at ≡ read
+      → Follows program text at types.dfa-CharAfter.TextEnd read → Carries program text at here.waiting read false waiting-next)
+    → NeverEnds program here
+never-ends program here waiting-next carries text at describes is end index starts more =
+  let nothing : character_at text at ≡ None = rw is (ended text) in
+  elim (carries text at None describes nothing is end index starts more) [
+    | inl matched ↦ grind only matched
+    | inr goes ↦ grind only goes.3
+  ]
+  where
+    ended : (text : List ℕ) → character_at text (length text) ≡ None
+    ended text = grind

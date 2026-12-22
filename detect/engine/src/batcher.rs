@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::{Condvar, Mutex};
 
-use crate::detect::Hit;
+use hits::Hit;
 
 const MOST_TEXTS_PER_BATCH: usize = 256;
 
@@ -72,7 +72,7 @@ fn jobs_in_next_batch(waiting_jobs: &[(u64, Vec<String>)]) -> usize {
 #[cfg(test)]
 mod tests {
     use super::Batcher;
-    use crate::detect::Hit;
+    use hits::Hit;
 
     fn one_hit_as_long_as_each_text(texts: &[&str]) -> Vec<Vec<Hit>> {
         let whole_text = |text: &&str| Hit { start: 0, end: text.len(), entity: "PERSON".to_string(), score: 1.0, detector: "fake".to_string() };

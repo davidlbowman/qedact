@@ -47,30 +47,6 @@ pub struct TemplateMiner {
     hasher: RandomState,
 }
 
-fn is_separator(character: char) -> bool {
-    character.is_whitespace()
-        || matches!(character, '(' | ')' | '[' | ']' | '{' | '}' | '<' | '>' | ',' | ';' | ':' | '=' | '"' | '\'' | '`' | '/' | '\\' | '|' | '?' | '&')
-}
-
-pub fn token_spans(text: &str) -> Vec<(usize, usize)> {
-    let mut spans = Vec::new();
-    let mut token_start: Option<usize> = None;
-    for (i, character) in text.char_indices() {
-        match (is_separator(character), token_start) {
-            (false, None) => token_start = Some(i),
-            (true, Some(start)) => {
-                spans.push((start, i));
-                token_start = None;
-            }
-            _ => {}
-        }
-    }
-    if let Some(start) = token_start {
-        spans.push((start, text.len()));
-    }
-    spans
-}
-
 fn similarity(positions: &[Option<u64>], tokens: &[Token]) -> f64 {
     let same = positions.iter().zip(tokens).filter(|(position, token)| !token.has_digit && **position == Some(token.hash)).count();
     same as f64 / tokens.len() as f64
@@ -90,9 +66,9 @@ impl TemplateMiner {
     }
 
     pub fn tokens(&self, text: &str) -> Vec<Token> {
-        token_spans(text)
+        strict::tokens(text)
             .into_iter()
-            .map(|(start, end)| Token { start, end, hash: self.hasher.hash_one(&text[start..end]), has_digit: text[start..end].chars().any(|character| character.is_ascii_digit()) })
+            .map(|strict::Token { start, end, .. }| Token { start, end, hash: self.hasher.hash_one(&text[start..end]), has_digit: text[start..end].chars().any(|character| character.is_ascii_digit()) })
             .collect()
     }
 
@@ -196,7 +172,7 @@ mod tests {
     #[test]
     fn splits_tokens_at_spaces_and_punctuation_but_keeps_joined_words() {
         let text = "user=ada.okafor@example.org (MR121160) O'Brien Xu-Lin /home/jdoe";
-        let tokens: Vec<&str> = token_spans(text).into_iter().map(|(start, end)| &text[start..end]).collect();
+        let tokens: Vec<&str> = strict::tokens(text).into_iter().map(|token| &text[token.start..token.end]).collect();
         assert_eq!(tokens, vec!["user", "ada.okafor@example.org", "MR121160", "O", "Brien", "Xu-Lin", "home", "jdoe"]);
     }
 

@@ -1,0 +1,176 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use List, [], ◌∷◌, None, Some, false, true, cond, length, ⊤, ◌++◌, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≢◌, ◌≤◌
+from Rattle.matcher.crate.given use
+    class-impl-CharacterClass-has_in_a_perl_class-given, class-impl-CharacterClass-has_in_a_range-given,
+    dfa-impl-Dfa-find-given, dfa-impl-Dfa-new-given, dfa-step-given, dfa-byte_signature-given, dfa-impl-Dfa-add_state-given, dfa-position_of-given, search-find-given,
+    search-successive_matches-given,
+    lookarounds-add_thread-given, lookarounds-impl-Lookarounds-decide-size-type, lookarounds-sweep-given,
+    pike-add_thread-given, pike-follow-given, pike-next_possible_start-given, pike-search-given, pike-unset-given, pike-advance-given, text-first_byte_from-given, text-next_char_boundary-given,
+    thread_set-zeros-given
+use Rattle.matcher.specs as specs
+from native.List use get_elem?
+
+abbrev pub class-impl-CharacterClass-has_in_a_range {𝓁} : class-impl-CharacterClass-has_in_a_range-given {𝓁, _}
+class-impl-CharacterClass-has_in_a_range = record {
+  loop-range = λ now.
+    specs.in_ranges now.range-iterator now.character ≡ specs.in_ranges now.self.now.sorted_disjoint_ranges now.character;
+}
+
+abbrev pub class-impl-CharacterClass-has_in_a_perl_class {𝓁} : class-impl-CharacterClass-has_in_a_perl_class-given {𝓁, _}
+class-impl-CharacterClass-has_in_a_perl_class = record {
+  loop-class = λ now. now.self.now.perl_classes ≡ [] → now.class-iterator ≡ [];
+}
+
+abbrev pub text-first_byte_from {𝓁} : text-first_byte_from-given {𝓁, _}
+text-first_byte_from = record {
+  loop-steps_left = λ now.
+    (now.start ≤ now.last)
+    × (specs.first_byte_from now.steps_left now.text.now now.start ≡ specs.first_byte_from 3 now.text.now now.last);
+  loop-steps_left-measure = λ now. now.start;
+}
+
+abbrev pub text-next_char_boundary {𝓁} : text-next_char_boundary-given {𝓁, _}
+text-next_char_boundary = record {
+  loop-at = λ now. now.start ≤ now.at;
+  loop-at-measure = λ now. length now.text - now.at;
+}
+
+abbrev pub pike-unset {𝓁} : pike-unset-given {𝓁, _}
+pike-unset = record {
+  loop-slots = λ now. length now.slots ≤ now.count;
+  loop-slots-measure = λ now. now.count - length now.slots;
+}
+
+abbrev pub pike-next_possible_start {𝓁} : pike-next_possible_start-given {𝓁, _}
+pike-next_possible_start = record {
+  loop-at = λ now.
+    (now.start ≤ now.at)
+    × ((possible : ℕ) → specs.Scans now.text.now possible now.start → specs.MayStartWith now.first_bytes.now now.text.now possible
+      → specs.Scans now.text.now possible now.at);
+  loop-at-measure = λ now. length now.text - now.at;
+}
+
+abbrev pub pike-follow {𝓁} : pike-follow-given {𝓁, _}
+pike-follow = record {
+  loop-program = λ now.
+    (specs.work now.threads.old.instructions now.pending.old ≤ specs.work now.args.threads.old.instructions now.args.pending.old)
+    × specs.Progresses now.compiled.now.main now.text.now now.at now.thread_start now.first now.args.threads.old now.args.pending.old
+        now.threads.old now.pending.old (Some now.index)
+    × specs.KeepsWaiting now.args.pending.old now.pending.old;
+  loop-program-measure = λ now. specs.room now.threads.instructions;
+}
+
+abbrev pub pike-add_thread {𝓁} : pike-add_thread-given {𝓁, _}
+pike-add_thread = record {
+  loop-pending = λ now.
+    specs.Progresses now.compiled.now.main now.text.now now.at now.thread_start now.start now.args.threads.old [] now.threads.old
+      now.pending.old None;
+  loop-pending-measure = λ now. specs.work now.threads.instructions now.pending;
+}
+
+abbrev pub pike-advance {𝓁} : pike-advance-given {𝓁, _}
+pike-advance = record {
+  loop-position = λ now.
+    (length now.found.old ≡ length now.args.found.old) × (now.found.old ≡ now.args.found.old)
+    × (now.cache.old.current ≡ now.args.cache.old.current) × (now.cache.old.pending ≡ [])
+    × specs.HasRoomFor (length now.compiled.now.main.instructions) now.cache.old.next
+    × (specs.ThreadsRun now.search now.compiled.now.main now.text.now now.at now.args.cache.old.current
+      → specs.NextRuns now.search now.compiled.now.main now.text.now now.at now.step now.cache.old.next)
+    × specs.NextIsClosed now.compiled.now.main now.text.now now.at now.step now.cache.old.next
+    × specs.HasTaken now.search now.compiled.now.main now.text.now now.at now.step now.args.cache.old.current.instructions.members
+        now.position now.cache.old.next;
+}
+
+abbrev pub pike-search {𝓁} : pike-search-given {𝓁, _}
+pike-search = record {
+  scan = λ now.
+    (length now.found.old ≡ length now.args.found.old) × (2 ≤ length now.found.old) × (now.search.start ≤ now.at)
+    × (now.cache.old.pending ≡ []) × specs.HasRoomFor (length now.compiled.now.main.instructions) now.cache.old.current
+    × (now.matched ≡ true → specs.Found now.search now.compiled.now.main now.text.now now.found.old)
+    × specs.ThreadsRun now.search now.compiled.now.main now.text.now now.at now.cache.old.current
+    × (now.matched ≡ false → specs.Hopes now.search now.compiled.now.main now.text.now now.at now.cache.old.current);
+  scan-measure = λ now. length now.text + 1 - now.at;
+}
+
+abbrev pub lookarounds-add_thread {𝓁} : lookarounds-add_thread-given {𝓁, _}
+lookarounds-add_thread = record {
+  loop-pending = λ now. ⊤;
+  loop-pending-measure = λ now. specs.work now.threads now.pending;
+}
+
+abbrev pub lookarounds-sweep {𝓁} : lookarounds-sweep-given {𝓁, _}
+lookarounds-sweep = record {
+  loop-step = λ now. now.at ≤ length now.text.now;
+  loop-step-measure = λ now. cond now.backwards now.at (length now.text - now.at);
+  loop-position = λ now. ⊤;
+}
+
+abbrev pub lookarounds-impl-Lookarounds-decide-size {𝓁} : lookarounds-impl-Lookarounds-decide-size-type {𝓁}
+lookarounds-impl-Lookarounds-decide-size self compiled text index = index
+
+abbrev pub dfa-position_of {𝓁} : dfa-position_of-given {𝓁, _}
+dfa-position_of = record {
+  loop-position = λ now. now.position ≤ length now.signatures.now;
+  loop-position-measure = λ now. length now.signatures - now.position;
+}
+
+abbrev pub dfa-impl-Dfa-add_state {𝓁} : dfa-impl-Dfa-add_state-given {𝓁, _}
+dfa-impl-Dfa-add_state = record {
+  loop-self = λ now. (now.self.old.states ≡ now.self-initial.old.states) × specs.Grows now.self-initial.old now.self.old;
+}
+
+abbrev pub dfa-step {𝓁} : dfa-step-given {𝓁, _}
+dfa-step = record {
+  loop-pending = λ now. specs.Explored now.program.now now.before now.after (0 ∷ now.from.now) now.visited.old.members now.pending.old now.matched now.waiting
+    × (length now.program.now.instructions ≤ length now.visited.old.marks);
+  loop-pending-measure = λ now. 3 * specs.room now.visited + length now.pending;
+}
+
+abbrev pub dfa-impl-Dfa-new {𝓁} : dfa-impl-Dfa-new-given {𝓁, _}
+dfa-impl-Dfa-new = record {
+  loop-byte = λ now.
+    (length now.signatures ≤ 128) × specs.IsSorted now.program.now now.signatures now.byte_class_representatives now.byte_classes now.byte;
+}
+
+abbrev pub dfa-impl-Dfa-find {𝓁} : dfa-impl-Dfa-find-given {𝓁, _}
+dfa-impl-Dfa-find = record {
+  loop-at = λ now.
+    (now.start ≤ now.at) × (now.start ≤ now.earliest_start)
+    × (specs.IsReady now.program.now now.args.self.old →
+      specs.IsReady now.program.now now.self.old
+      × specs.IsOnTrack now.program.now now.text.now now.start now.earliest_start now.at now.self.old.states now.state);
+  loop-at-measure = λ now. length now.text - now.at;
+}
+
+abbrev pub dfa-byte_signature {𝓁} : dfa-byte_signature-given {𝓁, _}
+dfa-byte_signature = record {
+  loop-instruction = λ now.
+    now.character < 128 →
+      now.signature ++ specs.answers now.program.now now.instruction-iterator now.character ≡ specs.signature now.program.now now.character;
+}
+
+abbrev pub search-find {𝓁} : search-find-given {𝓁, _}
+search-find = record {
+  loop-dfa = λ now.
+    (length now.slots.old ≡ length now.args.slots.old) × (now.options.start ≤ now.from)
+    × (specs.MaybeReady now.compiled.now.main now.args.dfa.old → specs.MaybeReady now.compiled.now.main now.dfa.old)
+    × specs.EveryStart now.compiled.now.main now.text.now now.options.start now.options.forbid_empty_match_at now.args.dfa.old now.args.slots.old
+      (λ start. specs.Scans now.text.now start now.from);
+  loop-dfa-measure = λ now. length now.text + 1 - now.from; }
+
+abbrev pub search-successive_matches {𝓁} : search-successive_matches-given {𝓁, _}
+search-successive_matches = record {
+  loop-start = λ now.
+    (2 ≤ length now.slots) × (specs.MaybeReady now.compiled.now.main now.args.dfa.old → specs.MaybeReady now.compiled.now.main now.dfa.old)
+    × ((index : ℕ) (slots : List ℕ) → get_elem? now.matches index ≡ Some slots → specs.IsReal now.compiled.now.main now.text.now 0 None slots)
+    × (now.matches ≡ [] → (now.start ≡ 0) × (now.forbid_empty_match_at ≡ None));
+  loop-start-measure = λ now. 2 * (length now.text + 1 - now.start) + specs.empty_matches_left now.forbid_empty_match_at now.start;
+}
+
+abbrev pub thread_set-zeros {𝓁} : thread_set-zeros-given {𝓁, _}
+thread_set-zeros = record {
+  loop-zeros = λ now. (length now.zeros ≤ now.count) × specs.AllBelow 1 now.zeros;
+  loop-zeros-measure = λ now. now.count - length now.zeros;
+}

@@ -1,21 +1,10 @@
-use crate::class::Class;
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Assertion {
-    TextStart,
-    TextEnd,
-    LineStart,
-    LineEnd,
-    TextEndOrFinalNewline,
-    WordBoundary,
-    NotWordBoundary,
-}
+use matcher::{Assertion, CharacterClass};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Node {
     Empty,
     Char(char),
-    Class(Class),
+    Class(CharacterClass),
     Assertion(Assertion),
     Capture { index: usize, node: Box<Node> },
     Concatenation(Vec<Node>),

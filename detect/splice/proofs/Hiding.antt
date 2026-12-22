@@ -82,3 +82,22 @@ pub undetected-when-outside : (at : ℕ) (detections : List (ℕ × ℕ)) (piece
 undetected-when-outside at detections pieces sorted same clear true found =
   absurd (grind (clear, detected-bytes-are-not-outside at detections pieces sorted same found))
 undetected-when-outside at detections pieces sorted same clear false found = found
+
+abbrev pub Covers : List (ℕ × ℕ) → List Piece → Type 0
+Covers detections pieces =
+  (index start end : ℕ) → get_elem? detections index ≡ Some (start, end) → covered start end (spans_of pieces) ≡ true
+
+pub covered-detections-are-not-outside : (at : ℕ) (detections : List (ℕ × ℕ)) (pieces : List Piece)
+    → Covers detections pieces → detected at detections ≡ true → outside at pieces ≡ false
+covered-detections-are-not-outside at detections pieces covers found =
+  let detection = detection-at at detections found in
+  let span = detection.1 in
+  let listed : get_elem? detections detection.0 ≡ Some (span.0, span.1) = grind (detection.2) in
+  covered-bytes-are-not-outside span.0 span.1 at pieces (covers detection.0 span.0 span.1 listed) detection.3 detection.4
+
+pub undetected-when-outside-covers : (at : ℕ) (detections : List (ℕ × ℕ)) (pieces : List Piece)
+    → Covers detections pieces → outside at pieces ≡ true
+    → (b : Bool) → detected at detections ≡ b → detected at detections ≡ false
+undetected-when-outside-covers at detections pieces covers clear true found =
+  absurd (grind (clear, covered-detections-are-not-outside at detections pieces covers found))
+undetected-when-outside-covers at detections pieces covers clear false found = found

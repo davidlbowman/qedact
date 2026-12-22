@@ -1,0 +1,38 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use None, Some, ℕ, ◌+◌, ◌++◌, ◌<◌, ◌⊎◌, ◌∷◌, ◌≡◌, ◌≤◌, []
+from Rattle.hits.crate.given use best_within-given, label-given, merge_sorted-given, pieces-given, spans-given
+from Rattle.hits.types use Hit
+use Rattle.hits.specs as specs
+from native.List use get_elem?
+
+abbrev pub spans {𝓁} : spans-given {𝓁, _}
+spans = record {
+  loop-hit = λ now. now.spans ++ specs.spans now.hit-iterator ≡ specs.spans now.hits.now;
+}
+
+abbrev pub pieces {𝓁} : pieces-given {𝓁, _}
+pieces = record {
+  loop-hit = λ now. now.pieces ++ specs.pieces now.hit-iterator ≡ specs.pieces now.hits.now;
+}
+
+abbrev pub label {𝓁} : label-given {𝓁, _}
+label = record {
+  loop-byte = λ now. now.label ++ now.byte-iterator ≡ 60 ∷ now.entity.now;
+}
+
+abbrev pub best_within {𝓁} : best_within-given {𝓁, _}
+best_within = record {
+  loop-hit = λ now. now.best ≡ None
+    → (index : ℕ) (hit : Hit) → get_elem? now.hits.now index ≡ Some hit
+    → (start_after : now.start ≤ hit.start) → (hit.end ≤ now.end)
+    → (later : ℕ) × (get_elem? now.hit-iterator later ≡ Some hit);
+}
+
+abbrev pub merge_sorted {𝓁} : merge_sorted-given {𝓁, _}
+merge_sorted = record {
+  loop-span = λ now.
+    (specs.spans now.merged ++ now.span-iterator ≡ now.merged_spans.now)
+    × specs.HaveSources now.span-iterator now.hits.now;
+}

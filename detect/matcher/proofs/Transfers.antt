@@ -1,0 +1,203 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, leb, length, ltb, not, refl, true, ℕ, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌,
+    ◌≤◌, ◌||◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.core.specs.Text.Char use is_ascii_alphanumeric
+from Rattle.matcher.specs use
+    Alike, Answers, AssertionSays, ClassSays, Describes, Follows, GoesOn, IndexedClassSays, IsKindOf, NeighbourSays, Reads, WordSays, answer,
+    answers, ascii_member, character_after, character_at, character_before, character_of, class_answer, decided, differs, is_newline_at,
+    is_text_end, is_text_start, is_word_before, ends_a_line, ends_the_last_line, signature, starts_a_line, surely
+from Rattle.matcher.types use
+    class-CharacterClass as CharacterClass, dfa-CharAfter as CharAfter, dfa-CharBefore as CharBefore, program-Assertion as Assertion,
+    program-Instruction as Instruction, program-Program as Program
+use Rattle.matcher.types as types
+from Rattle.matcher.crate.proofs.Decoding use decoded, newline-before, newline-is, size-is
+from native.List use get_elem?, get_or
+from std.Path use ap, subst, sym, ◌∙◌
+
+head-same : (first second : Bool) (rest others : List Bool) → first ∷ rest ≡ second ∷ others → (first ≡ second) × (rest ≡ others)
+head-same first second rest others same = grind only same
+
+pub answer-same : (program : Program) (instructions : List Instruction) (one other index : ℕ) (instruction : Instruction)
+    → answers program instructions one ≡ answers program instructions other → get_elem? instructions index ≡ Some instruction
+    → answer program instruction one ≡ answer program instruction other
+answer-same program [] one other index instruction same is = absurd (grind (at_bound [] index is))
+answer-same program (first ∷ rest) one other zero instruction same is =
+  let heads = (head-same _ _ _ _ same).0 in
+  let first-is : first ≡ instruction = grind only is in
+  subst (λ it. answer program it one ≡ answer program it other) first-is heads
+answer-same program (first ∷ rest) one other (suc index) instruction same is =
+  answer-same program rest one other index instruction (head-same _ _ _ _ same).1 is
+
+mod _ (program : Program) (representative character : ℕ) where
+
+  pub newline-alike : Alike program representative character → eqb representative 10 ≡ eqb character 10
+  newline-alike (inl same) = ap (λ it. eqb it 10) same
+  newline-alike (inr alike) = (head-same _ _ _ _ alike.2).0
+
+  pub word-alike : (said : Bool) → Alike program representative character → WordSays representative said → WordSays character said
+  word-alike said (inl same) says = subst (λ it. WordSays it said) same says
+  word-alike said (inr alike) says =
+    λ small. says alike.0 ∙ (head-same _ _ _ _ (head-same _ _ _ _ alike.2).1).0
+
+  answer-alike : (index : ℕ) (instruction : Instruction) → get_elem? program.instructions index ≡ Some instruction
+      → signature program representative ≡ signature program character
+      → answer program instruction representative ≡ answer program instruction character
+  answer-alike index instruction is same =
+    answer-same program program.instructions representative character index instruction
+      (head-same _ _ _ _ (head-same _ _ _ _ same).1).1 is
+
+  pub character-alike : (index expected : ℕ) → Alike program representative character
+      → get_elem? program.instructions index ≡ Some (types.program-Instruction.Char expected) → character ≡ expected → representative ≡ expected
+  character-alike index expected (inl same) is equal = same ∙ equal
+  character-alike index expected (inr alike) is equal =
+    let same : eqb expected representative ≡ eqb expected character =
+      answer-alike index (types.program-Instruction.Char expected) is alike.2 in
+    grind only (same, equal)
+
+  class-says : (class : ℕ) (said : Bool) (known : Option CharacterClass) → get_elem? program.classes class ≡ known
+      → representative < 128 → character < 128 → class_answer known representative ≡ class_answer known character
+      → IndexedClassSays program class representative said → IndexedClassSays program class character said
+  class-says class said None is small small-too same says = (λ other found. absurd (grind only (is, found)), λ none. says.1 none)
+  class-says class said (Some known) is small small-too same says =
+    ( λ other found.
+        let equal : known ≡ other = grind only (is, found) in
+        subst (λ it. ClassSays it character said) equal
+          ( λ _. (says.0 known is).0 small ∙ same
+          , λ large. absurd omega
+          , λ large. absurd omega )
+    , λ none. absurd (grind only (is, none)) )
+
+  pub class-alike : (index class : ℕ) (said : Bool) → Alike program representative character
+      → get_elem? program.instructions index ≡ Some (types.program-Instruction.Class class)
+      → IndexedClassSays program class representative said → IndexedClassSays program class character said
+  class-alike index class said (inl same) is says = subst (λ it. IndexedClassSays program class it said) same says
+  class-alike index class said (inr alike) is says =
+    class-says class said (get_elem? program.classes class) refl alike.0 alike.1
+      (answer-alike index (types.program-Instruction.Class class) is alike.2) says
+
+  pub neighbour-alike : (index class : ℕ) (ahead negated said : Bool) → Alike program representative character
+      → get_elem? program.instructions index ≡ Some (types.program-Instruction.NeighbourInClass ahead negated class)
+      → IndexedClassSays program class representative said → IndexedClassSays program class character said
+  neighbour-alike index class ahead negated said (inl same) is says =
+    subst (λ it. IndexedClassSays program class it said) same says
+  neighbour-alike index class ahead negated said (inr alike) is says =
+    class-says class said (get_elem? program.classes class) refl alike.0 alike.1
+      (answer-alike index (types.program-Instruction.NeighbourInClass ahead negated class) is alike.2) says
+
+mod _ (program : Program) (text : List ℕ) (at : ℕ) where
+
+  pub word-before-says : (before : CharBefore) → Describes text at before
+      → NeighbourSays WordSays (character_before text at) (is_word_before before)
+  word-before-says before (inl first) = rw (first.0, first.1) refl
+  word-before-says types.dfa-CharBefore.TextStart (inr later) = absurd later.3
+  word-before-says types.dfa-CharBefore.Newline (inr later) = rw (later.2, later.3) (λ small. refl)
+  word-before-says types.dfa-CharBefore.Word (inr later) = rw later.2 later.3.1
+  word-before-says types.dfa-CharBefore.Other (inr later) = rw later.2 later.3.1
+
+  pub text-start-is : (before : CharBefore) → Describes text at before → is_text_start before ≡ eqb at 0
+  text-start-is before (inl first) = rw (first.0, first.1) refl
+  text-start-is types.dfa-CharBefore.TextStart (inr later) = absurd later.3
+  text-start-is types.dfa-CharBefore.Newline (inr later) = grind only later.0
+  text-start-is types.dfa-CharBefore.Word (inr later) = grind only later.0
+  text-start-is types.dfa-CharBefore.Other (inr later) = grind only later.0
+
+  pub line-start-is : (before : CharBefore) → Describes text at before → starts_a_line before ≡ (eqb at 0 || is_newline_at text (at - 1))
+  line-start-is before (inl first) = rw (first.0, first.1) refl
+  line-start-is types.dfa-CharBefore.TextStart (inr later) = absurd later.3
+  line-start-is types.dfa-CharBefore.Newline (inr later) = grind only (later.0, later.3, newline-before text at later.1 later.2)
+  line-start-is types.dfa-CharBefore.Word (inr later) = grind only (later.0, later.3.0, newline-before text at later.1 later.2)
+  line-start-is types.dfa-CharBefore.Other (inr later) = grind only (later.0, later.3.0, newline-before text at later.1 later.2)
+
+  pub word-after-says : (after : CharAfter) (read : Option (ℕ × ℕ)) (said : Bool) → character_at text at ≡ read
+      → Follows program text at after read → NeighbourSays WordSays (character_after after) said
+      → NeighbourSays WordSays (character_of (character_at text at)) said
+  word-after-says (types.dfa-CharAfter.Char representative) (Some read) said is follows says =
+    rw is (word-alike program representative read.0 said follows.0 says)
+  word-after-says types.dfa-CharAfter.FinalNewline (Some read) said is follows says = rw (is, follows.0) says
+  word-after-says types.dfa-CharAfter.TextEnd None said is follows says = rw is says
+  word-after-says (types.dfa-CharAfter.Char representative) None said is follows says = absurd follows
+  word-after-says types.dfa-CharAfter.FinalNewline None said is follows says = absurd follows
+  word-after-says types.dfa-CharAfter.TextEnd (Some read) said is follows says = absurd follows
+
+  abbrev pub EndsAre : CharAfter → Type 0
+  EndsAre after =
+    (is_text_end after ≡ eqb at (length text)) × (ends_a_line after ≡ (eqb at (length text) || is_newline_at text at))
+    × (ends_the_last_line after ≡ (eqb at (length text) || (eqb (at + 1) (length text) && is_newline_at text at)))
+
+  pub ends-are : (after : CharAfter) (read : Option (ℕ × ℕ)) → character_at text at ≡ read → Follows program text at after read
+      → EndsAre after
+  ends-are (types.dfa-CharAfter.Char representative) (Some read) is follows =
+    let newline = newline-is text at read.0 read.1 is in
+    let inside = (decoded text at read.0 read.1 is).0 in
+    let same = newline-alike program representative read.0 follows.0 in
+    let kinds : (read.0 ≡ 10) ⊎ (read.0 ≢ 10) = omega in
+    ( grind only inside
+    , grind only (inside, newline.0, same)
+    , elim kinds [
+        | inl is-newline ↦
+            let apart = follows.1 is-newline in
+            let one = newline.1 is-newline in
+            let away : at + 1 ≢ length text = subst (λ it. at + it ≢ length text) one apart in
+            grind only (inside, away)
+        | inr other ↦ grind only (inside, newline.0, other)
+      ] )
+  ends-are types.dfa-CharAfter.FinalNewline (Some read) is follows =
+    let newline = newline-is text at read.0 read.1 is in
+    let one = newline.1 follows.0 in
+    let inside = (decoded text at read.0 read.1 is).0 in
+    (grind only inside, grind only (inside, newline.0, follows.0), grind only (inside, newline.0, follows.0, follows.1, one))
+  ends-are types.dfa-CharAfter.TextEnd None is follows = (grind only follows, grind only follows, grind only follows)
+  ends-are (types.dfa-CharAfter.Char representative) None is follows = absurd follows
+  ends-are types.dfa-CharAfter.FinalNewline None is follows = absurd follows
+  ends-are types.dfa-CharAfter.TextEnd (Some read) is follows = absurd follows
+
+  mod _ (before : CharBefore) (after : CharAfter) (read : Option (ℕ × ℕ)) (word_after : Bool) (describes : Describes text at before)
+      (is : character_at text at ≡ read) (follows : Follows program text at after read)
+      (word-says : NeighbourSays WordSays (character_after after) word_after) where
+
+    decided-says : (assertion : Assertion) → AssertionSays assertion text at (decided assertion before after word_after)
+    decided-says types.program-Assertion.TextStart = text-start-is before describes
+    decided-says types.program-Assertion.TextEnd = (ends-are after read is follows).0
+    decided-says types.program-Assertion.LineStart = line-start-is before describes
+    decided-says types.program-Assertion.LineEnd = (ends-are after read is follows).1
+    decided-says types.program-Assertion.TextEndOrFinalNewline = (ends-are after read is follows).2
+    decided-says types.program-Assertion.WordBoundary =
+      (is_word_before before, word_after, word-before-says before describes, word-after-says after read word_after is follows word-says, refl)
+    decided-says types.program-Assertion.NotWordBoundary =
+      (is_word_before before, word_after, word-before-says before describes, word-after-says after read word_after is follows word-says, grind)
+
+    pub decided-surely : (assertion : Assertion) → Answers surely (AssertionSays assertion text at) true
+        → decided assertion before after word_after ≡ true
+    decided-surely assertion sure = sure (decided assertion before after word_after) (decided-says assertion)
+
+  pub neighbour-surely : (index class : ℕ) (negated said : Bool) (after : CharAfter) (read : Option (ℕ × ℕ))
+      → get_elem? program.instructions index ≡ Some (types.program-Instruction.NeighbourInClass true negated class)
+      → character_at text at ≡ read → Follows program text at after read
+      → NeighbourSays (IndexedClassSays program class) (character_after after) said
+      → Answers surely (NeighbourSays (IndexedClassSays program class) (character_of (character_at text at))) (not negated)
+      → said ≡ not negated
+  neighbour-surely index class negated said (types.dfa-CharAfter.Char representative) (Some read) at_index is follows says sure =
+    sure said (rw is (neighbour-alike program representative read.0 index class true negated said follows.0 at_index says))
+  neighbour-surely index class negated said types.dfa-CharAfter.FinalNewline (Some read) at_index is follows says sure =
+    sure said (rw (is, follows.0) says)
+  neighbour-surely index class negated said types.dfa-CharAfter.TextEnd None at_index is follows says sure = sure said (rw is says)
+  neighbour-surely index class negated said (types.dfa-CharAfter.Char representative) None at_index is follows says sure = absurd follows
+  neighbour-surely index class negated said types.dfa-CharAfter.FinalNewline None at_index is follows says sure = absurd follows
+  neighbour-surely index class negated said types.dfa-CharAfter.TextEnd (Some read) at_index is follows says sure = absurd follows
+
+  pub reads-alike : (index representative character : ℕ) (instruction : Instruction) → Alike program representative character
+      → get_elem? program.instructions index ≡ Some instruction → Reads surely program instruction character
+      → Reads surely program instruction representative
+  reads-alike index representative character (types.program-Instruction.Char expected) alike is allowed =
+    character-alike program representative character index expected alike is allowed
+  reads-alike index representative character (types.program-Instruction.Class class) alike is allowed =
+    λ said says. allowed said (class-alike program representative character index class said alike is says)
+  reads-alike index representative character types.program-Instruction.Match alike is allowed = absurd allowed
+  reads-alike index representative character (types.program-Instruction.Jump _) alike is allowed = absurd allowed
+  reads-alike index representative character (types.program-Instruction.Split _ _) alike is allowed = absurd allowed
+  reads-alike index representative character (types.program-Instruction.SaveSlot _) alike is allowed = absurd allowed
+  reads-alike index representative character (types.program-Instruction.Assertion _) alike is allowed = absurd allowed
+  reads-alike index representative character (types.program-Instruction.NeighbourInClass _ _ _) alike is allowed = absurd allowed
+  reads-alike index representative character (types.program-Instruction.Lookaround _ _) alike is allowed = absurd allowed

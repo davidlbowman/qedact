@@ -1,0 +1,299 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, leb, length, ltb, not, refl, true, ℕ, ◌++◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌,
+    ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
+from Rattle.matcher.specs use
+    Finishes, GoesOn, HasRoomFor, HasTaken, Hopes, IsClosed, IsClosedIn, IsHonest, IsLive, IsWanted, Matches, MayStart, MayStartWith, Member, NextIsClosed, NextRuns, Progresses,
+    Reached, ReachedIn, Reads, Run, Scans, StartedHopes, StartedRun, ThreadsRun, arrived, begins, character_at, ends, goes, goes_on, possibly, reads,
+    scans_on, surely, takes
+from Rattle.matcher.types use
+    pike-Search as Search, pike-Threads as Threads, program-Instruction as Instruction, program-Program as Program
+use Rattle.matcher.types as types
+from Rattle.matcher.crate.proofs.Following use Ahead
+from native.List use elements, get_elem?, get_elem?-eq-get_or, get_or, lengths
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub scans-further : (text : List ℕ) (to at : ℕ) → Scans text to at
+    → (to ≡ at) ⊎ ((character : ℕ) × (size : ℕ) × (character_at text at ≡ Some (character, size)) × Scans text to (at + size))
+scans-further text to _ arrived = inl refl
+scans-further text to _ (scans_on at character size is more) = inr (character, size, is, more)
+
+pub scans-forward : (text : List ℕ) (to at : ℕ) → Scans text to at → at ≤ to
+scans-forward text to _ arrived = omega
+scans-forward text to _ (scans_on at character size is more) = let further = scans-forward text to (at + size) more in omega
+
+pub ascii-at : (text : List ℕ) (at byte : ℕ) → get_elem? text at ≡ Some byte → byte < 128 → character_at text at ≡ Some (byte, 1)
+ascii-at text at byte is small = let inside = at_bound text at is in
+  let first : get_or text at 0 ≡ byte = grind only (is, get_elem?-eq-get_or text 0 inside) in
+  let present : leb (length text) at ≡ false = grind only (inside) in
+  let one : ltb (get_or text at 0) 128 ≡ true = grind only (first, small) in
+  rw (present, one, first) refl
+
+pub empty-has-none : (index : ℕ) (members : List ℕ) → members ≡ [] → Member index members → ⊥
+empty-has-none index members is member = grind (at_bound [] member.0 (rw is at member.1))
+
+pub unflagged : (first_bytes : List Bool) (text : List ℕ) (at to byte : ℕ) → get_elem? text at ≡ Some byte
+    → (length first_bytes ≤ byte) ⊎ (get_elem? first_bytes byte ≡ Some false) → MayStartWith first_bytes text to → to ≢ at
+unflagged first_bytes text at to byte is never (other, at_to, flagged) same =
+  let bytes : other ≡ byte = grind only (is, at_to, same) in
+  elim never [
+    | inl beyond ↦ let inside = at_bound first_bytes other flagged in absurd (grind only (beyond, inside, bytes))
+    | inr false_is ↦ grind only (false_is, flagged, bytes)
+  ]
+
+no-frames : (index : ℕ) → Ahead [] None index → ⊥
+no-frames index (inl waits) = grind (at_bound [] waits.0 waits.1)
+no-frames index (inr is) = grind only is
+
+mod _ (program : Program) (text : List ℕ) where
+
+  settled : (threads : Threads) (index : ℕ) → Reached program threads (Ahead [] None) index → Reached program threads (λ _. ⊥) index
+  settled threads index (inl member) = inl member
+  settled threads index (inr (inl waits)) = absurd (no-frames index waits)
+  settled threads index (inr (inr beyond)) = inr (inr beyond)
+
+  widened : (threads : Threads) (Waits : ℕ → Type 0) (index : ℕ) → Reached program threads (λ _. ⊥) index
+      → Reached program threads Waits index
+  widened threads Waits index (inl member) = inl member
+  widened threads Waits index (inr (inl never)) = absurd never
+  widened threads Waits index (inr (inr beyond)) = inr (inr beyond)
+
+  pub threads-run : (search : Search) (at thread_start start : ℕ) (before after : Threads)
+      → Progresses program text at thread_start start before [] after [] None → ThreadsRun search program text at before
+      → StartedRun search program text start at thread_start → ThreadsRun search program text at after
+  threads-run search at thread_start start before after progress threads started =
+    (progress.sound search threads started (λ index waits. absurd (no-frames index (inl waits)))).0
+
+  pub stays-closed : (at thread_start start : ℕ) (before after : Threads)
+      → Progresses program text at thread_start start before [] after [] None → IsClosed program text at before (λ _. ⊥)
+      → HasRoomFor (length program.instructions) before
+      → IsClosed program text at after (λ _. ⊥) × Reached program after (λ _. ⊥) start
+  stays-closed at thread_start start before after progress closed room =
+    let all = progress.closes
+          (λ from next instruction member is goes. widened before (Ahead [] (Some start)) next (closed from next instruction member is goes)) room in
+    ( λ from next instruction member is goes. settled after next (all.0 from next instruction member is goes)
+    , settled after start all.1 )
+
+  pub took : (search : Search) (at position index started character size : ℕ) (instruction : Instruction)
+      (current next after : Threads) (step : Option (ℕ × ℕ)) → step ≡ Some (character, size) → step ≡ character_at text at
+      → get_elem? current.instructions.members position ≡ Some index → get_elem? program.instructions index ≡ Some instruction
+      → instruction ≢ types.program-Instruction.Match → Reads possibly program instruction character
+      → get_elem? current.starts index ≡ Some started → HasRoomFor (length program.instructions) next
+      → Progresses program text (at + size) started (index + 1) next [] after [] None
+      → (ThreadsRun search program text at current → NextRuns search program text at step next)
+      → NextIsClosed program text at step next
+      → HasTaken search program text at step current.instructions.members position next
+      → (ThreadsRun search program text at current → NextRuns search program text at step after)
+        × NextIsClosed program text at step after
+        × HasTaken search program text at step current.instructions.members (position + 1) after
+  took search at position index started character size instruction current next after step step-is decodes at_position at_index
+      other allowed starts room progress runs closed taken =
+    let closed-now = stays-closed (at + size) started (index + 1) next after progress (rw step-is at closed) room in
+    ( λ threads.
+        let here = threads index started (position, at_position) starts in
+        rw step-is
+          (threads-run search (at + size) started (index + 1) next after progress (rw step-is at (runs threads))
+            (here.0, reads index at character size instruction here.1 at_index (sym decodes ∙ step-is) allowed))
+    , rw step-is closed-now.0
+    , λ before seen seen-instruction below at_before at_seen.
+        let cases : (before < position) ⊎ (before ≡ position) = omega in
+        elim cases [
+          | inl earlier ↦
+              let old = taken before seen seen-instruction earlier at_before at_seen in
+              (old.0, λ read length is goes. grown (seen + 1) (old.1 read length is goes))
+          | inr same ↦
+              let indexes : index ≡ seen = grind only (at_before, at_position, same) in
+              let instructions : instruction ≡ seen-instruction = grind only (at_index, at_seen, indexes) in
+              ( λ is. absurd (other (instructions ∙ is))
+              , λ read length is goes. rw (sym indexes) closed-now.1 )
+        ] )
+    where
+      grown : (other : ℕ) → Reached program next (λ _. ⊥) other → Reached program after (λ _. ⊥) other
+      grown other (inl member) = inl (progress.grows other member)
+      grown other (inr (inl never)) = absurd never
+      grown other (inr (inr beyond)) = inr (inr beyond)
+
+  finishes-back : (start end index at : ℕ) → Run surely program text start index at → Finishes program text end index at
+      → Finishes program text end 0 start
+  finishes-back start end _ _ begins more = more
+  finishes-back start end _ _ (goes_on index at next instruction run is allowed) more =
+    finishes-back start end index at run (goes index at next instruction is allowed more)
+  finishes-back start end _ _ (reads index at character size instruction run is decodes allowed) more =
+    finishes-back start end index at run (takes index at character size instruction is decodes allowed more)
+
+  pub finishes : (start end : ℕ) → Matches surely program text start end → Finishes program text end 0 start
+  finishes start end matches = finishes-back start end matches.0 end matches.1 (ends matches.0 matches.2)
+
+  pub has-instruction : (end index at : ℕ) → Finishes program text end index at → index < length program.instructions
+  has-instruction end _ _ (ends index is) = at_bound program.instructions index is
+  has-instruction end _ _ (goes index at next instruction is allowed more) = at_bound program.instructions index is
+  has-instruction end _ _ (takes index at character size instruction is decodes allowed more) =
+    at_bound program.instructions index is
+
+  abbrev pub Stops : List ℕ → ℕ → ℕ → Type 0
+  Stops members at end =
+    ((index : ℕ) × Member index members
+      × (get_elem? program.instructions index ≡ Some types.program-Instruction.Match) × (end ≡ at))
+    ⊎ ((index : ℕ) × (character : ℕ) × (size : ℕ) × (instruction : Instruction) × Member index members
+      × (get_elem? program.instructions index ≡ Some instruction) × (character_at text at ≡ Some (character, size))
+      × Reads surely program instruction character × Finishes program text end (index + 1) (at + size))
+
+  pub stops : (members : List ℕ) (end index at : ℕ) → IsClosedIn program text at members (λ _. ⊥)
+      → Member index members → Finishes program text end index at → Stops members at end
+  stops members end _ _ closed member (ends index is) = inl (index, member, is, refl)
+  stops members end _ _ closed member (goes index at next instruction is allowed more) =
+      onward (closed index next instruction member is allowed) (λ found. stops members end next at closed found more)
+        (has-instruction end next at more)
+    where
+      onward : ReachedIn program members (λ _. ⊥) next → (Member next members → Stops members at end)
+          → next < length program.instructions → Stops members at end
+      onward (inl found) further inside = further found
+      onward (inr (inl never)) further inside = absurd never
+      onward (inr (inr beyond)) further inside = absurd omega
+  stops members end _ _ closed member (takes index at character size instruction is decodes allowed more) =
+    inr (index, character, size, instruction, member, is, decodes, allowed, more)
+
+  pub begins-sound : (search : Search) (at : ℕ) (before after : Threads) → Progresses program text at at 0 before [] after [] None
+      → MayStart search at → ThreadsRun search program text at before → ThreadsRun search program text at after
+  begins-sound search at before after progress may threads = threads-run search at at 0 before after progress threads (may, begins)
+
+  reached-start : (threads : Threads) (start end : ℕ) → Reached program threads (λ _. ⊥) 0 → Finishes program text end 0 start
+      → Member 0 threads.instructions.members
+  reached-start threads start end (inl member) more = member
+  reached-start threads start end (inr (inl never)) more = absurd never
+  reached-start threads start end (inr (inr beyond)) more = let inside = has-instruction end 0 start more in absurd omega
+
+  pub begins-hopeful : (search : Search) (at : ℕ) (before after : Threads) → Progresses program text at at 0 before [] after [] None
+      → HasRoomFor (length program.instructions) before → Hopes search program text at before
+      → StartedHopes search program text (Some at) after
+  begins-hopeful search at before after progress room hopes =
+    let closed = stays-closed at at 0 before after progress hopes.0 room in
+    ( closed.0
+    , λ honest start end wanted matches.
+        let more = finishes start end matches in
+        elim (hopes.1 honest start end wanted matches) [
+          | inl live ↦ inl (live.0, progress.grows live.0 live.1, live.2)
+          | inr scans ↦
+              let zero-in = reached-start after start end closed.1 more in
+              let cases : (start ≡ at) ⊎ (start ≢ at) = omega in
+              elim cases [
+                | inl same ↦ inl (0, zero-in, subst (Finishes program text end 0) same more)
+                | inr apart ↦ inr (scans, apart, λ is. empty-has-none 0 after.instructions.members is zero-in)
+              ]
+        ] )
+
+  pub waits-hopeful : (search : Search) (at : ℕ) (threads : Threads) → search.start ≤ at
+      → (search.last_start < at) ⊎ (((search.anchored ≡ true) ⊎ (program.anchored_at_text_start ≡ true)) × (at ≢ search.start))
+      → Hopes search program text at threads → StartedHopes search program text (Some at) threads
+  waits-hopeful search at threads after-start late hopes =
+    ( hopes.0
+    , λ honest start end wanted matches. elim (hopes.1 honest start end wanted matches) [
+        | inl live ↦ inl live
+        | inr scans ↦ absurd (never start end (scans-forward text start at scans) wanted.0 (honest start end matches).0 late)
+      ] )
+    where
+      never : (start end : ℕ) → at ≤ start → MayStart search start → (program.anchored_at_text_start ≡ true → start ≡ 0)
+          → (search.last_start < at) ⊎ (((search.anchored ≡ true) ⊎ (program.anchored_at_text_start ≡ true)) × (at ≢ search.start)) → ⊥
+      never start end below may at-zero (inl past) = let last = may.1 in omega
+      never start end below may at-zero (inr (inl is, away)) = let same = may.2 is in away omega
+      never start end below may at-zero (inr (inr is, away)) = let same = at-zero is in let from = may.0 in away omega
+
+  abbrev pub Skips : List Bool → ℕ → Option ℕ → Type 0
+  Skips first_bytes from result =
+    (possible : ℕ) → Scans text possible from → MayStartWith first_bytes text possible
+    → (at : ℕ) × (result ≡ Some at) × Scans text possible at
+
+  pub skips-hopeful : (search : Search) (from at : ℕ) (first_bytes : List Bool) (threads : Threads)
+      → threads.instructions.members ≡ [] → program.first_bytes_of_nonempty_match ≡ Some first_bytes
+      → Skips first_bytes from (Some at) → Hopes search program text from threads → Hopes search program text at threads
+  skips-hopeful search from at first_bytes threads empty is skips hopes =
+    ( λ index next instruction member. absurd (empty-has-none index threads.instructions.members empty member)
+    , λ honest start end wanted matches. elim (hopes.1 honest start end wanted matches) [
+        | inl live ↦ absurd (empty-has-none live.0 threads.instructions.members empty live.1)
+        | inr scans ↦
+            let found = skips start scans ((honest start end matches).1 first_bytes is) in
+            inr (subst (Scans text start) (grind only (found.1)) found.2)
+      ] )
+
+  pub nowhere-to-start : (search : Search) (from : ℕ) (first_bytes : List Bool) (threads : Threads)
+      → threads.instructions.members ≡ [] → program.first_bytes_of_nonempty_match ≡ Some first_bytes
+      → Skips first_bytes from None → Hopes search program text from threads → StartedHopes search program text None threads
+  nowhere-to-start search from first_bytes threads empty is skips hopes honest start end wanted matches =
+    elim (hopes.1 honest start end wanted matches) [
+      | inl live ↦ empty-has-none live.0 threads.instructions.members empty live.1
+      | inr scans ↦ let found = skips start scans ((honest start end matches).1 first_bytes is) in absurd (grind only (found.1))
+    ]
+
+  pub too-late : (search : Search) (at : ℕ) (threads : Threads) → threads.instructions.members ≡ [] → search.last_start < at
+      → Hopes search program text at threads → StartedHopes search program text None threads
+  too-late search at threads empty past hopes honest start end wanted matches =
+    elim (hopes.1 honest start end wanted matches) [
+      | inl live ↦ empty-has-none live.0 threads.instructions.members empty live.1
+      | inr scans ↦ let below = scans-forward text start at scans in let last = wanted.0.1 in absurd omega
+    ]
+
+  pub no-threads : (search : Search) (at : ℕ) (threads : Threads) → threads.instructions.members ≡ []
+      → StartedHopes search program text (Some at) threads → StartedHopes search program text None threads
+  no-threads search at threads empty hopes honest start end wanted matches = elim (hopes.1 honest start end wanted matches) [
+    | inl live ↦ empty-has-none live.0 threads.instructions.members empty live.1
+    | inr later ↦ later.2 empty
+  ]
+
+  mod _ (search : Search) (at : ℕ) (step : Option (ℕ × ℕ)) (decodes : step ≡ character_at text at) (current next : Threads)
+      (hopes : StartedHopes search program text (Some at) current)
+      (taken : HasTaken search program text at step current.instructions.members (length current.instructions.members) next) where
+
+    refused : (start end index : ℕ) → IsWanted search text start end → Member index current.instructions.members
+        → get_elem? program.instructions index ≡ Some types.program-Instruction.Match → end ≡ at → ⊥
+    refused start end index wanted member is same =
+      elim ((taken member.0 index types.program-Instruction.Match (at_bound current.instructions.members member.0 member.1) member.1 is).0 refl) [
+        | inl short ↦ short.1 (sym same ∙ wanted.2 short.0)
+        | inr forbids ↦ wanted.3 (forbids ∙ ap (λ it. Some it) (sym same))
+      ]
+
+    pub text-is-over : step ≡ None → StartedHopes search program text None current
+    text-is-over none honest start end wanted matches = elim (hopes.1 honest start end wanted matches) [
+      | inl live ↦ elim (stops current.instructions.members end live.0 at hopes.0 live.1 live.2) [
+          | inl stopped ↦ refused start end stopped.0 wanted stopped.1 stopped.2 stopped.3
+          | inr more ↦ absurd (grind only (none, decodes, more.6))
+        ]
+      | inr later ↦ elim (scans-further text start at later.0) [
+          | inl same ↦ later.1 same
+          | inr more ↦ absurd (grind only (none, decodes, more.2))
+        ]
+    ]
+
+    pub moves-on : (read : ℕ × ℕ) → step ≡ Some read → NextIsClosed program text at step next
+        → Hopes search program text (at + read.1) next
+    moves-on read is closed =
+      ( rw is at closed
+      , λ honest start end wanted matches. elim (hopes.1 honest start end wanted matches) [
+          | inl live ↦ elim (stops current.instructions.members end live.0 at hopes.0 live.1 live.2) [
+              | inl stopped ↦ absurd (refused start end stopped.0 wanted stopped.1 stopped.2 stopped.3)
+              | inr more ↦ inl (lives start end more)
+            ]
+          | inr later ↦ elim (scans-further text start at later.0) [
+              | inl same ↦ absurd (later.1 same)
+              | inr more ↦
+                  let sizes : more.1 ≡ read.1 = grind only (is, decodes, more.2) in
+                  inr (rw sizes at more.3)
+            ]
+        ] )
+      where
+        lives : (start end : ℕ)
+            → ((index : ℕ) × (character : ℕ) × (size : ℕ) × (instruction : Instruction) × Member index current.instructions.members
+              × (get_elem? program.instructions index ≡ Some instruction) × (character_at text at ≡ Some (character, size))
+              × Reads surely program instruction character × Finishes program text end (index + 1) (at + size))
+            → IsLive program text (at + read.1) end next
+        lives start end (index, character, size, instruction, member, at_index, reading, allowed, more) =
+          let sizes : size ≡ read.1 = grind only (is, decodes, reading) in
+          let reached = (taken member.0 index instruction (at_bound current.instructions.members member.0 member.1) member.1 at_index).1
+                character size (decodes ∙ reading) allowed in
+          (index + 1, inside (has-instruction end (index + 1) (at + size) more) reached, rw sizes at more)
+          where
+            inside : index + 1 < length program.instructions → Reached program next (λ _. ⊥) (index + 1)
+                → Member (index + 1) next.instructions.members
+            inside below (inl found) = found
+            inside below (inr (inl never)) = absurd never
+            inside below (inr (inr beyond)) = absurd omega

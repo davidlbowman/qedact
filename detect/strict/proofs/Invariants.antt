@@ -1,0 +1,88 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use
+    List, None, Some, cond, drop, length, true, ℕ, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Text.Utf8 use IsUtf8
+from Rattle.strict.crate.given use
+    lies_in_safe_span-given, shapes-is_decimal-given, shapes-is_hex_hash-given, shapes-is_integer-given,
+    shapes-is_measurement-given, shapes-is_uuid-given, shapes-without_sign-given, tokens-tokens-given,
+    unverified_spans-given, vocabulary-holds-given, vocabulary-in_lowercase-given
+from Rattle.strict.specs use
+    IsSafeToken, IsSound, all_digits, all_hex_digits, characters_of, has_digit, has_other_than_digit, in_lowercase,
+    is_uuid_from, token_spans, tokens_from, tokens_of, within_one, without_sign
+from Rattle.strict.types use tokens-Token as Token
+from native.List use get_elem?
+
+abbrev pub lies_in_safe_span {𝓁} : lies_in_safe_span-given {𝓁, _}
+lies_in_safe_span = record {
+  loop-span = λ now. within_one now.start now.end now.span-iterator ≡ within_one now.start now.end now.safe_spans.now;
+}
+
+abbrev pub shapes-without_sign {𝓁} : shapes-without_sign-given {𝓁, _}
+shapes-without_sign = record {
+  loop-start = λ now.
+    (now.start ≤ length now.token.now) × (without_sign (drop now.start now.token.now) ≡ without_sign now.token.now);
+  loop-start-measure = λ now. length now.token - now.start;
+}
+
+abbrev pub shapes-is_integer {𝓁} : shapes-is_integer-given {𝓁, _}
+shapes-is_integer = record { loop-byte = λ now. all_digits now.byte-iterator ≡ all_digits now.token.now; }
+
+abbrev pub shapes-is_decimal {𝓁} : shapes-is_decimal-given {𝓁, _}
+shapes-is_decimal = record {
+  loop-point = λ now. now.point ≤ length now.token.now;
+  loop-point-measure = λ now. length now.token - now.point;
+}
+
+abbrev pub shapes-is_measurement {𝓁} : shapes-is_measurement-given {𝓁, _}
+shapes-is_measurement = record {
+  loop-number_end = λ now. now.number_end ≤ length now.token.now;
+  loop-number_end-measure = λ now. length now.token - now.number_end;
+}
+
+abbrev pub shapes-is_uuid {𝓁} : shapes-is_uuid-given {𝓁, _}
+shapes-is_uuid = record {
+  loop-byte = λ now.
+    (length now.token.now ≡ 36) × (now.index + length now.byte-iterator ≡ 36)
+    × (is_uuid_from now.index now.byte-iterator ≡ is_uuid_from 0 now.token.now);
+}
+
+abbrev pub shapes-is_hex_hash {𝓁} : shapes-is_hex_hash-given {𝓁, _}
+shapes-is_hex_hash = record {
+  loop-byte = λ now.
+    (all_hex_digits now.byte-iterator ≡ all_hex_digits now.token.now)
+    × ((now.has_digit || has_digit now.byte-iterator) ≡ has_digit now.token.now)
+    × ((now.has_letter || has_other_than_digit now.byte-iterator) ≡ has_other_than_digit now.token.now);
+}
+
+abbrev pub vocabulary-holds {𝓁} : vocabulary-holds-given {𝓁, _}
+vocabulary-holds = record {
+  loop-low = λ now. (now.low ≤ now.high) × (now.high ≤ length now.sorted_words.now);
+  loop-low-measure = λ now. now.high - now.low;
+}
+
+abbrev pub vocabulary-in_lowercase {𝓁} : vocabulary-in_lowercase-given {𝓁, _}
+vocabulary-in_lowercase = record {
+  loop-byte = λ now. now.lowercase ++ in_lowercase now.byte-iterator ≡ in_lowercase now.word.now;
+}
+
+abbrev pub tokens-tokens {𝓁} : tokens-tokens-given {𝓁, _}
+tokens-tokens = record {
+  loop-character = λ now.
+    ((done : List ℕ) × (now.text.now ≡ done ++ now.character-iterator) × (now.position ≡ length done))
+    × IsUtf8 now.character-iterator
+    × (token_spans now.tokens ++ tokens_from now.position (cond now.is_open (Some now.«open».start) None) (characters_of now.character-iterator)
+        ≡ tokens_of now.text.now)
+    × ((index : ℕ) (token : Token) → get_elem? now.tokens index ≡ Some token → IsSound now.text.now token)
+    × (now.is_open ≡ true → IsSound now.text.now now.«open» × (now.«open».end ≡ now.position));
+}
+
+abbrev pub unverified_spans {𝓁} : unverified_spans-given {𝓁, _}
+unverified_spans = record {
+  loop-index = λ now.
+    (index : ℕ) (token : Token) → index < now.index → get_elem? now.tokens index ≡ Some token
+    → IsSafeToken now.text.now now.verified.now now.safe_spans.now now.shapes now.vocabulary.now index token.start token.end
+      ⊎ ((at : ℕ) × (get_elem? now.spans at ≡ Some (token.start, token.end)));
+  loop-index-measure = λ now. length now.tokens - now.index;
+}

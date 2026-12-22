@@ -1,0 +1,18 @@
+#![targets("x86_64-linux")]
+#![total]
+
+mod class;
+mod dfa;
+mod lookarounds;
+mod pike;
+mod program;
+mod search;
+mod text;
+mod thread_set;
+
+pub use class::{is_digit, is_space, is_word, CharacterClass, PerlClass};
+pub use dfa::Dfa;
+pub use pike::{search, Cache, Search, UNSET};
+pub use program::{Assertion, Compiled, Instruction, LookaroundProgram, Program};
+pub use search::{find, successive_matches, FindOptions};
+pub use text::next_char_boundary;

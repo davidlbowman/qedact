@@ -1,5 +1,4 @@
 use crate::recognizer::{Check, Pattern, Prerequisite, Recognizer};
-use crate::validate;
 
 const GAP_AFTER_LABEL: &str = r"(?:\s*(?:#|no\.?|number|id)\s*:?\s*|\s*:\s*|\s+)";
 const ITIN_GROUP_NUMBER: &str = r"(5\d|6[0-5]|7\d|8[0-8]|9([0-2]|[4-9]))";
@@ -33,7 +32,7 @@ pub fn ssn() -> Recognizer {
             Pattern::new(r"\b([0-9]{3})[- .]([0-9]{2})[- .]([0-9]{4})\b", 0.5, Prerequisite::AnyDigit),
         ],
         context_words: &["social", "security", "ssn", "ssns", "ssid"],
-        check: Check::DropIfInvalid(validate::is_invalid_ssn),
+        check: Check::DropIfInvalid(|text| checksums::is_invalid_ssn(text.as_bytes())),
     }
 }
 
@@ -187,6 +186,6 @@ pub fn medical_license() -> Recognizer {
             Prerequisite::AnyDigit,
         )],
         context_words: &["medical", "certificate", "DEA"],
-        check: Check::ScoreOneIfValid(validate::is_valid_dea_number),
+        check: Check::ScoreOneIfValid(|text| checksums::is_valid_dea_number(text.as_bytes())),
     }
 }

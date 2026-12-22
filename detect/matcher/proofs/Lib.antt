@@ -1,0 +1,1077 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Decoding
+pub mod Exploring
+pub mod Following
+pub mod Rounds
+pub mod Searching
+pub mod Table
+pub mod ThreadSets
+pub mod Tracking
+pub mod Transfers
+
+from RattleGenerated.Prelude use Bool, List, false, true, ◌%◌, None, Some, [], ◌++◌, ◌∷◌, inl, inr, length, refl, ℕ, ◌*◌, ◌/◌, ◌^◌, ◌+◌, ◌≡◌, ◌≢◌, ◌<◌, ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_end, at_front, at_set_other, at_set_same
+from Rattle.matcher.crate.needs use
+    search-find-prove-goal,
+    search-find-loop-dfa-preserved-goal,
+    search-find-returns-in-None-clause-misses_nothing-goal,
+    search-successive_matches-returns-clause-misses_nothing-goal,
+    search-successive_matches-loop-start-preserved-goal,
+    dfa-impl-Dfa-new-returns-goal,
+    dfa-impl-Dfa-new-loop-byte-preserved-goal,
+    dfa-impl-Dfa-find-returns-clause-nothing-goal,
+    dfa-impl-Dfa-find-loop-at-preserved-goal,
+    dfa-impl-Dfa-find-returns-then-transition-eq1-clause-keeps-goal,
+    dfa-impl-Dfa-find-loop-at-init-goal,
+    dfa-impl-Dfa-cached_transition-returns-then-known-ne4294967295-clause-leads-goal,
+    dfa-impl-Dfa-learn_transition-returns-clause-keeps-goal,
+    dfa-impl-Dfa-matches_at_text_end-returns-clause-keeps-goal,
+    dfa-impl-Dfa-matches_at_text_end-returns-clause-never-goal,
+    dfa-impl-Dfa-transition-returns-clause-leads-goal,
+    dfa-impl-Dfa-add_state-returns-clause-grows-goal,
+    dfa-impl-Dfa-add_state-loop-self-preserved-goal,
+    dfa-step-returns-goal,
+    dfa-step-loop-pending-preserved-3-goal,
+    dfa-step-loop-pending-preserved-2-goal,
+    dfa-step-loop-pending-preserved-goal,
+    dfa-push_successors-returns-clause-wherever_sure-goal,
+    dfa-push_successors-returns-clause-keeps-goal,
+    dfa-push_successors-returns-then-is_in_class_after-negated-clause-wherever_sure-goal,
+    dfa-push_successors-returns-then-not-assertion_holds_between-clause-wherever_sure-goal,
+    dfa-push_successors-returns-in-Split-clause-wherever_sure-goal,
+    dfa-push_successors-returns-in-Split-clause-keeps-goal,
+    dfa-push_successors-returns-in-Jump-clause-wherever_sure-goal,
+    dfa-push_successors-returns-in-Jump-clause-keeps-goal,
+    pike-search-returns-clause-finds_real_matches-goal, pike-search-returns-clause-misses_nothing-goal,
+    pike-search-returns-then-any_match_will_do-clause-finds_real_matches-goal, pike-search-scan-preserved-goal,
+    pike-start_thread-returns-clause-hopeful-goal, pike-start_thread-returns-clause-sound-goal,
+    pike-start_thread-returns-else-first_bytes_of_nonempty_match-clause-hopeful-goal,
+    pike-start_thread-returns-else-first_bytes_of_nonempty_match-clause-sound-goal,
+    pike-start_thread-returns-in_err-started_at-clause-hopeful-goal,
+    pike-start_thread-returns-then-at-start-clause-hopeful-goal,
+    pike-start_thread-returns-then-not-is_empty-clause-hopeful-goal,
+    pike-start_thread-returns-then-not-is_empty-clause-sound-goal,
+    pike-start_thread-returns-then-started_at-last_start-clause-hopeful-goal,
+    pike-advance-loop-position-preserved-6-goal, pike-advance-returns-then-eq-clause-real-goal,
+    pike-next_possible_start-loop-at-preserved-goal, pike-next_possible_start-returns-in_err-size-clause-skips-goal,
+    program-impl-Program-consumes-returns-in-Class-clause-sure-goal, pike-add_thread-loop-pending-preserved-goal, pike-follow-loop-program-preserved-goal,
+    pike-follow-returns-else-go_on-clause-progresses-goal, pike-follow-returns-else-instruction-clause-progresses-goal,
+    pike-go_on-returns-in-SaveSlot-clause-keeps_waiting-goal, pike-go_on-returns-in-SaveSlot-clause-only_where_possible-goal,
+    pike-go_on-returns-in-Split-clause-keeps_waiting-goal, pike-go_on-returns-in-Split-clause-only_where_possible-goal,
+    pike-go_on-returns-in-Split-clause-wherever_sure-goal, pike-impl-Threads-insert-returns-clause-adds-goal,
+    thread_set-impl-ThreadSet-clear_with_capacity-invariant_of-self-goal, thread_set-impl-ThreadSet-insert-invariant_of-self-goal,
+    thread_set-impl-ThreadSet-insert-returns-clause-takes_room-goal, thread_set-zeros-loop-zeros-preserved-goal,
+    text-character_or_replacement-returns-goal, text-character_or_replacement-returns-in-Some-goal
+from Rattle.matcher.specs use IsHonest, IsReady, Matches, MaybeReady, Scans, surely, possibly, Follows, signature, starting_state, Found, StartedHopes, AllBelow, character_at,  IsConsistent, Hopes, KeepsWaiting, MayStart, MayStartWith, ThreadsRun, Member, Progresses, Waits
+from Rattle.matcher.types use dfa-Dfa as Dfa, pike-Frame as Frame, pike-Search as Search, pike-Threads as Threads, program-Program as Program
+use Rattle.matcher.types as types
+from Exploring use adds-one, carried, drops-one, still-member
+from Transfers use decided-surely, neighbour-surely
+from Table use ends-learned, fits-on, grows-refl, grows-trans, leads-now, leads-on, learns, never-ends, not-last, present, slot-parts
+from Tracking use is-first-byte, nothing-left, sorts-one, starts-fit, starts-on-track, stays-on-track
+from Decoding use newline-is
+from Rattle.core.specs.Lemmas.Traits.Clone use equal_clones
+from Rounds use after-last, run-forward, scans-bounded
+from Following use explored, nothing-yet, restored, settled, stepped
+from Searching use scans-forward, ascii-at, begins-hopeful, begins-sound, empty-has-none, moves-on, no-threads, nowhere-to-start, skips-hopeful, text-is-over, too-late, waits-hopeful, scans-further, took, unflagged
+from ThreadSets use added, below-append, cleared, get_elem?-none, member-kept, member-last, member-split, popped, set-beyond
+from native.List use elements, get_elem?, lengths, set
+from native.Nat use mod-le, mul-le-mul
+from std.List use append-nil, append_assoc
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub ruleset default_tactic = (auto, with_elements, append-nil, append_assoc, elements, lengths)
+
+pub text-character_or_replacement-returns-in-Some {𝓁} : text-character_or_replacement-returns-in-Some-goal {𝓁}
+text-character_or_replacement-returns-in-Some known =
+  let facts = (known.from_u32.ensures.value known.in-Some.field-0).0 known.in-Some.is in
+  elim facts.1 [ inl low ↦ grind (facts.0, low) | inr high ↦ grind (facts.0, high.0, high.1) ]
+
+pub text-character_or_replacement-returns {𝓁} : text-character_or_replacement-returns-goal {𝓁}
+text-character_or_replacement-returns known =
+  let code = known.args.code in
+  let cases : (code < 0xD800) ⊎ ((0xE000 ≤ code) × (code < 0x110000)) ⊎ ((0xD800 ≤ code) × (code < 0xE000)) ⊎ (0x110000 ≤ code) = omega in
+  elim cases [
+    | inl low ↦ absurd (cc ((known.from_u32.ensures.value code).1 (refl, inl low), known.in-None.is))
+    | inr (inl high) ↦ absurd (cc ((known.from_u32.ensures.value code).1 (refl, inr high), known.in-None.is))
+    | inr (inr (inl middle)) ↦ grind (middle.0, middle.1)
+    | inr (inr (inr beyond)) ↦ grind (beyond)
+  ]
+
+pub thread_set-zeros-loop-zeros-preserved {𝓁} : thread_set-zeros-loop-zeros-preserved-goal {𝓁}
+thread_set-zeros-loop-zeros-preserved known =
+  let step = below-append 1 known.loop-zeros.zeros 0 known.loop-zeros.invariant.1 omega in
+  (grind (lengths), rw known.push.ensures.value step)
+
+pub thread_set-impl-ThreadSet-clear_with_capacity-invariant_of-self {𝓁} :
+  thread_set-impl-ThreadSet-clear_with_capacity-invariant_of-self-goal {𝓁}
+thread_set-impl-ThreadSet-clear_with_capacity-invariant_of-self known =
+  let state = known.after-if-len-capacity in
+  let below : AllBelow (state.self-generation + 1) state.self-marks = elim state.branch [
+    | inl way ↦ rw (way.self-marks-is, way.self-generation-is) way.zeros-marks.ensures.value.1
+    | inr way ↦ λ index value found.
+        let small : value < known.args.self.old.generation + 1 =
+          let bound = known.ranges.self-invariant.consistent.below index value (grind only (way.self-marks-is, found)) in omega in
+        grind only (way.self-generation-is, small)
+  ] in
+  record { consistent = rw known.clear.ensures.empties (cleared (state.self-generation + 1) state.self-marks below); }
+
+pub thread_set-impl-ThreadSet-insert-invariant_of-self {𝓁} : thread_set-impl-ThreadSet-insert-invariant_of-self-goal {𝓁}
+thread_set-impl-ThreadSet-insert-invariant_of-self known =
+  let old = known.args.self.old in
+  let found : get_elem? old.marks known.args.value ≡ Some known.element-value.value =
+    grind only (known.deref.ensures.value, known.element-value.is) in
+  let step = added old.generation old.members old.marks known.args.value known.element-value.value
+        known.ranges.self-invariant.consistent found known.if-deref-generation.is in
+  let marks : known.borrow-deref_mut.new ≡ set old.marks known.args.value old.generation =
+    grind only (known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+  record { consistent = rw (known.push.ensures.value, marks) step; }
+
+pub thread_set-impl-ThreadSet-insert-returns-clause-takes_room {𝓁} :
+  thread_set-impl-ThreadSet-insert-returns-clause-takes_room-goal {𝓁}
+thread_set-impl-ThreadSet-insert-returns-clause-takes_room known _ =
+  let old = known.args.self.old in
+  let found : get_elem? old.marks known.args.value ≡ Some known.element-value.value =
+    grind only (known.deref.ensures.value, known.element-value.is) in
+  let step = added old.generation old.members old.marks known.args.value known.element-value.value
+        known.ranges.self-invariant.consistent found known.if-deref-generation.is in
+  grind (step.counted, known.end-self, known.push.ensures.value, known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value, lengths)
+
+pub pike-impl-Threads-insert-returns-clause-adds {𝓁} : pike-impl-Threads-insert-returns-clause-adds-goal {𝓁}
+pike-impl-Threads-insert-returns-clause-adds known _ =
+  let inserted = known.insert.ensures.adds known.if-not-insert.is in
+  let old = known.args.self.old.starts in
+  let starts : known.if-instruction-len.self-starts ≡ set old known.args.instruction known.args.thread_start =
+    elim known.if-instruction-len.branch [
+      | inl way ↦ grind only (way.self-starts-is, way.end-value, way.deref_mut.ensures.before, way.deref_mut.ensures.after)
+      | inr way ↦ way.self-starts-is ∙ sym (set-beyond old known.args.instruction known.args.thread_start
+          (grind only (known.len.ensures.value, way.if-instruction-len.is)))
+    ] in
+  rw known.end-self (inserted.0, inserted.1, known.insert.ensures.takes_room known.if-not-insert.is, starts)
+
+pub program-impl-Program-consumes-returns-in-Class-clause-sure {𝓁} :
+  program-impl-Program-consumes-returns-in-Class-clause-sure-goal {𝓁}
+program-impl-Program-consumes-returns-in-Class-clause-sure known reads =
+  (rw known.in-Class.is at reads) known.class_matches.result known.class_matches.ensures.value
+
+pub pike-go_on-returns-in-Split-clause-keeps_waiting {𝓁} : pike-go_on-returns-in-Split-clause-keeps_waiting-goal {𝓁}
+pike-go_on-returns-in-Split-clause-keeps_waiting known index waits =
+  rw known.push.ensures.value (member-kept known.args.pending.old [ _ ] _ waits)
+
+pub pike-go_on-returns-in-Split-clause-only_where_possible {𝓁} :
+  pike-go_on-returns-in-Split-clause-only_where_possible-goal {𝓁}
+pike-go_on-returns-in-Split-clause-only_where_possible known next (inl is) =
+  inr (rw known.in-Split.is (inl (grind only is)))
+pike-go_on-returns-in-Split-clause-only_where_possible known next (inr waits) =
+  elim (member-split known.args.pending.old _ _ (rw known.push.ensures.value at waits)) [
+    | inl old ↦ inl old
+    | inr same ↦ inr (rw known.in-Split.is (inr (grind only same)))
+  ]
+
+pub pike-go_on-returns-in-Split-clause-wherever_sure {𝓁} : pike-go_on-returns-in-Split-clause-wherever_sure-goal {𝓁}
+pike-go_on-returns-in-Split-clause-wherever_sure known next goes =
+  elim (rw known.in-Split.is at goes) [
+    | inl same ↦ inl (grind only same)
+    | inr same ↦ inr (rw (known.push.ensures.value, same) (member-last known.args.pending.old _))
+  ]
+
+pub pike-go_on-returns-in-SaveSlot-clause-keeps_waiting {𝓁} : pike-go_on-returns-in-SaveSlot-clause-keeps_waiting-goal {𝓁}
+pike-go_on-returns-in-SaveSlot-clause-keeps_waiting known index waits = elim known.if-slot-len.branch [
+  | inl way ↦ rw way.push-then-slot-len.ensures.value (member-kept known.args.pending.old [ _ ] _ waits)
+  | inr way ↦ rw way.end-pending waits
+]
+
+pub pike-go_on-returns-in-SaveSlot-clause-only_where_possible {𝓁} :
+  pike-go_on-returns-in-SaveSlot-clause-only_where_possible-goal {𝓁}
+pike-go_on-returns-in-SaveSlot-clause-only_where_possible known next (inl is) =
+  inr (rw known.in-SaveSlot.is (grind only is))
+pike-go_on-returns-in-SaveSlot-clause-only_where_possible known next (inr waits) = elim known.if-slot-len.branch [
+  | inl way ↦ elim (member-split known.args.pending.old _ _ (rw way.push-then-slot-len.ensures.value at waits)) [
+      | inl old ↦ inl old
+      | inr same ↦ absurd (grind only same)
+    ]
+  | inr way ↦ inl (rw (sym way.end-pending) waits)
+]
+
+pub pike-follow-returns-else-instruction-clause-progresses {𝓁} :
+  pike-follow-returns-else-instruction-clause-progresses-goal {𝓁}
+pike-follow-returns-else-instruction-clause-progresses known =
+  let so_far = known.loop-program.invariant.1 in
+  rw (known.end-threads, known.end-pending)
+    (settled _ _ _ _ _ _ _ _ _ _ so_far λ room.
+      inr (get_elem?-none _ _ (sym known.instruction-instruction.ensures.value ∙ known.in-None.is)))
+
+pub pike-follow-returns-else-go_on-clause-progresses {𝓁} : pike-follow-returns-else-go_on-clause-progresses-goal {𝓁}
+pike-follow-returns-else-go_on-clause-progresses known =
+  let index = known.loop-program.index in
+  let instruction = known.in-Some.field-0 in
+  let is : get_elem? known.args.compiled.now.main.instructions index ≡ Some instruction =
+    sym known.instruction-instruction.ensures.value ∙ known.in-Some.is in
+  let adds = known.insert.ensures.adds known.if-not-insert.is in
+  let next = known.go_on-next.ensures in
+  let stored = known.store_slots.ensures.value in
+  rw known.end-pending
+    (rw (sym known.in-None-go_on.is)
+      (stepped _ _ _ _ _ _ _ _ _ _ _ index instruction _ known.loop-program.invariant.1 is
+        (rw stored.0 adds.0, rw stored.0 adds.1, rw stored.0 adds.2, stored.1 ∙ adds.3)
+        next.keeps_waiting next.only_where_possible next.wherever_sure))
+
+pub pike-follow-loop-program-preserved {𝓁} : pike-follow-loop-program-preserved-goal {𝓁}
+pike-follow-loop-program-preserved known =
+  let index = known.loop-program.index in
+  let instruction = known.in-Some.field-0 in
+  let is : get_elem? known.args.compiled.now.main.instructions index ≡ Some instruction =
+    sym known.instruction-instruction.ensures.value ∙ known.in-Some.is in
+  let adds = known.insert.ensures.adds known.if-not-insert.is in
+  let next = known.go_on-next.ensures in
+  let so_far = known.loop-program.invariant in
+  ( grind (so_far.0, adds.2, next.pushes_at_most_one)
+  , rw (sym known.in-Some-go_on.is)
+      (stepped _ _ _ _ _ _ _ _ _ _ _ index instruction _ so_far.1 is adds next.keeps_waiting next.only_where_possible
+        next.wherever_sure)
+  , λ other waits. next.keeps_waiting other (so_far.2 other waits) )
+
+pub pike-add_thread-loop-pending-preserved {𝓁} : pike-add_thread-loop-pending-preserved-goal {𝓁}
+pike-add_thread-loop-pending-preserved known =
+  let so_far = known.loop-pending.invariant in
+  let pending = known.loop-pending.pending in
+  let whole : pending ≡ known.borrow-pop.new ++ [ known.in-Some.field-0 ] =
+    popped pending known.in-Some.field-0 (sym known.pop.ensures.last ∙ known.in-Some.is)
+    ∙ ap (λ it. it ++ [ known.in-Some.field-0 ]) (sym known.pop.ensures.rest) in
+  elim known.match-frame.branch [
+    | inl way ↦ rw (way.threads-is, way.pending-is)
+        (restored _ _ _ _ _ _ _ _ _ _ (rw (whole ∙ ap (λ it. known.borrow-pop.new ++ [ it ]) way.in-RestoreSlot.is) at so_far))
+    | inr way ↦ rw (way.threads-is, way.pending-is)
+        (explored _ _ _ _ _ _ _ _ _ _ _ (rw (whole ∙ ap (λ it. known.borrow-pop.new ++ [ it ]) way.in-Explore.is) at so_far)
+          way.follow.ensures.keeps_waiting way.follow.ensures.progresses)
+  ]
+
+pub pike-next_possible_start-returns-in_err-size-clause-skips {𝓁} : pike-next_possible_start-returns-in_err-size-clause-skips-goal {𝓁}
+pike-next_possible_start-returns-in_err-size-clause-skips known possible scans flagged =
+  let away = unflagged known.args.first_bytes.now known.args.text.now known.loop-at.at possible known.element-text.value
+        known.element-text.is (elim known.not-then-byte-len.branch [
+          | inl way ↦ inl (grind only (way.if-byte-len.is, known.len-2.ensures.value))
+          | inr way ↦ inr (way.element-first_bytes.is ∙ ap (λ it. Some it) way.if-first_bytes.is)
+        ]) flagged in
+  elim (scans-further known.args.text.now possible known.loop-at.at (known.loop-at.invariant.1 possible scans flagged)) [
+    | inl same ↦ absurd (away same)
+    | inr more ↦ absurd (grind only (more.2, known.char_at-size.ensures.decodes, known.in_err-size.is))
+  ]
+
+
+pub pike-next_possible_start-loop-at-preserved {𝓁} : pike-next_possible_start-loop-at-preserved-goal {𝓁}
+pike-next_possible_start-loop-at-preserved known =
+  let at = known.loop-at.at in
+  let text = known.args.text.now in
+  let away : (possible : ℕ) → MayStartWith known.args.first_bytes.now text possible → possible ≢ at = λ possible flagged. unflagged known.args.first_bytes.now text at possible known.element-text.value
+        known.element-text.is (elim known.not-then-byte-len.branch [
+          | inl way ↦ inl (grind only (way.if-byte-len.is, known.len-2.ensures.value))
+          | inr way ↦ inr (way.element-first_bytes.is ∙ ap (λ it. Some it) way.if-first_bytes.is)
+        ]) flagged in
+  let moves : (character : ℕ) × (size : ℕ) × (character_at text at ≡ Some (character, size)) × (known.if-byte-lt128.at ≡ at + size) =
+    elim known.if-byte-lt128.branch [
+      | inl way ↦ (known.element-text.value, 1, ascii-at text at known.element-text.value known.element-text.is way.if-byte-lt128.is, grind only (way.at-is, way.at.is))
+      | inr way ↦ (way.in_ok-size.field-0.0, way.in_ok-size.field-0.1, sym way.char_at-size.ensures.decodes ∙ way.in_ok-size.is
+        , grind only (way.at-is, way.at.is))
+    ] in
+  ( grind (moves.3, known.loop-at.invariant.0)
+  , λ possible scans flagged.
+      elim (scans-further text possible at (known.loop-at.invariant.1 possible scans flagged)) [
+        | inl same ↦ absurd (away possible flagged same)
+        | inr more ↦
+            let sizes : more.1 ≡ moves.1 = grind only (more.2, moves.2) in
+            rw (moves.3, sym sizes) more.3
+      ] )
+
+pub pike-advance-returns-then-eq-clause-real {𝓁} : pike-advance-returns-then-eq-clause-real-goal {𝓁}
+pike-advance-returns-then-eq-clause-real known _ threads =
+  let index = known.in-Some.field-0 in
+  let start = known.start_of-start.result in
+  let member = sym known.get-index.ensures.value ∙ known.in-Some.is in
+  let is = sym known.instruction-instruction.ensures.value ∙ known.in-Some-instruction.is in
+  let inside = at_bound known.args.compiled.now.main.instructions index is in
+  let starts = known.start_of-start.ensures.value (grind only (inside, known.requires.roomy)) in
+  let run = threads index start (known.loop-position.position, member) starts in
+  ( start
+  , known.args.at
+  , rw known.end-found (at_set_other _ 1 0 _ (λ is. absurd (grind only is)) ∙ at_set_same _ 0 _ (at_bound _ 0 known.element-found.is))
+  , rw known.end-found (at_set_same _ 1 _ (at_bound _ 1 known.element-found-2.is))
+  , run.0
+  , λ must. elim known.not-then-must_reach_text_end.branch [
+      | inl way ↦ absurd (grind only (must, way.if-must_reach_text_end.is))
+      | inr way ↦ way.if-at-len.is ∙ way.len-then-must_reach_text_end.ensures.value
+    ]
+  , λ forbids same. elim known.not-then-start-at.branch [
+      | inl way ↦ way.if-start-at.is (sym same)
+      | inr way ↦ absurd (grind (way.eq-then-start-at.ensures.value, way.if-eq-then-start-at.is, forbids, same))
+    ]
+  , (index, run.1, grind (is, known.eq.ensures.value, known.if-eq.is)) )
+
+pub pike-advance-loop-position-preserved-6 {𝓁} : pike-advance-loop-position-preserved-6-goal {𝓁}
+pike-advance-loop-position-preserved-6 known =
+  let index = known.in-Some.field-0 in
+  let instruction = known.in-Some-instruction.field-0 in
+  let read = known.in-Some-step.field-0 in
+  let so_far = known.loop-position.invariant in
+  let member = sym known.get-index.ensures.value ∙ known.in-Some.is in
+  let is = sym known.instruction-instruction.ensures.value ∙ known.in-Some-instruction.is in
+  let inside = at_bound known.args.compiled.now.main.instructions index is in
+  let starts = known.start_of.ensures.value (grind only (inside, known.requires.roomy)) in
+  let progress = known.add_thread.ensures.progresses in
+  let all = took known.args.compiled.now.main known.args.text.now known.args.search known.args.at known.loop-position.position index
+        known.start_of.result read.0 read.1 instruction known.args.cache.old.current known.loop-position.cache-next
+        known.borrow-add_thread.new known.args.step known.in-Some-step.is known.requires.reads member is
+        (λ is. absurd (grind (known.eq.ensures.value, known.if-eq.is, is)))
+        (known.consumes.ensures.possible known.if-not-consumes.is) starts so_far.4 progress so_far.5 so_far.6 so_far.7 in
+  ( refl
+  , refl
+  , refl
+  , known.add_thread.ensures.leaves_nothing
+  , (rw progress.same_room.0 so_far.4.0, rw progress.same_room.1 so_far.4.1)
+  , all.0
+  , all.1
+  , λ position other instruction below. all.2 position other instruction (within position _ below) )
+  where
+    within : (position size : ℕ) → position < (known.loop-position.position + 1) % size
+        → position < known.loop-position.position + 1
+    within position size below = let small = mod-le (known.loop-position.position + 1) size in omega
+
+anchored-start : (search : Search) (at : ℕ) (anchored : Bool) → at ≤ search.last_start → search.start ≤ at
+    → (search.anchored ≡ true → anchored ≡ true) → ((anchored ≡ false) ⊎ ((anchored ≡ true) × (at ≡ search.start))) → MayStart search at
+anchored-start search at anchored below above implies (inl free) = (above, below, λ is. absurd (grind only (implies is, free)))
+anchored-start search at anchored below above implies (inr bound) = (above, below, λ is. bound.1)
+
+vacuous : (search : Search) (program : Program) (text : List ℕ) (at : ℕ) (threads : Threads) → threads.instructions.members ≡ []
+    → ThreadsRun search program text at threads
+vacuous search program text at threads empty index start member found =
+  absurd (empty-has-none index threads.instructions.members empty member)
+
+pub pike-start_thread-returns-then-at-start-clause-hopeful {𝓁} : pike-start_thread-returns-then-at-start-clause-hopeful-goal {𝓁}
+pike-start_thread-returns-then-at-start-clause-hopeful known _ after hopes =
+  let anchored : known.after-if-anchored.anchored ≡ true
+      → (known.args.search.anchored ≡ true) ⊎ (known.args.compiled.now.main.anchored_at_text_start ≡ true) =
+    λ is. elim known.after-if-anchored.branch [
+      | inl way ↦ elim way.after-if-anchored-2.branch [
+          | inl first ↦ inl first.if-anchored.is
+          | inr second ↦ inr second.if-anchored_at_text_start.is
+        ]
+      | inr way ↦ absurd (grind only (way.anchored-is, is))
+    ] in
+  rw known.end-cache (waits-hopeful known.args.compiled.now.main known.args.text.now known.args.search known.args.at known.args.cache.old.current after
+    (elim known.after-if-at-last_start-2.branch [
+      | inl way ↦ inl way.if-at-last_start.is
+      | inr way ↦ inr (anchored way.if-anchored-else-at-last_start.is, way.if-at-start.is)
+    ]) hopes)
+
+pub pike-start_thread-returns-then-not-is_empty-clause-sound {𝓁} : pike-start_thread-returns-then-not-is_empty-clause-sound-goal {𝓁}
+pike-start_thread-returns-then-not-is_empty-clause-sound known after threads started_at is =
+  let implies : known.args.search.anchored ≡ true → known.after-if-anchored.anchored ≡ true =
+    λ yes_it. elim known.after-if-anchored.branch [
+      | inl way ↦ way.anchored-is
+      | inr way ↦ absurd (grind only (way.if-anchored.is, yes_it))
+    ] in
+  let may = anchored-start known.args.search known.args.at known.after-if-anchored.anchored known.if-at-last_start.is after implies
+        (elim known.not-then-anchored-2.branch [
+          | inl way ↦ inl way.if-anchored-else-at-last_start.is
+          | inr way ↦ inr (way.if-anchored-else-at-last_start.is, way.if-at-start.is)
+        ]) in
+  subst (λ it. ThreadsRun known.args.search known.args.compiled.now.main known.args.text.now it known.args.cache.new.current)
+    (grind only is)
+    (begins-sound known.args.compiled.now.main known.args.text.now known.args.search known.args.at known.args.cache.old.current known.args.cache.new.current known.begin_at.ensures.progresses may
+      threads)
+
+pub pike-start_thread-returns-then-not-is_empty-clause-hopeful {𝓁} :
+  pike-start_thread-returns-then-not-is_empty-clause-hopeful-goal {𝓁}
+pike-start_thread-returns-then-not-is_empty-clause-hopeful known _ after hopes =
+  begins-hopeful known.args.compiled.now.main known.args.text.now known.args.search known.args.at known.args.cache.old.current known.args.cache.new.current known.begin_at.ensures.progresses
+    known.requires.1 hopes
+
+pub pike-start_thread-returns-else-first_bytes_of_nonempty_match-clause-sound {𝓁} :
+  pike-start_thread-returns-else-first_bytes_of_nonempty_match-clause-sound-goal {𝓁}
+pike-start_thread-returns-else-first_bytes_of_nonempty_match-clause-sound known after threads started_at is =
+  let free : known.args.search.anchored ≡ true → known.after-if-anchored.anchored ≡ true =
+    λ yes_it. elim known.after-if-anchored.branch [
+      | inl way ↦ way.anchored-is
+      | inr way ↦ absurd (grind only (way.if-anchored.is, yes_it))
+    ] in
+  let may = anchored-start known.args.search known.args.at known.after-if-anchored.anchored known.if-at-last_start.is after free
+        (inl known.if-anchored-2.is) in
+  subst (λ it. ThreadsRun known.args.search known.args.compiled.now.main known.args.text.now it known.args.cache.new.current)
+    (grind only is)
+    (begins-sound known.args.compiled.now.main known.args.text.now known.args.search known.args.at known.args.cache.old.current known.args.cache.new.current
+      known.begin_at-else-first_bytes_of_nonempty_match.ensures.progresses may threads)
+
+pub pike-start_thread-returns-else-first_bytes_of_nonempty_match-clause-hopeful {𝓁} :
+  pike-start_thread-returns-else-first_bytes_of_nonempty_match-clause-hopeful-goal {𝓁}
+pike-start_thread-returns-else-first_bytes_of_nonempty_match-clause-hopeful known _ after hopes =
+  begins-hopeful known.args.compiled.now.main known.args.text.now known.args.search known.args.at known.args.cache.old.current known.args.cache.new.current
+    known.begin_at-else-first_bytes_of_nonempty_match.ensures.progresses known.requires.1 hopes
+
+pub pike-start_thread-returns-in_err-started_at-clause-hopeful {𝓁} :
+  pike-start_thread-returns-in_err-started_at-clause-hopeful-goal {𝓁}
+pike-start_thread-returns-in_err-started_at-clause-hopeful known _ after hopes =
+  let same-bytes : known.in-Some.field-0 ≡ known.deref.result.now = grind only (known.deref.ensures.value) in
+  let empty = known.is_empty.ensures.value known.if-not-is_empty.is in
+  (nowhere-to-start known.args.compiled.now.main known.args.text.now known.args.search known.args.at known.in-Some.field-0 known.args.cache.old.current empty known.in-Some.is
+    (rw (sym known.in_err-started_at.is, same-bytes) known.next_possible_start-started_at.ensures.skips) hopes)
+
+pub pike-start_thread-returns-then-started_at-last_start-clause-hopeful {𝓁} :
+  pike-start_thread-returns-then-started_at-last_start-clause-hopeful-goal {𝓁}
+pike-start_thread-returns-then-started_at-last_start-clause-hopeful known _ after hopes =
+  let same-bytes : known.in-Some.field-0 ≡ known.deref.result.now = grind only (known.deref.ensures.value) in
+  let empty = known.is_empty.ensures.value known.if-not-is_empty.is in
+  let at = known.in_ok-started_at.field-0 in
+  (too-late known.args.compiled.now.main known.args.text.now known.args.search at known.args.cache.old.current empty known.if-started_at-last_start.is
+    (skips-hopeful known.args.compiled.now.main known.args.text.now known.args.search known.args.at at known.in-Some.field-0 known.args.cache.old.current empty known.in-Some.is
+      (rw (sym known.in_ok-started_at.is, same-bytes) known.next_possible_start-started_at.ensures.skips) hopes))
+
+pub pike-start_thread-returns-clause-sound {𝓁} : pike-start_thread-returns-clause-sound-goal {𝓁}
+pike-start_thread-returns-clause-sound known after threads started_at is =
+  let empty = known.is_empty.ensures.value known.if-not-is_empty.is in
+  let at = known.in_ok-started_at.field-0 in
+  let later = known.next_possible_start-started_at.ensures.after at known.in_ok-started_at.is in
+  let free : known.args.search.anchored ≡ true → known.after-if-anchored.anchored ≡ true =
+    λ yes_it. elim known.after-if-anchored.branch [
+      | inl way ↦ way.anchored-is
+      | inr way ↦ absurd (grind only (way.if-anchored.is, yes_it))
+    ] in
+  let may = anchored-start known.args.search at known.after-if-anchored.anchored known.if-started_at-last_start.is
+        (omega (after, later)) free (inl known.if-anchored-2.is) in
+  subst (λ it. ThreadsRun known.args.search known.args.compiled.now.main known.args.text.now it known.args.cache.new.current)
+    (grind only is)
+    (begins-sound known.args.compiled.now.main known.args.text.now known.args.search at known.args.cache.old.current known.args.cache.new.current known.begin_at-2.ensures.progresses may
+      (vacuous known.args.search known.args.compiled.now.main known.args.text.now at known.args.cache.old.current empty))
+
+pub pike-start_thread-returns-clause-hopeful {𝓁} : pike-start_thread-returns-clause-hopeful-goal {𝓁}
+pike-start_thread-returns-clause-hopeful known _ after hopes =
+  let same-bytes : known.in-Some.field-0 ≡ known.deref.result.now = grind only (known.deref.ensures.value) in
+  let empty = known.is_empty.ensures.value known.if-not-is_empty.is in
+  let at = known.in_ok-started_at.field-0 in
+  begins-hopeful known.args.compiled.now.main known.args.text.now known.args.search at known.args.cache.old.current known.args.cache.new.current known.begin_at-2.ensures.progresses
+    known.requires.1
+    (skips-hopeful known.args.compiled.now.main known.args.text.now known.args.search known.args.at at known.in-Some.field-0 known.args.cache.old.current empty known.in-Some.is
+      (rw (sym known.in_ok-started_at.is, same-bytes) known.next_possible_start-started_at.ensures.skips) hopes)
+
+pub pike-search-returns-then-any_match_will_do-clause-finds_real_matches {𝓁} :
+  pike-search-returns-then-any_match_will_do-clause-finds_real_matches-goal {𝓁}
+pike-search-returns-then-any_match_will_do-clause-finds_real_matches known _ =
+  let threads = known.start_thread-started_at.ensures.sound known.scan.invariant.2 known.scan.invariant.6 known.in-Some.field-0
+        known.in-Some.is in
+  rw known.end-found (known.advance.ensures.real known.if-advance.is threads)
+
+pub pike-search-scan-preserved {𝓁} : pike-search-scan-preserved-goal {𝓁}
+pike-search-scan-preserved known =
+  let so_far = known.scan.invariant in
+  let at = known.in-Some.field-0 in
+  let read = known.in-Some-step.field-0 in
+  let started = known.start_thread-started_at.ensures in
+  let threads = started.sound so_far.2 so_far.6 at known.in-Some.is in
+  let advanced = known.advance.ensures in
+  let decodes = known.char_at-step.ensures.decodes in
+  ( advanced.keeps_length ∙ so_far.0
+  , omega (advanced.keeps_length, so_far.1)
+  , (let later = started.moves_on at known.in-Some.is in omega (later, so_far.2))
+  , advanced.keeps.0
+  , rw known.swap.ensures.value advanced.keeps.1
+  , λ is. elim known.if-advance.branch [
+      | inl way ↦ advanced.real way.if-advance.is threads
+      | inr way ↦ rw (advanced.leaves_found way.if-advance.is) (so_far.5 (sym way.matched-is ∙ is))
+    ]
+  , rw (known.swap.ensures.value, known.at.is) (rw known.in-Some-step.is at (advanced.sound threads))
+  , λ is. elim known.if-advance.branch [
+      | inl way ↦ absurd (grind only (way.matched-is, is))
+      | inr way ↦
+          let complete = advanced.complete way.if-advance.is in
+          let hopes = rw known.in-Some.is at (started.hopeful (sym way.matched-is ∙ is) so_far.2 (so_far.7 (sym way.matched-is ∙ is))) in
+          rw (known.swap.ensures.value, known.at.is)
+            (moves-on known.args.compiled.now.main known.args.text.now known.args.search at known.char_at-step.result decodes known.borrow-start_thread.new.current
+              known.borrow-advance-2.new.next hopes complete.1 read known.in-Some-step.is complete.0)
+    ] )
+
+pub pike-search-returns-clause-finds_real_matches {𝓁} : pike-search-returns-clause-finds_real_matches-goal {𝓁}
+pike-search-returns-clause-finds_real_matches known is =
+  let so_far = known.scan.invariant in
+  let started = known.start_thread-started_at.ensures in
+  rw known.end-found (elim known.after-scan.branch [
+    | inl way ↦ rw way.found-is (so_far.5 (sym way.matched-is ∙ is))
+    | inr (inl way) ↦ rw way.found-is (so_far.5 (sym way.matched-is ∙ is))
+    | inr (inr way) ↦ rw way.found-is (elim way.if-advance.branch [
+        | inl won ↦ way.advance.ensures.real won.if-advance.is (started.sound so_far.2 so_far.6 way.in-Some.field-0 way.in-Some.is)
+        | inr lost ↦ rw (way.advance.ensures.leaves_found lost.if-advance.is)
+            (so_far.5 (sym lost.matched-is ∙ sym way.matched-is ∙ is))
+      ])
+  ])
+
+pub pike-search-returns-clause-misses_nothing {𝓁} : pike-search-returns-clause-misses_nothing-goal {𝓁}
+pike-search-returns-clause-misses_nothing known is _ =
+  let so_far = known.scan.invariant in
+  let hopeful = known.start_thread-started_at.ensures.hopeful in
+  let current = known.borrow-start_thread.new.current in
+  let nothing : StartedHopes known.args.search known.args.compiled.now.main known.args.text.now None current =
+    elim known.after-scan.branch [
+      | inl way ↦
+          let lost = sym way.matched-is ∙ is in
+          rw way.in-None.is at (hopeful lost so_far.2 (so_far.7 lost))
+      | inr (inl way) ↦
+          let lost = sym way.matched-is ∙ is in
+          no-threads known.args.compiled.now.main known.args.text.now known.args.search way.in-Some.field-0 current (way.is_empty.ensures.value way.if-is_empty.is)
+            (rw way.in-Some.is at (hopeful lost so_far.2 (so_far.7 lost)))
+      | inr (inr way) ↦ elim way.if-advance.branch [
+          | inl won ↦ absurd (grind only (won.matched-is, way.matched-is, is))
+          | inr missed ↦
+              let lost = sym missed.matched-is ∙ sym way.matched-is ∙ is in
+              text-is-over known.args.compiled.now.main known.args.text.now known.args.search way.in-Some.field-0 way.char_at-step.result way.char_at-step.ensures.decodes current
+                way.borrow-advance-2.new.next (rw way.in-Some.is at (hopeful lost so_far.2 (so_far.7 lost)))
+                (way.advance.ensures.complete missed.if-advance.is).1 way.in-None-step.is
+        ]
+    ] in
+  nothing
+
+pub dfa-push_successors-returns-in-Jump-clause-keeps {𝓁} : dfa-push_successors-returns-in-Jump-clause-keeps-goal {𝓁}
+dfa-push_successors-returns-in-Jump-clause-keeps known other found =
+  rw known.push.ensures.value (member-kept known.args.pending.old [ _ ] other found)
+
+pub dfa-push_successors-returns-in-Jump-clause-wherever_sure {𝓁} : dfa-push_successors-returns-in-Jump-clause-wherever_sure-goal {𝓁}
+dfa-push_successors-returns-in-Jump-clause-wherever_sure known text at next read describes is follows goes =
+  let same = rw known.in-Jump.is at goes in
+  rw (known.push.ensures.value, same) (member-last known.args.pending.old _)
+
+pub dfa-push_successors-returns-in-Split-clause-keeps {𝓁} : dfa-push_successors-returns-in-Split-clause-keeps-goal {𝓁}
+dfa-push_successors-returns-in-Split-clause-keeps known other found =
+  rw known.push-in-Split-2.ensures.value
+    (member-kept known.borrow-push-in-Split.new [ _ ] other
+      (rw known.push-in-Split.ensures.value (member-kept known.args.pending.old [ _ ] other found)))
+
+pub dfa-push_successors-returns-in-Split-clause-wherever_sure {𝓁} : dfa-push_successors-returns-in-Split-clause-wherever_sure-goal {𝓁}
+dfa-push_successors-returns-in-Split-clause-wherever_sure known text at next read describes is follows goes =
+  elim (rw known.in-Split.is at goes) [
+    | inl same ↦ rw (known.push-in-Split-2.ensures.value, same) (member-last known.borrow-push-in-Split.new _)
+    | inr same ↦
+        rw known.push-in-Split-2.ensures.value
+          (member-kept known.borrow-push-in-Split.new [ _ ] next
+            (rw (known.push-in-Split.ensures.value, same) (member-last known.args.pending.old _)))
+  ]
+
+pub dfa-push_successors-returns-then-not-assertion_holds_between-clause-wherever_sure {𝓁} :
+  dfa-push_successors-returns-then-not-assertion_holds_between-clause-wherever_sure-goal {𝓁}
+dfa-push_successors-returns-then-not-assertion_holds_between-clause-wherever_sure known text at next read describes is follows goes =
+  let sure = rw known.in-Assertion.is at goes in
+  let said = known.assertion_holds_between.ensures.value in
+  let holds = decided-surely known.args.program.now text at known.args.before known.args.after read said.0 describes is follows said.1
+        known.in-Assertion.field-0 sure.1 in
+  absurd (grind only (holds, said.2, known.if-not-assertion_holds_between.is))
+
+pub dfa-push_successors-returns-then-is_in_class_after-negated-clause-wherever_sure {𝓁} :
+  dfa-push_successors-returns-then-is_in_class_after-negated-clause-wherever_sure-goal {𝓁}
+dfa-push_successors-returns-then-is_in_class_after-negated-clause-wherever_sure known text at next read describes is follows goes =
+  let neighbour = known.in-NeighbourInClass in
+  let instruction : known.args.instruction ≡ types.program-Instruction.NeighbourInClass true neighbour.negated neighbour.class =
+    rw (sym known.if-ahead.is) neighbour.is in
+  let sure = rw instruction at goes in
+  let said = neighbour-surely known.args.program.now text at known.args.index neighbour.class neighbour.negated
+        known.is_in_class_after.result known.args.after read (known.requires ∙ ap (λ it. Some it) instruction) is follows
+        known.is_in_class_after.ensures.value sure.1 in
+  absurd (grind only (said, known.if-is_in_class_after-negated.is))
+
+pub dfa-push_successors-returns-clause-keeps {𝓁} : dfa-push_successors-returns-clause-keeps-goal {𝓁}
+dfa-push_successors-returns-clause-keeps known other found =
+  rw known.push-2.ensures.value (member-kept known.args.pending.old [ _ ] other found)
+
+pub dfa-push_successors-returns-clause-wherever_sure {𝓁} : dfa-push_successors-returns-clause-wherever_sure-goal {𝓁}
+dfa-push_successors-returns-clause-wherever_sure known text at next read describes is follows goes =
+  let same : next ≡ known.args.index + 1 = elim known.match-instruction.branch [
+    | inl way ↦ elim way.in-SaveSlot.is [
+        | inl slot ↦ rw slot.is at goes
+        | inr lookaround ↦ (rw lookaround.is at goes).0
+      ]
+    | inr (inl way) ↦ (rw way.in-Assertion.is at goes).0
+    | inr (inr way) ↦ (rw way.in-NeighbourInClass.is at goes).0
+  ] in
+  rw (known.push-2.ensures.value, same) (member-last known.args.pending.old _)
+
+pub dfa-step-loop-pending-preserved {𝓁} : dfa-step-loop-pending-preserved-goal {𝓁}
+dfa-step-loop-pending-preserved known =
+  let so_far = known.loop-pending.invariant in
+  let index = known.in-Some.field-0 in
+  ( drops-one _ _ _ _ _ _ _ index _ _
+      (popped known.loop-pending.pending index (sym known.pop.ensures.last ∙ known.in-Some.is)
+        ∙ ap (λ it. it ++ [ index ]) (sym known.pop.ensures.rest))
+      (inr (get_elem?-none _ _ (sym known.instruction-instruction.ensures.value ∙ known.in-None-instruction.is)))
+      so_far.0
+  , so_far.1 )
+
+pub dfa-step-loop-pending-preserved-2 {𝓁} : dfa-step-loop-pending-preserved-2-goal {𝓁}
+dfa-step-loop-pending-preserved-2 known =
+  let so_far = known.loop-pending.invariant in
+  let index = known.in-Some.field-0 in
+  let inside = at_bound known.args.program.now.instructions index (sym known.instruction-instruction.ensures.value ∙ known.in-Some-instruction.is) in
+  let same = known.insert.ensures.keeps known.if-not-insert.is in
+  ( rw same
+      (drops-one _ _ _ _ _ _ _ index _ _
+        (popped known.loop-pending.pending index (sym known.pop.ensures.last ∙ known.in-Some.is)
+          ∙ ap (λ it. it ++ [ index ]) (sym known.pop.ensures.rest))
+        (inl (known.insert.ensures.refuses known.if-not-insert.is (omega (inside, so_far.1))))
+        so_far.0)
+  , rw same so_far.1 )
+
+pub dfa-step-loop-pending-preserved-3 {𝓁} : dfa-step-loop-pending-preserved-3-goal {𝓁}
+dfa-step-loop-pending-preserved-3 known =
+  let so_far = known.loop-pending.invariant in
+  let index = known.in-Some.field-0 in
+  let instruction = known.in-Some-instruction.field-0 in
+  let adds = known.insert.ensures.adds known.if-not-insert.is in
+  let pushed = known.push_successors.ensures in
+  ( rw adds.0
+      (adds-one _ _ _ _ _ _ _ known.borrow-push_successors.new index instruction _ _ _ _
+        (popped known.loop-pending.pending index (sym known.pop.ensures.last ∙ known.in-Some.is)
+          ∙ ap (λ it. it ++ [ index ]) (sym known.pop.ensures.rest))
+        (sym known.instruction-instruction.ensures.value ∙ known.in-Some-instruction.is)
+        pushed.keeps pushed.wherever_sure
+        (λ is. elim known.if-eq.branch [ inl way ↦ way.matched-is | inr way ↦ way.matched-is ∙ is ])
+        (λ is. elim known.if-eq.branch [
+          | inl way ↦ way.matched-is
+          | inr way ↦ absurd (grind only (sym (rw is at known.eq.ensures.value) ∙ way.if-eq.is))
+        ])
+        (λ other found. elim known.after-match-after_char.branch [
+          | inl way ↦ elim way.if-consumes.branch [
+              | inl pushes ↦ rw (way.waiting-is, pushes.waiting-is, pushes.push-then-consumes.ensures.value)
+                  (member-kept known.loop-pending.waiting [ _ ] other found)
+              | inr leaves ↦ rw (way.waiting-is, leaves.waiting-is) found
+            ]
+          | inr way ↦ rw way.waiting-is found
+        ])
+        (λ character is allowed. elim known.after-match-after_char.branch [
+          | inl way ↦
+              let same : character ≡ way.in-Some-after_char.field-0 =
+                grind only (is, known.char-after_char.ensures.value, way.in-Some-after_char.is) in
+              elim way.if-consumes.branch [
+                | inl pushes ↦ rw (way.waiting-is, pushes.waiting-is, pushes.push-then-consumes.ensures.value)
+                    (member-last known.loop-pending.waiting _)
+                | inr leaves ↦
+                    let consumed = way.consumes.ensures.sure (rw same at allowed) in
+                    absurd (grind only (consumed, leaves.if-consumes.is))
+              ]
+          | inr way ↦ absurd (grind only (is, known.char-after_char.ensures.value, way.in-None-after_char.is))
+        ])
+        so_far.0)
+  , omega (adds.1, so_far.1) )
+
+pub dfa-step-returns {𝓁} : dfa-step-returns-goal {𝓁}
+dfa-step-returns known =
+  let pending = known.loop-pending.pending in
+  let none = known.pop.ensures.some known.in-None.is in
+  let empty : pending ≡ [] = grind (none, lengths) in
+  carried _ _ _ _ _ known.args.from.now _ known.loop-pending.waiting _ refl
+    (still-member _ _ (rw (known.deref_mut.ensures.before, known.deref_mut.ensures.after) at known.sort_unstable.ensures.moves))
+    (rw empty at known.loop-pending.invariant.0)
+
+pub dfa-impl-Dfa-add_state-loop-self-preserved {𝓁} : dfa-impl-Dfa-add_state-loop-self-preserved-goal {𝓁}
+dfa-impl-Dfa-add_state-loop-self-preserved known =
+  let grows = known.loop-self.invariant.1 in
+  let transitions = known.push-3.ensures.value in
+  ( refl
+  , ( ( grows.0.0, grows.0.1, grows.0.2, grind (grows.0.3, transitions, lengths) )
+    , λ slot transition found is-known.
+        grows.1 slot transition (not-last known.loop-self.self-transitions _ transition slot (rw transitions at found) is-known) is-known
+    , grows.2 ) )
+
+pub dfa-impl-Dfa-add_state-returns-clause-grows {𝓁} : dfa-impl-Dfa-add_state-returns-clause-grows-goal {𝓁}
+dfa-impl-Dfa-add_state-returns-clause-grows known =
+  let grows = known.loop-self.invariant.1 in
+  rw known.end-self
+    ( ( λ state here found.
+          rw known.push.ensures.value
+            (at_front known.args.self.old.states [ _ ] state (at_bound known.args.self.old.states state found) ∙ found)
+      , refl, refl, grows.0.3 )
+    , grows.1
+    , λ state found.
+        not-last known.args.self.old.matches_at_text_end _ _ state (rw known.push-2.ensures.value at found) (λ is. absurd (grind only is)) )
+
+pub dfa-impl-Dfa-transition-returns-clause-leads {𝓁} : dfa-impl-Dfa-transition-returns-clause-leads-goal {𝓁}
+dfa-impl-Dfa-transition-returns-clause-leads known here found transition is =
+  let here-is : known.element-value.value ≡ here =
+    grind only (known.deref-here.ensures.value, known.element-value.is, known.state.is, found) in
+  let same : known.in_ok-target.field-0 * 4 + known.if-is_empty.idle_flag + known.if-matched.match_flag ≡ transition = grind only is in
+  rw (sym same)
+    (leads-now known.args.program.now known.args.self.new.states here _ known.args.after known.in_ok-character.field-0 _ _ _
+      known.step-step.result.matched
+      (sym known.char-character.ensures.value ∙ known.in_ok-character.is) known.of.ensures.value
+      (known.state_id-target.ensures.found known.in_ok-target.field-0 known.in_ok-target.is).1
+      (elim known.if-is_empty.branch [
+        | inl way ↦ inl (way.idle_flag-is, grind (known.is_empty.ensures.value, way.if-is_empty.is, lengths))
+        | inr way ↦ inr way.idle_flag-is
+      ])
+      (elim known.if-matched.branch [
+        | inl way ↦ inl (way.match_flag-is, way.if-matched.is)
+        | inr way ↦ inr (way.match_flag-is, way.if-matched.is)
+      ])
+      (λ text at read describes reads follows.
+        rw (known.deref.ensures.value, here-is) at (known.step-step.ensures.value text at read (rw (sym here-is) at describes) reads follows)))
+
+pub dfa-impl-Dfa-matches_at_text_end-returns-clause-never {𝓁} : dfa-impl-Dfa-matches_at_text_end-returns-clause-never-goal {𝓁}
+dfa-impl-Dfa-matches_at_text_end-returns-clause-never known fits is here found =
+  let here-is : known.element-value-2.value ≡ here =
+    grind only (known.deref-here.ensures.value, known.element-value-2.is, known.state.is, found) in
+  let lost : known.step-step.result.matched ≡ false = grind only is in
+  never-ends known.args.program.now here known.step-step.result.waiting
+    (λ text at read describes reads follows.
+      rw (known.deref-2.ensures.value, here-is, lost) at
+        (known.step-step.ensures.value text at read (rw (sym here-is) at describes) reads follows))
+
+pub dfa-impl-Dfa-matches_at_text_end-returns-clause-keeps {𝓁} : dfa-impl-Dfa-matches_at_text_end-returns-clause-keeps-goal {𝓁}
+dfa-impl-Dfa-matches_at_text_end-returns-clause-keeps known fits =
+  let here = known.element-value-2.value in
+  rw known.end-self
+    (ends-learned known.args.program.now known.args.self.old _ refl refl refl fits known.state.result known.if-matched.value here refl
+      (rw (known.deref_mut.ensures.before, known.deref_mut.ensures.after) at known.end-value)
+      (sym (ap (λ it. get_elem? it known.state.result) known.deref-here.ensures.value) ∙ known.element-value-2.is)
+      (λ never. elim known.if-matched.branch [
+        | inl way ↦ absurd (grind only (never, way.value-is))
+        | inr way ↦ never-ends known.args.program.now here known.step-step.result.waiting
+            (λ text at read describes reads follows.
+              rw (known.deref-2.ensures.value, way.if-matched.is) at (known.step-step.ensures.value text at read describes reads follows))
+      ]))
+
+pub dfa-impl-Dfa-learn_transition-returns-clause-keeps {𝓁} : dfa-impl-Dfa-learn_transition-returns-clause-keeps-goal {𝓁}
+dfa-impl-Dfa-learn_transition-returns-clause-keeps known fits slot-is =
+  let learned = known.transition-transition.ensures in
+  let old = known.args.self.old in
+  let here = present old.states known.args.state (learned.from_a_state known.in_ok-transition.field-0 known.in_ok-transition.is) in
+  let grows = learned.grows in
+  rw known.end-self
+    (learns known.args.program.now known.borrow-transition.new _ refl refl refl (fits-on known.args.program.now old known.borrow-transition.new grows fits)
+      known.args.state known.args.class known.args.slot known.in_ok-transition.field-0 known.element-value.value here.0
+      (rw (known.deref_mut.ensures.before, known.deref_mut.ensures.after) at known.end-value) refl (rw grows.0.2 slot-is)
+      (grows.0.0 known.args.state here.0 here.1)
+      (rw grows.0.2 (sym (ap (λ it. get_elem? it known.args.class) known.deref-representative.ensures.value) ∙ known.element-value.is))
+      (learned.leads here.0 here.1 known.in_ok-transition.field-0 known.in_ok-transition.is))
+
+pub dfa-impl-Dfa-cached_transition-returns-then-known-ne4294967295-clause-leads {𝓁} :
+  dfa-impl-Dfa-cached_transition-returns-then-known-ne4294967295-clause-leads-goal {𝓁}
+dfa-impl-Dfa-cached_transition-returns-then-known-ne4294967295-clause-leads known fits small here found transition is =
+  let old = known.args.self.old in
+  let count = length old.byte_class_representatives in
+  let slot = known.wrapping_add-slot.result in
+  let class-of = fits.classes known.args.byte small in
+  let class-is : class-of.0 ≡ known.class.result =
+    grind only (class-of.2, known.deref.ensures.value, known.element-value.is, known.byte.is, known.class.is) in
+  let class-inside = at_bound old.byte_class_representatives class-of.0 class-of.3 in
+  let state-small : known.args.state < 2 ^ 32 = known.ranges.state in
+  let product : known.args.state * count ≤ 2 ^ 32 * 128 =
+    let loose : known.args.state ≤ 2 ^ 32 = omega state-small in mul-le-mul loose fits.few in
+  let slot-is : slot ≡ known.args.state * count + class-of.0 =
+    grind only (known.wrapping_mul.ensures.value, known.wrapping_add-slot.ensures.value, known.wrapping_add-slot.ensures.exact, known.len-2.ensures.value, class-is, product, class-inside, fits.few, known.target-width, known.wide_words.address_space) in
+  let parts = slot-parts known.args.state count class-of.0 class-inside in
+  let learned = fits.known slot transition (grind only (known.deref-known.ensures.value, known.element-value-2.is, is))
+        (λ unknown. known.if-known-ne4294967295.is (grind only (is, unknown))) in
+  let state-is : learned.0 ≡ here = grind only (learned.2, slot-is, parts.0, found) in
+  let representative-is : learned.1 ≡ class-of.1 = grind only (learned.3, slot-is, parts.1, class-of.3) in
+  ( class-of.1, inr (class-of.4, small, class-of.5)
+  , rw (ap (λ it. it.states) known.end-self) (rw (state-is, representative-is) at learned.4) )
+
+pub dfa-impl-Dfa-find-loop-at-init {𝓁} : dfa-impl-Dfa-find-loop-at-init-goal {𝓁}
+dfa-impl-Dfa-find-loop-at-init known =
+  let begun = known.starting_state-state.ensures.value known.in_ok-state.field-0 known.in_ok-state.is in
+  ( omega
+  , omega
+  , λ ready.
+      (ready, rw begun.1 (starts-on-track known.args.program.now known.args.text.now known.args.start known.args.self.old.states begun.0 ready.1 begun.2)) )
+
+pub dfa-impl-Dfa-find-returns-then-transition-eq1-clause-keeps {𝓁} :
+  dfa-impl-Dfa-find-returns-then-transition-eq1-clause-keeps-goal {𝓁}
+dfa-impl-Dfa-find-returns-then-transition-eq1-clause-keeps known ready =
+  let now = (known.loop-at.invariant.2 ready).0 in
+  rw known.end-self (elim known.after-if-byte-lt128.branch [
+    | inl way ↦
+        let learned = way.cached_transition-transition.ensures in
+        rw way.self-is (learned.keeps now.0, λ before. learned.extends.0 (starting_state before) _ (now.1 before))
+    | inr way ↦
+        let grows = way.transition-transition.ensures.grows in
+        rw way.self-is (fits-on known.args.program.now _ _ grows now.0, λ before. grows.0.0 (starting_state before) _ (now.1 before))
+  ])
+
+pub dfa-impl-Dfa-find-loop-at-preserved {𝓁} : dfa-impl-Dfa-find-loop-at-preserved-goal {𝓁}
+dfa-impl-Dfa-find-loop-at-preserved known =
+  let so_far = known.loop-at.invariant in
+  let program = known.args.program.now in
+  let text = known.args.text.now in
+  let at = known.loop-at.at in
+  let step = known.after-if-byte-lt128 in
+  let byte = known.element-text.value in
+  let byte-is = is-first-byte text at byte known.element-text.is in
+  let earliest : ((step.transition / 2 % 2 ≡ 1) × (known.if-transition-eq1-2.earliest_start ≡ at + step.size))
+        ⊎ (known.if-transition-eq1-2.earliest_start ≡ known.loop-at.earliest_start) =
+    elim known.if-transition-eq1-2.branch [
+      | inl way ↦ inl (way.if-transition-eq1-2.is, way.earliest_start-is ∙ known.at.is)
+      | inr way ↦ inr way.earliest_start-is
+    ] in
+  ( omega (so_far.0, known.at.is)
+  , elim known.if-transition-eq1-2.branch [
+      | inl way ↦ omega (way.earliest_start-is, known.at.is, so_far.0)
+      | inr way ↦ omega (way.earliest_start-is, so_far.1)
+    ]
+  , λ ready.
+      let now = so_far.2 ready in
+      rw (known.state.is, known.at.is) (elim step.branch [
+        | inl way ↦
+            let learned = way.cached_transition-transition.ensures in
+            let on = now.1 in
+            let representative = learned.leads now.0.0 way.if-byte-lt128.is on.0 on.1 way.in_ok-transition.field-0 way.in_ok-transition.is in
+            let decodes = ascii-at text at byte known.element-text.is way.if-byte-lt128.is in
+            let outside : byte ≡ 10 → at + 1 ≢ length text = λ is-newline last. elim way.not-then-byte-eq10.branch [
+                  | inl other ↦ other.if-byte-eq10.is is-newline
+                  | inr long ↦ long.if-len-eq1.is (omega (last, long.len-then-byte-eq10.ensures.value))
+                ] in
+            rw way.self-is
+              ( (learned.keeps now.0.0, λ before. learned.extends.0 (starting_state before) _ (now.0.1 before))
+              , stays-on-track program text known.args.start known.loop-at.earliest_start known.if-transition-eq1-2.earliest_start at
+                  known.loop-at.state step.transition byte step.size known.loop-at.self.states _
+                  (types.dfa-CharAfter.Char representative.0) (rw way.size-is decodes) (representative.1, rw way.size-is outside)
+                  (λ here at_state.
+                    let same : on.0 ≡ here = grind only (on.1, at_state) in rw (way.transition-is, sym same) representative.2)
+                  known.if-transition-eq1.is earliest on )
+        | inr way ↦
+            let grows = way.transition-transition.ensures.grows in
+            let read = way.in_ok-character.field-0 in
+            let decodes : character_at text at ≡ Some read = sym way.char_at-character.ensures.decodes ∙ way.in_ok-character.is in
+            let newline-says = newline-is text at read.0 read.1 decodes in
+            let last : read.0 ≡ 10 → at + read.1 ≡ length text = λ is-newline. elim way.not-then-byte-lt128.branch [
+                  | inl long ↦ absurd (grind only (newline-says.0, is-newline, byte-is, long.if-byte-lt128.is))
+                  | inr short ↦ omega (newline-says.1 is-newline, short.if-len-eq1.is, short.len-then-byte-eq10.ensures.value)
+                ] in
+            let follows : Follows program text at way.if-character-eq10.value (Some read) = elim way.if-character-eq10.branch [
+                  | inl newline ↦ rw newline.value-is (newline.if-character-eq10.is, last newline.if-character-eq10.is)
+                  | inr other ↦ rw other.value-is (inl refl, λ is. absurd (other.if-character-eq10.is is))
+                ] in
+            rw way.self-is
+              ( ( fits-on program _ _ grows now.0.0, λ before. grows.0.0 (starting_state before) _ (now.0.1 before))
+              , stays-on-track program text known.args.start known.loop-at.earliest_start known.if-transition-eq1-2.earliest_start at
+                  known.loop-at.state step.transition read.0 step.size known.loop-at.self.states _ way.if-character-eq10.value
+                  (rw way.size-is decodes) (rw way.size-is follows)
+                  (λ here at_state. rw way.transition-is (way.transition-transition.ensures.leads here at_state way.in_ok-transition-2.field-0 way.in_ok-transition-2.is))
+                  known.if-transition-eq1.is earliest now.1 )
+      ]) )
+
+pub dfa-impl-Dfa-find-returns-clause-nothing {𝓁} : dfa-impl-Dfa-find-returns-clause-nothing-goal {𝓁}
+dfa-impl-Dfa-find-returns-clause-nothing known ready is =
+  let now = known.loop-at.invariant.2 ready in
+  let lost : known.matches_at_text_end.result ≡ Some false = elim known.if-matches_at_text_end.branch [
+        | inl way ↦ absurd (grind only (way.value-is, is))
+        | inr way ↦ known.in_ok-matches_at_text_end.is ∙ ap (λ it. Some it) way.if-matches_at_text_end.is
+      ] in
+  nothing-left known.args.program.now known.args.text.now known.args.start known.loop-at.earliest_start known.loop-at.at known.loop-at.state
+    known.loop-at.self.states (omega (known.loop-at-test.is, known.len.ensures.value))
+    (known.matches_at_text_end.ensures.never now.0.0 lost) now.1
+
+pub dfa-impl-Dfa-new-loop-byte-preserved {𝓁} : dfa-impl-Dfa-new-loop-byte-preserved-goal {𝓁}
+dfa-impl-Dfa-new-loop-byte-preserved known =
+  let so_far = known.loop-byte.invariant in
+  let byte = known.loop-byte.byte in
+  let small = known.loop-byte-test.is in
+  let next : (byte + 1) % 2 ^ 8 ≡ byte + 1 = grind only small in
+  let signature-is : known.byte_signature-signature.result ≡ signature known.args.program.now byte =
+    known.byte_signature-signature.ensures.value (omega (known.character.is, small)) ∙ ap (signature known.args.program.now) known.character.is in
+  let position = known.position_of-class in
+  let length-is : known.len.result ≡ length known.loop-byte.signatures = known.len.ensures.value in
+  ( elim known.if-class-len.branch [
+      | inl way ↦ grind (way.signatures-is, way.push.ensures.value, way.if-class-len.is, way.if-class-ge128.is, length-is, lengths)
+      | inr way ↦ rw way.signatures-is so_far.0
+    ]
+  , rw next
+      (sorts-one known.args.program.now known.loop-byte.signatures known.if-class-len.signatures known.loop-byte.byte_class_representatives
+        known.if-class-len.byte_class_representatives known.loop-byte.byte_classes known.borrow-push-2.new byte position.result small
+        (elim known.if-class-len.branch [
+          | inl way ↦ inl
+              ( way.if-class-len.is ∙ length-is
+              , rw (way.signatures-is, sym signature-is) way.push.ensures.value
+              , rw (way.byte_class_representatives-is, sym known.character.is) way.push-then-class-len.ensures.value )
+          | inr way ↦ inr
+              ( grind only (position.ensures.finds, position.ensures.bounded, known.deref.ensures.value, way.if-class-len.is, length-is, signature-is)
+              , way.signatures-is, way.byte_class_representatives-is )
+        ])
+        known.push-2.ensures.value so_far.1) )
+
+pub dfa-impl-Dfa-new-returns {𝓁} : dfa-impl-Dfa-new-returns-goal {𝓁}
+dfa-impl-Dfa-new-returns known dfa is =
+  let so_far = known.loop-byte.invariant in
+  let same : known.borrow-add_state-4.new ≡ dfa = grind only is in
+  let bytes : known.loop-byte.byte ≡ 128 = omega (known.loop-byte-test.is, known.loop-byte.is-between) in
+  let first = known.add_state.ensures in
+  let second = known.add_state-2.ensures in
+  let third = known.add_state-3.ensures in
+  let fourth = known.add_state-4.ensures in
+  let begun : Dfa = record {
+        exact = known.decides_every_assertion.result;
+        byte_classes = known.loop-byte.byte_classes;
+        byte_class_representatives = known.loop-byte.byte_class_representatives;
+        states = known.new.result;
+        matches_at_text_end = known.new-2.result;
+        state_ids = known.new-3.result;
+        transitions = known.new-4.result;
+        visited = known.new-5.result;
+        pending = known.new-6.result;
+      } in
+  let one = known.borrow-add_state.new in
+  let two = known.borrow-add_state-2.new in
+  let three = known.borrow-add_state-3.new in
+  let four = known.borrow-add_state-4.new in
+  let grows = grows-trans begun one four first.grows (grows-trans one two four second.grows (grows-trans two three four third.grows fourth.grows)) in
+  let states : dfa.states
+          ≡ [ record { waiting = []; before = types.dfa-CharBefore.TextStart; }, record { waiting = []; before = types.dfa-CharBefore.Newline; }
+            , record { waiting = []; before = types.dfa-CharBefore.Word; }, record { waiting = []; before = types.dfa-CharBefore.Other; } ] =
+    sym (ap (λ it. it.states) same)
+    ∙ rw (fourth.appends, third.appends, second.appends, first.appends, known.new.ensures.value, known.new-7.ensures.value, known.new-8.ensures.value, known.new-9.ensures.value, known.new-10.ensures.value) refl in
+  ( rw (sym same)
+      (fits-on known.args.program.now begun four grows
+        (starts-fit known.args.program.now begun known.loop-byte.signatures so_far.0 (rw bytes at so_far.1) known.new-4.ensures.value known.new-2.ensures.value))
+  , rw states (elim [
+      | types.dfa-CharBefore.TextStart ↦ refl
+      | types.dfa-CharBefore.Newline ↦ refl
+      | types.dfa-CharBefore.Word ↦ refl
+      | types.dfa-CharBefore.Other ↦ refl
+    ]) )
+
+member-is : {A : Type 0} (values : List A) (last : A) (index : ℕ) (value : A) → get_elem? (values ++ [ last ]) index ≡ Some value
+    → (get_elem? values index ≡ Some value) ⊎ (value ≡ last)
+member-is values last index value found =
+  let cases : (index < length values) ⊎ (index ≡ length values) ⊎ (length values < index) = omega in
+  elim cases [
+    | inl inside ↦ inl (sym (at_front values [ last ] index inside) ∙ found)
+    | inr (inl is) ↦ inr (grind only (ap (get_elem? (values ++ [ last ])) is, at_end values last, found))
+    | inr (inr beyond) ↦ absurd (grind (at_bound (values ++ [ last ]) index found, beyond, lengths))
+  ]
+
+pub search-successive_matches-loop-start-preserved {𝓁} : search-successive_matches-loop-start-preserved-goal {𝓁}
+search-successive_matches-loop-start-preserved known =
+  let so_far = known.loop-start.invariant in
+  let found = known.find.ensures in
+  let slots-after = known.borrow-deref_mut.new in
+  let after-is : known.deref_mut.result.new ≡ slots-after = known.deref_mut.ensures.after in
+  let real = rw after-is at (found.finds_real_matches refl known.if-not-find.is) in
+  let copied : known.clone.result ≡ slots-after = equal_clones _ _ known.clone.ensures.value in
+  let pushed = known.push.ensures.value in
+  ( grind only (so_far.0, found.keeps_length, known.deref_mut.ensures.before, after-is)
+  , λ ready. found.keeps_table (so_far.1 ready)
+  , λ index slots is.
+      elim (member-is known.loop-start.matches known.clone.result index slots (rw pushed at is)) [
+        | inl old ↦ so_far.2 index slots old
+        | inr new ↦ rw (new, copied) (real.0, real.1, real.2, real.3, omega, (λ none. absurd (grind only none)), real.6)
+      ]
+  , λ empty. absurd (grind (pushed, empty, lengths)) )
+
+pub search-successive_matches-returns-clause-misses_nothing {𝓁} : search-successive_matches-returns-clause-misses_nothing-goal {𝓁}
+search-successive_matches-returns-clause-misses_nothing known empty enough ready honest start end scans matches =
+  let so_far = known.loop-start.invariant in
+  let begun = so_far.3 empty in
+  elim known.after-loop-start.branch [
+    | inl way ↦
+        way.find.ensures.misses_nothing way.if-not-find.is (rw way.deref_mut.ensures.before so_far.0) (so_far.1 ready) honest start end
+          (rw begun.0 scans) (λ is. absurd (grind only (begun.1, is))) matches
+    | inr (inl way) ↦
+        let real = rw way.deref_mut.ensures.after at (way.find.ensures.finds_real_matches refl way.if-not-find.is) in
+        let start-is : real.0 ≡ way.element-value.value = grind only (real.2, way.element-value.is, way.deref-match_start.ensures.value) in
+        let end-is : real.1 ≡ way.element-value-2.value = grind only (real.3, way.element-value-2.is, way.deref-match_end.ensures.value) in
+        let forward = run-forward possibly known.args.compiled.now.main known.args.text.now real.0 real.6.0 real.1 real.6.1 in
+        elim way.after-if-match_end-start-2.branch [
+          | inl before ↦ omega (before.if-match_end-start.is, begun.0)
+          | inr at_start ↦ elim at_start.after-if-was_forbidden.branch [
+              | inl forbidden ↦
+                  grind only (rw begun.1 at way.eq-was_forbidden.ensures.value, forbidden.if-was_forbidden.is)
+              | inr whole ↦
+                  let both : way.element-value.value ≡ way.element-value-2.value =
+                    omega (start-is, end-is, forward, at_start.if-match_end-start-else-match_end-start.is, begun.0) in
+                  grind only (both, way.is_empty_match.is, whole.if-not-is_empty_match.is)
+            ]
+        ]
+    | inr (inr way) ↦ omega (way.loop-start-test.is, begun.0)
+  ]
+
+pub search-find-prove {𝓁} : search-find-prove-goal {𝓁}
+search-find-prove known enough ready honest begin end scans other matches =
+  let so_far = known.loop-dfa.invariant in
+  let program = known.args.compiled.now.main in
+  let text = known.args.text.now in
+  let last = known.after-match-dfa.last_start in
+  let start = known.after-match-dfa.start in
+  let from-start = so_far.3 enough ready honest begin end scans other matches in
+  let around : Scans text begin start × ((last ≡ 0xFFFFFFFFFFFFFFFF) ⊎ Scans text last start) =
+    elim known.after-match-dfa.branch [
+      | inl way ↦
+          let table : IsReady program way.in-Some.field-0 = rw way.in-Some.is at (so_far.2 ready) in
+          elim way.match-find.branch [
+            | inl candidate ↦
+                let found = way.find.ensures.candidate table candidate.in-Candidate.earliest_start candidate.in-Candidate.first_end
+                      (candidate.in-Some-find.is ∙ ap (λ it. Some it) candidate.in-Candidate.is) in
+                ( rw (way.start-is, candidate.start-is) (found.1 begin end from-start matches)
+                , elim candidate.if-not-exact.branch [
+                    | inl loose ↦ inr (rw (way.last_start-is, candidate.last_start-is, loose.last_start-is, way.start-is, candidate.start-is) found.0)
+                    | inr exact ↦ inl (way.last_start-is ∙ candidate.last_start-is ∙ exact.last_start-is)
+                  ] )
+            | inr gave-up ↦ (rw (way.start-is, gave-up.start-is) from-start, inl (way.last_start-is ∙ gave-up.last_start-is))
+          ]
+      | inr way ↦ (rw way.start-is from-start, inl way.last_start-is)
+    ] in
+  let past : last < begin =
+    let split : (begin ≤ last) ⊎ (last < begin) = omega in
+    elim split [
+      | inl within ↦ absurd
+          (known.search.ensures.misses_nothing known.if-search.is (rw so_far.0 enough) honest begin end
+            ( (scans-forward text begin start around.0, within, λ anchored. absurd (grind only anchored)), around.0
+            , (λ reach. absurd (grind only reach)), other )
+            matches)
+      | inr beyond ↦ beyond
+    ] in
+  let small : known.args.options.start < 2 ^ 64 = rw known.wide_words.address_space at known.ranges.options-start in
+  let small-text : length text < 2 ^ 64 = let twice = rw known.wide_words.address_space at known.ranges.text-length in omega twice in
+  let bounded : begin ≤ 0xFFFFFFFFFFFFFFFF = elim (scans-bounded text begin known.args.options.start scans) [
+        | inl same ↦ omega (same, small)
+        | inr inside ↦ omega (inside, small-text)
+      ] in
+  elim around.1 [
+    | inl unset ↦ absurd (omega (unset, past, bounded))
+    | inr to-last ↦ after-last text start last begin to-last around.0 past
+  ]
+
+pub search-find-returns-in-None-clause-misses_nothing {𝓁} : search-find-returns-in-None-clause-misses_nothing-goal {𝓁}
+search-find-returns-in-None-clause-misses_nothing known _ enough ready honest begin end scans other matches =
+  let past = known.prove enough ready honest begin end scans other matches in
+  grind only (past.1, known.char_at.ensures.decodes, known.in-None-char_at.is)
+
+pub search-find-loop-dfa-preserved {𝓁} : search-find-loop-dfa-preserved-goal {𝓁}
+search-find-loop-dfa-preserved known =
+  let so_far = known.loop-dfa.invariant in
+  let small : known.args.options.start < 2 ^ 64 = rw known.wide_words.address_space at known.ranges.options-start in
+  let reaches-last : known.args.options.start ≤ known.after-match-dfa.last_start = elim known.after-match-dfa.branch [
+    | inl way ↦ elim way.match-find.branch [
+        | inl candidate ↦ elim candidate.if-not-exact.branch [
+            | inl loose ↦
+                let after = way.find.ensures.after_start candidate.in-Candidate.earliest_start candidate.in-Candidate.first_end
+                      (candidate.in-Some-find.is ∙ ap (λ it. Some it) candidate.in-Candidate.is) in
+                omega (way.last_start-is, candidate.last_start-is, loose.last_start-is, after.1, so_far.1)
+            | inr exact ↦ omega (way.last_start-is, candidate.last_start-is, exact.last_start-is, small)
+          ]
+        | inr gave-up ↦ omega (way.last_start-is, gave-up.last_start-is, small)
+      ]
+    | inr way ↦ omega (way.last_start-is, small)
+  ] in
+  ( known.search.ensures.keeps_length ∙ known.loop-dfa.invariant.0
+  , omega (reaches-last, known.from.is)
+  , (λ ready. elim known.if-dfa_gave_up.branch [
+      | inl gone ↦ rw gone.dfa-is tt
+      | inr kept ↦ rw kept.dfa-is (elim known.after-match-dfa.branch [
+          | inl way ↦
+              let table : IsReady known.args.compiled.now.main way.in-Some.field-0 = rw way.in-Some.is at (so_far.2 ready) in
+              rw way.dfa-is (elim way.match-find.branch [
+                | inl found ↦ rw found.end-machine (way.find.ensures.keeps table)
+                | inr gave-up ↦ rw gave-up.end-machine (way.find.ensures.keeps table)
+              ])
+          | inr way ↦ rw way.dfa-is (so_far.2 ready)
+        ])
+    ])
+  , λ enough ready honest begin end scans other matches.
+      let past = known.prove enough ready honest begin end scans other matches in
+      let reads : past.0 ≡ known.in-Some-char_at.field-0 = grind only (past.1, known.char_at.ensures.decodes, known.in-Some-char_at.is) in
+      rw (known.from.is, sym reads) past.2 )

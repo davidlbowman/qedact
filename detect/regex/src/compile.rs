@@ -1,39 +1,10 @@
-use crate::ast::{Assertion, Node};
-use crate::class::Class;
+use matcher::{Assertion, CharacterClass, Compiled, Instruction, LookaroundProgram, Program};
+
+use crate::ast::Node;
+use crate::class;
 use crate::Error;
 
 const MAX_INSTRUCTIONS: usize = 1 << 20;
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Instruction {
-    Char(char),
-    Class(usize),
-    Split { preferred: usize, other: usize },
-    Jump(usize),
-    SaveSlot(usize),
-    Assertion(Assertion),
-    NeighbourInClass { ahead: bool, negated: bool, class: usize },
-    Lookaround { index: usize, negated: bool },
-    Match,
-}
-
-pub struct Program {
-    pub instructions: Vec<Instruction>,
-    pub classes: Vec<Class>,
-    pub first_bytes_of_nonempty_match: Option<Vec<bool>>,
-    pub anchored_at_text_start: bool,
-}
-
-pub struct LookaroundProgram {
-    pub program: Program,
-    pub ahead: bool,
-    pub nested_lookarounds: Vec<usize>,
-}
-
-pub struct Compiled {
-    pub main: Program,
-    pub lookarounds: Vec<LookaroundProgram>,
-}
 
 pub fn compile(node: &Node) -> Result<Compiled, Error> {
     let mut compiler = Compiler { lookarounds: Vec::new(), lookaround_instruction_count: 0 };
@@ -64,7 +35,7 @@ fn split(greedy: bool, repeat: usize, exit: usize) -> Instruction {
 
 struct Builder {
     instructions: Vec<Instruction>,
-    classes: Vec<Class>,
+    classes: Vec<CharacterClass>,
     records_captures: bool,
 }
 
@@ -82,7 +53,7 @@ impl Builder {
         self.instructions.len()
     }
 
-    fn class_index(&mut self, class: &Class) -> usize {
+    fn class_index(&mut self, class: &CharacterClass) -> usize {
         if let Some(index) = self.classes.iter().position(|known| known == class) {
             return index;
         }
@@ -149,7 +120,7 @@ impl Compiler {
             }
             Node::Lookaround { node: inner, ahead, negated } => {
                 let single_char_class = match inner.as_ref() {
-                    Node::Char(character) => Some(Class::of_char(*character, false)),
+                    Node::Char(character) => Some(class::of_char(*character, false)),
                     Node::Class(class) => Some(class.clone()),
                     _ => None,
                 };
@@ -249,7 +220,7 @@ impl Compiler {
     }
 }
 
-fn first_bytes_of_nonempty_match(instructions: &[Instruction], classes: &[Class]) -> Option<Vec<bool>> {
+fn first_bytes_of_nonempty_match(instructions: &[Instruction], classes: &[CharacterClass]) -> Option<Vec<bool>> {
     let mut first_bytes = [false; 256];
     let mut seen = vec![false; instructions.len()];
     let mut pending = vec![0usize];
@@ -264,7 +235,7 @@ fn first_bytes_of_nonempty_match(instructions: &[Instruction], classes: &[Class]
                 let lead_byte = character.encode_utf8(&mut utf8).as_bytes()[0];
                 first_bytes[lead_byte as usize] = true;
             }
-            Instruction::Class(class) => classes[class].mark_first_utf8_bytes(&mut first_bytes),
+            Instruction::Class(class) => class::mark_first_utf8_bytes(&classes[class], &mut first_bytes),
             Instruction::Split { preferred, other } => {
                 pending.push(preferred);
                 pending.push(other);

@@ -1,0 +1,198 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, length, not, refl, true, ℕ, ◌++◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌,
+    ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_set
+from Rattle.matcher.specs use
+    Adds, FramesRun, GoesOn, HasRoomFor, IsClosed, KeepsWaiting, Member, Progresses, Reached, Run, StartedRun, ThreadsRun, Waits,
+    goes_on, possibly, surely
+from Rattle.matcher.types use
+    pike-Frame as Frame, pike-Search as Search, pike-Threads as Threads, program-Instruction as Instruction, program-Program as Program
+use Rattle.matcher.types as types
+from Rattle.matcher.crate.proofs.ThreadSets use member-kept, member-last, member-split
+from native.List use elements, get_elem?, lengths, set
+from std.Path use ap, subst, sym, ◌∙◌
+
+abbrev pub Ahead : List Frame → Option ℕ → ℕ → Type 0
+Ahead pending ahead index = Waits pending index ⊎ (ahead ≡ Some index)
+
+mod _ (program : Program) (text : List ℕ) (at thread_start first : ℕ) (before : Threads) (waiting : List Frame) where
+
+  pub nothing-yet : Progresses program text at thread_start first before waiting before waiting (Some first)
+  nothing-yet = record {
+    grows = λ index found. found;
+    same_room = (refl, refl);
+    sound = λ search threads start frames.
+      (threads, frames, λ index is. subst (λ it. StartedRun search program text it at thread_start) (grind only is) start);
+    closes = λ closed room. (closed, inr (inl (inr refl)));
+  }
+
+  pub settled : (now : Threads) (pending : List Frame) (index : ℕ)
+      → Progresses program text at thread_start first before waiting now pending (Some index)
+      → (HasRoomFor (length program.instructions) now → Member index now.instructions.members ⊎ (length program.instructions ≤ index))
+      → Progresses program text at thread_start first before waiting now pending None
+  settled now pending index so_far has = record {
+    grows = so_far.grows;
+    same_room = so_far.same_room;
+    sound = λ search threads start frames.
+      let all = so_far.sound search threads start frames in (all.0, all.1, λ other is. absurd (grind only is));
+    closes = λ closed room.
+      let all = so_far.closes closed room in
+      let here = has (rw (so_far.same_room.0) room.0, rw (so_far.same_room.1) room.1) in
+      ( λ from next instruction member is goes. moved here next (all.0 from next instruction member is goes)
+      , moved here first all.1 );
+  }
+    where
+      moved : (Member index now.instructions.members ⊎ (length program.instructions ≤ index)) → (next : ℕ)
+          → Reached program now (Ahead pending (Some index)) next → Reached program now (Ahead pending None) next
+      moved here next (inl member) = inl member
+      moved here next (inr (inl (inl waits))) = inr (inl (inl waits))
+      moved (inl member) next (inr (inl (inr same))) =
+        inl (subst (λ it. Member it now.instructions.members) (grind only same) member)
+      moved (inr beyond) next (inr (inl (inr same))) =
+        inr (inr (subst (λ it. length program.instructions ≤ it) (grind only same) beyond))
+      moved here next (inr (inr beyond)) = inr (inr beyond)
+
+  pub stepped : (now after : Threads) (pending pending_after : List Frame) (index : ℕ) (instruction : Instruction)
+      (result : Option ℕ) → Progresses program text at thread_start first before waiting now pending (Some index)
+      → get_elem? program.instructions index ≡ Some instruction → Adds index thread_start now after
+      → KeepsWaiting pending pending_after
+      → ((next : ℕ) → (result ≡ Some next) ⊎ Waits pending_after next
+        → Waits pending next ⊎ GoesOn possibly program text instruction index at next)
+      → ((next : ℕ) → GoesOn surely program text instruction index at next → (result ≡ Some next) ⊎ Waits pending_after next)
+      → Progresses program text at thread_start first before waiting after pending_after result
+  stepped now after pending pending_after index instruction result so_far is adds keeps possible sure = record {
+    grows = λ other found. grown other (so_far.grows other found);
+    same_room = (adds.1 ∙ so_far.same_room.0, grind (adds.3, so_far.same_room.1, lengths));
+    sound = λ search threads start frames.
+      let all = so_far.sound search threads start frames in
+      let here = all.2 index refl in
+      let onward : (next : ℕ) → (result ≡ Some next) ⊎ Waits pending_after next → StartedRun search program text next at thread_start =
+        λ next goes. elim (possible next goes) [
+          | inl waits ↦ all.1 next waits
+          | inr allowed ↦ (here.0, goes_on index at next instruction here.1 is allowed)
+        ] in
+      ( λ other started member found. running search other started all.0 here member found
+      , λ other waits. onward other (inr waits)
+      , λ other ahead. onward other (inl ahead) );
+    closes = λ closed room.
+      let all = so_far.closes closed room in
+      ( λ from next other member at_from goes. closing all.0 from next other at_from goes (split from member)
+      , reach first all.1 );
+  }
+    where
+      grown : (other : ℕ) → Member other now.instructions.members → Member other after.instructions.members
+      grown other found = rw adds.0 (member-kept now.instructions.members [ index ] other found)
+      here-now : Member index after.instructions.members
+      here-now = rw adds.0 (member-last now.instructions.members index)
+      split : (other : ℕ) → Member other after.instructions.members → Member other now.instructions.members ⊎ (other ≡ index)
+      split other found = member-split now.instructions.members index other (rw (sym adds.0) found)
+      reach : (next : ℕ) → Reached program now (Ahead pending (Some index)) next → Reached program after (Ahead pending_after result) next
+      reach next (inl member) = inl (grown next member)
+      reach next (inr (inl (inl waits))) = inr (inl (inl (keeps next waits)))
+      reach next (inr (inl (inr same))) = inl (subst (λ it. Member it after.instructions.members) (grind only same) here-now)
+      reach next (inr (inr beyond)) = inr (inr beyond)
+      closing : IsClosed program text at now (Ahead pending (Some index)) → (from next : ℕ) (other : Instruction)
+          → get_elem? program.instructions from ≡ Some other → GoesOn surely program text other from at next
+          → Member from now.instructions.members ⊎ (from ≡ index) → Reached program after (Ahead pending_after result) next
+      closing closed from next other at_from goes (inl member) = reach next (closed from next other member at_from goes)
+      closing closed from next other at_from goes (inr same) =
+        let instructions : other ≡ instruction = grind only (at_from, is, same) in
+        let here : GoesOn surely program text instruction index at next =
+          subst (λ it. GoesOn surely program text instruction it at next) same
+            (subst (λ it. GoesOn surely program text it from at next) instructions goes) in
+        elim (sure next here) [ inl ahead ↦ inr (inl (inr ahead)) | inr waits ↦ inr (inl (inl waits)) ]
+      running : (search : Search) (other started : ℕ) → ThreadsRun search program text at now
+          → StartedRun search program text index at thread_start → Member other after.instructions.members
+          → get_elem? after.starts other ≡ Some started → StartedRun search program text other at started
+      running search other started threads here member found =
+        elim (at_set now.starts index other thread_start (rw (sym adds.3) found)) [
+          | inl same ↦ rw (same.0, same.1) here
+          | inr apart ↦ elim (split other member) [
+              | inl old ↦ threads other started old apart.1
+              | inr equal ↦ absurd (apart.0 equal)
+            ]
+        ]
+
+mod _ (program : Program) (text : List ℕ) (at thread_start start : ℕ) (before : Threads) where
+
+  pub waits-for-start : Progresses program text at thread_start start before [] before [ types.pike-Frame.Explore start ] None
+  waits-for-start = record {
+    grows = λ index found. found;
+    same_room = (refl, refl);
+    sound = λ search threads started frames.
+      ( threads
+      , λ index waits. subst (λ it. StartedRun search program text it at thread_start) (only index waits) started
+      , λ index is. absurd (grind only is) );
+    closes = λ closed room.
+      ( λ from next instruction member is goes. elim (closed from next instruction member is goes) [
+          | inl found ↦ inl found
+          | inr (inl (inl waits)) ↦ absurd (grind (at_bound [] waits.0 waits.1))
+          | inr (inl (inr same)) ↦ inr (inl (inl (subst (Waits [ types.pike-Frame.Explore start ]) (grind only same) (0, refl))))
+          | inr (inr beyond) ↦ inr (inr beyond)
+        ]
+      , inr (inl (inl (0, refl))) );
+  }
+    where
+      only : (index : ℕ) → Waits [ types.pike-Frame.Explore start ] index → start ≡ index
+      only index (zero, found) = grind only found
+      only index (suc position, found) = absurd (grind (at_bound [ types.pike-Frame.Explore start ] (suc position) found))
+
+  pub restored : (now : Threads) (pending : List Frame) (slot value : ℕ)
+      → Progresses program text at thread_start start before [] now (pending ++ [ types.pike-Frame.RestoreSlot slot value ]) None
+      → Progresses program text at thread_start start before [] now pending None
+  restored now pending slot value so_far = record {
+    grows = so_far.grows;
+    same_room = so_far.same_room;
+    sound = λ search threads started frames.
+      let all = so_far.sound search threads started frames in
+      (all.0, λ index waits. all.1 index (member-kept pending [ types.pike-Frame.RestoreSlot slot value ] _ waits), all.2);
+    closes = λ closed room.
+      let all = so_far.closes closed room in
+      (λ from next instruction member is goes. reach next (all.0 from next instruction member is goes), reach start all.1);
+  }
+    where
+      reach : (next : ℕ) → Reached program now (Ahead (pending ++ [ types.pike-Frame.RestoreSlot slot value ]) None) next
+          → Reached program now (Ahead pending None) next
+      reach next (inl member) = inl member
+      reach next (inr (inl (inl waits))) = elim (member-split pending (types.pike-Frame.RestoreSlot slot value) _ waits) [
+        | inl old ↦ inr (inl (inl old))
+        | inr same ↦ absurd (grind only same)
+      ]
+      reach next (inr (inl (inr ahead))) = inr (inl (inr ahead))
+      reach next (inr (inr beyond)) = inr (inr beyond)
+
+  pub explored : (now after : Threads) (pending pending_after : List Frame) (first : ℕ)
+      → Progresses program text at thread_start start before [] now (pending ++ [ types.pike-Frame.Explore first ]) None
+      → KeepsWaiting pending pending_after
+      → Progresses program text at thread_start first now pending after pending_after None
+      → Progresses program text at thread_start start before [] after pending_after None
+  explored now after pending pending_after first so_far keeps more = record {
+    grows = λ index found. more.grows index (so_far.grows index found);
+    same_room = (more.same_room.0 ∙ so_far.same_room.0, more.same_room.1 ∙ so_far.same_room.1);
+    sound = λ search threads started frames.
+      let all = so_far.sound search threads started frames in
+      more.sound search all.0 (all.1 first (member-last pending (types.pike-Frame.Explore first)))
+        (λ index waits. all.1 index (member-kept pending [ types.pike-Frame.Explore first ] _ waits));
+    closes = λ closed room.
+      let all = so_far.closes closed room in
+      let further = more.closes (λ from next instruction member is goes. split next (all.0 from next instruction member is goes))
+            (rw so_far.same_room.0 room.0, rw so_far.same_room.1 room.1) in
+      (further.0, reach further.1 (split start all.1));
+  }
+    where
+      split : (next : ℕ) → Reached program now (Ahead (pending ++ [ types.pike-Frame.Explore first ]) None) next
+          → Reached program now (Ahead pending (Some first)) next
+      split next (inl member) = inl member
+      split next (inr (inl (inl waits))) = elim (member-split pending (types.pike-Frame.Explore first) _ waits) [
+        | inl old ↦ inr (inl (inl old))
+        | inr same ↦ inr (inl (inr (grind only same)))
+      ]
+      split next (inr (inl (inr ahead))) = absurd (grind only ahead)
+      split next (inr (inr beyond)) = inr (inr beyond)
+      reach : Reached program after (Ahead pending_after None) first → Reached program now (Ahead pending (Some first)) start
+          → Reached program after (Ahead pending_after None) start
+      reach here (inl member) = inl (more.grows start member)
+      reach here (inr (inl (inl waits))) = inr (inl (inl (keeps start waits)))
+      reach here (inr (inl (inr same))) = subst (Reached program after (Ahead pending_after None)) (grind only same) here
+      reach here (inr (inr beyond)) = inr (inr beyond)

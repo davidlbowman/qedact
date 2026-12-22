@@ -4,6 +4,7 @@ mod context;
 mod custom;
 mod generic;
 mod iban;
+mod ip_address;
 mod keyed;
 mod phone;
 mod public_suffixes;
@@ -12,7 +13,6 @@ mod text_facts;
 mod timestamps;
 mod us;
 mod usernames;
-mod validate;
 
 pub use context::stop_words;
 pub use keyed::{keyed_values, KeyedValue, Separator};

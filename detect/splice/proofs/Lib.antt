@@ -4,13 +4,14 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 from RattleGenerated.Prelude use length, refl, true, ◌≡◌
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.splice.crate.needs use
-    merge-returns-clause-covers-goal, redact-returns-then-fits-clause-hides_every_detected_byte-goal,
+    merge-returns-clause-covers-goal, merge-returns-clause-disjoint-goal, merge-returns-clause-spans_a_source-goal,
+    redact-returns-then-fits-clause-hides_every_covered_byte-goal, redact-returns-then-fits-clause-hides_every_detected_byte-goal,
     splice-returns-clause-hides_every_byte_it_replaces-goal
-from Rattle.splice.crate.proofs.Hiding use splice-agrees-outside-pieces, undetected-when-outside
-from Rattle.splice.crate.proofs.Merge use merge-covers
+from Rattle.splice.crate.proofs.Hiding use splice-agrees-outside-pieces, undetected-when-outside, undetected-when-outside-covers
+from Rattle.splice.crate.proofs.Merge use merge-covers, merge-disjoint, merge-source
 from Rattle.splice.specs use merge
 use Rattle.splice.specs as specs
-from std.Path use ◌∙◌
+from std.Path use sym, ◌∙◌
 from native.List use elements, lengths
 from std.List use append-nil, append_assoc
 
@@ -37,3 +38,21 @@ redact-returns-then-fits-clause-hides_every_detected_byte known detections sorte
   let hidden = known.splice.ensures.hides_every_byte_it_replaces other same_length
       (λ position clear. agree position (undetected-when-outside position detections pieces sorted same clear (specs.detected position detections) refl)) in
   grind (hidden, fitting)
+
+pub redact-returns-then-fits-clause-hides_every_covered_byte {𝓁} : redact-returns-then-fits-clause-hides_every_covered_byte-goal {𝓁}
+redact-returns-then-fits-clause-hides_every_covered_byte known detections covers other same_length agree =
+  let pieces = known.args.pieces.now in
+  let fitting : specs.fits 0 (length other) pieces ≡ true = grind (known.if-fits.is, known.fits.ensures.value, known.len.ensures.value, same_length) in
+  let hidden = known.splice.ensures.hides_every_byte_it_replaces other same_length
+      (λ position clear. agree position (undetected-when-outside-covers position detections pieces covers clear (specs.detected position detections) refl)) in
+  grind (hidden, fitting)
+
+pub merge-returns-clause-spans_a_source {𝓁} : merge-returns-clause-spans_a_source-goal {𝓁}
+merge-returns-clause-spans_a_source known index start end listed =
+  let same : known.borrow-push-2.new ≡ merge known.args.spans.now = grind_qf in
+  merge-source known.args.spans.now index start end (rw (sym same) listed)
+
+pub merge-returns-clause-disjoint {𝓁} : merge-returns-clause-disjoint-goal {𝓁}
+merge-returns-clause-disjoint known text_length sorted inside =
+  let same : known.borrow-push-2.new ≡ merge known.args.spans.now = grind_qf in
+  rw same (merge-disjoint text_length known.args.spans.now sorted inside)

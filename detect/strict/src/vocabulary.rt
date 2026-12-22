@@ -1,0 +1,57 @@
+
+
+#[derive(Drop)]
+pub struct Vocabulary {
+    pub exact_words: Vec<Vec<u8>>,
+    pub any_case_words: Vec<Vec<u8>>,
+    pub units: Vec<Vec<u8>>,
+}
+
+fn sorted_words(words: &[&str]) -> Vec<Vec<u8>> {
+    let mut sorted = Vec::with_capacity(words.len());
+    for word in words {
+        sorted.push(word.as_bytes().to_vec());
+    }
+    sorted.sort();
+    sorted
+}
+
+impl Vocabulary {
+    pub fn new(exact_words: &[&str], lowercase_any_case_words: &[&str], lowercase_units: &[&str]) -> Vocabulary {
+        Vocabulary {
+            exact_words: sorted_words(exact_words),
+            any_case_words: sorted_words(lowercase_any_case_words),
+            units: sorted_words(lowercase_units),
+        }
+    }
+}
+
+pub(crate) fn holds(sorted_words: &[Vec<u8>], word: &[u8]) -> bool
+    ensures { result ≡ true → specs.Listed word.now sorted_words.now }
+{
+    let mut low = 0;
+    let mut high = sorted_words.len();
+    while low < high {
+        let middle = low + (high - low) / 2;
+        let candidate = sorted_words[middle].as_slice();
+        if candidate == word {
+            return true;
+        }
+        if candidate < word {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    false
+}
+
+pub(crate) fn in_lowercase(word: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.in_lowercase word.now }
+{
+    let mut lowercase = Vec::with_capacity(word.len());
+    for byte in word {
+        lowercase.push(byte.to_ascii_lowercase());
+    }
+    lowercase
+}

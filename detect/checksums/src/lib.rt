@@ -1,0 +1,146 @@
+#![targets("x86_64-linux")]
+#![total]
+
+mod assigned;
+mod base58;
+mod bech32;
+
+pub use assigned::{is_invalid_mac_address, is_invalid_ssn, is_invalid_uuid};
+pub use base58::decode_base58;
+pub use bech32::is_valid_bech32;
+
+const IBAN_MODULUS: u32 = 97;
+const DEA_REGISTRANT_LETTERS: usize = 2;
+
+fn without_separators(text: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.without_separators text.now }
+{
+    let mut kept = Vec::with_capacity(text.len());
+    for &byte in text {
+        if byte != b'-' && byte != b' ' {
+            kept.push(byte);
+        }
+    }
+    kept
+}
+
+pub fn passes_luhn(text: &[u8]) -> bool
+    ensures { result ≡ specs.passes_luhn text.now }
+{
+    let digits = without_separators(text);
+    let mut digits_after = digits.len();
+    let mut sum: u32 = 0;
+    for &byte in digits.as_slice() {
+        digits_after -= 1;
+        if !byte.is_ascii_digit() {
+            return false;
+        }
+        let digit = (byte - b'0') as u32;
+        let term = if digits_after % 2 == 1 { 2 * digit / 10 + 2 * digit % 10 } else { digit };
+        sum = (sum + term) % 10;
+    }
+    sum == 0
+}
+
+pub fn is_valid_dea_number(text: &[u8]) -> bool
+    ensures { result ≡ specs.is_valid_dea_number text.now }
+{
+    let number = without_separators(text);
+    if number.len() < DEA_REGISTRANT_LETTERS {
+        return false;
+    }
+    let digits = &number[DEA_REGISTRANT_LETTERS..];
+    let mut digits_after = digits.len();
+    let mut sum: u32 = 0;
+    let mut check_digit: u32 = 10;
+    for &byte in digits {
+        digits_after -= 1;
+        if !byte.is_ascii_digit() {
+            return false;
+        }
+        let digit = (byte - b'0') as u32;
+        if digits_after == 0 {
+            check_digit = digit;
+        } else {
+            sum = (sum + if digits_after % 2 == 1 { 2 * digit } else { digit }) % 10;
+        }
+    }
+    sum == check_digit
+}
+
+fn iban_remainder(before: u32, text: &[u8]) -> u32
+    requires { before < 97 }
+    ensures { result ≡ specs.iban_number before text.now % 97 }
+{
+    let mut remainder = before;
+    for &byte in text {
+        remainder = if byte.is_ascii_digit() {
+            (remainder * 10 + (byte - b'0') as u32) % IBAN_MODULUS
+        } else {
+            (remainder * 100 + byte.to_ascii_uppercase().saturating_sub(55) as u32) % IBAN_MODULUS
+        };
+    }
+    remainder
+}
+
+fn is_ascii_alphanumeric(text: &[u8]) -> bool
+    ensures { result ≡ specs.all_alphanumeric text.now }
+{
+    for byte in text {
+        if !byte.is_ascii_alphanumeric() {
+            return false;
+        }
+    }
+    true
+}
+
+pub fn iban_check_digits_match(iban: &[u8]) -> bool
+    ensures { result ≡ specs.iban_check_digits_match iban.now }
+{
+    if iban.len() < 4 || !is_ascii_alphanumeric(iban) || !iban[2].is_ascii_digit() || !iban[3].is_ascii_digit() {
+        return false;
+    }
+    let account = iban_remainder(0, &iban[4..]);
+    let country = iban_remainder(account, &iban[..2]);
+    let check_digits = (iban[2] - b'0') as u32 * 10 + (iban[3] - b'0') as u32;
+    check_digits == IBAN_MODULUS + 1 - (country * 100) % IBAN_MODULUS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[partial]
+    fn published_examples_pass_and_corrupted_ones_fail() {
+        assert!(passes_luhn(b"4111 1111 1111 1111") && passes_luhn(b"5500-0000-0000-0004") && !passes_luhn(b"4111 1111 1111 1112"));
+        assert!(is_valid_dea_number(b"AB1234563") && !is_valid_dea_number(b"AB1234564") && !is_valid_dea_number(b"A"));
+        assert!(iban_check_digits_match(b"GB82WEST12345698765432") && iban_check_digits_match(b"de89370400440532013000"));
+        assert!(!iban_check_digits_match(b"GB82WEST12345698765433") && !iban_check_digits_match(b"GB8"));
+        assert!(!iban_check_digits_match("\u{212A}E89370400440532013000".as_bytes()));
+        assert!(is_valid_bech32(b"bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq") && !is_valid_bech32(b"bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdr"));
+    }
+
+    #[test]
+    #[partial]
+    fn base58_keeps_leading_zeros_and_the_number() {
+        assert!(decode_base58(b"112") == Some(vec![0, 0, 1]));
+        assert!(decode_base58(b"5Q") == Some(vec![255]));
+        assert!(decode_base58(b"5R") == Some(vec![1, 0]));
+        assert!(decode_base58(b"10Oz") == None);
+    }
+
+    #[test]
+    #[partial]
+    fn unassigned_numbers_are_refused() {
+        assert!(!is_invalid_ssn(b"536-90-4399") && !is_invalid_mac_address(b"00:1A:2B:3C:4D:5E"));
+        for invalid in ["536-90.4399", "000-12-3456", "666-12-3456", "536-00-4399", "536-90-0000", "111-11-1111", "123-45-6789", ""] {
+            assert!(is_invalid_ssn(invalid.as_bytes()));
+        }
+        assert!(!is_invalid_uuid(b"123e4567-e89b-42d3-a456-426614174000") && is_invalid_uuid(b"00000000-0000-0000-0000-000000000000"));
+        assert!(is_invalid_uuid(b"123e4567-e89b-02d3-a456-426614174000") && is_invalid_uuid(b"123e4567-e89b-42d3-c456-426614174000"));
+        for invalid in ["ff:ff:ff:FF:ff:ff", "00-00-00-00-00-00", "00:1A:2B:3C:4D", "00:1A:2B:3C:4D:5G"] {
+            assert!(is_invalid_mac_address(invalid.as_bytes()));
+        }
+    }
+}

@@ -1,0 +1,77 @@
+ghost { from native.List use get_elem? };
+
+use crate::class::CharacterClass;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Assertion {
+    TextStart,
+    TextEnd,
+    LineStart,
+    LineEnd,
+    TextEndOrFinalNewline,
+    WordBoundary,
+    NotWordBoundary,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Instruction {
+    Char(char),
+    Class(usize),
+    Split { preferred: usize, other: usize },
+    Jump(usize),
+    SaveSlot(usize),
+    Assertion(Assertion),
+    NeighbourInClass { ahead: bool, negated: bool, class: usize },
+    Lookaround { index: usize, negated: bool },
+    Match,
+}
+
+#[derive(Drop)]
+pub struct Program {
+    pub instructions: Vec<Instruction>,
+    pub classes: Vec<CharacterClass>,
+    pub first_bytes_of_nonempty_match: Option<Vec<bool>>,
+    pub anchored_at_text_start: bool,
+}
+
+#[derive(Drop)]
+pub struct LookaroundProgram {
+    pub program: Program,
+    pub ahead: bool,
+    pub nested_lookarounds: Vec<usize>,
+}
+
+#[derive(Drop)]
+pub struct Compiled {
+    pub main: Program,
+    pub lookarounds: Vec<LookaroundProgram>,
+}
+
+impl Program {
+    #[inline]
+    pub(crate) fn instruction(&self, index: usize) -> Option<Instruction>
+        ensures { result ≡ get_elem? self.now.instructions index }
+    {
+        if index < self.instructions.len() { Some(self.instructions[index]) } else { None }
+    }
+
+    #[inline]
+    pub(crate) fn class_matches(&self, class: usize, character: char) -> bool
+        ensures { specs.IndexedClassSays self.now class character result }
+    {
+        class < self.classes.len() && self.classes[class].matches(character)
+    }
+
+    #[inline]
+    pub(crate) fn consumes(&self, instruction: Instruction, character: char) -> bool
+        ensures possible { result ≡ true → specs.Reads specs.possibly self.now instruction character }
+        ensures sure { specs.Reads specs.surely self.now instruction character → result ≡ true }
+    {
+        match instruction {
+            Instruction::Char(expected) => return character == expected,
+            Instruction::Class(class) => return self.class_matches(class, character),
+            _ => {}
+        }
+        false
+    }
+}

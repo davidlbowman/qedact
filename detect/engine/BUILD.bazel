@@ -4,10 +4,11 @@ rattle_library(
     name = "engine",
     visibility = ["//visibility:public"],
     deps = [
+        "//detect/hits",
         "//detect/ner",
         "//detect/patterns",
         "//detect/regex",
-        "//detect/splice",
+        "//detect/strict",
         "//libs/json",
         "//libs/toml",
         "@rattle//library/std",

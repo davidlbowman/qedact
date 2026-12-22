@@ -1,0 +1,469 @@
+ghost { from native.List use get_elem? };
+
+use crate::lookarounds::Lookarounds;
+use crate::program::{Compiled, Instruction, Program};
+use crate::text::{assertion_holds, char_at, neighbour_in_class};
+use crate::thread_set::ThreadSet;
+
+pub const UNSET: usize = 0xFFFF_FFFF_FFFF_FFFF;
+
+#[derive(Drop)]
+pub struct Cache {
+    current: Threads,
+    next: Threads,
+    pending: Vec<Frame>,
+    followed_slots: Vec<usize>,
+    lookarounds: Lookarounds,
+}
+
+impl Cache {
+    pub fn new() -> Cache {
+        Cache {
+            current: Threads::new(),
+            next: Threads::new(),
+            pending: Vec::new(),
+            followed_slots: Vec::new(),
+            lookarounds: Lookarounds::new(),
+        }
+    }
+}
+
+#[derive(Drop)]
+struct Threads {
+    instructions: ThreadSet,
+    starts: Vec<usize>,
+    slots: Vec<usize>,
+}
+
+fn unset(count: usize) -> Vec<usize>
+    ensures { length result ≡ count }
+{
+    let mut slots = Vec::with_capacity(count);
+    while slots.len() < count {
+        slots.push(UNSET);
+    }
+    slots
+}
+
+impl Threads {
+    fn new() -> Threads {
+        Threads { instructions: ThreadSet::new(), starts: Vec::new(), slots: Vec::new() }
+    }
+
+    fn clear(&mut self, instruction_count: usize, slot_count: usize)
+        ensures { (self.new.instructions.members ≡ []) × specs.HasRoomFor instruction_count self.new }
+    {
+        self.instructions.clear_with_capacity(instruction_count);
+        if self.starts.len() < instruction_count {
+            self.starts = unset(instruction_count);
+        }
+        let slots_needed = instruction_count.saturating_mul(slot_count);
+        if self.slots.len() < slots_needed {
+            self.slots = unset(slots_needed);
+        }
+    }
+
+    #[inline]
+    fn load_slots(&self, instruction: usize, target: &mut [usize])
+        ensures { length target.new ≡ length target.old }
+    {
+        let first = instruction.saturating_mul(target.len());
+        if first <= self.slots.len() && target.len() <= self.slots.len() - first {
+            let count = target.len();
+            target.copy_from_slice(&self.slots[first..first + count]);
+        }
+    }
+
+    #[inline]
+    fn store_slots(&mut self, instruction: usize, source: &[usize])
+        ensures { (self.new.instructions ≡ self.old.instructions) × (self.new.starts ≡ self.old.starts) }
+    {
+        let first = instruction.saturating_mul(source.len());
+        if first <= self.slots.len() && source.len() <= self.slots.len() - first {
+            self.slots[first..first + source.len()].copy_from_slice(source);
+        }
+    }
+
+    #[inline]
+    fn insert(&mut self, instruction: usize, thread_start: usize) -> bool
+        ensures refuses {
+            result ≡ false →
+              (self.new ≡ self.old)
+              × (instruction < length self.old.instructions.marks → specs.Member instruction self.old.instructions.members)
+        }
+        ensures adds { result ≡ true → specs.Adds instruction thread_start self.old self.new }
+    {
+        if !self.instructions.insert(instruction) {
+            return false;
+        }
+        if instruction < self.starts.len() {
+            self.starts[instruction] = thread_start;
+        }
+        true
+    }
+
+    #[inline]
+    fn start_of(&self, instruction: usize) -> usize
+        ensures { instruction < length self.now.starts → get_elem? self.now.starts instruction ≡ Some result }
+    {
+        if instruction < self.starts.len() { self.starts[instruction] } else { UNSET }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Frame {
+    Explore(usize),
+    RestoreSlot { slot: usize, value: usize },
+}
+
+#[derive(Clone, Copy)]
+pub struct Search {
+    pub start: usize,
+    pub anchored: bool,
+    pub must_reach_text_end: bool,
+    pub forbid_empty_match_at: Option<usize>,
+    pub any_match_will_do: bool,
+    pub text_is_new_to_cache: bool,
+    pub last_start: usize,
+}
+
+impl Search {
+    pub fn whole_text(any_match_will_do: bool) -> Search {
+        Search {
+            start: 0,
+            anchored: true,
+            must_reach_text_end: true,
+            forbid_empty_match_at: None,
+            any_match_will_do,
+            text_is_new_to_cache: true,
+            last_start: UNSET,
+        }
+    }
+
+    pub fn prefix() -> Search {
+        Search {
+            start: 0,
+            anchored: true,
+            must_reach_text_end: false,
+            forbid_empty_match_at: None,
+            any_match_will_do: false,
+            text_is_new_to_cache: true,
+            last_start: UNSET,
+        }
+    }
+}
+
+#[inline]
+fn next_possible_start(first_bytes: &[bool], text: &[u8], start: usize) -> Option<usize>
+    ensures skips {
+        (possible : ℕ) → specs.Scans text.now possible start → specs.MayStartWith first_bytes.now text.now possible →
+          (at : ℕ) × (result ≡ Some at) × specs.Scans text.now possible at
+    }
+    ensures after { (at : ℕ) → result ≡ Some at → start ≤ at }
+{
+    let mut at = start;
+    while at < text.len() {
+        let byte = text[at];
+        if (byte as usize) < first_bytes.len() && first_bytes[byte as usize] {
+            return Some(at);
+        }
+        if byte < 0x80 {
+            at += 1;
+        } else {
+            let (_, size) = char_at(text, at)?;
+            at += size;
+        }
+    }
+    None
+}
+
+pub fn search(compiled: &Compiled, text: &[u8], search: Search, cache: &mut Cache, found: &mut [usize]) -> bool
+    ensures keeps_length { length found.new ≡ length found.old }
+    ensures finds_real_matches { result ≡ true → specs.Found search compiled.now.main text.now found.new }
+    ensures misses_nothing {
+        result ≡ false → 2 ≤ length found.old → specs.IsHonest compiled.now.main text.now →
+          (start end : ℕ) → specs.IsWanted search text.now start end →
+          specs.Matches specs.surely compiled.now.main text.now start end → ⊥
+    }
+{
+    let program = &compiled.main;
+    let slot_count = found.len();
+    let instruction_count = program.instructions.len();
+    if slot_count < 2 {
+        return false;
+    }
+    if search.text_is_new_to_cache {
+        cache.lookarounds.forget(compiled.lookarounds.len());
+    }
+    cache.current.clear(instruction_count, slot_count);
+    cache.next.clear(instruction_count, slot_count);
+    cache.pending.clear();
+    if cache.followed_slots.len() != slot_count {
+        cache.followed_slots = unset(slot_count);
+    }
+    let mut matched = false;
+    let mut at = search.start;
+    'scan: loop {
+        let Some(started_at) = start_thread(compiled, text, search, cache, matched, at) else { break };
+        at = started_at;
+        if cache.current.instructions.is_empty() {
+            break;
+        }
+        let step = char_at(text, at);
+        if advance(compiled, text, search, cache, step, at, found) {
+            matched = true;
+            if search.any_match_will_do {
+                return true;
+            }
+        }
+        let Some((_, size)) = step else { break };
+        std::mem::swap(&mut cache.current, &mut cache.next);
+        at += size;
+    }
+    matched
+}
+
+#[inline]
+fn start_thread(compiled: &Compiled, text: &[u8], search: Search, cache: &mut Cache, matched: bool, at: usize) -> Option<usize>
+    requires { cache.old.pending ≡ [] × specs.HasRoomFor (length compiled.now.main.instructions) cache.old.current }
+    ensures keeps { cache.new.pending ≡ [] × specs.HasRoomFor (length compiled.now.main.instructions) cache.new.current }
+    ensures leaves_next { cache.new.next ≡ cache.old.next }
+    ensures moves_on { (started_at : ℕ) → result ≡ Some started_at → at ≤ started_at }
+    ensures sound {
+        search.start ≤ at → specs.ThreadsRun search compiled.now.main text.now at cache.old.current →
+          (started_at : ℕ) → result ≡ Some started_at →
+          specs.ThreadsRun search compiled.now.main text.now started_at cache.new.current
+    }
+    ensures hopeful {
+        matched ≡ false → search.start ≤ at → specs.Hopes search compiled.now.main text.now at cache.old.current →
+          specs.StartedHopes search compiled.now.main text.now result cache.new.current
+    }
+{
+    if matched {
+        return Some(at);
+    }
+    let program = &compiled.main;
+    let anchored = search.anchored || program.anchored_at_text_start;
+    if at > search.last_start || anchored && at != search.start {
+        return Some(at);
+    }
+    if anchored || !cache.current.instructions.is_empty() {
+        begin_at(compiled, text, cache, at);
+        return Some(at);
+    }
+    let Some(first_bytes) = &program.first_bytes_of_nonempty_match else {
+        begin_at(compiled, text, cache, at);
+        return Some(at);
+    };
+    let started_at = next_possible_start(first_bytes, text, at)?;
+    if started_at > search.last_start {
+        return None;
+    }
+    begin_at(compiled, text, cache, started_at);
+    Some(started_at)
+}
+
+#[inline]
+fn begin_at(compiled: &Compiled, text: &[u8], cache: &mut Cache, at: usize)
+    requires { cache.old.pending ≡ [] }
+    ensures { cache.new.pending ≡ [] × (cache.new.next ≡ cache.old.next) }
+    ensures progresses { specs.Progresses compiled.now.main text.now at at 0 cache.old.current [] cache.new.current [] None }
+{
+    cache.followed_slots.fill(UNSET);
+    add_thread(
+        compiled,
+        text,
+        &mut cache.current,
+        &mut cache.pending,
+        &mut cache.followed_slots,
+        &mut cache.lookarounds,
+        0,
+        at,
+        at,
+    );
+}
+
+#[inline]
+fn advance(
+    compiled: &Compiled,
+    text: &[u8],
+    search: Search,
+    cache: &mut Cache,
+    step: Option<(char, usize)>,
+    at: usize,
+    found: &mut [usize],
+) -> bool
+    requires roomy { 2 ≤ length found.old × cache.old.pending ≡ [] × specs.HasRoomFor (length compiled.now.main.instructions) cache.old.current }
+    requires reads { step ≡ specs.character_at text.now at }
+    requires bounded { (character size : ℕ) → step ≡ Some (character, size) → at + size ≤ length text.now }
+    ensures keeps_length { length found.new ≡ length found.old }
+    ensures keeps { cache.new.pending ≡ [] × specs.HasRoomFor (length compiled.now.main.instructions) cache.new.next }
+    ensures leaves_current { cache.new.current ≡ cache.old.current }
+    ensures leaves_found { result ≡ false → found.new ≡ found.old }
+    ensures real {
+        result ≡ true → specs.ThreadsRun search compiled.now.main text.now at cache.old.current →
+          specs.Found search compiled.now.main text.now found.new
+    }
+    ensures sound {
+        specs.ThreadsRun search compiled.now.main text.now at cache.old.current →
+          specs.NextRuns search compiled.now.main text.now at step cache.new.next
+    }
+    ensures complete {
+        result ≡ false → specs.NextIsClosed compiled.now.main text.now at step cache.new.next
+          × specs.HasTaken search compiled.now.main text.now at step cache.old.current.instructions.members
+              (length cache.old.current.instructions.members) cache.new.next
+    }
+{
+    let program = &compiled.main;
+    cache.next.clear(program.instructions.len(), found.len());
+    for position in 0..cache.current.instructions.len() {
+        let Some(index) = cache.current.instructions.get(position) else { continue };
+        let Some(instruction) = program.instruction(index) else { continue };
+        if instruction == Instruction::Match {
+            let start = cache.current.start_of(index);
+            if search.must_reach_text_end && at != text.len() || start == at && search.forbid_empty_match_at == Some(at) {
+                continue;
+            }
+            cache.current.load_slots(index, found);
+            found[0] = start;
+            found[1] = at;
+            return true;
+        }
+        let Some((character, size)) = step else { continue };
+        if !program.consumes(instruction, character) {
+            continue;
+        }
+        cache.current.load_slots(index, &mut cache.followed_slots);
+        add_thread(
+            compiled,
+            text,
+            &mut cache.next,
+            &mut cache.pending,
+            &mut cache.followed_slots,
+            &mut cache.lookarounds,
+            index + 1,
+            cache.current.start_of(index),
+            at + size,
+        );
+    }
+    false
+}
+
+fn add_thread(
+    compiled: &Compiled,
+    text: &[u8],
+    threads: &mut Threads,
+    pending: &mut Vec<Frame>,
+    slots: &mut [usize],
+    lookarounds: &mut Lookarounds,
+    start: usize,
+    thread_start: usize,
+    at: usize,
+)
+    requires { pending.old ≡ [] }
+    ensures progresses {
+        specs.Progresses compiled.now.main text.now at thread_start start threads.old [] threads.new [] None
+    }
+    ensures leaves_nothing { pending.new ≡ [] }
+{
+    pending.push(Frame::Explore(start));
+    while let Some(frame) = pending.pop() {
+        match frame {
+            Frame::RestoreSlot { slot, value } => {
+                if slot < slots.len() {
+                    slots[slot] = value;
+                }
+            }
+            Frame::Explore(first) => follow(compiled, text, threads, pending, slots, lookarounds, first, thread_start, at),
+        }
+    }
+}
+
+#[inline]
+fn follow(
+    compiled: &Compiled,
+    text: &[u8],
+    threads: &mut Threads,
+    pending: &mut Vec<Frame>,
+    slots: &mut [usize],
+    lookarounds: &mut Lookarounds,
+    first: usize,
+    thread_start: usize,
+    at: usize,
+)
+    ensures shrinks { specs.work threads.new.instructions pending.new ≤ specs.work threads.old.instructions pending.old }
+    ensures progresses {
+        specs.Progresses compiled.now.main text.now at thread_start first threads.old pending.old threads.new pending.new None
+    }
+    ensures keeps_waiting { specs.KeepsWaiting pending.old pending.new }
+{
+    let program = &compiled.main;
+    let mut index = first;
+    loop {
+        let Some(instruction) = program.instruction(index) else { return };
+        if !threads.insert(index, thread_start) {
+            return;
+        }
+        let Some(next) = go_on(compiled, text, pending, slots, lookarounds, instruction, index, at) else {
+            threads.store_slots(index, slots);
+            return;
+        };
+        index = next;
+    }
+}
+
+#[inline]
+fn go_on(
+    compiled: &Compiled,
+    text: &[u8],
+    pending: &mut Vec<Frame>,
+    slots: &mut [usize],
+    lookarounds: &mut Lookarounds,
+    instruction: Instruction,
+    index: usize,
+    at: usize,
+) -> Option<usize>
+    requires { index < length compiled.now.main.instructions }
+    ensures pushes_at_most_one { length pending.new ≤ length pending.old + 1 }
+    ensures keeps_waiting { specs.KeepsWaiting pending.old pending.new }
+    ensures only_where_possible {
+        (next : ℕ) → result ≡ Some next ⊎ specs.Waits pending.new next →
+          specs.Waits pending.old next ⊎ specs.GoesOn specs.possibly compiled.now.main text.now instruction index at next
+    }
+    ensures wherever_sure {
+        (next : ℕ) → specs.GoesOn specs.surely compiled.now.main text.now instruction index at next →
+          result ≡ Some next ⊎ specs.Waits pending.new next
+    }
+{
+    match instruction {
+        Instruction::Jump(target) => return Some(target),
+        Instruction::Split { preferred, other } => {
+            pending.push(Frame::Explore(other));
+            return Some(preferred);
+        }
+        Instruction::SaveSlot(slot) => {
+            if slot < slots.len() {
+                pending.push(Frame::RestoreSlot { slot, value: slots[slot] });
+                slots[slot] = at;
+            }
+            return Some(index + 1);
+        }
+        Instruction::Assertion(assertion) => {
+            if assertion_holds(assertion, text, at) {
+                return Some(index + 1);
+            }
+        }
+        Instruction::NeighbourInClass { ahead, negated, class } => {
+            if neighbour_in_class(&compiled.main, class, ahead, text, at) != negated {
+                return Some(index + 1);
+            }
+        }
+        Instruction::Lookaround { index: lookaround, negated } => {
+            if lookarounds.holds(compiled, text, lookaround, at) != negated {
+                return Some(index + 1);
+            }
+        }
+        Instruction::Char(_) | Instruction::Class(_) | Instruction::Match => {}
+    }
+    None
+}

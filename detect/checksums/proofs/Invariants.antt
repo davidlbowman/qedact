@@ -1,0 +1,152 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use drop, length, not, take, ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌^◌, ◌||◌, ◌++◌, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌
+from Rattle.checksums.crate.given use
+    assigned-digits_of-given, assigned-has_byte-given, assigned-has_only-given, assigned-is_invalid_mac_address-given,
+    assigned-starts_with_at-given, base58-decode_base58-given, base58-leading_ones-given, base58-times_58_plus-given, bech32-are_symbols-given,
+    bech32-is_printable_in_one_case-given, bech32-last_separator-given, bech32-position_in-given,
+    bech32-with_prefix_high_bits-given, bech32-with_prefix_low_bits-given, bech32-with_symbols-given, iban_remainder-given, is_ascii_alphanumeric-given, is_valid_dea_number-given, passes_luhn-given,
+    without_separators-given
+from Rattle.checksums.specs use
+    all_alphanumeric, all_digits, check_digit_or, dea_sum, iban_number, luhn_sum
+from native.List use replicate
+from std.List use reverse
+use Rattle.checksums.specs as specs
+
+abbrev pub without_separators {𝓁} : without_separators-given {𝓁, _}
+without_separators = record {
+  loop-byte = λ now. now.kept ++ specs.without_separators now.byte-iterator ≡ specs.without_separators now.text.now;
+}
+
+abbrev pub passes_luhn {𝓁} : passes_luhn-given {𝓁, _}
+passes_luhn = record {
+  loop-byte = λ now.
+    (now.digits_after ≡ length now.byte-iterator) × (now.sum < 10)
+    × ((now.sum + luhn_sum now.byte-iterator) % 10 ≡ luhn_sum now.digits % 10)
+    × (all_digits now.byte-iterator ≡ all_digits now.digits);
+}
+
+abbrev pub is_valid_dea_number {𝓁} : is_valid_dea_number-given {𝓁, _}
+is_valid_dea_number = record {
+  loop-byte = λ now.
+    (now.digits_after ≡ length now.byte-iterator) × (now.sum < 10)
+    × ((now.sum + dea_sum now.byte-iterator) % 10 ≡ dea_sum now.digits.now % 10)
+    × (check_digit_or now.check_digit now.byte-iterator ≡ check_digit_or 10 now.digits.now)
+    × (all_digits now.byte-iterator ≡ all_digits now.digits.now);
+}
+
+abbrev pub iban_remainder {𝓁} : iban_remainder-given {𝓁, _}
+iban_remainder = record {
+  loop-byte = λ now.
+    (now.remainder < 97) × (iban_number now.remainder now.byte-iterator % 97 ≡ iban_number now.before now.text.now % 97);
+}
+
+abbrev pub is_ascii_alphanumeric {𝓁} : is_ascii_alphanumeric-given {𝓁, _}
+is_ascii_alphanumeric = record { loop-byte = λ now. all_alphanumeric now.byte-iterator ≡ all_alphanumeric now.text.now; }
+
+abbrev pub bech32-position_in {𝓁} : bech32-position_in-given {𝓁, _}
+bech32-position_in = record {
+  loop-byte = λ now.
+    (now.position + length now.byte-iterator ≡ length now.alphabet.now)
+    × (now.position + specs.position_in now.byte-iterator now.wanted ≡ specs.position_in now.alphabet.now now.wanted);
+}
+
+abbrev pub bech32-with_prefix_high_bits {𝓁} : bech32-with_prefix_high_bits-given {𝓁, _}
+bech32-with_prefix_high_bits = record {
+  loop-byte = λ now.
+    specs.polymod now.checksum (specs.high_bits now.byte-iterator) ≡ specs.polymod now.before (specs.high_bits now.prefix.now);
+}
+
+abbrev pub bech32-with_prefix_low_bits {𝓁} : bech32-with_prefix_low_bits-given {𝓁, _}
+bech32-with_prefix_low_bits = record {
+  loop-byte = λ now.
+    specs.polymod now.checksum (specs.low_bits now.byte-iterator) ≡ specs.polymod now.before (specs.low_bits now.prefix.now);
+}
+
+abbrev pub bech32-with_symbols {𝓁} : bech32-with_symbols-given {𝓁, _}
+bech32-with_symbols = record {
+  loop-byte = λ now.
+    specs.polymod now.checksum (specs.symbols now.byte-iterator) ≡ specs.polymod now.before (specs.symbols now.payload.now);
+}
+
+abbrev pub bech32-are_symbols {𝓁} : bech32-are_symbols-given {𝓁, _}
+bech32-are_symbols = record { loop-byte = λ now. specs.are_symbols now.byte-iterator ≡ specs.are_symbols now.payload.now; }
+
+abbrev pub bech32-is_printable_in_one_case {𝓁} : bech32-is_printable_in_one_case-given {𝓁, _}
+bech32-is_printable_in_one_case = record {
+  loop-byte = λ now.
+    (specs.is_printable now.byte-iterator ≡ specs.is_printable now.text.now)
+    × ((now.has_uppercase || specs.has_uppercase now.byte-iterator) ≡ specs.has_uppercase now.text.now)
+    × ((now.has_lowercase || specs.has_lowercase now.byte-iterator) ≡ specs.has_lowercase now.text.now);
+}
+
+abbrev pub bech32-last_separator {𝓁} : bech32-last_separator-given {𝓁, _}
+bech32-last_separator = record {
+  loop-byte = λ now.
+    (now.separator ≤ now.index) × (now.index + length now.byte-iterator ≡ length now.text.now)
+    × (specs.last_separator now.separator now.index now.byte-iterator ≡ specs.last_separator 0 0 now.text.now);
+}
+
+abbrev pub base58-times_58_plus {𝓁} : base58-times_58_plus-given {𝓁, _}
+base58-times_58_plus = record {
+  loop-byte = λ now.
+    (now.carry < 59)
+    × (specs.little_endian_value now.product + 256 ^ length now.product * (now.carry + 58 * specs.little_endian_value now.byte-iterator)
+        ≡ specs.little_endian_value now.little_endian.now * 58 + now.digit);
+}
+
+abbrev pub base58-leading_ones {𝓁} : base58-leading_ones-given {𝓁, _}
+base58-leading_ones = record {
+  loop-byte = λ now.
+    (now.count + length now.byte-iterator ≡ length now.text.now)
+    × (now.count + specs.leading_ones now.byte-iterator ≡ specs.leading_ones now.text.now);
+}
+
+abbrev pub base58-decode_base58 {𝓁} : base58-decode_base58-given {𝓁, _}
+base58-decode_base58 = record {
+  loop-byte = λ now.
+    (specs.is_base58 now.byte-iterator ≡ specs.is_base58 now.text.now)
+    × (specs.base58_value (specs.little_endian_value now.number) now.byte-iterator ≡ specs.base58_value 0 now.text.now);
+  loop-zeros_left = λ now. now.decoded ++ replicate now.zeros_left 0 ≡ replicate (specs.leading_ones now.text.now) 0;
+  loop-zeros_left-measure = λ now. now.zeros_left;
+  loop-index = λ now.
+    (now.index ≤ length now.number)
+    × (now.decoded ++ reverse (take now.index now.number)
+        ≡ replicate (specs.leading_ones now.text.now) 0 ++ reverse now.number);
+  loop-index-measure = λ now. now.index;
+}
+
+abbrev pub assigned-starts_with_at {𝓁} : assigned-starts_with_at-given {𝓁, _}
+assigned-starts_with_at = record {
+  loop-byte = λ now.
+    (now.index + length now.byte-iterator ≡ length now.expected.now)
+    × (specs.starts_with (drop now.index now.rest.now) now.byte-iterator ≡ specs.starts_with now.rest.now now.expected.now);
+}
+
+abbrev pub assigned-digits_of {𝓁} : assigned-digits_of-given {𝓁, _}
+assigned-digits_of = record {
+  loop-byte = λ now. now.digits ++ specs.digits_of now.byte-iterator ≡ specs.digits_of now.text.now;
+}
+
+abbrev pub assigned-has_byte {𝓁} : assigned-has_byte-given {𝓁, _}
+assigned-has_byte = record {
+  loop-byte = λ now. specs.has_byte now.wanted now.byte-iterator ≡ specs.has_byte now.wanted now.text.now;
+}
+
+abbrev pub assigned-has_only {𝓁} : assigned-has_only-given {𝓁, _}
+assigned-has_only = record {
+  loop-byte = λ now. specs.has_only now.wanted now.byte-iterator ≡ specs.has_only now.wanted now.text.now;
+}
+
+abbrev pub assigned-is_invalid_mac_address {𝓁} : assigned-is_invalid_mac_address-given {𝓁, _}
+assigned-is_invalid_mac_address = record {
+  loop-byte = λ now.
+    let digits = specs.without_mac_separators now.text.now in
+    let left = specs.without_mac_separators now.byte-iterator in
+    (now.digit_count + length now.byte-iterator ≤ length now.text.now)
+    × (specs.all_hex_digits left ≡ specs.all_hex_digits digits)
+    × (now.digit_count + length left ≡ length digits)
+    × ((not now.has_other_than_zero && specs.has_only 48 left) ≡ specs.has_only 48 digits)
+    × ((not now.has_other_than_f && specs.has_only_f left) ≡ specs.has_only_f digits);
+}

@@ -1,0 +1,98 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc
+from RattleGenerated.Prelude use List, None, Some, false, leb, length, refl, inl, inr, true, ℕ, ◌∷◌, ◌≡◌, ◌≤◌, ◌++◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.hits.crate.needs use
+    arrange-returns-clause-permutes-goal, arrange-returns-clause-sorts-goal, merge-merge_sorted-requires-goal,
+    merge-returns-clause-covers-goal, merge-returns-clause-fits-goal, merge-returns-then-not-sorted-clause-covers-goal,
+    merge-returns-then-not-sorted-clause-fits-goal, merge_sorted-loop-span-preserved-goal,
+    redact_bytes-returns-clause-hides_every_detected_byte-goal
+from Rattle.hits.crate.proofs.Listing use
+    in-order-is-total, every-span-has-a-hit, later-spans-have-sources, merged-spans-have-sources, permuted-covers, permuted-fit, permuted-span,
+    pieces-fit-when-spans-are-disjoint, sorted-after-arranging, spans-append, spans-of-pieces, within-when-each-fits
+use Rattle.hits.specs as specs
+from Rattle.splice.specs use covered, disjoint, merge, sorted_from, spans_of
+from native.List use elements, get_elem?, lengths
+from std.List use append-nil, append_assoc
+from std.Path use ap, sym, ◌∙◌
+use std.List.Permᴰ
+
+pub mod Listing
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc, elements, lengths)
+
+pub merge-returns-then-not-sorted-clause-covers {𝓁} : merge-returns-then-not-sorted-clause-covers-goal {𝓁}
+merge-returns-then-not-sorted-clause-covers known =
+  permuted-covers known.args.hits known.arrange-hits.result known.arrange-hits.ensures.permutes
+
+pub merge-returns-then-not-sorted-clause-fits {𝓁} : merge-returns-then-not-sorted-clause-fits-goal {𝓁}
+merge-returns-then-not-sorted-clause-fits known text_length each =
+  let sorted = sorted-after-arranging known.args.hits known.arrange-hits.result text_length
+      known.arrange-hits.ensures.permutes known.arrange-hits.ensures.sorts each in
+  absurd (grind (sorted))
+
+pub merge-merge_sorted-requires {𝓁} : merge-merge_sorted-requires-goal {𝓁}
+merge-merge_sorted-requires known index start end listed =
+  let hits_same : known.deref-3.result.now ≡ known.arrange-hits.result = grind_qf in
+  let spans_same : known.deref-4.result.now ≡ specs.spans known.arrange-hits.result = grind_qf in
+  let merged_same : known.deref-5.result.now ≡ known.merge.result = grind_qf in
+  rw hits_same (merged-spans-have-sources known.arrange-hits.result known.merge.result
+    (rw (sym spans_same) known.merge.ensures.spans_a_source) index start end (rw merged_same at listed))
+
+pub merge-returns-clause-covers {𝓁} : merge-returns-clause-covers-goal {𝓁}
+merge-returns-clause-covers known index start end found =
+  let after = known.arrange-hits.result in
+  let spans_same : known.deref-4.result.now ≡ specs.spans after = grind_qf in
+  let result_same : specs.spans known.merge_sorted.result ≡ known.merge.result = grind_qf in
+  let sorted : sorted_from 0 known.deref-4.result.now ≡ true = grind_qf in
+  let kept = permuted-span known.args.hits after known.arrange-hits.ensures.permutes index start end found in
+  rw result_same (known.merge.ensures.covers sorted kept.0 start end (rw spans_same kept.1))
+
+pub merge-returns-clause-fits {𝓁} : merge-returns-clause-fits-goal {𝓁}
+merge-returns-clause-fits known text_length each =
+  let after = known.arrange-hits.result in
+  let spans_same : known.deref-4.result.now ≡ specs.spans after = grind_qf in
+  let result_same : specs.spans known.merge_sorted.result ≡ known.merge.result = grind_qf in
+  let sorted : sorted_from 0 known.deref-4.result.now ≡ true = grind_qf in
+  let inside = within-when-each-fits text_length after
+      (permuted-fit known.args.hits after text_length (Permᴰ.symm known.arrange-hits.ensures.permutes) each) in
+  let apart = known.merge.ensures.disjoint text_length sorted (rw spans_same inside) in
+  pieces-fit-when-spans-are-disjoint 0 text_length known.merge_sorted.result ∙ rw result_same apart
+
+pub arrange-returns-clause-sorts {𝓁} : arrange-returns-clause-sorts-goal {𝓁}
+arrange-returns-clause-sorts known =
+  let sorts = known.sort_by.ensures.sorts specs.in_order (in-order-is-total, λ it arguments result after reaches gives.
+      let is_order : result ≡ specs.in_order arguments.0.now arguments.1.now =
+        grind_qf (gives.lower.self-returns, gives.lower.then.ensures, gives.lower.cmp.ensures, gives.lower.cmp-2.ensures) in
+      (λ less. sym is_order ∙ less, λ less. is_order ∙ less)) in
+  rw (sym known.deref_mut.ensures.after) sorts.0
+
+pub merge_sorted-loop-span-preserved {𝓁} : merge_sorted-loop-span-preserved-goal {𝓁}
+merge_sorted-loop-span-preserved known =
+  let hits = known.args.hits.now in
+  let span = known.in-Some.field-0.now in
+  let split : known.loop-span.span-iterator ≡ span ∷ known.borrow-next.new = grind_qf in
+  let sources : specs.HaveSources (span ∷ known.borrow-next.new) hits = rw (sym split) known.loop-span.invariant.1 in
+  let later = later-spans-have-sources hits span known.borrow-next.new sources in
+  elim known.after-match-best_within.branch [
+    | inl way ↦ 
+        ( ap (λ merged. specs.spans merged ++ known.borrow-next.new) (way.merged-is ∙ way.push.ensures.value)
+          ∙ ap (λ list. list ++ known.borrow-next.new) (spans-append known.loop-span.merged _)
+          ∙ append_assoc (specs.spans known.loop-span.merged) _ known.borrow-next.new
+          ∙ rw (sym split) known.loop-span.invariant.0
+        , later )
+    | inr way ↦
+      absurd (omega (every-span-has-a-hit hits span.0 span.1 known.borrow-next.new sources
+        (known.best_within.ensures.misses way.in-None.is) 0))
+  ]
+
+pub redact_bytes-returns-clause-hides_every_detected_byte {𝓁} : redact_bytes-returns-clause-hides_every_detected_byte-goal {𝓁}
+redact_bytes-returns-clause-hides_every_detected_byte known detections covers other agree =
+  let pieces_same : known.deref.result.now ≡ specs.pieces known.args.hits.now = grind_qf in
+  let covered_same : (index start end : ℕ) → get_elem? detections index ≡ Some (start, end)
+      → covered start end (spans_of known.deref.result.now) ≡ true = rw pieces_same (rw (spans-of-pieces known.args.hits.now) covers) in
+  let hidden = known.redact.ensures.hides_every_covered_byte detections covered_same other agree.0 agree.1 in
+  let whole : known.as_bytes.result.now ≡ specs.whole_text_redacted = grind_qf in
+  grind only (hidden, pieces_same, whole)

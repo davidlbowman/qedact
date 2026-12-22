@@ -1,0 +1,138 @@
+use crate::program::{Compiled, Instruction, Program};
+use crate::text::{assertion_holds, char_at, char_before, neighbour_in_class};
+use crate::thread_set::ThreadSet;
+
+#[derive(Drop)]
+pub(crate) struct Lookarounds {
+    holds_at_each_byte: Vec<Option<Vec<bool>>>,
+}
+
+impl Lookarounds {
+    pub(crate) fn new() -> Lookarounds {
+        Lookarounds { holds_at_each_byte: Vec::new() }
+    }
+
+    pub(crate) fn forget(&mut self, lookaround_count: usize) {
+        self.holds_at_each_byte.clear();
+        for _ in 0..lookaround_count {
+            self.holds_at_each_byte.push(None);
+        }
+    }
+
+    pub(crate) fn holds(&mut self, compiled: &Compiled, text: &[u8], index: usize, at: usize) -> bool {
+        self.decide(compiled, text, index);
+        self.decided_holds(index, at)
+    }
+
+    fn is_decided(&self, index: usize) -> bool {
+        index < self.holds_at_each_byte.len() && self.holds_at_each_byte[index].is_some()
+    }
+
+    fn decide(&mut self, compiled: &Compiled, text: &[u8], index: usize) {
+        if index >= compiled.lookarounds.len() || self.is_decided(index) {
+            return;
+        }
+        let lookaround = &compiled.lookarounds[index];
+        for &nested in lookaround.nested_lookarounds.as_slice() {
+            if nested < index {
+                self.decide(compiled, text, nested);
+            }
+        }
+        let holds = sweep(&lookaround.program, lookaround.ahead, text, self);
+        if index < self.holds_at_each_byte.len() {
+            self.holds_at_each_byte[index] = Some(holds);
+        }
+    }
+
+    fn decided_holds(&self, index: usize, at: usize) -> bool {
+        if index >= self.holds_at_each_byte.len() {
+            return false;
+        }
+        match &self.holds_at_each_byte[index] {
+            Some(holds) => at < holds.len() && holds[at],
+            None => false,
+        }
+    }
+}
+
+fn sweep(program: &Program, backwards: bool, text: &[u8], lookarounds: &Lookarounds) -> Vec<bool> {
+    let capacity = program.instructions.len();
+    let mut holds = Vec::new();
+    holds.resize(text.len() + 1, false);
+    let mut current = ThreadSet::new();
+    let mut next = ThreadSet::new();
+    current.clear_with_capacity(capacity);
+    next.clear_with_capacity(capacity);
+    let mut pending = Vec::new();
+    let mut at = if backwards { text.len() } else { 0 };
+    loop {
+        add_thread(program, lookarounds, text, &mut current, &mut pending, 0, at);
+        let step = if backwards { char_before(text, at) } else { char_at(text, at) };
+        next.clear_with_capacity(capacity);
+        let after = match step {
+            Some((_, length)) => if backwards { at - length } else { at + length },
+            None => at,
+        };
+        for position in 0..current.len() {
+            let Some(index) = current.get(position) else { continue };
+            let Some(instruction) = program.instruction(index) else { continue };
+            if instruction == Instruction::Match && at < holds.len() {
+                holds[at] = true;
+            }
+            if let Some((character, _)) = step {
+                if program.consumes(instruction, character) {
+                    add_thread(program, lookarounds, text, &mut next, &mut pending, index.saturating_add(1), after);
+                }
+            }
+        }
+        if step.is_none() {
+            break;
+        }
+        at = after;
+        std::mem::swap(&mut current, &mut next);
+    }
+    holds
+}
+
+fn add_thread(
+    program: &Program,
+    lookarounds: &Lookarounds,
+    text: &[u8],
+    threads: &mut ThreadSet,
+    pending: &mut Vec<usize>,
+    start: usize,
+    at: usize,
+) {
+    pending.push(start);
+    while let Some(index) = pending.pop() {
+        let Some(instruction) = program.instruction(index) else { continue };
+        if !threads.insert(index) {
+            continue;
+        }
+        let next = index.saturating_add(1);
+        match instruction {
+            Instruction::Jump(target) => pending.push(target),
+            Instruction::Split { preferred, other } => {
+                pending.push(other);
+                pending.push(preferred);
+            }
+            Instruction::SaveSlot(_) => pending.push(next),
+            Instruction::Assertion(assertion) => {
+                if assertion_holds(assertion, text, at) {
+                    pending.push(next);
+                }
+            }
+            Instruction::NeighbourInClass { ahead, negated, class } => {
+                if neighbour_in_class(program, class, ahead, text, at) != negated {
+                    pending.push(next);
+                }
+            }
+            Instruction::Lookaround { index: lookaround, negated } => {
+                if lookarounds.decided_holds(lookaround, at) != negated {
+                    pending.push(next);
+                }
+            }
+            Instruction::Char(_) | Instruction::Class(_) | Instruction::Match => {}
+        }
+    }
+}

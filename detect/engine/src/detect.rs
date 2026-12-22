@@ -1,3 +1,4 @@
+use hits::{merge, Hit};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -9,9 +10,8 @@ use crate::log_templates::{Gap, TemplateMatch, TemplateMiner};
 use crate::policy::{Model, Policy};
 use crate::recency::RecentCache;
 use crate::slot_evidence::SlotEvidence;
-use crate::strict::{unverified_hits, SafeWords};
 use crate::template::{self, Boundary, Template};
-use crate::REDACTED;
+use crate::unverified::UnverifiedTokens;
 
 const LONGEST_CACHED_TEXT: usize = 2048;
 const FEWEST_PHONE_NUMBER_DIGITS: usize = 7;
@@ -19,15 +19,6 @@ const SLOT_DETECTOR: &str = "SlotEvidence";
 const SCOPE_SEPARATOR: char = '\u{1f}';
 const LABELLED_SLOT_SCORE: f64 = 0.85;
 const SHORTEST_PLURAL_STEM: usize = 3;
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Hit {
-    pub start: usize,
-    pub end: usize,
-    pub entity: String,
-    pub score: f64,
-    pub detector: String,
-}
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Stats {
@@ -88,7 +79,7 @@ struct CachedAnswer {
 struct Learning {
     templates: TemplateMiner,
     evidence: SlotEvidence,
-    safe_words: SafeWords,
+    unverified: UnverifiedTokens,
 }
 
 pub struct Detector {
@@ -132,7 +123,7 @@ impl Detector {
             cache: Mutex::new(RecentCache::new(cache)),
             template_answers: Mutex::new(RecentCache::new(template_cache)),
             vocabulary: Mutex::new(Vocabulary::new(gate_words)),
-            learning: Mutex::new(Learning { templates: TemplateMiner::new(), evidence: SlotEvidence::new(), safe_words: SafeWords::new() }),
+            learning: Mutex::new(Learning { templates: TemplateMiner::new(), evidence: SlotEvidence::new(), unverified: UnverifiedTokens::new() }),
             batcher: Batcher::new(),
         }
     }
@@ -372,8 +363,7 @@ impl Learning {
 
     fn strict_hits(&mut self, text: &str, template: Option<&TemplateMatch>, safe_spans: &[(usize, usize)], policy: &Policy) -> Vec<Hit> {
         let Some(template) = template else {
-            let tokens = self.templates.tokens(text);
-            return unverified_hits(text, &tokens, &vec![false; tokens.len()], safe_spans, &policy.strict_shapes, &self.safe_words);
+            return self.unverified.hits(text, &[], safe_spans, policy.strict_shapes);
         };
         let min_observations = policy.slots.min_observations as u64;
         if template.observations == min_observations {
@@ -386,7 +376,7 @@ impl Learning {
                 verified[gap.tokens.0..gap.tokens.1].iter_mut().for_each(|token_verified| *token_verified = true);
             }
         }
-        unverified_hits(text, &template.tokens, &verified, safe_spans, &policy.strict_shapes, &self.safe_words)
+        self.unverified.hits(text, &verified, safe_spans, policy.strict_shapes)
     }
 }
 
@@ -457,36 +447,11 @@ fn move_hits(hits: &[Hit], from_slots: &[(usize, usize)], to_slots: &[(usize, us
     hits.iter().map(|hit| Hit { start: map(hit.start, Boundary::Start), end: map(hit.end, Boundary::End), ..hit.clone() }).collect()
 }
 
-pub fn merge(mut hits: Vec<Hit>) -> Vec<Hit> {
-    hits.sort_by(|a, b| a.start.cmp(&b.start).then(b.end.cmp(&a.end)));
-    let spans: Vec<(usize, usize)> = hits.iter().map(|hit| (hit.start, hit.end)).collect();
-    if hits.is_empty() || !splice::sorted(&spans) {
-        return hits;
-    }
-    let mut merged: Vec<Hit> = Vec::new();
-    for (start, end) in splice::merge(&spans) {
-        let mut best: Option<&Hit> = None;
-        for hit in &hits {
-            if hit.start >= start && hit.end <= end && best.map_or(true, |best| hit.score > best.score) {
-                best = Some(hit);
-            }
-        }
-        if let Some(best) = best {
-            merged.push(Hit { start, end, ..best.clone() });
-        }
-    }
-    merged
-}
-
-pub fn redact(text: &str, hits: &[Hit]) -> String {
-    let pieces: Vec<(usize, usize, Vec<u8>)> = hits.iter().map(|hit| (hit.start, hit.end, format!("<{}>", hit.entity).into_bytes())).collect();
-    String::from_utf8(splice::redact(text.as_bytes(), &pieces, REDACTED.as_bytes())).unwrap_or_else(|_| REDACTED.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::strict::UNVERIFIED_ENTITY;
+    use hits::redact;
+    use crate::unverified::UNVERIFIED_ENTITY;
 
     fn hit(start: usize, end: usize, entity: &str, score: f64) -> Hit {
         Hit { start, end, entity: entity.to_string(), score, detector: "test".to_string() }

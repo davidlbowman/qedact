@@ -1,0 +1,77 @@
+ghost { from Prim.Native.Nat use suc };
+ghost { from native.List use get_elem? };
+
+const LAST_GENERATION: u32 = 0xFFFF_FFFF;
+
+#[derive(Drop)]
+pub(crate) struct ThreadSet {
+    members: Vec<usize>,
+    marks: Vec<u32>,
+    generation: u32,
+    ghost consistent: { specs.IsConsistent members marks generation },
+}
+
+fn zeros(count: usize) -> Vec<u32>
+    ensures { (length result ≡ count) × specs.AllBelow 1 result }
+{
+    let mut zeros = Vec::with_capacity(count);
+    while zeros.len() < count {
+        zeros.push(0);
+    }
+    zeros
+}
+
+impl ThreadSet {
+    pub(crate) fn new() -> ThreadSet {
+        ThreadSet { members: Vec::new(), marks: Vec::new(), generation: 1 }
+    }
+
+    pub(crate) fn clear_with_capacity(&mut self, capacity: usize)
+        ensures { (self.new.members ≡ []) × (capacity ≤ length self.new.marks) }
+    {
+        if self.marks.len() < capacity || self.generation == LAST_GENERATION {
+            self.marks = zeros(capacity);
+            self.generation = 0;
+        }
+        self.generation += 1;
+        self.members.clear();
+    }
+
+    #[inline]
+    pub(crate) fn insert(&mut self, value: usize) -> bool
+        ensures takes_room { result ≡ true → suc (specs.room self.new) ≡ specs.room self.old }
+        ensures adds {
+            result ≡ true → (self.new.members ≡ self.old.members ++ [ value ]) × (length self.new.marks ≡ length self.old.marks)
+        }
+        ensures keeps { result ≡ false → self.new ≡ self.old }
+        ensures refuses { result ≡ false → value < length self.old.marks → specs.Member value self.old.members }
+    {
+        if value >= self.marks.len() || self.marks[value] == self.generation {
+            return false;
+        }
+        self.marks[value] = self.generation;
+        self.members.push(value);
+        true
+    }
+
+    #[inline]
+    pub(crate) fn is_empty(&self) -> bool
+        ensures { result ≡ true → self.now.members ≡ [] }
+    {
+        self.members.is_empty()
+    }
+
+    #[inline]
+    pub(crate) fn len(&self) -> usize
+        ensures { result ≡ length self.now.members }
+    {
+        self.members.len()
+    }
+
+    #[inline]
+    pub(crate) fn get(&self, position: usize) -> Option<usize>
+        ensures { result ≡ get_elem? self.now.members position }
+    {
+        if position < self.members.len() { Some(self.members[position]) } else { None }
+    }
+}

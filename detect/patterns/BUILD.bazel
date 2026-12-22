@@ -4,6 +4,7 @@ rattle_library(
     name = "patterns",
     visibility = ["//visibility:public"],
     deps = [
+        "//detect/checksums",
         "//detect/regex",
         "//libs/crypto",
         "@rattle//library/std",
