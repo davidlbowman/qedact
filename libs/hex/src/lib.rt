@@ -1,0 +1,80 @@
+#![targets("x86_64-linux")]
+#![total]
+
+pub fn encode(bytes: &[u8]) -> String
+    ensures { result ≡ specs.encode bytes.now }
+{
+    let mut text = String::with_capacity(bytes.len() * 2);
+    for &byte in bytes {
+        text.push(digit(byte / 16) as char);
+        text.push(digit(byte % 16) as char);
+    }
+    text
+}
+
+fn digit(value: u8) -> u8
+    requires { value < 16 }
+    ensures { result ≡ specs.digit value }
+    ensures ascii { result < 128 }
+{
+    if value < 10 { b'0' + value } else { b'a' - 10 + value }
+}
+
+pub fn decode(text: &str) -> Option<Vec<u8>>
+    ensures { result ≡ specs.decode text.now }
+    ensures halves { (bytes : List ℕ) → result ≡ Some bytes → length bytes * 2 ≡ length text.now }
+{
+    let mut bytes = Vec::with_capacity(text.len() / 2);
+    let mut rest = text.as_bytes();
+    while let [high, low, tail @ ..] = rest {
+        let Some(high_value) = nibble(*high) else {
+            return None;
+        };
+        let Some(low_value) = nibble(*low) else {
+            return None;
+        };
+        bytes.push(high_value * 16 + low_value);
+        rest = tail;
+    }
+    if rest.len() == 0 { Some(bytes) } else { None }
+}
+
+fn nibble(digit: u8) -> Option<u8>
+    ensures { result ≡ specs.nibble digit }
+    ensures small { (value : ℕ) → result ≡ Some value → value < 16 }
+{
+    if b'0' <= digit && digit <= b'9' {
+        Some(digit - b'0')
+    } else if b'a' <= digit && digit <= b'f' {
+        Some(digit - b'a' + 10)
+    } else if b'A' <= digit && digit <= b'F' {
+        Some(digit - b'A' + 10)
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{decode, encode};
+
+    #[test]
+    #[partial]
+    fn round_trips_every_byte() {
+        let bytes: Vec<u8> = (0..=255).collect();
+        assert_eq!(decode(&encode(&bytes)), Some(bytes));
+    }
+
+    #[test]
+    #[partial]
+    fn reads_either_case() {
+        assert_eq!(decode("0aFf"), Some(vec![0x0a, 0xff]));
+    }
+
+    #[test]
+    #[partial]
+    fn refuses_odd_lengths_and_non_digits() {
+        assert_eq!(decode("abc"), None);
+        assert_eq!(decode("zz"), None);
+    }
+}

@@ -1,0 +1,83 @@
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, leb, ltb, true, ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌,
+    ◌||◌, ◌∷◌, ◌≡◌
+
+abbrev pub padding : ℕ
+padding = 61
+
+abbrev pub symbol : ℕ → ℕ
+symbol sextet =
+  cond (ltb sextet 26) (65 + sextet)
+    (cond (ltb sextet 52) (71 + sextet)
+      (cond (ltb sextet 62) (sextet - 52 + 48) (cond (eqb sextet 62) 43 47)))
+
+abbrev pub encode : List ℕ → List ℕ
+encode [] = []
+encode (first ∷ []) = [ symbol (first / 4), symbol (first % 4 * 16), padding, padding ]
+encode (first ∷ second ∷ []) =
+  [ symbol (first / 4), symbol (first % 4 * 16 + second / 16), symbol (second % 16 * 4), padding ]
+encode (first ∷ second ∷ third ∷ rest) =
+  symbol (first / 4) ∷ symbol (first % 4 * 16 + second / 16) ∷ symbol (second % 16 * 4 + third / 64)
+    ∷ symbol (third % 64) ∷ encode rest
+
+abbrev pub within : ℕ → ℕ → ℕ → Bool
+within low value high = leb low value && leb value high
+
+abbrev pub sextet : ℕ → Option ℕ
+sextet symbol =
+  cond (within 65 symbol 90) (Some (symbol - 65))
+    (cond (within 97 symbol 122) (Some (symbol - 97 + 26))
+      (cond (within 48 symbol 57) (Some (symbol - 48 + 52))
+        (cond (eqb symbol 43 || eqb symbol 45) (Some 62)
+          (cond (eqb symbol 47 || eqb symbol 95) (Some 63) None))))
+
+abbrev pub join-one : Option ℕ → Option ℕ → Option (List ℕ)
+join-one (Some high) (Some low) = Some [ high * 4 + low / 16 ]
+join-one None _ = None
+join-one (Some _) None = None
+
+abbrev pub join-two : Option ℕ → Option ℕ → Option ℕ → Option (List ℕ)
+join-two (Some high) (Some middle) (Some low) = Some [ high * 4 + middle / 16, middle % 16 * 16 + low / 4 ]
+join-two None _ _ = None
+join-two (Some _) None _ = None
+join-two (Some _) (Some _) None = None
+
+abbrev pub join-three : Option ℕ → Option ℕ → Option ℕ → Option ℕ → Option (List ℕ)
+join-three (Some highest) (Some high) (Some low) (Some lowest) =
+  Some [ highest * 4 + high / 16, high % 16 * 16 + low / 4, low % 4 * 64 + lowest ]
+join-three None _ _ _ = None
+join-three (Some _) None _ _ = None
+join-three (Some _) (Some _) None _ = None
+join-three (Some _) (Some _) (Some _) None = None
+
+abbrev pub one : ℕ → ℕ → Option (List ℕ)
+one first second = join-one (sextet first) (sextet second)
+
+abbrev pub two : ℕ → ℕ → ℕ → Option (List ℕ)
+two first second third = join-two (sextet first) (sextet second) (sextet third)
+
+abbrev pub three : ℕ → ℕ → ℕ → ℕ → Option (List ℕ)
+three first second third fourth = join-three (sextet first) (sextet second) (sextet third) (sextet fourth)
+
+abbrev pub then : Option (List ℕ) → Option (List ℕ) → Option (List ℕ)
+then None _ = None
+then (Some _) None = None
+then (Some front) (Some back) = Some (front ++ back)
+
+abbrev pub is_nothing : List ℕ → Bool
+is_nothing [] = true
+is_nothing (_ ∷ _) = false
+
+abbrev pub decode : List ℕ → Option (List ℕ)
+decode [] = Some []
+decode (_ ∷ []) = None
+decode (first ∷ second ∷ []) = one first second
+decode (first ∷ second ∷ third ∷ []) = two first second third
+decode (first ∷ second ∷ third ∷ fourth ∷ rest) =
+  cond (eqb fourth padding)
+    (cond (is_nothing rest) (cond (eqb third padding) (one first second) (two first second third)) None)
+    (then (three first second third fourth) (decode rest))
+
+abbrev pub Pushes : List ℕ → List ℕ → Bool → Option (List ℕ) → Type 0
+Pushes old new done None = done ≡ false
+Pushes old new done (Some more) = (done ≡ true) × (new ≡ old ++ more)

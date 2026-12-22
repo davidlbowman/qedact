@@ -1,0 +1,29 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.hex.specs use decode, digit, encode, nibble
+
+
+pub nibble-digit : (value : ℕ) → value < 16 → nibble (digit value) ≡ Some value
+nibble-digit value small =
+  let cases : (value < 10) ⊎ (10 ≤ value) = omega in
+  elim cases [ inl low ↦ grind_qf | inr high ↦ grind_qf ]
+
+abbrev pub AreBytes : List ℕ → Type 0
+AreBytes [] = ⊤
+AreBytes (byte ∷ rest) = (byte < 256) × AreBytes rest
+
+pub decode-encode : (bytes : List ℕ) → AreBytes bytes → decode (encode bytes) ≡ Some bytes
+decode-encode [] _ = refl
+decode-encode (byte ∷ rest) (small, others) =
+  rw (nibble-digit (byte / 16) omega, nibble-digit (byte % 16) omega, decode-encode rest others)
+    (ap (λ value. Some (value ∷ rest)) omega)
