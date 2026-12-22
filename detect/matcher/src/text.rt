@@ -1,69 +1,104 @@
 use crate::class::is_word;
 use crate::program::{Assertion, Program};
 
+fn continued(code: u32, byte: u8) -> u32
+    requires { code < 0x8000 }
+    ensures { result ≡ specs.continued code byte }
+{
+    code * 64 + byte as u32 % 64
+}
+
+fn character_or_replacement(code: u32) -> char
+    ensures { result ≡ specs.character_or_replacement code }
+{
+    if let Some(character) = char::from_u32(code) {
+        return character;
+    }
+    '\u{fffd}'
+}
+
 #[inline]
 pub(crate) fn char_at(text: &[u8], at: usize) -> Option<(char, usize)>
-    ensures { (character length_in_bytes : ℕ) → result ≡ Some (character, length_in_bytes) → (0 < length_in_bytes) × (at + length_in_bytes ≤ length text.now) }
+    ensures decodes { result ≡ specs.character_at text.now at }
+    ensures bounded { (character size : ℕ) → result ≡ Some (character, size) → (0 < size) × (at + size ≤ length text.now) }
 {
     if at >= text.len() {
         return None;
     }
-    let lead_byte = text[at] as u32;
+    let lead_byte = text[at];
     if lead_byte < 0x80 {
-        return Some((text[at] as char, 1));
+        return Some((lead_byte as char, 1));
     }
     let left = text.len() - at;
-    let (length, lead_bits) = if lead_byte < 0xE0 {
-        (2, lead_byte & 0x1F)
+    let lead = lead_byte as u32;
+    if lead_byte < 0xE0 {
+        if left < 2 {
+            return None;
+        }
+        let code = continued(lead % 32, text[at + 1]);
+        Some((character_or_replacement(code), 2))
     } else if lead_byte < 0xF0 {
-        (3, lead_byte & 0x0F)
+        if left < 3 {
+            return None;
+        }
+        let code = continued(continued(lead % 16, text[at + 1]), text[at + 2]);
+        Some((character_or_replacement(code), 3))
     } else {
-        (4, lead_byte & 0x07)
-    };
-    if left < length {
-        return None;
+        if left < 4 {
+            return None;
+        }
+        let code = continued(continued(continued(lead % 8, text[at + 1]), text[at + 2]), text[at + 3]);
+        Some((character_or_replacement(code), 4))
     }
-    let mut code = lead_bits;
-    let mut continuation = 1;
-    while continuation < length {
-        code = (code << 6) | (text[at + continuation] as u32 & 0x3F);
-        continuation += 1;
+}
+
+fn first_byte_from(text: &[u8], last: usize) -> usize
+    ensures { (result ≡ specs.first_byte_from 3 text.now last) × (result ≤ last) }
+{
+    let mut start = last;
+    let mut steps_left: usize = 3;
+    while steps_left > 0 {
+        if start == 0 || start >= text.len() || text[start] < 0x80 || 0xBF < text[start] {
+            return start;
+        }
+        start -= 1;
+        steps_left -= 1;
     }
-    let character = match char::from_u32(code) {
-        Some(character) => character,
-        None => '\u{fffd}',
-    };
-    Some((character, length))
+    start
 }
 
 pub(crate) fn char_before(text: &[u8], at: usize) -> Option<(char, usize)>
-    ensures { (character length_in_bytes : ℕ) → result ≡ Some (character, length_in_bytes) → (0 < length_in_bytes) × (length_in_bytes ≤ at) }
+    ensures decodes { specs.character_of result ≡ specs.character_before text.now at }
+    ensures bounded { (character size : ℕ) → result ≡ Some (character, size) → (0 < size) × (size ≤ at) }
 {
     if at == 0 || at > text.len() {
         return None;
     }
-    let mut start = at - 1;
-    while start > 0 && at - start < 4 && text[start] & 0xC0 == 0x80 {
-        start -= 1;
-    }
+    let start = first_byte_from(text, at - 1);
     match char_at(text, start) {
         Some((character, _)) => Some((character, at - start)),
         None => None,
     }
 }
 
-fn is_newline_at(text: &[u8], at: usize) -> bool {
+fn is_newline_at(text: &[u8], at: usize) -> bool
+    ensures { result ≡ specs.is_newline_at text.now at }
+{
     at < text.len() && text[at] == b'\n'
 }
 
-fn is_word_char(neighbour: Option<(char, usize)>) -> bool {
+fn is_word_char(neighbour: Option<(char, usize)>) -> bool
+    ensures { specs.NeighbourSays specs.WordSays (specs.character_of neighbour) result }
+{
     match neighbour {
         Some((character, _)) => is_word(character),
         None => false,
     }
 }
 
-pub(crate) fn assertion_holds(assertion: Assertion, text: &[u8], at: usize) -> bool {
+pub(crate) fn assertion_holds(assertion: Assertion, text: &[u8], at: usize) -> bool
+    ensures { specs.AssertionSays assertion text.now at result }
+{
     let is_at_end = at == text.len();
     match assertion {
         Assertion::TextStart => at == 0,
@@ -76,7 +111,9 @@ pub(crate) fn assertion_holds(assertion: Assertion, text: &[u8], at: usize) -> b
     }
 }
 
-pub(crate) fn neighbour_in_class(program: &Program, class: usize, ahead: bool, text: &[u8], at: usize) -> bool {
+pub(crate) fn neighbour_in_class(program: &Program, class: usize, ahead: bool, text: &[u8], at: usize) -> bool
+    ensures { specs.NeighbourSays (specs.IndexedClassSays program.now class) (specs.neighbour ahead text.now at) result }
+{
     match if ahead { char_at(text, at) } else { char_before(text, at) } {
         Some((character, _)) => program.class_matches(class, character),
         None => false,

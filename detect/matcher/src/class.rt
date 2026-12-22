@@ -21,11 +21,15 @@ impl PerlClass {
     }
 }
 
-pub fn is_digit(character: char) -> bool {
+pub fn is_digit(character: char) -> bool
+    ensures { specs.DigitSays character result }
+{
     if character.is_ascii() { character.is_ascii_digit() } else { character.is_numeric() }
 }
 
-pub fn is_word(character: char) -> bool {
+pub fn is_word(character: char) -> bool
+    ensures { specs.WordSays character result }
+{
     if character.is_ascii() { character.is_ascii_alphanumeric() || character == '_' } else { character.is_alphanumeric() }
 }
 
@@ -56,7 +60,9 @@ pub struct CharacterClass {
 
 impl CharacterClass {
     #[inline]
-    pub fn matches(&self, character: char) -> bool {
+    pub fn matches(&self, character: char) -> bool
+        ensures { specs.ClassSays self.now character result }
+    {
         let code = character as u32;
         if code < 128 {
             return self.has_ascii_member(code as u8);
@@ -65,12 +71,16 @@ impl CharacterClass {
     }
 
     #[inline]
-    pub fn has_ascii_member(&self, code: u8) -> bool {
+    pub fn has_ascii_member(&self, code: u8) -> bool
+        ensures { code < 128 → result ≡ specs.ascii_member self.now code }
+    {
         let members = if code < 64 { self.ascii_members_after_negation[0] } else { self.ascii_members_after_negation[1] };
-        members >> (code % 64) & 1 == 1
+        (members >> (code % 64)) % 2 == 1
     }
 
-    fn has_in_a_range(&self, character: char) -> bool {
+    fn has_in_a_range(&self, character: char) -> bool
+        ensures { result ≡ specs.in_ranges self.now.sorted_disjoint_ranges character }
+    {
         for range in self.sorted_disjoint_ranges.as_slice() {
             if range.0 <= character && character <= range.1 {
                 return true;
@@ -79,7 +89,9 @@ impl CharacterClass {
         false
     }
 
-    fn has_in_a_perl_class(&self, character: char) -> bool {
+    fn has_in_a_perl_class(&self, character: char) -> bool
+        ensures { self.now.perl_classes ≡ [] → result ≡ false }
+    {
         for class in self.perl_classes.as_slice() {
             if class.contains(character) {
                 return true;

@@ -1,3 +1,5 @@
+ghost { from native.List use get_elem? };
+
 use crate::class::CharacterClass;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -47,21 +49,29 @@ pub struct Compiled {
 
 impl Program {
     #[inline]
-    pub(crate) fn instruction(&self, index: usize) -> Option<Instruction> {
+    pub(crate) fn instruction(&self, index: usize) -> Option<Instruction>
+        ensures { result ≡ get_elem? self.now.instructions index }
+    {
         if index < self.instructions.len() { Some(self.instructions[index]) } else { None }
     }
 
     #[inline]
-    pub(crate) fn class_matches(&self, class: usize, character: char) -> bool {
+    pub(crate) fn class_matches(&self, class: usize, character: char) -> bool
+        ensures { specs.IndexedClassSays self.now class character result }
+    {
         class < self.classes.len() && self.classes[class].matches(character)
     }
 
     #[inline]
-    pub(crate) fn consumes(&self, instruction: Instruction, character: char) -> bool {
+    pub(crate) fn consumes(&self, instruction: Instruction, character: char) -> bool
+        ensures possible { result ≡ true → specs.Reads specs.possibly self.now instruction character }
+        ensures sure { specs.Reads specs.surely self.now instruction character → result ≡ true }
+    {
         match instruction {
-            Instruction::Char(expected) => character == expected,
-            Instruction::Class(class) => self.class_matches(class, character),
-            _ => false,
+            Instruction::Char(expected) => return character == expected,
+            Instruction::Class(class) => return self.class_matches(class, character),
+            _ => {}
         }
+        false
     }
 }

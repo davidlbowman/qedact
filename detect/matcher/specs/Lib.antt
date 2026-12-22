@@ -1,8 +1,32 @@
-from RattleGenerated.Prelude use List, None, Option, Some, cond, eqb, length, ℕ, ◌*◌, ◌+◌, ◌-◌
-from Rattle.matcher.types use thread_set-ThreadSet as ThreadSet
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, max, not, take, true, ℕ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌+◌, ◌-◌,
+    ◌++◌, ◌/◌, ◌<◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from Prim.Native.Nat use suc, zero
+from Rattle.core.specs.Text.Char use is_ascii_alphanumeric, is_ascii_digit, is_within
+from Rattle.matcher.types use
+    class-CharacterClass as CharacterClass, program-Assertion as Assertion, program-Instruction as Instruction,
+    pike-Frame as Frame, pike-Search as Search, pike-Threads as Threads, program-Program as Program, thread_set-ThreadSet as ThreadSet
+use Rattle.matcher.types as types
+from native.List use get_elem?, get_or, set
+
+abbrev pub Member : {A : Type 0} → A → List A → Type 0
+Member value values = (index : ℕ) × (get_elem? values index ≡ Some value)
+
+abbrev pub AllBelow : ℕ → List ℕ → Type 0
+AllBelow limit values = (index value : ℕ) → get_elem? values index ≡ Some value → value < limit
+
+abbrev pub unmarked : ℕ → List ℕ → ℕ
+unmarked generation [] = 0
+unmarked generation (mark ∷ rest) = cond (eqb mark generation) 0 1 + unmarked generation rest
+
+pub record IsConsistent (members marks : List ℕ) (generation : ℕ) : Type 0 where
+  pub below : AllBelow (suc generation) marks
+  pub marked : (value : ℕ) → get_elem? marks value ≡ Some generation → Member value members
+  pub listed : (value : ℕ) → Member value members → get_elem? marks value ≡ Some generation
+  pub counted : unmarked generation marks + length members ≡ length marks
 
 abbrev pub room : ThreadSet → ℕ
-room threads = length threads.dense - threads.length
+room threads = length threads.marks - length threads.members
 
 abbrev pub work : {A : Type 0} → ThreadSet → List A → ℕ
 work threads pending = 3 * room threads + length pending
@@ -10,3 +34,282 @@ work threads pending = 3 * room threads + length pending
 abbrev pub empty_matches_left : Option ℕ → ℕ → ℕ
 empty_matches_left None start = 1
 empty_matches_left (Some forbidden) start = cond (eqb forbidden start) 0 1
+
+abbrev pub differs : Bool → Bool → Bool
+differs true other = not other
+differs false other = other
+
+abbrev pub character_or_replacement : ℕ → ℕ
+character_or_replacement code = cond (is_within 0xD800 0xDFFF code || leb 0x110000 code) 0xFFFD code
+
+abbrev pub continued : ℕ → ℕ → ℕ
+continued code byte = code * 64 + byte % 64
+
+abbrev pub decode_long : ℕ → ℕ → ℕ → ℕ → ℕ → Option (ℕ × ℕ)
+decode_long lead left second third fourth =
+  cond (ltb lead 0xE0)
+    (cond (ltb left 2) None (Some (character_or_replacement (continued (lead % 32) second), 2)))
+    (cond (ltb lead 0xF0)
+      (cond (ltb left 3) None (Some (character_or_replacement (continued (continued (lead % 16) second) third), 3)))
+      (cond (ltb left 4) None (Some (character_or_replacement (continued (continued (continued (lead % 8) second) third) fourth), 4))))
+
+abbrev pub character_at : List ℕ → ℕ → Option (ℕ × ℕ)
+character_at text at =
+  cond (leb (length text) at) None
+    (cond (ltb (get_or text at 0) 0x80) (Some (get_or text at 0, 1))
+      (decode_long (get_or text at 0) (length text - at) (get_or text (at + 1) 0) (get_or text (at + 2) 0) (get_or text (at + 3) 0)))
+
+abbrev pub first_byte_from : ℕ → List ℕ → ℕ → ℕ
+first_byte_from zero text start = start
+first_byte_from (suc steps) text start =
+  cond (ltb 0 start && is_within 0x80 0xBF (get_or text start 0)) (first_byte_from steps text (start - 1)) start
+
+abbrev pub character_of : Option (ℕ × ℕ) → Option ℕ
+character_of None = None
+character_of (Some decoded) = Some decoded.0
+
+abbrev pub character_before : List ℕ → ℕ → Option ℕ
+character_before text at =
+  cond (eqb at 0 || ltb (length text) at) None (character_of (character_at text (first_byte_from 3 text (at - 1))))
+
+-- What a test on a character answers. The library leaves letters and digits past ASCII open, so there any answer agrees.
+
+abbrev pub DigitSays : ℕ → Bool → Type 0
+DigitSays character answer = character < 128 → answer ≡ is_ascii_digit character
+
+abbrev pub WordSays : ℕ → Bool → Type 0
+WordSays character answer = character < 128 → answer ≡ (is_ascii_alphanumeric character || eqb character 95)
+
+abbrev pub in_ranges : List (ℕ × ℕ) → ℕ → Bool
+in_ranges [] character = false
+in_ranges (range ∷ rest) character = is_within range.0 range.1 character || in_ranges rest character
+
+abbrev pub ascii_member : CharacterClass → ℕ → Bool
+ascii_member class character =
+  eqb (get_or class.ascii_members_after_negation (character / 64) 0 / 2 ^ (character % 64) % 2) 1
+
+abbrev pub ClassSays : CharacterClass → ℕ → Bool → Type 0
+ClassSays class character answer =
+  (character < 128 → answer ≡ ascii_member class character)
+  × (128 ≤ character → in_ranges class.sorted_disjoint_ranges character ≡ true → answer ≡ not class.negated)
+  × (128 ≤ character → class.perl_classes ≡ [] → answer ≡ differs (in_ranges class.sorted_disjoint_ranges character) class.negated)
+
+abbrev pub IndexedClassSays : Program → ℕ → ℕ → Bool → Type 0
+IndexedClassSays program index character answer =
+  ((class : CharacterClass) → get_elem? program.classes index ≡ Some class → ClassSays class character answer)
+  × (get_elem? program.classes index ≡ None → answer ≡ false)
+
+abbrev pub NeighbourSays : (ℕ → Bool → Type 0) → Option ℕ → Bool → Type 0
+NeighbourSays Says None answer = answer ≡ false
+NeighbourSays Says (Some character) answer = Says character answer
+
+abbrev pub is_newline_at : List ℕ → ℕ → Bool
+is_newline_at text at = ltb at (length text) && eqb (get_or text at 0) 10
+
+abbrev pub WordEdgeSays : List ℕ → ℕ → Bool → Type 0
+WordEdgeSays text at answer =
+  (before : Bool) × (after : Bool) × NeighbourSays WordSays (character_before text at) before
+  × NeighbourSays WordSays (character_of (character_at text at)) after × (answer ≡ differs before after)
+
+abbrev pub AssertionSays : Assertion → List ℕ → ℕ → Bool → Type 0
+AssertionSays types.program-Assertion.TextStart text at answer = answer ≡ eqb at 0
+AssertionSays types.program-Assertion.TextEnd text at answer = answer ≡ eqb at (length text)
+AssertionSays types.program-Assertion.LineStart text at answer = answer ≡ (eqb at 0 || is_newline_at text (at - 1))
+AssertionSays types.program-Assertion.LineEnd text at answer = answer ≡ (eqb at (length text) || is_newline_at text at)
+AssertionSays types.program-Assertion.TextEndOrFinalNewline text at answer =
+  answer ≡ (eqb at (length text) || (eqb (at + 1) (length text) && is_newline_at text at))
+AssertionSays types.program-Assertion.WordBoundary text at answer = WordEdgeSays text at answer
+AssertionSays types.program-Assertion.NotWordBoundary text at answer = WordEdgeSays text at (not answer)
+
+abbrev pub neighbour : Bool → List ℕ → ℕ → Option ℕ
+neighbour ahead text at = cond ahead (character_of (character_at text at)) (character_before text at)
+
+-- `surely`: every answer that agrees with the rules above lets the run go on. `possibly`: some answer does.
+-- A lookaround that is longer than one character is taken on trust in a possible run, and no sure run passes one.
+
+pub data Mode : Type 0 where
+  surely : Mode
+  possibly : Mode
+
+abbrev pub Answers : Mode → (Bool → Type 0) → Bool → Type 0
+Answers surely Says wanted = (answer : Bool) → Says answer → answer ≡ wanted
+Answers possibly Says wanted = Says wanted
+
+abbrev pub PassesLookarounds : Mode → Type 0
+PassesLookarounds surely = ⊥
+PassesLookarounds possibly = ⊤
+
+abbrev pub GoesOn : Mode → Program → List ℕ → Instruction → ℕ → ℕ → ℕ → Type 0
+GoesOn mode program text (types.program-Instruction.Jump target) index at next = next ≡ target
+GoesOn mode program text (types.program-Instruction.Split preferred other) index at next = (next ≡ preferred) ⊎ (next ≡ other)
+GoesOn mode program text (types.program-Instruction.SaveSlot slot) index at next = next ≡ index + 1
+GoesOn mode program text (types.program-Instruction.Assertion assertion) index at next =
+  (next ≡ index + 1) × Answers mode (AssertionSays assertion text at) true
+GoesOn mode program text (types.program-Instruction.NeighbourInClass ahead negated class) index at next =
+  (next ≡ index + 1) × Answers mode (NeighbourSays (IndexedClassSays program class) (neighbour ahead text at)) (not negated)
+GoesOn mode program text (types.program-Instruction.Lookaround lookaround negated) index at next =
+  (next ≡ index + 1) × PassesLookarounds mode
+GoesOn mode program text _ index at next = ⊥
+
+abbrev pub Reads : Mode → Program → Instruction → ℕ → Type 0
+Reads mode program (types.program-Instruction.Char expected) character = character ≡ expected
+Reads mode program (types.program-Instruction.Class class) character = Answers mode (IndexedClassSays program class character) true
+Reads mode program _ character = ⊥
+
+-- `Run mode program text start index at`: from the first instruction at `start`, the program can reach `index` at `at`.
+
+pub data Run (mode : Mode) (program : Program) (text : List ℕ) (start : ℕ) : ℕ → ℕ → Type 0 where
+  begins : Run mode program text start 0 start
+  goes_on : (index at next : ℕ) (instruction : Instruction) → Run mode program text start index at
+    → get_elem? program.instructions index ≡ Some instruction → GoesOn mode program text instruction index at next
+    → Run mode program text start next at
+  reads : (index at character size : ℕ) (instruction : Instruction) → Run mode program text start index at
+    → get_elem? program.instructions index ≡ Some instruction → character_at text at ≡ Some (character, size)
+    → Reads mode program instruction character → Run mode program text start (index + 1) (at + size)
+
+abbrev pub Matches : Mode → Program → List ℕ → ℕ → ℕ → Type 0
+Matches mode program text start end =
+  (index : ℕ) × Run mode program text start index end
+  × (get_elem? program.instructions index ≡ Some types.program-Instruction.Match)
+
+-- `Scans text from to`: reading whole characters from `from` leads to `to`.
+
+pub data Scans (text : List ℕ) (to : ℕ) : ℕ → Type 0 where
+  arrived : Scans text to to
+  scans_on : (at character size : ℕ) → character_at text at ≡ Some (character, size) → Scans text to (at + size)
+    → Scans text to at
+
+abbrev pub MayStart : Search → ℕ → Type 0
+MayStart search start = (search.start ≤ start) × (start ≤ search.last_start) × (search.anchored ≡ true → start ≡ search.start)
+
+abbrev pub Found : Search → Program → List ℕ → List ℕ → Type 0
+Found search program text found =
+  (start : ℕ) × (end : ℕ) × (get_elem? found 0 ≡ Some start) × (get_elem? found 1 ≡ Some end)
+  × MayStart search start × (search.must_reach_text_end ≡ true → end ≡ length text)
+  × (search.forbid_empty_match_at ≡ Some start → end ≢ start) × Matches possibly program text start end
+
+abbrev pub IsWanted : Search → List ℕ → ℕ → ℕ → Type 0
+IsWanted search text start end =
+  MayStart search start × Scans text start search.start × (search.must_reach_text_end ≡ true → end ≡ length text)
+  × (search.forbid_empty_match_at ≢ Some end)
+
+-- What the compiler promises of its two shortcuts.
+
+abbrev pub MayStartWith : List Bool → List ℕ → ℕ → Type 0
+MayStartWith first_bytes text start =
+  (byte : ℕ) × (get_elem? text start ≡ Some byte) × (get_elem? first_bytes byte ≡ Some true)
+
+abbrev pub IsHonest : Program → List ℕ → Type 0
+IsHonest program text =
+  (start end : ℕ) → Matches surely program text start end
+  → (program.anchored_at_text_start ≡ true → start ≡ 0)
+    × ((first_bytes : List Bool) → program.first_bytes_of_nonempty_match ≡ Some first_bytes
+      → MayStartWith first_bytes text start)
+
+-- How the matcher keeps to runs.
+
+abbrev pub HasRoomFor : ℕ → Threads → Type 0
+HasRoomFor count threads = (count ≤ length threads.instructions.marks) × (count ≤ length threads.starts)
+
+abbrev pub Adds : ℕ → ℕ → Threads → Threads → Type 0
+Adds instruction thread_start before after =
+  (after.instructions.members ≡ before.instructions.members ++ [ instruction ])
+  × (length after.instructions.marks ≡ length before.instructions.marks)
+  × (suc (room after.instructions) ≡ room before.instructions)
+  × (after.starts ≡ set before.starts instruction thread_start)
+
+abbrev pub StartedRun : Search → Program → List ℕ → ℕ → ℕ → ℕ → Type 0
+StartedRun search program text index at start = MayStart search start × Run possibly program text start index at
+
+abbrev pub ThreadsRun : Search → Program → List ℕ → ℕ → Threads → Type 0
+ThreadsRun search program text at threads =
+  (index start : ℕ) → Member index threads.instructions.members → get_elem? threads.starts index ≡ Some start
+  → StartedRun search program text index at start
+
+abbrev pub Waits : List Frame → ℕ → Type 0
+Waits pending index = Member (types.pike-Frame.Explore index) pending
+
+abbrev pub KeepsWaiting : List Frame → List Frame → Type 0
+KeepsWaiting before after = (index : ℕ) → Waits before index → Waits after index
+
+abbrev pub FramesRun : Search → Program → List ℕ → ℕ → ℕ → List Frame → Type 0
+FramesRun search program text at start pending = (index : ℕ) → Waits pending index → StartedRun search program text index at start
+
+abbrev pub Reached : Program → Threads → (ℕ → Type 0) → ℕ → Type 0
+Reached program threads StillWaits index =
+  Member index threads.instructions.members ⊎ StillWaits index ⊎ (length program.instructions ≤ index)
+
+abbrev pub IsClosed : Program → List ℕ → ℕ → Threads → (ℕ → Type 0) → Type 0
+IsClosed program text at threads StillWaits =
+  (index next : ℕ) (instruction : Instruction) → Member index threads.instructions.members
+  → get_elem? program.instructions index ≡ Some instruction → GoesOn surely program text instruction index at next
+  → Reached program threads StillWaits next
+
+-- What following `first` has done so far, with `ahead` the instruction to look at next.
+
+pub record Progresses
+  (program : Program) (text : List ℕ) (at thread_start first : ℕ) (threads : Threads) (pending : List Frame) (threads_now : Threads)
+  (pending_now : List Frame) (ahead : Option ℕ) : Type 0 where
+  pub grows :
+    (index : ℕ) → Member index threads.instructions.members → Member index threads_now.instructions.members
+  pub same_room :
+    (length threads_now.instructions.marks ≡ length threads.instructions.marks)
+    × (length threads_now.starts ≡ length threads.starts)
+  pub sound :
+    (search : Search) → ThreadsRun search program text at threads → StartedRun search program text first at thread_start
+    → FramesRun search program text at thread_start pending
+    → ThreadsRun search program text at threads_now × FramesRun search program text at thread_start pending_now
+      × ((index : ℕ) → ahead ≡ Some index → StartedRun search program text index at thread_start)
+  pub closes :
+    IsClosed program text at threads (λ index. Waits pending index ⊎ (Some first ≡ Some index))
+    → HasRoomFor (length program.instructions) threads
+    → IsClosed program text at threads_now (λ index. Waits pending_now index ⊎ (ahead ≡ Some index))
+      × Reached program threads_now (λ index. Waits pending_now index ⊎ (ahead ≡ Some index)) first
+
+-- `Finishes program text end index at`: from `index` at `at`, the program surely reaches a match that ends at `end`.
+
+pub data Finishes (program : Program) (text : List ℕ) (end : ℕ) : ℕ → ℕ → Type 0 where
+  ends : (index : ℕ) → get_elem? program.instructions index ≡ Some types.program-Instruction.Match
+    → Finishes program text end index end
+  goes : (index at next : ℕ) (instruction : Instruction) → get_elem? program.instructions index ≡ Some instruction
+    → GoesOn surely program text instruction index at next → Finishes program text end next at
+    → Finishes program text end index at
+  takes : (index at character size : ℕ) (instruction : Instruction) → get_elem? program.instructions index ≡ Some instruction
+    → character_at text at ≡ Some (character, size) → Reads surely program instruction character
+    → Finishes program text end (index + 1) (at + size) → Finishes program text end index at
+
+abbrev pub IsLive : Program → List ℕ → ℕ → ℕ → Threads → Type 0
+IsLive program text at end threads =
+  (index : ℕ) × Member index threads.instructions.members × Finishes program text end index at
+
+abbrev pub Hopes : Search → Program → List ℕ → ℕ → Threads → Type 0
+Hopes search program text at threads =
+  IsClosed program text at threads (λ _. ⊥)
+  × (IsHonest program text → (start end : ℕ) → IsWanted search text start end → Matches surely program text start end
+    → IsLive program text at end threads ⊎ Scans text start at)
+
+abbrev pub StartedHopes : Search → Program → List ℕ → Option ℕ → Threads → Type 0
+StartedHopes search program text None threads =
+  IsHonest program text → (start end : ℕ) → IsWanted search text start end → Matches surely program text start end → ⊥
+StartedHopes search program text (Some at) threads =
+  IsClosed program text at threads (λ _. ⊥)
+  × (IsHonest program text → (start end : ℕ) → IsWanted search text start end → Matches surely program text start end
+    → IsLive program text at end threads
+      ⊎ (Scans text start at × (start ≢ at) × (threads.instructions.members ≢ [])))
+
+abbrev pub NextRuns : Search → Program → List ℕ → ℕ → Option (ℕ × ℕ) → Threads → Type 0
+NextRuns search program text at None threads = ⊤
+NextRuns search program text at (Some read) threads = ThreadsRun search program text (at + read.1) threads
+
+abbrev pub NextIsClosed : Program → List ℕ → ℕ → Option (ℕ × ℕ) → Threads → Type 0
+NextIsClosed program text at None threads = ⊤
+NextIsClosed program text at (Some read) threads = IsClosed program text (at + read.1) threads (λ _. ⊥)
+
+abbrev pub HasTaken : Search → Program → List ℕ → ℕ → Option (ℕ × ℕ) → List ℕ → ℕ → Threads → Type 0
+HasTaken search program text at step members count next =
+  (position index : ℕ) (instruction : Instruction) → position < count → get_elem? members position ≡ Some index
+  → get_elem? program.instructions index ≡ Some instruction
+  → (instruction ≡ types.program-Instruction.Match
+      → (search.must_reach_text_end ≡ true × (at ≢ length text)) ⊎ (search.forbid_empty_match_at ≡ Some at))
+    × ((character size : ℕ) → step ≡ Some (character, size) → Reads surely program instruction character
+      → Reached program next (λ _. ⊥) (index + 1))
