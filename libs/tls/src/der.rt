@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use crate::error::Error;
 
 pub const BOOLEAN: u8 = 0x01;
@@ -13,14 +15,17 @@ pub const SET: u8 = 0x31;
 
 pub const DER_TRUE: &[u8] = &[0xff];
 
+#[never_panics]
 pub const fn context_specific_constructed(number: u8) -> u8 {
     0xa0 | number
 }
 
+#[never_panics]
 pub const fn context_specific_primitive(number: u8) -> u8 {
     0x80 | number
 }
 
+#[never_panics]
 fn malformed() -> Error {
     Error::bad_certificate("malformed DER")
 }
@@ -35,21 +40,26 @@ pub struct Element<'a> {
 pub struct DerReader<'a> {
     input: &'a [u8],
     at: usize,
+    ghost within: { at ≤ length input.now },
 }
 
 impl<'a> DerReader<'a> {
+    #[never_panics]
     pub fn new(input: &'a [u8]) -> DerReader<'a> {
         DerReader { input, at: 0 }
     }
 
+    #[never_panics]
     pub fn is_empty(&self) -> bool {
         self.at >= self.input.len()
     }
 
+    #[never_panics]
     fn peek_tag(&self) -> Option<u8> {
         self.input.get(self.at).copied()
     }
 
+    #[never_panics]
     pub fn element(&mut self) -> Result<Element<'a>, Error> {
         let Some((tag, start, end)) = frame::der_element(self.input, self.at) else {
             return Err(malformed());
@@ -59,6 +69,7 @@ impl<'a> DerReader<'a> {
         Ok(element)
     }
 
+    #[never_panics]
     pub fn element_with_tag(&mut self, tag: u8) -> Result<Element<'a>, Error> {
         let element = self.element()?;
         if element.tag != tag {
@@ -67,10 +78,12 @@ impl<'a> DerReader<'a> {
         Ok(element)
     }
 
+    #[never_panics]
     pub fn expect(&mut self, tag: u8) -> Result<&'a [u8], Error> {
         Ok(self.element_with_tag(tag)?.contents)
     }
 
+    #[never_panics]
     pub fn optional(&mut self, tag: u8) -> Result<Option<&'a [u8]>, Error> {
         if self.peek_tag() == Some(tag) {
             return Ok(Some(self.expect(tag)?));
@@ -78,10 +91,12 @@ impl<'a> DerReader<'a> {
         Ok(None)
     }
 
+    #[never_panics]
     pub fn sequence(&mut self) -> Result<DerReader<'a>, Error> {
         Ok(DerReader::new(self.expect(SEQUENCE)?))
     }
 
+    #[never_panics]
     pub fn finish(&self) -> Result<(), Error> {
         if self.is_empty() {
             Ok(())
@@ -91,6 +106,7 @@ impl<'a> DerReader<'a> {
     }
 }
 
+#[never_panics]
 pub fn only_element(input: &[u8], tag: u8) -> Result<&[u8], Error> {
     let mut reader = DerReader::new(input);
     let contents = reader.expect(tag)?;
@@ -98,6 +114,7 @@ pub fn only_element(input: &[u8], tag: u8) -> Result<&[u8], Error> {
     Ok(contents)
 }
 
+#[never_panics]
 pub fn unsigned_magnitude(contents: &[u8]) -> Result<&[u8], Error> {
     let is_negative = contents.first().map_or(true, |first| first & 0x80 != 0);
     if is_negative {
@@ -110,17 +127,19 @@ pub fn unsigned_magnitude(contents: &[u8]) -> Result<&[u8], Error> {
     Ok(if has_leading_zero { &contents[1..] } else { contents })
 }
 
+#[never_panics]
 pub fn small_unsigned(contents: &[u8]) -> Result<u64, Error> {
     let magnitude = unsigned_magnitude(contents)?;
     if magnitude.len() > 8 {
         return Err(malformed());
     }
-    Ok(magnitude.iter().fold(0u64, |value, &byte| value * 256 + byte as u64))
+    Ok(magnitude.iter().fold(0u64, |value, &byte| (value << 8) | byte as u64))
 }
 
+#[never_panics]
 pub fn octet_aligned_bit_string(contents: &[u8]) -> Result<&[u8], Error> {
-    if contents.first() != Some(&0) {
-        return Err(malformed());
+    match contents {
+        [0, bytes @ ..] => Ok(bytes),
+        _ => Err(malformed()),
     }
-    Ok(&contents[1..])
 }

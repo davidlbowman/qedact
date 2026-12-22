@@ -1,1 +1,7 @@
-pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.std.specs.Lemmas.Debug use list_stated
+
+pub ruleset default_tactic = (auto, list_stated)

@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use crate::codec::HANDSHAKE_HEADER_LENGTH;
 use crate::error::{decode_error, unexpected_message, Alert, Error};
 use crate::handshake::{key_update_message, Role, KEY_UPDATE, NEW_SESSION_TICKET};
@@ -69,11 +71,13 @@ impl SplitWriter {
         Ok(())
     }
 
+    #[never_panics]
     fn is_due_for_key_update(&self) -> bool {
         is_due_for_key_update(self.keys.as_ref())
     }
 }
 
+#[never_panics]
 fn is_due_for_key_update(keys: Option<&TrafficKeys>) -> bool {
     keys.is_some_and(|keys| keys.sequence >= KEY_UPDATE_AFTER_RECORDS)
 }
@@ -103,11 +107,13 @@ fn seal_records(output: &mut Vec<u8>, mut keys: Option<&mut TrafficKeys>, conten
     }
 }
 
+#[never_panics]
 fn alert_record_body(alert: Alert) -> [u8; 2] {
     [if alert.is_warning() { WARNING } else { FATAL }, alert.byte()]
 }
 
 impl<S: Read + Write> TlsStream<S> {
+    #[never_panics]
     pub(crate) fn new(transport: S, role: Role) -> TlsStream<S> {
         TlsStream {
             transport,
@@ -133,31 +139,40 @@ impl<S: Read + Write> TlsStream<S> {
         }
     }
 
+    #[never_panics]
     pub fn alpn(&self) -> Option<&[u8]> {
         self.alpn.as_deref()
     }
 
+    #[never_panics]
     pub fn server_name(&self) -> Option<&str> {
         self.server_name.as_deref()
     }
 
+    #[never_panics]
     pub fn cipher_suite(&self) -> Option<&'static str> {
         self.suite.map(|suite| suite.name)
     }
 
+    #[never_panics]
     pub fn key_exchange_group(&self) -> u16 {
         self.key_exchange_group
     }
 
+    #[never_panics]
     pub fn peer_certificates(&self) -> &[Vec<u8>] {
         &self.peer_certificates
     }
 
+    #[never_panics]
     pub fn get_ref(&self) -> &S {
         &self.transport
     }
 
-    fn receive_at_least(&mut self, wanted: usize) -> Result<(), Error> {
+    #[never_panics]
+    fn receive_at_least(&mut self, wanted: usize) -> Result<(), Error>
+        ensures received { result ≡ Ok tt → wanted ≤ length self.new.received }
+    {
         let mut chunk = [0u8; READ_CHUNK_LENGTH];
         while self.received.len() < wanted {
             let count = match self.transport.read(&mut chunk) {
@@ -172,11 +187,12 @@ impl<S: Read + Write> TlsStream<S> {
                 }
                 return Err(decode_error("truncated record"));
             }
-            self.received.extend_from_slice(&chunk[..count]);
+            self.received.extend_from_slice(&chunk[..count.min(READ_CHUNK_LENGTH)]);
         }
         Ok(())
     }
 
+    #[never_panics]
     pub(crate) fn read_record(&mut self) -> Result<(u8, Vec<u8>), Error> {
         loop {
             self.receive_at_least(RECORD_HEADER_LENGTH)?;
@@ -187,7 +203,8 @@ impl<S: Read + Write> TlsStream<S> {
                 return Err(decode_error("bad record version"));
             }
             self.receive_at_least(RECORD_HEADER_LENGTH + length)?;
-            let record: Vec<u8> = self.received.drain(..RECORD_HEADER_LENGTH + length).collect();
+            let record = self.received[..RECORD_HEADER_LENGTH + length].to_vec();
+            self.received.drain(..RECORD_HEADER_LENGTH + length);
             let (header, body) = record.split_at(RECORD_HEADER_LENGTH);
 
             if content_type == CHANGE_CIPHER_SPEC {
@@ -213,6 +230,7 @@ impl<S: Read + Write> TlsStream<S> {
         }
     }
 
+    #[never_panics]
     fn handle_alert(&mut self, body: &[u8]) -> Result<(), Error> {
         let [_level, description] = body else {
             return Err(decode_error("bad alert"));
@@ -227,7 +245,10 @@ impl<S: Read + Write> TlsStream<S> {
         }
     }
 
-    fn take_handshake_message(&mut self) -> Result<Option<Vec<u8>>, Error> {
+    #[never_panics]
+    fn take_handshake_message(&mut self) -> Result<Option<Vec<u8>>, Error>
+        ensures has_header { (message : List ℕ) → result ≡ Ok (Some message) → 4 ≤ length message }
+    {
         let Some(header) = self.pending_handshake_bytes.get(..HANDSHAKE_HEADER_LENGTH) else {
             return Ok(None);
         };
@@ -238,10 +259,15 @@ impl<S: Read + Write> TlsStream<S> {
         let Some((_, end)) = frame::handshake(&self.pending_handshake_bytes) else {
             return Ok(None);
         };
-        Ok(Some(self.pending_handshake_bytes.drain(..end).collect()))
+        let message = self.pending_handshake_bytes[..end].to_vec();
+        self.pending_handshake_bytes.drain(..end);
+        Ok(Some(message))
     }
 
-    pub(crate) fn next_handshake_message(&mut self) -> Result<Vec<u8>, Error> {
+    #[never_panics]
+    pub(crate) fn next_handshake_message(&mut self) -> Result<Vec<u8>, Error>
+        ensures has_header { (message : List ℕ) → result ≡ Ok message → 4 ≤ length message }
+    {
         loop {
             if let Some(message) = self.take_handshake_message()? {
                 return Ok(message);
@@ -260,6 +286,7 @@ impl<S: Read + Write> TlsStream<S> {
         }
     }
 
+    #[never_panics]
     pub(crate) fn peek_handshake_message_type(&mut self) -> Result<u8, Error> {
         let mut unread = self.next_handshake_message()?;
         let message_type = unread[0];
@@ -268,7 +295,10 @@ impl<S: Read + Write> TlsStream<S> {
         Ok(message_type)
     }
 
-    pub(crate) fn expect_handshake_message(&mut self, message_type: u8, expected: &str) -> Result<Vec<u8>, Error> {
+    #[never_panics]
+    pub(crate) fn expect_handshake_message(&mut self, message_type: u8, expected: &str) -> Result<Vec<u8>, Error>
+        ensures has_header { (message : List ℕ) → result ≡ Ok message → 4 ≤ length message }
+    {
         let message = self.next_handshake_message()?;
         if message[0] != message_type {
             return Err(unexpected_message(&format!("expected {expected}")));
@@ -276,6 +306,7 @@ impl<S: Read + Write> TlsStream<S> {
         Ok(message)
     }
 
+    #[never_panics]
     pub(crate) fn check_key_change_boundary(&self) -> Result<(), Error> {
         if !self.pending_handshake_bytes.is_empty() {
             return Err(unexpected_message("handshake data across a key change"));
@@ -283,6 +314,7 @@ impl<S: Read + Write> TlsStream<S> {
         Ok(())
     }
 
+    #[never_panics]
     pub(crate) fn send_compatibility_change_cipher_spec(&mut self) -> Result<(), Error> {
         self.is_change_cipher_spec_pending = false;
         self.transport.write_all(&COMPATIBILITY_CHANGE_CIPHER_SPEC)?;
@@ -362,7 +394,10 @@ impl<S: Read + Write> TlsStream<S> {
         Ok(())
     }
 
-    fn take_application_data(&mut self, buffer: &mut [u8]) -> usize {
+    #[never_panics]
+    fn take_application_data(&mut self, buffer: &mut [u8]) -> usize
+        requires { self.old.application_data_read ≤ length self.old.application_data }
+    {
         let count = buffer.len().min(self.application_data.len() - self.application_data_read);
         buffer[..count].copy_from_slice(&self.application_data[self.application_data_read..self.application_data_read + count]);
         self.application_data_read += count;
@@ -427,6 +462,7 @@ impl<S: Read + Write> TlsStream<S> {
     }
 }
 
+#[never_panics]
 fn plaintext_record(content_type: u8, body: &[u8]) -> Result<(u8, Vec<u8>), Error> {
     match content_type {
         HANDSHAKE | ALERT => {}
@@ -442,6 +478,7 @@ fn plaintext_record(content_type: u8, body: &[u8]) -> Result<(u8, Vec<u8>), Erro
     Ok((content_type, body.to_vec()))
 }
 
+#[never_panics]
 fn unpad_inner_plaintext(mut inner_plaintext: Vec<u8>) -> Result<(u8, Vec<u8>), Error> {
     if inner_plaintext.len() > MAX_PLAINTEXT + 1 {
         return Err(Error::protocol(Alert::RecordOverflow, "plaintext record too long"));

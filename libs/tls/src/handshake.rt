@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use crate::codec::{handshake_message, read_whole, Reader, Writer};
 use crate::error::{decode_error, illegal_parameter, Error};
 use crypto::sha2::Hash;
@@ -43,6 +45,7 @@ pub const HELLO_RETRY_REQUEST_RANDOM: [u8; RANDOM_LENGTH] = [
 pub const DOWNGRADE_SENTINEL_TLS12: [u8; 8] = [0x44, 0x4f, 0x57, 0x4e, 0x47, 0x52, 0x44, 0x01];
 pub const DOWNGRADE_SENTINEL_TLS11: [u8; 8] = [0x44, 0x4f, 0x57, 0x4e, 0x47, 0x52, 0x44, 0x00];
 
+#[never_panics]
 #[derive(Clone, Copy, PartialEq)]
 pub enum Role {
     Client,
@@ -60,14 +63,17 @@ pub struct Transcript {
 }
 
 impl Transcript {
+    #[never_panics]
     pub fn starting_with(message: &[u8]) -> Transcript {
         Transcript { messages: message.to_vec() }
     }
 
+    #[never_panics]
     pub fn add(&mut self, message: &[u8]) {
         self.messages.extend_from_slice(message);
     }
 
+    #[never_panics]
     pub fn hash(&self, hash: Hash) -> Vec<u8> {
         hash.digest(&self.messages)
     }
@@ -83,6 +89,7 @@ pub enum EphemeralSecret {
 }
 
 impl Drop for EphemeralSecret {
+    #[never_panics]
     fn drop(&mut self) {
         match self {
             EphemeralSecret::X25519(secret) => wipe(secret),
@@ -110,6 +117,7 @@ impl EphemeralSecret {
         }
     }
 
+    #[never_panics]
     pub fn agree(&self, peer_share: &[u8]) -> Result<Vec<u8>, Error> {
         match self {
             EphemeralSecret::X25519(secret) => {
@@ -128,6 +136,7 @@ impl EphemeralSecret {
 pub struct Extensions(Vec<(u16, Vec<u8>)>);
 
 impl Extensions {
+    #[never_panics]
     pub fn read(reader: &mut Reader) -> Result<Extensions, Error> {
         let mut list = reader.vector_reader(2)?;
         let mut extensions: Vec<(u16, Vec<u8>)> = Vec::new();
@@ -142,27 +151,33 @@ impl Extensions {
         Ok(Extensions(extensions))
     }
 
+    #[never_panics]
     pub fn none() -> Extensions {
         Extensions(Vec::new())
     }
 
+    #[never_panics]
     pub fn get(&self, extension_type: u16) -> Option<&[u8]> {
         self.0.iter().find(|(seen, _)| *seen == extension_type).map(|(_, data)| data.as_slice())
     }
 
+    #[never_panics]
     pub fn iter(&self) -> impl Iterator<Item = (u16, &[u8])> + '_ {
         self.0.iter().map(|(extension_type, data)| (*extension_type, data.as_slice()))
     }
 
+    #[never_panics]
     pub fn is_last(&self, extension_type: u16) -> bool {
         self.0.last().map(|(last, _)| *last) == Some(extension_type)
     }
 }
 
+#[never_panics]
 pub fn read_u16_list(data: &[u8], width: usize) -> Result<Vec<u16>, Error> {
     read_whole(data, |reader| reader.u16_vector(width))
 }
 
+#[never_panics]
 pub fn read_protocol_names(data: &[u8]) -> Result<Vec<Vec<u8>>, Error> {
     read_whole(data, |reader| {
         let mut list = reader.vector_reader(2)?;
@@ -197,6 +212,7 @@ pub fn write_alpn_extension(writer: &mut Writer, protocols: &[Vec<u8>]) {
     writer.end_vector().end_vector();
 }
 
+#[never_panics]
 pub fn certificate_verify_content(signer: Role, transcript_hash: &[u8]) -> Vec<u8> {
     let mut content = vec![0x20u8; 64];
     content.extend_from_slice(match signer {
@@ -213,6 +229,7 @@ pub struct CertificateMessage {
     pub chain: Vec<Vec<u8>>,
 }
 
+#[never_panics]
 pub fn read_certificate(body: &[u8]) -> Result<CertificateMessage, Error> {
     read_whole(body, |reader| {
         let request_context = reader.vector(1)?.to_vec();
@@ -245,6 +262,7 @@ pub struct CertificateVerify {
     pub signature: Vec<u8>,
 }
 
+#[never_panics]
 pub fn read_certificate_verify(body: &[u8]) -> Result<CertificateVerify, Error> {
     read_whole(body, |reader| Ok(CertificateVerify { scheme: reader.u16()?, signature: reader.vector(2)?.to_vec() }))
 }

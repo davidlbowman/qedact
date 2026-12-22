@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use crate::der::{self, DerReader};
 use crate::error::Error;
 use crate::keys::PublicKey;
@@ -41,7 +43,13 @@ pub struct Certificate {
     pub has_name_constraints: bool,
 }
 
-fn days_since_unix_epoch(year: i64, month: i64, day: i64) -> i64 {
+#[never_panics]
+fn days_since_unix_epoch(year: i64, month: i64, day: i64) -> i64
+    requires { (pos 0 ≤ℤ year) × (year ≤ℤ pos 9999) }
+    requires { (pos 1 ≤ℤ month) × (month ≤ℤ pos 12) }
+    requires { (pos 1 ≤ℤ day) × (day ≤ℤ pos 31) }
+    ensures bounded { (pos 0 ≤ℤ result +ℤ pos 1000000) × (result ≤ℤ pos 4000000) }
+{
     let year_from_march = if month <= 2 { year - 1 } else { year };
     let era = if year_from_march >= 0 { year_from_march } else { year_from_march - 399 } / 400;
     let year_of_era = year_from_march - era * 400;
@@ -51,51 +59,53 @@ fn days_since_unix_epoch(year: i64, month: i64, day: i64) -> i64 {
     era * 146097 + day_of_era - 719468
 }
 
-fn decimal(digits: &[u8]) -> Result<i64, Error> {
-    let mut value = 0i64;
-    for &digit in digits {
-        if !digit.is_ascii_digit() {
-            return Err(Error::bad_certificate("bad time"));
-        }
-        value = value * 10 + (digit - b'0') as i64;
+#[never_panics]
+fn two_digits(tens: u8, units: u8) -> Result<i64, Error>
+    ensures bounded { (value : _) → result ≡ Ok value → (pos 0 ≤ℤ value) × (value ≤ℤ pos 99) }
+{
+    if !tens.is_ascii_digit() || !units.is_ascii_digit() {
+        return Err(Error::bad_certificate("bad time"));
     }
-    Ok(value)
+    Ok((tens - b'0') as i64 * 10 + (units - b'0') as i64)
 }
 
+#[never_panics]
 pub fn parse_time(tag: u8, text: &[u8]) -> Result<i64, Error> {
     let (year, month_onward) = if tag == der::UTC_TIME {
         if text.len() != 13 {
             return Err(Error::bad_certificate("bad UTCTime"));
         }
-        let two_digit_year = decimal(&text[..2])?;
+        let two_digit_year = two_digits(text[0], text[1])?;
         (if two_digit_year < 50 { 2000 + two_digit_year } else { 1900 + two_digit_year }, &text[2..])
     } else if tag == der::GENERALIZED_TIME {
         if text.len() != 15 {
             return Err(Error::bad_certificate("bad GeneralizedTime"));
         }
-        (decimal(&text[..4])?, &text[4..])
+        (two_digits(text[0], text[1])? * 100 + two_digits(text[2], text[3])?, &text[4..])
     } else {
         return Err(Error::bad_certificate("bad time type"));
     };
     if month_onward[10] != b'Z' {
         return Err(Error::bad_certificate("time not in UTC"));
     }
-    let month = decimal(&month_onward[0..2])?;
-    let day = decimal(&month_onward[2..4])?;
-    let hour = decimal(&month_onward[4..6])?;
-    let minute = decimal(&month_onward[6..8])?;
-    let second = decimal(&month_onward[8..10])?;
-    if !(1..=12).contains(&month) || !(1..=31).contains(&day) || hour > 23 || minute > 59 || second > 60 {
+    let month = two_digits(month_onward[0], month_onward[1])?;
+    let day = two_digits(month_onward[2], month_onward[3])?;
+    let hour = two_digits(month_onward[4], month_onward[5])?;
+    let minute = two_digits(month_onward[6], month_onward[7])?;
+    let second = two_digits(month_onward[8], month_onward[9])?;
+    if month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 || minute > 59 || second > 60 {
         return Err(Error::bad_certificate("bad time fields"));
     }
     Ok(days_since_unix_epoch(year, month, day) * SECONDS_PER_DAY + hour * 3600 + minute * 60 + second)
 }
 
+#[never_panics]
 fn element_with_tag<'a>(reader: &mut DerReader<'a>, tag: u8, missing: &str) -> Result<der::Element<'a>, Error> {
     reader.element_with_tag(tag).map_err(|_| Error::bad_certificate(missing))
 }
 
 impl Certificate {
+    #[never_panics]
     pub fn parse(encoding: &[u8]) -> Result<Certificate, Error> {
         let mut outer = DerReader::new(der::only_element(encoding, der::SEQUENCE)?);
         let to_be_signed = element_with_tag(&mut outer, der::SEQUENCE, "no TBSCertificate")?;
@@ -153,6 +163,7 @@ impl Certificate {
         Ok(certificate)
     }
 
+    #[never_panics]
     fn read_extensions(&mut self, contents: &[u8]) -> Result<(), Error> {
         let mut extensions = DerReader::new(der::only_element(contents, der::SEQUENCE)?);
         let mut seen_oids: Vec<&[u8]> = Vec::new();
@@ -171,6 +182,7 @@ impl Certificate {
         Ok(())
     }
 
+    #[never_panics]
     fn read_extension(&mut self, oid: &[u8], is_critical: bool, value: &[u8]) -> Result<(), Error> {
         if oid == OID_BASIC_CONSTRAINTS {
             let mut constraints = DerReader::new(der::only_element(value, der::SEQUENCE)?);
@@ -200,6 +212,7 @@ impl Certificate {
         Ok(())
     }
 
+    #[never_panics]
     fn read_subject_alt_names(&mut self, value: &[u8]) -> Result<(), Error> {
         let mut names = DerReader::new(der::only_element(value, der::SEQUENCE)?);
         while !names.is_empty() {
@@ -217,6 +230,7 @@ impl Certificate {
         Ok(())
     }
 
+    #[never_panics]
     pub fn common_name(&self) -> String {
         let Ok(mut relative_names) = DerReader::new(&self.subject).sequence() else {
             return String::new();
@@ -226,7 +240,7 @@ impl Certificate {
             while let Ok(mut attribute) = attributes.sequence() {
                 if attribute.expect(der::OBJECT_IDENTIFIER).ok() == Some(OID_COMMON_NAME) {
                     if let Ok(value) = attribute.element() {
-                        return String::from_utf8_lossy(value.contents).to_string();
+                        return String::from_utf8_lossy(value.contents).into_owned();
                     }
                 }
             }
@@ -234,6 +248,7 @@ impl Certificate {
         String::new()
     }
 
+    #[never_panics]
     pub fn allows_purpose(&self, purpose: &[u8]) -> bool {
         match &self.extended_key_usage {
             None => true,
@@ -242,6 +257,7 @@ impl Certificate {
     }
 }
 
+#[never_panics]
 fn key_usage_bits(bit_string: &[u8]) -> Result<u16, Error> {
     let Some((&unused_bits, bytes)) = bit_string.split_first() else {
         return Err(Error::bad_certificate("bad keyUsage"));
@@ -249,13 +265,6 @@ fn key_usage_bits(bit_string: &[u8]) -> Result<u16, Error> {
     if unused_bits > 7 {
         return Err(Error::bad_certificate("bad keyUsage"));
     }
-    let mut bits: u16 = 0;
-    for (byte_index, &byte) in bytes.iter().take(2).enumerate() {
-        for bit in 0..8 {
-            if byte & (0x80 >> bit) != 0 {
-                bits |= 1 << (byte_index * 8 + bit);
-            }
-        }
-    }
-    Ok(bits)
+    let reversed_byte = |index: usize| bytes.get(index).copied().unwrap_or(0).reverse_bits();
+    Ok(u16::from_le_bytes([reversed_byte(0), reversed_byte(1)]))
 }

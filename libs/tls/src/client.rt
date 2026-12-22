@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use crate::codec::{handshake_body, handshake_message, read_whole, Reader, Writer};
 use crate::error::{decode_error, illegal_parameter, unexpected_message, Alert, Error};
 use crate::handshake::*;
@@ -25,6 +27,7 @@ pub struct ClientConfig {
 }
 
 impl ClientConfig {
+    #[never_panics]
     pub fn new(roots: Arc<RootStore>) -> ClientConfig {
         ClientConfig {
             roots,
@@ -98,10 +101,12 @@ impl ClientHello {
     }
 }
 
+#[never_panics]
 fn sends_server_name(host: &str) -> bool {
     !host.is_empty() && verify::parse_ip_address(host).is_none()
 }
 
+#[never_panics]
 fn read_cookie(data: &[u8]) -> Result<Vec<u8>, Error> {
     let cookie = read_whole(data, |reader| reader.vector(2))?;
     if cookie.is_empty() {
@@ -119,7 +124,10 @@ struct ServerHello {
     extensions: Extensions,
 }
 
-fn read_server_hello(message: &[u8], hello: &ClientHello, config: &ClientConfig) -> Result<ServerHello, Error> {
+#[never_panics]
+fn read_server_hello(message: &[u8], hello: &ClientHello, config: &ClientConfig) -> Result<ServerHello, Error>
+    requires { 4 ≤ length message.now }
+{
     let mut reader = Reader::new(handshake_body(message));
     let legacy_version = reader.u16()?;
     let server_random = reader.bytes(RANDOM_LENGTH)?;
@@ -180,7 +188,8 @@ impl<S: Read + Write> TlsStream<S> {
 
         self.receive_encrypted_extensions(host, config, &mut transcript)?;
         let certificate_request = self.receive_certificate_request(&mut transcript)?;
-        let leaf = self.receive_server_certificate(host, config, &mut transcript)?;
+        let time = config.verification_time.unwrap_or_else(verify::unix_now);
+        let leaf = self.receive_server_certificate(host, config, time, &mut transcript)?;
         self.receive_server_certificate_verify(&leaf, hash, &mut transcript)?;
         self.receive_server_finished(&schedule, &handshake_secrets, &mut transcript)?;
         let application_secrets = schedule.application_traffic_secrets(&transcript.hash(hash));
@@ -244,6 +253,7 @@ impl<S: Read + Write> TlsStream<S> {
         }
     }
 
+    #[never_panics]
     fn receive_encrypted_extensions(&mut self, host: &str, config: &ClientConfig, transcript: &mut Transcript) -> Result<(), Error> {
         let message = self.expect_handshake_message(ENCRYPTED_EXTENSIONS, "EncryptedExtensions")?;
         let extensions = read_whole(handshake_body(&message), Extensions::read)?;
@@ -278,6 +288,7 @@ impl<S: Read + Write> TlsStream<S> {
         Ok(())
     }
 
+    #[never_panics]
     fn receive_certificate_request(&mut self, transcript: &mut Transcript) -> Result<Option<CertificateRequest>, Error> {
         if self.peek_handshake_message_type()? != CERTIFICATE_REQUEST {
             return Ok(None);
@@ -292,7 +303,8 @@ impl<S: Read + Write> TlsStream<S> {
         Ok(Some(CertificateRequest { request_context, schemes }))
     }
 
-    fn receive_server_certificate(&mut self, host: &str, config: &ClientConfig, transcript: &mut Transcript) -> Result<Certificate, Error> {
+    #[never_panics]
+    fn receive_server_certificate(&mut self, host: &str, config: &ClientConfig, time: i64, transcript: &mut Transcript) -> Result<Certificate, Error> {
         let message = self.expect_handshake_message(CERTIFICATE, "Certificate")?;
         let certificate = read_certificate(handshake_body(&message))?;
         if !certificate.request_context.is_empty() {
@@ -302,14 +314,17 @@ impl<S: Read + Write> TlsStream<S> {
             return Err(decode_error("the server sent no certificate"));
         }
         let chain = certificate.chain.iter().map(|encoding| Certificate::parse(encoding)).collect::<Result<Vec<_>, _>>()?;
-        let time = config.verification_time.unwrap_or_else(verify::unix_now);
         verify::verify_chain(&chain, &config.roots, time, x509::OID_SERVER_AUTH)?;
-        verify::verify_name(&chain[0], host)?;
+        let Some(leaf) = chain.into_iter().next() else {
+            return Err(decode_error("the server sent no certificate"));
+        };
+        verify::verify_name(&leaf, host)?;
         self.peer_certificates = certificate.chain;
         transcript.add(&message);
-        Ok(chain.into_iter().next().expect("the chain is not empty"))
+        Ok(leaf)
     }
 
+    #[never_panics]
     fn receive_server_certificate_verify(&mut self, leaf: &Certificate, hash: Hash, transcript: &mut Transcript) -> Result<(), Error> {
         let message = self.expect_handshake_message(CERTIFICATE_VERIFY, "CertificateVerify")?;
         let certificate_verify = read_certificate_verify(handshake_body(&message))?;
@@ -324,6 +339,7 @@ impl<S: Read + Write> TlsStream<S> {
         Ok(())
     }
 
+    #[never_panics]
     fn receive_server_finished(&mut self, schedule: &KeySchedule, handshake_secrets: &TrafficSecrets, transcript: &mut Transcript) -> Result<(), Error> {
         let message = self.expect_handshake_message(FINISHED, "Finished")?;
         let expected = schedule.finished_verify_data(&handshake_secrets.server, &transcript.hash(schedule.hash));

@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use crate::der::{self, DerReader};
 use crate::error::Error;
 use crate::pem;
@@ -55,6 +57,7 @@ const P256_SCALAR_LENGTH: usize = 32;
 
 const DIGESTS: [(&[u8], Hash); 3] = [(OID_SHA256, Hash::Sha256), (OID_SHA384, Hash::Sha384), (OID_SHA512, Hash::Sha512)];
 
+#[never_panics]
 fn digest_of_oid(oid: &[u8]) -> Option<Hash> {
     DIGESTS.iter().find(|(digest_oid, _)| *digest_oid == oid).map(|(_, hash)| *hash)
 }
@@ -86,6 +89,7 @@ pub enum PublicKey {
 }
 
 impl PublicKey {
+    #[never_panics]
     pub fn from_subject_public_key_info(contents: &[u8]) -> Result<PublicKey, Error> {
         let mut info = DerReader::new(contents);
         let mut algorithm = info.sequence()?;
@@ -112,6 +116,7 @@ impl PublicKey {
         Err(Error::bad_certificate("unsupported public key algorithm"))
     }
 
+    #[never_panics]
     fn ec_point(curve_oid: &[u8], point: &[u8]) -> Result<PublicKey, Error> {
         if curve_oid == OID_P256 {
             Curve::p256().decode(point).ok_or_else(|| Error::bad_certificate("bad P-256 point"))?;
@@ -124,6 +129,7 @@ impl PublicKey {
         Err(Error::bad_certificate("unsupported EC curve"))
     }
 
+    #[never_panics]
     fn rsa(encoded: &[u8]) -> Result<PublicKey, Error> {
         let mut fields = DerReader::new(encoded).sequence()?;
         let modulus = der::unsigned_magnitude(fields.expect(der::INTEGER)?)?;
@@ -136,6 +142,7 @@ impl PublicKey {
         Ok(PublicKey::Rsa(key))
     }
 
+    #[never_panics]
     pub fn verifies_certificate_verify(&self, scheme: u16, message: &[u8], signature: &[u8]) -> bool {
         match (self, scheme) {
             (PublicKey::P256(point), ECDSA_P256_SHA256) => ec::ecdsa_verify_der(Curve::p256(), Hash::Sha256, point, message, signature),
@@ -148,6 +155,7 @@ impl PublicKey {
         }
     }
 
+    #[never_panics]
     pub fn verify_certificate_signature(&self, algorithm_identifier: &[u8], message: &[u8], signature: &[u8]) -> Result<(), Error> {
         let mut identifier = DerReader::new(algorithm_identifier);
         let oid = identifier.expect(der::OBJECT_IDENTIFIER)?;
@@ -185,6 +193,7 @@ impl PublicKey {
         }
     }
 
+    #[never_panics]
     pub fn is_public_half_of(&self, key: &SigningKey) -> bool {
         match (self, key) {
             (PublicKey::P256(point), SigningKey::EcdsaP256(private)) => *point == private.public,
@@ -194,6 +203,7 @@ impl PublicKey {
     }
 }
 
+#[never_panics]
 fn pss_parameters(contents: &[u8]) -> Result<(Hash, usize), Error> {
     let mut parameters = DerReader::new(contents);
     let hash = digest_of_algorithm_identifier(der::only_element(parameters.expect(der::context_specific_constructed(0))?, der::SEQUENCE)?)?;
@@ -222,6 +232,7 @@ fn pss_parameters(contents: &[u8]) -> Result<(Hash, usize), Error> {
     Ok((hash, salt_length as usize))
 }
 
+#[never_panics]
 fn digest_of_algorithm_identifier(contents: &[u8]) -> Result<Hash, Error> {
     let mut identifier = DerReader::new(contents);
     let oid = identifier.expect(der::OBJECT_IDENTIFIER)?;

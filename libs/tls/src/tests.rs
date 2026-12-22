@@ -1,10 +1,10 @@
-use crate::codec::{handshake_body, handshake_message, Writer};
+use crate::codec::{handshake_message, Writer};
 use crate::der::{self, DerReader};
 use crate::error::{Alert, Error};
 use crate::handshake::*;
 use crate::keys::{CertifiedKey, PublicKey, SigningKey, RSA_PSS_RSAE_SHA256};
 use crate::pem;
-use crate::scripted_server::{first_client_hello, honest_server_response, plaintext_records, FlightEdits, ReactivePeer};
+use crate::scripted_server::{first_client_hello, honest_server_response, plaintext_records, FlightEdits, ReactivePeer, whole_message_body};
 use crate::record::{TlsStream, HANDSHAKE};
 use crate::server::ServerConfig;
 use crate::suite::*;
@@ -140,8 +140,8 @@ fn key_schedule_and_server_flight_match_rfc8448() {
 
     transcript.add(&messages[0]);
     transcript.add(&messages[1]);
-    let certificate = read_certificate(handshake_body(&messages[1])).unwrap();
-    let certificate_verify = read_certificate_verify(handshake_body(&messages[2])).unwrap();
+    let certificate = read_certificate(whole_message_body(&messages[1])).unwrap();
+    let certificate_verify = read_certificate_verify(whole_message_body(&messages[2])).unwrap();
     assert_eq!(certificate_verify.scheme, RSA_PSS_RSAE_SHA256);
     let server_key = rsa_key_of_1024_bit_certificate(&certificate.chain[0]);
     let signed_by_server = certificate_verify_content(Role::Server, &transcript.hash(hash));
@@ -152,7 +152,7 @@ fn key_schedule_and_server_flight_match_rfc8448() {
 
     let server_finished = schedule.finished_verify_data(&handshake_secrets.server, &transcript.hash(hash));
     assert_matches_trace(&server_finished, "server calculate finished", "finished", 0);
-    assert_bytes_eq(handshake_body(&messages[3]), &server_finished);
+    assert_bytes_eq(whole_message_body(&messages[3]), &server_finished);
     transcript.add(&messages[3]);
     assert_matches_trace(&transcript.hash(hash), "c ap traffic", "hash", 0);
     let application_secrets = schedule.application_traffic_secrets(&transcript.hash(hash));

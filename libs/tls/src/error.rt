@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use std::fmt;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -76,32 +78,39 @@ const KNOWN_ALERTS: [Alert; 27] = [
 ];
 
 impl Alert {
+    #[never_panics]
     pub fn from_byte(byte: u8) -> Alert {
         KNOWN_ALERTS.iter().copied().find(|alert| alert.byte() == byte).unwrap_or(Alert::Other)
     }
 
+    #[never_panics]
     pub fn byte(self) -> u8 {
         self as u8
     }
 
+    #[never_panics]
     pub fn is_warning(self) -> bool {
-        self == Alert::CloseNotify || self == Alert::UserCanceled
+        matches!(self, Alert::CloseNotify | Alert::UserCanceled)
     }
 }
 
 impl Error {
+    #[never_panics]
     pub fn protocol(alert: Alert, reason: &str) -> Error {
         Error::Protocol(alert, reason.to_string())
     }
 
+    #[never_panics]
     pub fn bad_certificate(reason: &str) -> Error {
         Error::BadCertificate(reason.to_string())
     }
 
+    #[never_panics]
     pub fn config(reason: &str) -> Error {
         Error::Config(reason.to_string())
     }
 
+    #[never_panics]
     pub fn alert_to_send(&self) -> Option<Alert> {
         match self {
             Error::Protocol(alert, _) => Some(*alert),
@@ -114,19 +123,23 @@ impl Error {
     }
 }
 
+#[never_panics]
 pub fn decode_error(reason: &str) -> Error {
     Error::protocol(Alert::DecodeError, reason)
 }
 
+#[never_panics]
 pub fn illegal_parameter(reason: &str) -> Error {
     Error::protocol(Alert::IllegalParameter, reason)
 }
 
+#[never_panics]
 pub fn unexpected_message(reason: &str) -> Error {
     Error::protocol(Alert::UnexpectedMessage, reason)
 }
 
 impl fmt::Display for Error {
+    #[never_panics]
     fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Error::Protocol(alert, reason) => write!(formatter, "TLS protocol error ({alert:?}): {reason}"),
@@ -143,6 +156,7 @@ impl fmt::Display for Error {
 }
 
 impl From<std::io::Error> for Error {
+    #[never_panics]
     fn from(error: std::io::Error) -> Error {
         Error::Io(error.kind(), error.to_string())
     }

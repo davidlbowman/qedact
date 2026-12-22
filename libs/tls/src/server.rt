@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use crate::codec::{handshake_body, handshake_message, read_whole, Reader, Writer};
 use crate::error::{illegal_parameter, Alert, Error};
 use crate::handshake::*;
@@ -17,6 +19,7 @@ pub struct ServerConfig {
 }
 
 impl ServerConfig {
+    #[never_panics]
     pub fn new(certificate: CertifiedKey) -> ServerConfig {
         ServerConfig { certificate, alpn: Vec::new(), suites: DEFAULT_SUITES.to_vec() }
     }
@@ -25,6 +28,7 @@ impl ServerConfig {
         Ok(ServerConfig::new(CertifiedKey::from_pem_files(chain_path, key_path)?))
     }
 
+    #[never_panics]
     fn choose_alpn(&self, offered: Option<&Vec<Vec<u8>>>) -> Result<Option<Vec<u8>>, Error> {
         let Some(offered) = offered else {
             return Ok(None);
@@ -47,6 +51,7 @@ struct ClientOffer {
     server_name: Option<String>,
 }
 
+#[never_panics]
 fn read_key_shares(data: &[u8], groups: &[u16]) -> Result<Vec<(u16, Vec<u8>)>, Error> {
     read_whole(data, |reader| {
         let mut list = reader.vector_reader(2)?;
@@ -63,6 +68,7 @@ fn read_key_shares(data: &[u8], groups: &[u16]) -> Result<Vec<(u16, Vec<u8>)>, E
     })
 }
 
+#[never_panics]
 fn read_server_name(data: &[u8]) -> Result<Option<String>, Error> {
     read_whole(data, |reader| {
         let mut list = reader.vector_reader(2)?;
@@ -71,13 +77,14 @@ fn read_server_name(data: &[u8]) -> Result<Option<String>, Error> {
             let name_type = list.u8()?;
             let name = list.vector(2)?;
             if name_type == HOST_NAME {
-                host_name = Some(String::from_utf8_lossy(name).to_string());
+                host_name = Some(String::from_utf8_lossy(name).into_owned());
             }
         }
         Ok(host_name)
     })
 }
 
+#[never_panics]
 fn read_client_hello(body: &[u8]) -> Result<ClientOffer, Error> {
     let mut reader = Reader::new(body);
     let legacy_version = reader.u16()?;
@@ -162,6 +169,7 @@ impl<S: Read + Write> TlsStream<S> {
         }
     }
 
+    #[never_panics]
     fn receive_client_hello(&mut self, expected: &str) -> Result<(Vec<u8>, ClientOffer), Error> {
         let message = self.expect_handshake_message(CLIENT_HELLO, expected)?;
         self.may_receive_change_cipher_spec = true;

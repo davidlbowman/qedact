@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use crypto::aes::AesGcm;
 use crypto::chacha;
 use crypto::secret::wipe;
@@ -12,17 +14,22 @@ pub const DEFAULT_SUITES: [u16; 3] = [TLS_CHACHA20_POLY1305_SHA256, TLS_AES_128_
 const NONCE_LENGTH: usize = 12;
 const TLS13_LABEL_PREFIX: &[u8] = b"tls13 ";
 
-pub fn expand_label(hash: Hash, secret: &[u8], label: &[u8], context: &[u8], length: usize) -> Vec<u8> {
-    let mut info = Vec::with_capacity(4 + TLS13_LABEL_PREFIX.len() + label.len() + context.len());
-    info.extend_from_slice(&(length as u16).to_be_bytes());
+#[never_panics]
+pub fn expand_label(hash: Hash, secret: &[u8], label: &[u8], context: &[u8], output_length: usize) -> Vec<u8>
+    requires { output_length ≤ 64 }
+    ensures expanded { length result ≡ output_length }
+{
+    let mut info = Vec::new();
+    info.extend_from_slice(&(output_length as u16).to_be_bytes());
     info.push((TLS13_LABEL_PREFIX.len() + label.len()) as u8);
     info.extend_from_slice(TLS13_LABEL_PREFIX);
     info.extend_from_slice(label);
     info.push(context.len() as u8);
     info.extend_from_slice(context);
-    hash.hkdf_expand(secret, &info, length)
+    hash.hkdf_expand(secret, &info, output_length)
 }
 
+#[never_panics]
 pub fn derive_secret(hash: Hash, secret: &[u8], label: &[u8], transcript_hash: &[u8]) -> Vec<u8> {
     expand_label(hash, secret, label, transcript_hash, hash.output_size())
 }
@@ -33,6 +40,7 @@ pub struct Suite {
     pub name: &'static str,
     pub hash: Hash,
     pub key_length: usize,
+    ghost key_is_sized: { ((key_length ≡ 16) ⊎ (key_length ≡ 32)) × (id ≡ 0x1303 → key_length ≡ 32) },
 }
 
 const SUITES: [Suite; 3] = [
@@ -42,6 +50,7 @@ const SUITES: [Suite; 3] = [
 ];
 
 impl Suite {
+    #[never_panics]
     pub fn from_id(id: u16) -> Option<Suite> {
         SUITES.iter().copied().find(|suite| suite.id == id)
     }
@@ -54,6 +63,7 @@ pub enum Aead {
 }
 
 impl Drop for Aead {
+    #[never_panics]
     fn drop(&mut self) {
         if let Aead::ChaCha20Poly1305(key) = self {
             wipe(key);
@@ -62,7 +72,10 @@ impl Drop for Aead {
 }
 
 impl Aead {
-    pub fn new(suite: &Suite, key: &[u8]) -> Aead {
+    #[never_panics]
+    pub fn new(suite: &Suite, key: &[u8]) -> Aead
+        requires { length key.now ≡ suite.now.key_length }
+    {
         if suite.id == TLS_CHACHA20_POLY1305_SHA256 {
             Aead::ChaCha20Poly1305(key.try_into().expect("a ChaCha20 key is 32 bytes"))
         } else {
@@ -70,6 +83,7 @@ impl Aead {
         }
     }
 
+    #[never_panics]
     pub fn seal(&self, nonce: &[u8; NONCE_LENGTH], aad: &[u8], plaintext: &[u8]) -> Vec<u8> {
         match self {
             Aead::AesGcm(cipher) => cipher.seal(nonce, aad, plaintext),
@@ -77,6 +91,7 @@ impl Aead {
         }
     }
 
+    #[never_panics]
     pub fn open(&self, nonce: &[u8; NONCE_LENGTH], aad: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
         match self {
             Aead::AesGcm(cipher) => cipher.open(nonce, aad, sealed),
@@ -95,6 +110,7 @@ pub struct TrafficKeys {
 }
 
 impl Drop for TrafficKeys {
+    #[never_panics]
     fn drop(&mut self) {
         wipe(&mut self.secret);
         wipe(&mut self.iv);
@@ -102,17 +118,20 @@ impl Drop for TrafficKeys {
 }
 
 impl TrafficKeys {
+    #[never_panics]
     pub fn new(suite: Suite, secret: Vec<u8>) -> TrafficKeys {
         let key = expand_label(suite.hash, &secret, b"key", b"", suite.key_length);
         let iv = expand_label(suite.hash, &secret, b"iv", b"", NONCE_LENGTH).try_into().expect("the IV is expanded to its length");
         TrafficKeys { aead: Aead::new(&suite, &key), suite, secret, iv, sequence: 0 }
     }
 
+    #[never_panics]
     pub fn next_generation(&self) -> TrafficKeys {
         let next_secret = expand_label(self.suite.hash, &self.secret, b"traffic upd", b"", self.suite.hash.output_size());
         TrafficKeys::new(self.suite, next_secret)
     }
 
+    #[never_panics]
     pub fn nonce(&self) -> [u8; NONCE_LENGTH] {
         let mut nonce = self.iv;
         let sequence = self.sequence.to_be_bytes();
@@ -128,9 +147,11 @@ impl TrafficKeys {
         sealed
     }
 
+    #[never_panics]
     pub fn open(&mut self, header: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
+        let next_sequence = self.sequence.checked_add(1)?;
         let plaintext = self.aead.open(&self.nonce(), header, sealed)?;
-        self.sequence += 1;
+        self.sequence = next_sequence;
         Some(plaintext)
     }
 }
@@ -142,6 +163,7 @@ pub struct KeySchedule {
 }
 
 impl Drop for KeySchedule {
+    #[never_panics]
     fn drop(&mut self) {
         wipe(&mut self.handshake_secret);
         wipe(&mut self.master_secret);
@@ -149,6 +171,7 @@ impl Drop for KeySchedule {
 }
 
 impl KeySchedule {
+    #[never_panics]
     pub fn without_psk(hash: Hash, shared_secret: &[u8]) -> KeySchedule {
         let zeros = vec![0u8; hash.output_size()];
         let early_secret = hash.hkdf_extract(&zeros, &zeros);
@@ -160,6 +183,7 @@ impl KeySchedule {
         KeySchedule { hash, handshake_secret, master_secret }
     }
 
+    #[never_panics]
     pub fn handshake_traffic_secrets(&self, transcript_hash: &[u8]) -> TrafficSecrets {
         TrafficSecrets {
             client: derive_secret(self.hash, &self.handshake_secret, b"c hs traffic", transcript_hash),
@@ -167,6 +191,7 @@ impl KeySchedule {
         }
     }
 
+    #[never_panics]
     pub fn application_traffic_secrets(&self, transcript_hash: &[u8]) -> TrafficSecrets {
         TrafficSecrets {
             client: derive_secret(self.hash, &self.master_secret, b"c ap traffic", transcript_hash),
@@ -174,6 +199,7 @@ impl KeySchedule {
         }
     }
 
+    #[never_panics]
     pub fn finished_verify_data(&self, sender_handshake_secret: &[u8], transcript_hash: &[u8]) -> Vec<u8> {
         let finished_key = expand_label(self.hash, sender_handshake_secret, b"finished", b"", self.hash.output_size());
         self.hash.mac(&finished_key, transcript_hash)
@@ -186,6 +212,7 @@ pub struct TrafficSecrets {
 }
 
 impl Drop for TrafficSecrets {
+    #[never_panics]
     fn drop(&mut self) {
         wipe(&mut self.client);
         wipe(&mut self.server);

@@ -1,25 +1,27 @@
+#![dialect(Rust)]
+
 use crate::error::Error;
 use crate::pem;
 use crate::x509::{Certificate, KEY_USAGE_DIGITAL_SIGNATURE, KEY_USAGE_KEY_CERT_SIGN};
-use std::collections::HashMap;
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 const MAX_PATH_LENGTH: usize = 10;
 const MAX_SIGNATURE_CHECKS: usize = 100;
 
+#[never_panics]
 #[derive(Clone, Default)]
 pub struct RootStore {
     roots: Vec<Certificate>,
-    roots_by_subject: HashMap<Vec<u8>, Vec<usize>>,
 }
 
 impl RootStore {
+    #[never_panics]
     pub fn new() -> RootStore {
         RootStore::default()
     }
 
+    #[never_panics]
     pub fn add(&mut self, root: Certificate) {
-        self.roots_by_subject.entry(root.subject.clone()).or_default().push(self.roots.len());
         self.roots.push(root);
     }
 
@@ -42,16 +44,19 @@ impl RootStore {
         Ok(store)
     }
 
+    #[never_panics]
     pub fn len(&self) -> usize {
         self.roots.len()
     }
 
+    #[never_panics]
     pub fn is_empty(&self) -> bool {
         self.roots.is_empty()
     }
 
-    fn roots_named_as_issuer_of(&self, certificate: &Certificate) -> impl Iterator<Item = &Certificate> {
-        self.roots_by_subject.get(&certificate.issuer).into_iter().flatten().map(|&index| &self.roots[index])
+    #[never_panics]
+    fn roots_named_as_issuer_of<'a>(&'a self, certificate: &'a Certificate) -> impl Iterator<Item = &'a Certificate> {
+        self.roots.iter().filter(|root| root.subject == certificate.issuer)
     }
 }
 
@@ -59,6 +64,7 @@ pub fn unix_now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |elapsed| elapsed.as_secs() as i64)
 }
 
+#[never_panics]
 fn check_validity_period(certificate: &Certificate, time: i64) -> Result<(), Error> {
     if time < certificate.not_before || time > certificate.not_after {
         return Err(Error::Expired(format!(
@@ -72,6 +78,7 @@ fn check_validity_period(certificate: &Certificate, time: i64) -> Result<(), Err
     Ok(())
 }
 
+#[never_panics]
 fn check_may_issue(issuer: &Certificate, certificate_authorities_below: usize) -> Result<(), Error> {
     let refuse = |reason: &str| Err(Error::BadCertificate(format!("'{}' {reason}", issuer.common_name())));
     if !issuer.is_certificate_authority {
@@ -90,6 +97,7 @@ fn check_may_issue(issuer: &Certificate, certificate_authorities_below: usize) -
 }
 
 
+#[never_panics]
 pub fn verify_chain<'a>(chain: &'a [Certificate], roots: &'a RootStore, time: i64, purpose: &[u8]) -> Result<Vec<&'a Certificate>, Error> {
     let Some(leaf) = chain.first() else {
         return Err(Error::bad_certificate("no certificate"));
@@ -131,23 +139,28 @@ struct PathSearch<'a, 'p> {
 }
 
 impl<'a, 'p> PathSearch<'a, 'p> {
+    #[never_panics]
     fn check_issued(&mut self, certificate: &Certificate, issuer: &Certificate, certificate_authorities_below: usize) -> Result<(), Error> {
         check_may_issue(issuer, certificate_authorities_below)?;
         check_validity_period(issuer, self.time)?;
-        if self.is_out_of_signature_checks() {
+        let Some(checks_left) = self.signature_checks_left.checked_sub(1) else {
             return Err(Error::UnknownIssuer("too many candidate issuers to check".to_string()));
-        }
-        self.signature_checks_left -= 1;
+        };
+        self.signature_checks_left = checks_left;
         issuer.public_key.verify_certificate_signature(&certificate.signature_algorithm, &certificate.to_be_signed, &certificate.signature)
     }
 
+    #[never_panics]
     fn is_out_of_signature_checks(&self) -> bool {
         self.signature_checks_left == 0
     }
 
+    #[never_panics]
     fn extend_to_root(&mut self) -> bool {
-        let current = *self.path.last().expect("the path starts with the leaf");
-        let certificate_authorities_below = self.path.len() - 1;
+        let Some((&current, issued_by_current)) = self.path.split_last() else {
+            return false;
+        };
+        let certificate_authorities_below = issued_by_current.len();
         let roots = self.roots;
         for root in roots.roots_named_as_issuer_of(current) {
             match self.check_issued(current, root, certificate_authorities_below) {
@@ -163,7 +176,7 @@ impl<'a, 'p> PathSearch<'a, 'p> {
             return false;
         }
         let chain = self.chain;
-        for intermediate in &chain[1..] {
+        for intermediate in chain.iter().skip(1) {
             if self.is_out_of_signature_checks() {
                 return false;
             }
@@ -192,6 +205,7 @@ impl<'a, 'p> PathSearch<'a, 'p> {
     }
 }
 
+#[never_panics]
 pub fn parse_ip_address(host: &str) -> Option<Vec<u8>> {
     if let Ok(address) = host.parse::<Ipv4Addr>() {
         return Some(address.octets().to_vec());
@@ -199,6 +213,7 @@ pub fn parse_ip_address(host: &str) -> Option<Vec<u8>> {
     host.parse::<Ipv6Addr>().ok().map(|address| address.octets().to_vec())
 }
 
+#[never_panics]
 pub fn dns_name_matches(pattern: &str, host: &str) -> bool {
     let pattern = pattern.strip_suffix('.').unwrap_or(pattern);
     let host = host.strip_suffix('.').unwrap_or(host);
@@ -215,6 +230,7 @@ pub fn dns_name_matches(pattern: &str, host: &str) -> bool {
     !pattern.contains('*') && pattern.eq_ignore_ascii_case(host)
 }
 
+#[never_panics]
 pub fn verify_name(leaf: &Certificate, host: &str) -> Result<(), Error> {
     if let Some(address) = parse_ip_address(host.trim_start_matches('[').trim_end_matches(']')) {
         if leaf.ip_addresses.contains(&address) {
