@@ -54,11 +54,6 @@ impl Selection {
     }
 }
 
-pub fn exit_with_usage_error(error: &str) -> ! {
-    eprintln!("{error}");
-    std::process::exit(2)
-}
-
 pub struct Column {
     pub name: String,
     pub data_type: String,

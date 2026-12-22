@@ -8,7 +8,8 @@ use json_redaction::{Part, Step};
 use service::incoming::printable_name;
 use telemetry::log::fail;
 
-use crate::clickhouse_tables::{exit_with_usage_error, ClickHouse, Column, Selection, Table};
+use crate::clickhouse_tables::{ClickHouse, Column, Selection, Table};
+use crate::command_line::{detector_for, exit_with_usage_error};
 
 const USAGE: &str = "qedact scan-clickhouse --url URL [--database NAME] [--table NAME] [--rows N] [--policy FILE] [--models DIR]
 
@@ -133,13 +134,10 @@ fn described(table: &Table, rows: usize, counts: &Counts) -> String {
 pub fn scan(arguments: impl Iterator<Item = String>, default_policy_path: String) {
     let options = parse_options(arguments, default_policy_path).unwrap_or_else(|error| exit_with_usage_error(&error));
     let policy = read_policy(&options.selection.policy_path).unwrap_or_else(|error| fail(&error));
-    let detector = match &options.models_folder {
-        Some(folder) => Detector::new(&policy, folder, CACHED_TEXTS).unwrap_or_else(|error| fail(&error)),
-        None => {
-            eprintln!("no --models, so most names will be missed");
-            Detector::patterns_only(CACHED_TEXTS)
-        }
-    };
+    if options.models_folder.is_none() {
+        eprintln!("no --models, so most names will be missed");
+    }
+    let detector = detector_for(&policy, options.models_folder.as_deref(), CACHED_TEXTS);
     let clickhouse = ClickHouse::open(&options.selection.url).unwrap_or_else(|error| fail(&error));
     let tables = clickhouse.tables(&options.selection).unwrap_or_else(|error| fail(&error));
     let mut unread = 0;

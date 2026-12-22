@@ -4,6 +4,8 @@ use detection::read_policy;
 use engine::{redact, Detector, Hit, Policy};
 use telemetry::log::fail;
 
+use crate::command_line::{detector_for, exit_with_usage_error};
+
 const USAGE: &str = "qedact check [--policy FILE] [--models DIR] [--low] [--types]
 
 Checks a policy as qedact does before using it, examples included, then reads text from standard
@@ -13,6 +15,8 @@ input and shows what the policy finds in each line. Exits 1 and says why if the 
                  and keys are tried
   --low          also show what was found with a score too low to count, or of an ignored type
   --types        list the types the policy's patterns and words find, and read no text";
+
+const CACHED_TEXTS: usize = 0;
 
 struct Options {
     policy_path: String,
@@ -70,10 +74,7 @@ fn report_line(line: &str, detector: &Detector, policy: &Policy, shows_low_score
 }
 
 pub fn check(arguments: impl Iterator<Item = String>, default_policy_path: String) {
-    let options = parse_options(arguments, default_policy_path).unwrap_or_else(|error| {
-        eprintln!("{error}");
-        std::process::exit(2);
-    });
+    let options = parse_options(arguments, default_policy_path).unwrap_or_else(|error| exit_with_usage_error(&error));
     let policy = read_policy(&options.policy_path).unwrap_or_else(|error| {
         eprintln!("refused: {error}");
         std::process::exit(1);
@@ -83,11 +84,7 @@ pub fn check(arguments: impl Iterator<Item = String>, default_policy_path: Strin
         policy.recognizers.entities().iter().filter(|entity| !policy.ignores(entity)).for_each(|entity| println!("{entity}"));
         return;
     }
-    let uncached = 0;
-    let detector = match &options.models_folder {
-        Some(folder) => Detector::new(&policy, folder, uncached).unwrap_or_else(|error| fail(&error)),
-        None => Detector::patterns_only(uncached),
-    };
+    let detector = detector_for(&policy, options.models_folder.as_deref(), CACHED_TEXTS);
     let mut text = String::new();
     if let Err(error) = std::io::stdin().read_to_string(&mut text) {
         fail(&format!("standard input: {error}"));

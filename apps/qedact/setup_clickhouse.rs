@@ -3,7 +3,8 @@ use engine::{key_spellings, Policy};
 use service::incoming::printable_name;
 use telemetry::log::fail;
 
-use crate::clickhouse_tables::{exit_with_usage_error, ClickHouse, Column, Selection, Table};
+use crate::clickhouse_tables::{ClickHouse, Column, Selection, Table};
+use crate::command_line::exit_with_usage_error;
 
 const USAGE: &str = "qedact setup-clickhouse --url URL [--database NAME] [--table NAME] [--policy FILE]
 

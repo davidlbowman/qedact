@@ -1,6 +1,7 @@
 mod adapters;
 mod check;
 mod clickhouse_tables;
+mod command_line;
 mod configuration;
 mod scan_clickhouse;
 mod setup_clickhouse;
@@ -14,6 +15,7 @@ use detection::{Detection, Sources};
 use findings::Mode;
 use http::{Client, Headers, Limits, Url};
 use service::lifecycle::Lifecycle;
+use service::listener::cannot_listen;
 use service::Service;
 use telemetry::log::{self, fail, Field};
 use telemetry::metrics::Metrics;
@@ -81,20 +83,19 @@ struct Timings {
 }
 
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("check") {
-        return check::check(std::env::args().skip(2), policy_path());
-    }
-    if std::env::args().nth(1).as_deref() == Some("scan-clickhouse") {
-        return scan_clickhouse::scan(std::env::args().skip(2), policy_path());
-    }
-    if std::env::args().nth(1).as_deref() == Some("setup-clickhouse") {
-        return setup_clickhouse::setup(std::env::args().skip(2), policy_path());
+    let command = std::env::args().nth(1);
+    let arguments = std::env::args().skip(2);
+    match command.as_deref() {
+        Some("check") => return check::check(arguments, policy_path()),
+        Some("scan-clickhouse") => return scan_clickhouse::scan(arguments, policy_path()),
+        Some("setup-clickhouse") => return setup_clickhouse::setup(arguments, policy_path()),
+        _ => {}
     }
     if std::env::args().skip(1).any(|argument| argument == "-h" || argument == "--help") {
         println!("{USAGE}\n\n{}\n\n{USAGE_OF_SIGNALS}", adapters::usage());
         return;
     }
-    if std::env::args().nth(1).as_deref() == Some("healthcheck") {
+    if command.as_deref() == Some("healthcheck") {
         let health_listen = settings::text_or("QEDACT_HEALTH_LISTEN", DEFAULT_HEALTH_LISTEN);
         std::process::exit(if health_listener_is_ready(&health_listen) { 0 } else { 1 });
     }
@@ -225,6 +226,6 @@ fn serve_health(service: &Service, listen: &str) {
     let limits = Limits { max_head: 8 * 1024, max_body: 0 };
     let answer = |request: &http::Request| service.answer_health_listener(request);
     if let Err(error) = http::serve(listen, HEALTH_LISTENER_THREADS, limits, Duration::from_secs(10), answer) {
-        fail(&format!("listen on {listen}: {error}"));
+        cannot_listen(listen, &error);
     }
 }
