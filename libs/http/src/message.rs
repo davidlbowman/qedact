@@ -227,7 +227,7 @@ fn parse_hex(text: &str) -> Option<usize> {
     parse_digits(text, 16, MAX_HEX_DIGITS)
 }
 
-pub(crate) fn write_message<W: Write>(output: &mut W, mut head: String, headers: &Headers, body: &[u8]) -> io::Result<()> {
+fn push_header_fields(head: &mut String, headers: &Headers) -> io::Result<()> {
     for (name, value) in &headers.0 {
         if name.eq_ignore_ascii_case("Content-Length") || name.eq_ignore_ascii_case("Transfer-Encoding") {
             continue;
@@ -240,6 +240,11 @@ pub(crate) fn write_message<W: Write>(output: &mut W, mut head: String, headers:
         head.push_str(value);
         head.push_str("\r\n");
     }
+    Ok(())
+}
+
+pub(crate) fn write_message<W: Write>(output: &mut W, mut head: String, headers: &Headers, body: &[u8]) -> io::Result<()> {
+    push_header_fields(&mut head, headers)?;
     head.push_str("Content-Length: ");
     head.push_str(&body.len().to_string());
     head.push_str("\r\n\r\n");
@@ -247,6 +252,115 @@ pub(crate) fn write_message<W: Write>(output: &mut W, mut head: String, headers:
     message.extend_from_slice(body);
     output.write_all(&message)?;
     output.flush()
+}
+
+pub(crate) fn write_chunked_head<W: Write>(output: &mut W, mut head: String, headers: &Headers) -> io::Result<()> {
+    push_header_fields(&mut head, headers)?;
+    head.push_str("Transfer-Encoding: chunked\r\n\r\n");
+    output.write_all(head.as_bytes())?;
+    output.flush()
+}
+
+pub(crate) fn write_chunk<W: Write>(output: &mut W, bytes: &[u8]) -> io::Result<()> {
+    if bytes.is_empty() {
+        return Ok(());
+    }
+    let mut chunk = format!("{:x}\r\n", bytes.len()).into_bytes();
+    chunk.extend_from_slice(bytes);
+    chunk.extend_from_slice(b"\r\n");
+    output.write_all(&chunk)?;
+    output.flush()
+}
+
+pub(crate) fn write_last_chunk<W: Write>(output: &mut W) -> io::Result<()> {
+    output.write_all(b"0\r\n\r\n")?;
+    output.flush()
+}
+
+pub(crate) enum BodyFraming {
+    Length(usize),
+    Chunked { left_in_chunk: usize },
+    ToEnd,
+    Finished,
+}
+
+pub(crate) fn body_framing(headers: &Headers, has_no_body: bool) -> io::Result<BodyFraming> {
+    if has_no_body {
+        return Ok(BodyFraming::Finished);
+    }
+    if let Some(coding) = headers.get("Transfer-Encoding") {
+        if !coding.trim().eq_ignore_ascii_case("chunked") {
+            return Err(invalid("unsupported transfer coding"));
+        }
+        return Ok(BodyFraming::Chunked { left_in_chunk: 0 });
+    }
+    match headers.get("Content-Length") {
+        Some(length) => parse_decimal(length.trim()).map(BodyFraming::Length).ok_or_else(|| invalid("bad Content-Length")),
+        None => Ok(BodyFraming::ToEnd),
+    }
+}
+
+pub(crate) fn read_piece<R: BufRead>(input: &mut R, framing: &mut BodyFraming) -> io::Result<Option<Vec<u8>>> {
+    let mut buffer = [0u8; READ_TO_END_BUFFER];
+    loop {
+        match framing {
+            BodyFraming::Finished => return Ok(None),
+            BodyFraming::Length(0) => {
+                *framing = BodyFraming::Finished;
+                return Ok(None);
+            }
+            BodyFraming::Length(left) => {
+                let wanted = (*left).min(buffer.len());
+                let read = input.read(&mut buffer[..wanted])?;
+                if read == 0 {
+                    return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "body ended early".to_string()));
+                }
+                *left -= read;
+                return Ok(Some(buffer[..read].to_vec()));
+            }
+            BodyFraming::ToEnd => {
+                let read = input.read(&mut buffer)?;
+                if read == 0 {
+                    *framing = BodyFraming::Finished;
+                    return Ok(None);
+                }
+                return Ok(Some(buffer[..read].to_vec()));
+            }
+            BodyFraming::Chunked { left_in_chunk: 0 } => {
+                let mut remaining_line = MAX_CHUNK_SIZE_LINE;
+                let Some(line) = read_line(input, &mut remaining_line)? else {
+                    return Err(invalid("stream ended inside a chunked body"));
+                };
+                let size_without_extensions = line.split(';').next().unwrap_or("");
+                let Some(size) = parse_hex(size_without_extensions.trim()) else {
+                    return Err(invalid("bad chunk size"));
+                };
+                if size == 0 {
+                    let mut remaining_trailer = DEFAULT_MAX_HEAD;
+                    read_headers(input, &mut remaining_trailer)?;
+                    *framing = BodyFraming::Finished;
+                    return Ok(None);
+                }
+                *framing = BodyFraming::Chunked { left_in_chunk: size };
+            }
+            BodyFraming::Chunked { left_in_chunk } => {
+                let wanted = (*left_in_chunk).min(buffer.len());
+                let read = input.read(&mut buffer[..wanted])?;
+                if read == 0 {
+                    return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "chunk ended early".to_string()));
+                }
+                *left_in_chunk -= read;
+                if *left_in_chunk == 0 {
+                    let mut line_end = [0u8; 2];
+                    input.read_exact(&mut line_end)?;
+                    if &line_end != b"\r\n" {
+                        return Err(invalid("chunk without CRLF"));
+                    }
+                }
+                return Ok(Some(buffer[..read].to_vec()));
+            }
+        }
+    }
 }
 
 pub(crate) fn reason_phrase(status: u16) -> &'static str {

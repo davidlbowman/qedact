@@ -3,7 +3,9 @@ use std::net::TcpStream;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use crate::message::{invalid, parse_decimal, read_body, read_headers, read_line, write_message, Headers, Response, DEFAULT_MAX_BODY, DEFAULT_MAX_HEAD};
+use crate::message::{
+    body_framing, invalid, parse_decimal, read_body, read_headers, read_line, read_piece, write_message, BodyFraming, Headers, Response, DEFAULT_MAX_BODY, DEFAULT_MAX_HEAD,
+};
 use crate::stream::Stream;
 use tls::{CertifiedKey, ClientConfig, RootStore, TlsStream};
 
@@ -166,37 +168,97 @@ impl Client {
         }
     }
 
-    fn exchange(&self, connection: &mut Connection, method: &str, path: &str, headers: &Headers, body: &[u8]) -> io::Result<(Response, bool)> {
+    fn write_request(&self, connection: &mut Connection, method: &str, path: &str, headers: &Headers, body: &[u8]) -> io::Result<()> {
         let mut head = format!("{method} {path} HTTP/1.1\r\nHost: {}\r\n", self.host_header());
         if headers.get("User-Agent").is_none() {
             head.push_str("User-Agent: qedact\r\n");
         }
-        write_message(connection.reader.get_mut(), head, headers, body)?;
-        loop {
-            let mut remaining_head = DEFAULT_MAX_HEAD;
-            let Some(status_line) = read_line(&mut connection.reader, &mut remaining_head)? else {
-                return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "connection closed".to_string()));
-            };
-            let mut parts = status_line.splitn(3, ' ');
-            let (Some(version), Some(code)) = (parts.next(), parts.next()) else {
-                return Err(invalid("bad status line"));
-            };
-            if !version.starts_with("HTTP/1.") {
-                return Err(invalid("bad status line"));
+        write_message(connection.reader.get_mut(), head, headers, body)
+    }
+
+    fn exchange(&self, connection: &mut Connection, method: &str, path: &str, headers: &Headers, body: &[u8]) -> io::Result<(Response, bool)> {
+        self.write_request(connection, method, path, headers, body)?;
+        let head = read_final_head(&mut connection.reader)?;
+        let is_framed = head.headers.get("Content-Length").is_some() || head.headers.get("Transfer-Encoding").is_some();
+        let has_no_body = has_no_body(method, head.status);
+        let body = if has_no_body { Vec::new() } else { read_body(&mut connection.reader, &head.headers, self.max_body, true)? };
+        let reusable = (is_framed || has_no_body) && !head.headers.has_token("Connection", "close") && head.is_http_1_1;
+        Ok((Response { status: head.status, headers: head.headers, body }, reusable))
+    }
+
+    pub fn open(&self, method: &str, path: &str, headers: &Headers, body: &[u8]) -> io::Result<StreamedResponse> {
+        let mut connection = self.connect()?;
+        self.write_request(&mut connection, method, path, headers, body)?;
+        let head = read_final_head(&mut connection.reader)?;
+        let framing = body_framing(&head.headers, has_no_body(method, head.status))?;
+        Ok(StreamedResponse { status: head.status, headers: head.headers, body: BodyStream { reader: connection.reader, framing } })
+    }
+}
+
+pub struct StreamedResponse {
+    pub status: u16,
+    pub headers: Headers,
+    pub body: BodyStream,
+}
+
+pub struct BodyStream {
+    reader: BufReader<Stream>,
+    framing: BodyFraming,
+}
+
+impl BodyStream {
+    pub fn next_piece(&mut self) -> io::Result<Option<Vec<u8>>> {
+        read_piece(&mut self.reader, &mut self.framing)
+    }
+
+    pub fn read_to_end(&mut self, max_body: usize) -> io::Result<Vec<u8>> {
+        let mut body = Vec::new();
+        while let Some(piece) = self.next_piece()? {
+            if body.len() + piece.len() > max_body {
+                return Err(io::Error::new(io::ErrorKind::OutOfMemory, "body too large".to_string()));
             }
-            let Some(status) = parse_decimal(code).filter(|status| (100..600).contains(status)) else {
-                return Err(invalid("bad status code"));
-            };
-            let response_headers = read_headers(&mut connection.reader, &mut remaining_head)?;
-            let is_interim = status < 200;
-            if is_interim {
-                continue;
-            }
-            let is_framed = response_headers.get("Content-Length").is_some() || response_headers.get("Transfer-Encoding").is_some();
-            let has_no_body = method == "HEAD" || status == 204 || status == 304;
-            let body = if has_no_body { Vec::new() } else { read_body(&mut connection.reader, &response_headers, self.max_body, true)? };
-            let reusable = (is_framed || has_no_body) && !response_headers.has_token("Connection", "close") && version == "HTTP/1.1";
-            return Ok((Response { status: status as u16, headers: response_headers, body }, reusable));
+            body.extend_from_slice(&piece);
+        }
+        Ok(body)
+    }
+}
+
+impl Drop for BodyStream {
+    fn drop(&mut self) {
+        self.reader.get_mut().close();
+    }
+}
+
+struct ResponseHead {
+    status: u16,
+    headers: Headers,
+    is_http_1_1: bool,
+}
+
+fn has_no_body(method: &str, status: u16) -> bool {
+    method == "HEAD" || status == 204 || status == 304
+}
+
+fn read_final_head(reader: &mut BufReader<Stream>) -> io::Result<ResponseHead> {
+    loop {
+        let mut remaining_head = DEFAULT_MAX_HEAD;
+        let Some(status_line) = read_line(reader, &mut remaining_head)? else {
+            return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "connection closed".to_string()));
+        };
+        let mut parts = status_line.splitn(3, ' ');
+        let (Some(version), Some(code)) = (parts.next(), parts.next()) else {
+            return Err(invalid("bad status line"));
+        };
+        if !version.starts_with("HTTP/1.") {
+            return Err(invalid("bad status line"));
+        }
+        let Some(status) = parse_decimal(code).filter(|status| (100..600).contains(status)) else {
+            return Err(invalid("bad status code"));
+        };
+        let headers = read_headers(reader, &mut remaining_head)?;
+        let is_interim = status < 200;
+        if !is_interim {
+            return Ok(ResponseHead { status: status as u16, headers, is_http_1_1: version == "HTTP/1.1" });
         }
     }
 }

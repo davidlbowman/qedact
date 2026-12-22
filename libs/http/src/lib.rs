@@ -4,10 +4,10 @@ mod query;
 mod server;
 mod stream;
 
-pub use client::{Client, TlsSettings, Url, DEFAULT_CA_FILE};
+pub use client::{BodyStream, Client, StreamedResponse, TlsSettings, Url, DEFAULT_CA_FILE};
 pub use message::{Headers, Limits, Request, Response};
 pub use query::query_string;
-pub use server::{serve, serve_with};
+pub use server::{serve, serve_streaming, serve_with, Responder};
 pub use tls::{CertifiedKey, ClientConfig, RootStore, ServerConfig};
 
 #[cfg(test)]
@@ -96,6 +96,47 @@ mod tests {
         let mut answered = String::new();
         connection.read_to_string(&mut answered).unwrap();
         assert_eq!(answered.matches("HTTP/1.1 503").count(), 1);
+    }
+
+    #[test]
+    fn streams_a_response_in_chunks_and_keeps_the_connection() {
+        std::thread::spawn(|| {
+            serve_streaming("127.0.0.1:19283", 2, Limits::default(), Duration::from_secs(10), None, |request: &Request, responder: &mut Responder| {
+                if request.path() != "/events" {
+                    return Some(Response::text(200, "whole"));
+                }
+                let mut headers = Headers::new();
+                headers.add("Content-Type", "text/event-stream");
+                responder.start(200, &headers).ok()?;
+                for event in ["data: one\n\n", "data: two\n\n", "data: [DONE]\n\n"] {
+                    responder.send(event.as_bytes()).ok()?;
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                None
+            })
+        });
+        let client = Client::new(&Url::parse("http://127.0.0.1:19283").unwrap(), Duration::from_secs(5));
+        let mut opened = None;
+        for _ in 0..50 {
+            match client.open("GET", "/events", &Headers::new(), b"") {
+                Ok(response) => {
+                    opened = Some(response);
+                    break;
+                }
+                Err(_) => std::thread::sleep(Duration::from_millis(50)),
+            }
+        }
+        let mut response = opened.expect("the server never listened");
+        assert_eq!((response.status, response.headers.get("Transfer-Encoding")), (200, Some("chunked")));
+        let mut pieces = Vec::new();
+        while let Some(piece) = response.body.next_piece().unwrap() {
+            pieces.push(String::from_utf8(piece).unwrap());
+        }
+        assert_eq!(pieces.concat(), "data: one\n\ndata: two\n\ndata: [DONE]\n\n");
+        assert!(pieces.len() >= 3, "{pieces:?}");
+        let whole = client.send("GET", "/events", &Headers::new(), b"").unwrap();
+        assert_eq!(whole.body, b"data: one\n\ndata: two\n\ndata: [DONE]\n\n".to_vec());
+        assert_eq!(client.send("GET", "/other", &Headers::new(), b"").unwrap().body, b"whole".to_vec());
     }
 
     #[test]

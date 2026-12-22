@@ -2,7 +2,9 @@ use std::io::{self, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::Duration;
 
-use crate::message::{invalid, read_body, read_headers, read_line, reason_phrase, write_message, Limits, Request, Response};
+use crate::message::{
+    invalid, read_body, read_headers, read_line, reason_phrase, write_chunk, write_chunked_head, write_last_chunk, write_message, Headers, Limits, Request, Response,
+};
 use crate::stream::Stream;
 use tls::{ServerConfig, TlsStream};
 
@@ -16,6 +18,35 @@ where
 pub fn serve_with<H>(address: &str, threads: usize, limits: Limits, idle: Duration, tls: Option<&ServerConfig>, handler: H) -> io::Result<()>
 where
     H: Fn(&Request) -> Response + Sync,
+{
+    serve_streaming(address, threads, limits, idle, tls, |request: &Request, _: &mut Responder| Some(handler(request)))
+}
+
+pub struct Responder<'a> {
+    stream: &'a mut Stream,
+    started: bool,
+}
+
+impl<'a> Responder<'a> {
+    pub fn start(&mut self, status: u16, headers: &Headers) -> io::Result<()> {
+        if self.started {
+            return Err(invalid("the response has already started"));
+        }
+        self.started = true;
+        write_chunked_head(self.stream, format!("HTTP/1.1 {status} {}\r\n", reason_phrase(status)), headers)
+    }
+
+    pub fn send(&mut self, bytes: &[u8]) -> io::Result<()> {
+        if !self.started {
+            return Err(invalid("start the response before sending its body"));
+        }
+        write_chunk(self.stream, bytes)
+    }
+}
+
+pub fn serve_streaming<H>(address: &str, threads: usize, limits: Limits, idle: Duration, tls: Option<&ServerConfig>, handler: H) -> io::Result<()>
+where
+    H: Fn(&Request, &mut Responder) -> Option<Response> + Sync,
 {
     let listener = TcpListener::bind(address)?;
     let listener = &listener;
@@ -34,7 +65,7 @@ where
 
 fn serve_connection<H>(tcp: TcpStream, tls: Option<&ServerConfig>, limits: Limits, idle: Duration, handler: &H) -> io::Result<()>
 where
-    H: Fn(&Request) -> Response,
+    H: Fn(&Request, &mut Responder) -> Option<Response>,
 {
     tcp.set_read_timeout(Some(idle))?;
     tcp.set_write_timeout(Some(idle))?;
@@ -60,7 +91,7 @@ fn error_status(error: &io::Error, remaining_head: usize) -> Option<u16> {
 
 fn answer_requests<H>(reader: &mut BufReader<Stream>, limits: Limits, handler: &H) -> io::Result<()>
 where
-    H: Fn(&Request) -> Response,
+    H: Fn(&Request, &mut Responder) -> Option<Response>,
 {
     loop {
         let mut remaining_head = limits.max_head;
@@ -77,7 +108,16 @@ where
             }
         };
         let client_closes = request.headers.has_token("Connection", "close");
-        let mut response = handler(&request);
+        let mut responder = Responder { stream: reader.get_mut(), started: false };
+        let answer = handler(&request, &mut responder);
+        if responder.started {
+            write_last_chunk(reader.get_mut())?;
+            if client_closes {
+                return Ok(());
+            }
+            continue;
+        }
+        let mut response = answer.unwrap_or_else(|| Response::text(500, "the handler answered nothing"));
         let handler_closes = response.headers.has_token("Connection", "close");
         if client_closes && !handler_closes {
             response.headers.add("Connection", "close");

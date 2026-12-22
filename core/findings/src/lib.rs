@@ -1,5 +1,6 @@
 pub mod export;
 pub mod owners;
+pub mod prompt_rules;
 
 use std::collections::BTreeMap;
 
@@ -15,6 +16,38 @@ impl Mode {
     pub fn redacts(self) -> bool {
         self == Mode::Redact
     }
+
+    pub fn action(self) -> Action {
+        match self {
+            Mode::Redact => Action::Redacted,
+            Mode::Flag => Action::Flagged,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Action {
+    Redacted,
+    Flagged,
+    Blocked,
+}
+
+impl Action {
+    pub fn name(self) -> &'static str {
+        match self {
+            Action::Redacted => "redacted",
+            Action::Flagged => "flagged",
+            Action::Blocked => "blocked",
+        }
+    }
+
+    pub fn verb(self) -> &'static str {
+        match self {
+            Action::Redacted => "redacted",
+            Action::Flagged => "found",
+            Action::Blocked => "blocked",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -26,6 +59,7 @@ pub struct FindingKey {
     pub redacted_code_location: String,
     pub entity: String,
     pub detector: String,
+    pub action: Action,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -73,4 +107,8 @@ pub fn tally(hits: &[Hit]) -> Vec<Tally> {
 
 pub fn values_found(findings: &Findings) -> u64 {
     findings.values().map(|finding| finding.count).sum()
+}
+
+pub fn values_redacted(findings: &Findings) -> u64 {
+    findings.iter().filter(|(key, _)| key.action == Action::Redacted).map(|(_, finding)| finding.count).sum()
 }

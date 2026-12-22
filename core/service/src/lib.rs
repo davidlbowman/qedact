@@ -49,22 +49,18 @@ impl Service {
         metrics.add(&STRICT_REDACTED, &[], stats.redacted_by_strict as f64);
         for (key, finding) in findings {
             let team = self.owner_of(key).map(|owner| owner.team).unwrap_or_default();
-            metrics.add(&FINDINGS, &[("entity", &key.entity), ("service", &key.service), ("team", &team)], finding.count as f64);
+            metrics.add(&FINDINGS, &[("entity", &key.entity), ("service", &key.service), ("team", &team), ("signal", key.signal)], finding.count as f64);
         }
         if self.mode.redacts() {
-            metrics.add(&REDACTIONS, &[], findings::values_found(findings) as f64);
+            metrics.add(&REDACTIONS, &[], findings::values_redacted(findings) as f64);
         }
     }
 
     pub fn report(&self, findings: &Findings, sink: &dyn TelemetrySink) {
-        let verb = match self.mode {
-            Mode::Redact => "redacted",
-            Mode::Flag => "found",
-        };
         for (key, finding) in findings {
             let team = self.owner_of(key).map(|owner| owner.team).unwrap_or_default();
             log::warn(
-                verb,
+                key.action.verb(),
                 &[
                     ("finding", Field::Flag(true)),
                     ("entity", Field::Text(&key.entity)),
@@ -79,7 +75,7 @@ impl Service {
             );
         }
         if self.sends_finding_logs {
-            let request = findings::export::export_request(findings, &|key| self.owner_of(key), &self.instance, log::now_nanos(), self.mode);
+            let request = findings::export::export_request(findings, &|key| self.owner_of(key), &self.instance, log::now_nanos());
             sink.send(Signal::Logs, &request, &self.metrics);
         }
     }

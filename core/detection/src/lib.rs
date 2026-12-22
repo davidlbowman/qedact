@@ -2,6 +2,7 @@ use std::sync::{Mutex, RwLock};
 
 use engine::{Detector, Policy};
 use findings::owners::{Owner, Owners};
+use findings::prompt_rules::PromptRules;
 
 pub struct Detection {
     policy_path: String,
@@ -16,6 +17,7 @@ struct Live {
     policy: Policy,
     detector: Detector,
     owners: Owners,
+    prompt_rules: PromptRules,
 }
 
 struct PolicyTexts {
@@ -47,6 +49,7 @@ const TEXTS_SEPARATOR: char = '\0';
 struct ParsedPolicy {
     policy: Policy,
     owners: Owners,
+    prompt_rules: PromptRules,
 }
 
 fn read_texts(policy_path: &str, codeowners_path: Option<&str>) -> Result<String, String> {
@@ -64,20 +67,21 @@ fn parse_texts(policy_path: &str, texts: &str) -> Result<ParsedPolicy, String> {
     let in_policy = |error: String| format!("{policy_path}: {error}");
     let policy = Policy::parse(policy_text).map_err(in_policy)?;
     let owners = Owners::from_policy(policy_text).map_err(in_policy)?.with_codeowners(codeowners_text);
-    Ok(ParsedPolicy { policy, owners })
+    let prompt_rules = PromptRules::from_policy(policy_text).map_err(in_policy)?;
+    Ok(ParsedPolicy { policy, owners, prompt_rules })
 }
 
 impl Detection {
     pub fn load(sources: Sources) -> Result<Detection, String> {
         let texts = read_texts(sources.policy_path, sources.codeowners_path)?;
-        let ParsedPolicy { policy, owners } = parse_texts(sources.policy_path, &texts)?;
+        let ParsedPolicy { policy, owners, prompt_rules } = parse_texts(sources.policy_path, &texts)?;
         let detector = Detector::new(&policy, sources.models_folder, sources.cache_size)?;
         Ok(Detection {
             policy_path: sources.policy_path.to_string(),
             codeowners_path: sources.codeowners_path.map(str::to_string),
             models_folder: sources.models_folder.to_string(),
             cache_size: sources.cache_size,
-            live: RwLock::new(Live { policy, detector, owners }),
+            live: RwLock::new(Live { policy, detector, owners, prompt_rules }),
             policy_texts: Mutex::new(PolicyTexts { applied: texts, refused: None }),
         })
     }
@@ -93,6 +97,11 @@ impl Detection {
     pub fn inspect<T>(&self, work: impl FnOnce(&Policy, &Detector) -> T) -> T {
         let live = self.live.read().unwrap();
         work(&live.policy, &live.detector)
+    }
+
+    pub fn inspect_prompts<T>(&self, work: impl FnOnce(&Policy, &Detector, &PromptRules) -> T) -> T {
+        let live = self.live.read().unwrap();
+        work(&live.policy, &live.detector, &live.prompt_rules)
     }
 
     pub fn reload_if_changed(&self) -> Reload {
@@ -122,7 +131,7 @@ impl Detection {
     }
 
     fn apply(&self, text: &str) -> Result<bool, String> {
-        let ParsedPolicy { policy, owners } = parse_texts(&self.policy_path, text)?;
+        let ParsedPolicy { policy, owners, prompt_rules } = parse_texts(&self.policy_path, text)?;
         let models_change = needs_new_detector(&self.live.read().unwrap().policy, &policy);
         let new_detector = if models_change { Some(Detector::new(&policy, &self.models_folder, self.cache_size)?) } else { None };
         let mut live = self.live.write().unwrap();
@@ -132,6 +141,7 @@ impl Detection {
         }
         live.policy = policy;
         live.owners = owners;
+        live.prompt_rules = prompt_rules;
         Ok(models_change)
     }
 }

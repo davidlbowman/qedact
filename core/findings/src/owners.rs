@@ -76,7 +76,7 @@ pub fn path_of_code_location(code_location: &str) -> &str {
     }
 }
 
-fn string_list(value: Option<&Value>, setting: &str) -> Result<Vec<String>, String> {
+pub(crate) fn string_list(value: Option<&Value>, setting: &str) -> Result<Vec<String>, String> {
     let Some(value) = value else { return Ok(Vec::new()) };
     let not_strings = || format!("{setting} must be an array of strings");
     value.as_array().ok_or_else(not_strings)?.iter().map(|item| item.as_str().map(str::to_string).ok_or_else(not_strings)).collect()
@@ -89,7 +89,7 @@ fn required_text(rule: &Value, key: &str, position: usize) -> Result<String, Str
     }
 }
 
-fn refuse_unknown_keys(value: &Value, setting: &str, allowed: &[&str]) -> Result<(), String> {
+pub(crate) fn refuse_unknown_keys(value: &Value, setting: &str, allowed: &[&str]) -> Result<(), String> {
     let Value::Object(members) = value else {
         return Err(format!("{setting} must be a table"));
     };

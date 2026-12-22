@@ -144,6 +144,7 @@ impl<'a> Redactor<'a> {
             redacted_code_location: self.redacted_even_when_flagging(&context.code_location),
             entity: entity.to_string(),
             detector: detector.to_string(),
+            action: self.mode.action(),
         };
         findings::add(&mut self.findings, key, &Trace { trace_id: &context.trace_id, span_id: &context.span_id }, count, score);
     }
