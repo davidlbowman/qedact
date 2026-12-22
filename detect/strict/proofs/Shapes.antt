@@ -1,0 +1,26 @@
+from RattleGenerated.Prelude use
+    List, Some, cond, drop, eqb, false, inl, inr, length, refl, take, true, ℕ, ◌++◌, ◌+◌, ◌||◌, ◌∷◌, ◌≡◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
+from Rattle.strict.specs use without_sign
+from native.List use elements, get_elem?, lengths, take-append-drop
+from std.Path use ap, sym, ◌∙◌
+
+pub sign-dropped : (token : List ℕ) (index byte : ℕ) → get_elem? token index ≡ Some byte → (byte ≡ 43) ⊎ (byte ≡ 45)
+    → without_sign (drop (index + 1) token) ≡ without_sign (drop index token)
+sign-dropped token index byte found sign =
+  let is_sign : (eqb byte 43 || eqb byte 45) ≡ true = grind in
+  sym (ap without_sign (drop_next token index found)
+    ∙ ap (λ is. cond is (without_sign (drop (index + 1) token)) (byte ∷ drop (index + 1) token)) is_sign)
+
+pub nothing-to-drop : (token : List ℕ) (index byte : ℕ) → get_elem? token index ≡ Some byte → ¬ (byte ≡ 43) → ¬ (byte ≡ 45)
+    → without_sign (drop index token) ≡ drop index token
+nothing-to-drop token index byte found no_plus no_minus =
+  let is_sign : (eqb byte 43 || eqb byte 45) ≡ false = grind in
+  ap without_sign (drop_next token index found)
+  ∙ ap (λ is. cond is (without_sign (drop (index + 1) token)) (byte ∷ drop (index + 1) token)) is_sign
+  ∙ sym (drop_next token index found)
+
+pub split-at-byte : (token : List ℕ) (index byte : ℕ) → get_elem? token index ≡ Some byte
+    → token ≡ take index token ++ (byte ∷ drop (index + 1) token)
+split-at-byte token index byte found =
+  sym (take-append-drop index token) ∙ ap (λ list. take index token ++ list) (drop_next token index found)

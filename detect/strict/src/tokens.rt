@@ -1,0 +1,45 @@
+ghost { from native.List use get_elem? };
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Token {
+    pub start: usize,
+    pub end: usize,
+    pub is_wordless: bool,
+}
+
+fn is_separator(character: char) -> bool
+    ensures { result ≡ specs.is_separator character }
+{
+    character.is_whitespace()
+        || matches!(character, '(' | ')' | '[' | ']' | '{' | '}' | '<' | '>' | ',' | ';' | ':' | '=' | '"' | '\'' | '`' | '/' | '\\' | '|' | '?' | '&')
+}
+
+pub fn tokens(text: &str) -> Vec<Token>
+    ensures are_the_tokens { specs.token_spans result ≡ specs.tokens_of text.now }
+    ensures are_sound { (index : ℕ) (token : types.tokens-Token) → get_elem? result index ≡ Some token → specs.IsSound text.now token }
+{
+    let mut tokens = Vec::new();
+    let mut is_open = false;
+    let mut open = Token { start: 0, end: 0, is_wordless: true };
+    let mut position = 0;
+    for character in text.chars() {
+        let next = position + character.len_utf8();
+        if is_separator(character) {
+            if is_open {
+                tokens.push(open);
+            }
+            is_open = false;
+        } else {
+            if !is_open {
+                open = Token { start: position, end: position, is_wordless: true };
+            }
+            is_open = true;
+            open = Token { start: open.start, end: next, is_wordless: open.is_wordless && !character.is_alphanumeric() };
+        }
+        position = next;
+    }
+    if is_open {
+        tokens.push(open);
+    }
+    tokens
+}

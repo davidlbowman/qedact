@@ -10,8 +10,8 @@ use crate::log_templates::{Gap, TemplateMatch, TemplateMiner};
 use crate::policy::{Model, Policy};
 use crate::recency::RecentCache;
 use crate::slot_evidence::SlotEvidence;
-use crate::strict::{unverified_hits, SafeWords};
 use crate::template::{self, Boundary, Template};
+use crate::unverified::UnverifiedTokens;
 
 const LONGEST_CACHED_TEXT: usize = 2048;
 const FEWEST_PHONE_NUMBER_DIGITS: usize = 7;
@@ -79,7 +79,7 @@ struct CachedAnswer {
 struct Learning {
     templates: TemplateMiner,
     evidence: SlotEvidence,
-    safe_words: SafeWords,
+    unverified: UnverifiedTokens,
 }
 
 pub struct Detector {
@@ -123,7 +123,7 @@ impl Detector {
             cache: Mutex::new(RecentCache::new(cache)),
             template_answers: Mutex::new(RecentCache::new(template_cache)),
             vocabulary: Mutex::new(Vocabulary::new(gate_words)),
-            learning: Mutex::new(Learning { templates: TemplateMiner::new(), evidence: SlotEvidence::new(), safe_words: SafeWords::new() }),
+            learning: Mutex::new(Learning { templates: TemplateMiner::new(), evidence: SlotEvidence::new(), unverified: UnverifiedTokens::new() }),
             batcher: Batcher::new(),
         }
     }
@@ -362,8 +362,7 @@ impl Learning {
 
     fn strict_hits(&mut self, text: &str, template: Option<&TemplateMatch>, safe_spans: &[(usize, usize)], policy: &Policy) -> Vec<Hit> {
         let Some(template) = template else {
-            let tokens = self.templates.tokens(text);
-            return unverified_hits(text, &tokens, &vec![false; tokens.len()], safe_spans, &policy.strict_shapes, &self.safe_words);
+            return self.unverified.hits(text, &[], safe_spans, policy.strict_shapes);
         };
         let min_observations = policy.slots.min_observations as u64;
         if template.observations == min_observations {
@@ -376,7 +375,7 @@ impl Learning {
                 verified[gap.tokens.0..gap.tokens.1].iter_mut().for_each(|token_verified| *token_verified = true);
             }
         }
-        unverified_hits(text, &template.tokens, &verified, safe_spans, &policy.strict_shapes, &self.safe_words)
+        self.unverified.hits(text, &verified, safe_spans, policy.strict_shapes)
     }
 }
 
@@ -451,7 +450,7 @@ fn move_hits(hits: &[Hit], from_slots: &[(usize, usize)], to_slots: &[(usize, us
 mod tests {
     use super::*;
     use hits::redact;
-    use crate::strict::UNVERIFIED_ENTITY;
+    use crate::unverified::UNVERIFIED_ENTITY;
 
     fn hit(start: usize, end: usize, entity: &str, score: f64) -> Hit {
         Hit { start, end, entity: entity.to_string(), score, detector: "test".to_string() }

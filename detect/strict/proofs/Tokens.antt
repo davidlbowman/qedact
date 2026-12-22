@@ -1,0 +1,318 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, false, inl, inr, length, refl, true, ℕ, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Text.Characters use characters_back, has_its_characters
+from Rattle.core.specs.Lemmas.Text.Utf8 use encode_length, first_once
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_back, at_front
+from Rattle.core.specs.Text.Utf8 use IsFirst, IsUtf8, encode, encode_all
+from Rattle.strict.specs use
+    HasNoAsciiLetterOrDigit, InSeparator, InSpan, IsSound, characters_of, is_ascii_alphanumeric, is_separator, token_spans,
+    tokens_from, tokens_of
+from Rattle.strict.types use tokens-Token as Token
+from native.List use elements, get_elem?, get_or, length-append, lengths
+from std.List use append-nil, append_assoc
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub characters-step : (text : List ℕ) (character : ℕ) (rest : List ℕ) → IsUtf8 text → IsFirst text character rest
+    → (characters_of text ≡ character ∷ characters_of rest) × IsUtf8 rest
+characters-step text character rest ([], scalars, same) first =
+  absurd (grind (same, first.1, (encode_length character).0, lengths))
+characters-step text character rest (head ∷ tail, scalars, same) first =
+  let once = first_once character head rest (encode_all tail) first (scalars.0, same) in
+  ( ap characters_of same ∙ characters_back (head ∷ tail) scalars
+    ∙ rw (once.0, once.1) (ap (λ list. head ∷ list) (sym (characters_back tail scalars.1)))
+  , (tail, scalars.1, once.1) )
+
+abbrev pub lowest : ℕ → Option ℕ → ℕ
+lowest position None = position
+lowest _ (Some start) = start
+
+later : (first : ℕ × ℕ) (rest : List (ℕ × ℕ)) (position : ℕ) → InSpan rest position → InSpan (first ∷ rest) position
+later first rest position found = (suc found.0, found.1, found.2, found.3, found.4)
+
+skip : (before : List ℕ) (character : ℕ) (rest : List ℕ)
+    → before ++ encode_all (character ∷ rest) ≡ (before ++ encode character) ++ encode_all rest
+skip before character rest = sym (append_assoc before (encode character) (encode_all rest))
+
+extended : (before : List ℕ) (character : ℕ) → length (before ++ encode character) ≡ length before + length (encode character)
+extended before character = length-append before (encode character)
+
+in-separator : (before : List ℕ) (character : ℕ) (rest : List ℕ) (position : ℕ) → is_separator character ≡ true
+    → length before ≤ position → position < length (before ++ encode character)
+    → InSeparator (before ++ encode_all (character ∷ rest)) position
+in-separator before character rest position separates from until =
+  (before, character, encode_all rest, refl, separates, from, rw (sym (extended before character)) until)
+
+abbrev Reached : List ℕ → List (ℕ × ℕ) → ℕ → Type 0
+Reached text spans position = InSeparator text position ⊎ InSpan spans position
+
+moved : (before : List ℕ) (character : ℕ) (rest : List ℕ) (from : Option ℕ) (position : ℕ)
+    → Reached ((before ++ encode character) ++ encode_all rest) (tokens_from (length (before ++ encode character)) from rest) position
+    → Reached (before ++ encode_all (character ∷ rest)) (tokens_from (length before + length (encode character)) from rest) position
+moved before character rest from position reached =
+  rw (skip before character rest, sym (extended before character)) reached
+
+one-later : (text : List ℕ) (first : ℕ × ℕ) (spans : List (ℕ × ℕ)) (position : ℕ) → Reached text spans position
+    → Reached text (first ∷ spans) position
+one-later text first spans position (inl found) = inl found
+one-later text first spans position (inr found) = inr (later first spans position found)
+
+reached-when-closed : (before : List ℕ) (character : ℕ) (rest : List ℕ) (position : ℕ) → length before ≤ position
+    → (separates : Bool) → is_separator character ≡ separates
+    → (length (before ++ encode character) ≤ position
+      → Reached ((before ++ encode character) ++ encode_all rest) (tokens_from (length (before ++ encode character)) None rest) position)
+    → Reached ((before ++ encode character) ++ encode_all rest)
+        (tokens_from (length (before ++ encode character)) (Some (length before)) rest) position
+    → Reached (before ++ encode_all (character ∷ rest)) (cond separates (tokens_from (length before + length (encode character)) None rest)
+        (tokens_from (length before + length (encode character)) (Some (length before)) rest)) position
+reached-when-closed before character rest position above true separates past here =
+  let cases : (position < length (before ++ encode character)) ⊎ (length (before ++ encode character) ≤ position) = omega in
+  elim cases [
+    | inl inside ↦ inl (in-separator before character rest position separates above inside)
+    | inr after ↦ moved before character rest None position (past after)
+  ]
+reached-when-closed before character rest position above false separates past here =
+  moved before character rest (Some (length before)) position here
+
+reached-when-in-token : (before : List ℕ) (character : ℕ) (rest : List ℕ) (position start : ℕ) → start ≤ position
+    → (separates : Bool) → is_separator character ≡ separates
+    → (length (before ++ encode character) ≤ position
+      → Reached ((before ++ encode character) ++ encode_all rest) (tokens_from (length (before ++ encode character)) None rest) position)
+    → Reached ((before ++ encode character) ++ encode_all rest)
+        (tokens_from (length (before ++ encode character)) (Some start) rest) position
+    → Reached (before ++ encode_all (character ∷ rest)) (cond separates
+        ((start, length before) ∷ tokens_from (length before + length (encode character)) None rest)
+        (tokens_from (length before + length (encode character)) (Some start) rest)) position
+reached-when-in-token before character rest position start above true separates past here =
+  let cases : (position < length before) ⊎ (length before ≤ position × position < length (before ++ encode character))
+      ⊎ (length (before ++ encode character) ≤ position) = grind in
+  elim cases [
+    | inl inside ↦ inr (0, (start, length before), refl, above, inside)
+    | inr (inl inside) ↦ inl (in-separator before character rest position separates inside.0 inside.1)
+    | inr (inr after) ↦ one-later _ (start, length before) _ position (moved before character rest None position (past after))
+  ]
+reached-when-in-token before character rest position start above false separates past here =
+  moved before character rest (Some start) position here
+
+pub every-byte-is-reached : (before : List ℕ) (from : Option ℕ) (characters : List ℕ) (position : ℕ)
+    → lowest (length before) from ≤ position → position < length (before ++ encode_all characters)
+    → InSeparator (before ++ encode_all characters) position ⊎ InSpan (tokens_from (length before) from characters) position
+every-byte-is-reached before None [] position above until = absurd (grind (lengths))
+every-byte-is-reached before (Some start) [] position above until = inr (0, (start, length before), refl, above, grind (lengths))
+every-byte-is-reached before None (character ∷ rest) position above until =
+  let whole = skip before character rest in
+  let within : position < length ((before ++ encode character) ++ encode_all rest) = rw (sym whole) until in
+  reached-when-closed before character rest position above (is_separator character) refl
+    (λ past. every-byte-is-reached (before ++ encode character) None rest position past within)
+    (every-byte-is-reached (before ++ encode character) (Some (length before)) rest position above within)
+every-byte-is-reached before (Some start) (character ∷ rest) position above until =
+  let whole = skip before character rest in
+  let within : position < length ((before ++ encode character) ++ encode_all rest) = rw (sym whole) until in
+  reached-when-in-token before character rest position start above (is_separator character) refl
+    (λ past. every-byte-is-reached (before ++ encode character) None rest position past within)
+    (every-byte-is-reached (before ++ encode character) (Some start) rest position above within)
+
+pub text-is-reached : (text : List ℕ) (position : ℕ) → IsUtf8 text → position < length text
+    → InSeparator text position ⊎ InSpan (tokens_of text) position
+text-is-reached text position valid until =
+  let same = (has_its_characters text valid).1 in
+  subst (λ whole. Reached whole (tokens_of text) position) (sym same)
+    (every-byte-is-reached [] None (characters_of text) position omega (subst (λ whole. position < length whole) same until))
+
+pub token-spans-append : (before after : List Token) → token_spans (before ++ after) ≡ token_spans before ++ token_spans after
+token-spans-append [] after = refl
+token-spans-append (token ∷ rest) after = grind (token-spans-append rest after)
+
+pub token-span-of : (tokens : List Token) (index : ℕ) (span : ℕ × ℕ) → get_elem? (token_spans tokens) index ≡ Some span
+    → (token : Token) × (get_elem? tokens index ≡ Some token) × ((token.start, token.end) ≡ span)
+token-span-of [] index span found = absurd (grind (elements))
+token-span-of (token ∷ rest) zero span found = (token, refl, grind)
+token-span-of (token ∷ rest) (suc index) span found = token-span-of rest index span found
+
+high-bytes : (character index : ℕ) → 128 ≤ character → index < length (encode character)
+    → 128 ≤ get_or (encode character) index 0
+high-bytes character index high inside = grind
+
+encoded-is-no-letter : (character index : ℕ)
+    → (character < 128 → is_ascii_alphanumeric character ≡ false) → index < length (encode character)
+    → is_ascii_alphanumeric (get_or (encode character) index 0) ≡ false
+encoded-is-no-letter character index none inside =
+  let cases : (character < 128) ⊎ (128 ≤ character) = omega in
+  elim cases [
+    | inl low ↦ grind (none low, inside)
+    | inr high ↦ grind only (high-bytes character index high inside)
+  ]
+
+pub no-letters-added : (text before after : List ℕ) (character start : ℕ) → text ≡ before ++ (encode character ++ after)
+    → (character < 128 → is_ascii_alphanumeric character ≡ false)
+    → HasNoAsciiLetterOrDigit text start (length before)
+    → HasNoAsciiLetterOrDigit text start (length before + length (encode character))
+no-letters-added text before after character start whole none none-before position above below =
+  let cases : (position < length before) ⊎ (length before ≤ position) = omega in
+  elim cases [
+    | inl earlier ↦ none-before position above earlier
+    | inr inside ↦
+      let at : get_or text position 0 ≡ get_or (encode character) (position - length before) 0 = grind (elements, lengths, whole) in
+      rw at (encoded-is-no-letter character (position - length before) none omega)
+  ]
+
+single : (text : List ℕ) (added token : Token) (index : ℕ) → IsSound text added → get_elem? [ added ] index ≡ Some token → IsSound text token
+single text added token zero last found = let same : added ≡ token = grind only (found) in rw (sym same) last
+single text added token (suc index) last found = absurd (grind only (found))
+
+pub all-tokens-sound : (text : List ℕ) (tokens : List Token) (added : Token)
+    → ((index : ℕ) (token : Token) → get_elem? tokens index ≡ Some token → IsSound text token) → IsSound text added
+    → (index : ℕ) (token : Token) → get_elem? (tokens ++ [ added ]) index ≡ Some token → IsSound text token
+all-tokens-sound text tokens added each last index token found =
+  let cases : (index < length tokens) ⊎ (length tokens ≤ index) = omega in
+  elim cases [
+    | inl earlier ↦ each index token (sym (at_front tokens [ added ] index earlier) ∙ found)
+    | inr later-on ↦
+      let shifted : get_elem? [ added ] (index - length tokens) ≡ Some token = 
+        sym (at_back tokens [ added ] index (index - length tokens) omega) ∙ found in
+      single text added token (index - length tokens) last shifted
+  ]
+
+abbrev pub Scanned : (text : List ℕ) (tokens : List Token) (is_open : Bool) (current : Token) (position : ℕ) (left : List ℕ) → Type 0
+Scanned text tokens is_open current position left =
+  ((done : List ℕ) × (text ≡ done ++ left) × (position ≡ length done))
+  × IsUtf8 left
+  × (token_spans tokens ++ tokens_from position (cond is_open (Some current.start) None) (characters_of left) ≡ tokens_of text)
+  × ((index : ℕ) (token : Token) → get_elem? tokens index ≡ Some token → IsSound text token)
+  × (is_open ≡ true → IsSound text current × (current.end ≡ position))
+
+passed : (text left : List ℕ) (position character : ℕ) (rest : List ℕ)
+    → ((done : List ℕ) × (text ≡ done ++ left) × (position ≡ length done)) → left ≡ encode character ++ rest
+    → (done : List ℕ) × (text ≡ done ++ rest) × (position + length (encode character) ≡ length done)
+passed text left position character rest (done, whole, at) first =
+  ( done ++ encode character
+  , whole ∙ ap (λ list. done ++ list) first ∙ sym (append_assoc done (encode character) rest)
+  , ap (λ number. number + length (encode character)) at ∙ sym (extended done character) )
+
+tokens-after-separator-in-token : (position start character : ℕ) (rest : List ℕ) → is_separator character ≡ true
+    → tokens_from position (Some start) (character ∷ rest)
+      ≡ (start, position) ∷ tokens_from (position + length (encode character)) None rest
+tokens-after-separator-in-token position start character rest separates =
+  ap (λ is. cond is ((start, position) ∷ tokens_from (position + length (encode character)) None rest)
+    (tokens_from (position + length (encode character)) (Some start) rest)) separates
+
+tokens-after-separator : (position character : ℕ) (rest : List ℕ) → is_separator character ≡ true
+    → tokens_from position None (character ∷ rest) ≡ tokens_from (position + length (encode character)) None rest
+tokens-after-separator position character rest separates =
+  ap (λ is. cond is (tokens_from (position + length (encode character)) None rest)
+    (tokens_from (position + length (encode character)) (Some position) rest)) separates
+
+tokens-after-first : (position character : ℕ) (rest : List ℕ) → is_separator character ≡ false
+    → tokens_from position None (character ∷ rest) ≡ tokens_from (position + length (encode character)) (Some position) rest
+tokens-after-first position character rest joins =
+  ap (λ is. cond is (tokens_from (position + length (encode character)) None rest)
+    (tokens_from (position + length (encode character)) (Some position) rest)) joins
+
+tokens-after-more : (position start character : ℕ) (rest : List ℕ) → is_separator character ≡ false
+    → tokens_from position (Some start) (character ∷ rest) ≡ tokens_from (position + length (encode character)) (Some start) rest
+tokens-after-more position start character rest joins =
+  ap (λ is. cond is ((start, position) ∷ tokens_from (position + length (encode character)) None rest)
+    (tokens_from (position + length (encode character)) (Some start) rest)) joins
+
+advanced : (text : List ℕ) (tokens : List Token) (from : Option ℕ) (position : ℕ) (left : List ℕ) (character : ℕ) (rest : List ℕ)
+    → characters_of left ≡ character ∷ characters_of rest → (after : List (ℕ × ℕ))
+    → tokens_from position from (character ∷ characters_of rest) ≡ after
+    → token_spans tokens ++ tokens_from position from (characters_of left) ≡ tokens_of text
+    → token_spans tokens ++ after ≡ tokens_of text
+advanced text tokens from position left character rest step after moves spans =
+  ap (λ list. token_spans tokens ++ list) (sym moves)
+  ∙ ap (λ characters. token_spans tokens ++ tokens_from position from characters) (sym step) ∙ spans
+
+pub separator-after-token : (text : List ℕ) (tokens : List Token) (current : Token) (position : ℕ) (left : List ℕ) (character : ℕ)
+    (rest : List ℕ) → Scanned text tokens true current position left → IsFirst left character rest → is_separator character ≡ true
+    → Scanned text (tokens ++ [ current ]) false current (position + length (encode character)) rest
+separator-after-token text tokens current position left character rest (place, valid, spans, sound, now) first separates =
+  let step = characters-step left character rest valid first in
+  ( passed text left position character rest place first.1
+  , step.1
+  , ap (λ list. list ++ tokens_from (position + length (encode character)) None (characters_of rest)) (token-spans-append tokens [ current ])
+    ∙ append_assoc (token_spans tokens) [ (current.start, current.end) ] _
+    ∙ ap (λ last. token_spans tokens ++ ((current.start, last) ∷ tokens_from (position + length (encode character)) None (characters_of rest))) (now refl).1
+    ∙ advanced text tokens (Some current.start) position left character rest step.0 _ (tokens-after-separator-in-token position current.start character (characters_of rest) separates) spans
+  , all-tokens-sound text tokens current sound (now refl).0
+  , λ impossible. absurd (grind only (impossible)) )
+
+pub separator-after-separator : (text : List ℕ) (tokens : List Token) (current : Token) (position : ℕ) (left : List ℕ) (character : ℕ)
+    (rest : List ℕ) → Scanned text tokens false current position left → IsFirst left character rest → is_separator character ≡ true
+    → Scanned text tokens false current (position + length (encode character)) rest
+separator-after-separator text tokens current position left character rest (place, valid, spans, sound, now) first separates =
+  let step = characters-step left character rest valid first in
+  ( passed text left position character rest place first.1
+  , step.1
+  , advanced text tokens None position left character rest step.0 _ (tokens-after-separator position character (characters_of rest) separates) spans
+  , sound
+  , λ impossible. absurd (grind only (impossible)) )
+
+reaches : (text left : List ℕ) (position character : ℕ) (rest : List ℕ)
+    → ((done : List ℕ) × (text ≡ done ++ left) × (position ≡ length done)) → left ≡ encode character ++ rest
+    → position + length (encode character) ≤ length text
+reaches text left position character rest place first =
+  let next = passed text left position character rest place first in
+  grind only (next.1, next.2, length-append next.0 rest)
+
+grown : (text left : List ℕ) (start position character : ℕ) (rest : List ℕ)
+    → ((done : List ℕ) × (text ≡ done ++ left) × (position ≡ length done)) → left ≡ encode character ++ rest
+    → (character < 128 → is_ascii_alphanumeric character ≡ false) → HasNoAsciiLetterOrDigit text start position
+    → HasNoAsciiLetterOrDigit text start (position + length (encode character))
+grown text left start position character rest (done, whole, at) first none before =
+  rw at (no-letters-added text done rest character start (whole ∙ ap (λ list. done ++ list) first) none
+    (rw (sym at) before))
+
+pub token-starts : (text : List ℕ) (tokens : List Token) (current next : Token) (position : ℕ) (left : List ℕ) (character : ℕ)
+    (rest : List ℕ) → Scanned text tokens false current position left → IsFirst left character rest → is_separator character ≡ false
+    → next.start ≡ position → next.end ≡ position + length (encode character)
+    → (next.is_wordless ≡ true → character < 128 → is_ascii_alphanumeric character ≡ false)
+    → Scanned text tokens true next (position + length (encode character)) rest
+token-starts text tokens current next position left character rest (place, valid, spans, sound, now) first joins starts ends none =
+  let step = characters-step left character rest valid first in
+  let inside = reaches text left position character rest place first.1 in
+  ( passed text left position character rest place first.1
+  , step.1
+  , ap (λ start. token_spans tokens ++ tokens_from (position + length (encode character)) (Some start) (characters_of rest)) starts
+    ∙ advanced text tokens None position left character rest step.0 _ (tokens-after-first position character (characters_of rest) joins) spans
+  , sound
+  , λ _. (( omega (starts, ends), omega (ends, inside)
+      , λ wordless. rw (starts, ends) (grown text left position position character rest place first.1 (none wordless)
+          (λ at above below. absurd omega)) ), ends) )
+
+pub token-goes-on : (text : List ℕ) (tokens : List Token) (current next : Token) (position : ℕ) (left : List ℕ) (character : ℕ)
+    (rest : List ℕ) → Scanned text tokens true current position left → IsFirst left character rest → is_separator character ≡ false
+    → next.start ≡ current.start → next.end ≡ position + length (encode character)
+    → (next.is_wordless ≡ true → current.is_wordless ≡ true)
+    → (next.is_wordless ≡ true → character < 128 → is_ascii_alphanumeric character ≡ false)
+    → Scanned text tokens true next (position + length (encode character)) rest
+token-goes-on text tokens current next position left character rest (place, valid, spans, sound, now) first joins starts ends still none =
+  let step = characters-step left character rest valid first in
+  let inside = reaches text left position character rest place first.1 in
+  let before = now refl in
+  ( passed text left position character rest place first.1
+  , step.1
+  , ap (λ start. token_spans tokens ++ tokens_from (position + length (encode character)) (Some start) (characters_of rest)) starts
+    ∙ advanced text tokens (Some current.start) position left character rest step.0 _ (tokens-after-more position current.start character (characters_of rest) joins) spans
+  , sound
+  , λ _. (( omega (starts, ends, before.0.0, before.1), omega (ends, inside)
+      , λ wordless. rw (starts, ends) (grown text left current.start position character rest place first.1 (none wordless)
+          (rw before.1 at (before.0.2 (still wordless)))) ), ends) )
+
+pub scanned-at-the-end : (text : List ℕ) (tokens : List Token) (is_open : Bool) (current : Token) (position : ℕ) (left : List ℕ)
+    → Scanned text tokens is_open current position left → left ≡ []
+    → token_spans tokens ++ cond is_open [ (current.start, current.end) ] [] ≡ tokens_of text
+scanned-at-the-end text tokens true current position left scanned ends =
+  ap (λ last. token_spans tokens ++ [ (current.start, last) ]) (scanned.4 refl).1
+  ∙ ap (λ list. token_spans tokens ++ tokens_from position (Some current.start) (characters_of list)) (sym ends) ∙ scanned.2
+scanned-at-the-end text tokens false current position left scanned ends =
+  ap (λ list. token_spans tokens ++ tokens_from position None (characters_of list)) (sym ends) ∙ scanned.2
+
+pub renamed : {text : List ℕ} {tokens others : List Token} {is_open was_open : Bool} {current other : Token} {position at : ℕ} {left : List ℕ}
+    → Scanned text tokens is_open current position left → others ≡ tokens → was_open ≡ is_open → other ≡ current → at ≡ position
+    → Scanned text others was_open other at left
+renamed {text} {tokens} {others} {is_open} {was_open} {current} {other} {position} {at} {left} scanned p q r t =
+  subst (λ list. Scanned text list was_open other at left) (sym p)
+    (subst (λ is. Scanned text tokens is other at left) (sym q)
+      (subst (λ token. Scanned text tokens is_open token at left) (sym r)
+        (subst (λ number. Scanned text tokens is_open current number left) (sym t) scanned)))

@@ -3,7 +3,7 @@ use regex::{Regex, RegexSet};
 
 use crate::keyed::key_spellings;
 use crate::slot_evidence::SlotSettings;
-use crate::strict::StrictShapes;
+use strict::IdShapes;
 
 const DEFAULT_SCORE_THRESHOLD: f64 = 0.4;
 const DEFAULT_TEMPLATE_CACHE: usize = 100_000;
@@ -65,7 +65,7 @@ pub struct Policy {
     pub mode: DetectionMode,
     pub slots: SlotSettings,
     strict_allowed_keys: RegexSet,
-    pub strict_shapes: StrictShapes,
+    pub strict_shapes: IdShapes,
 }
 
 fn string_array(value: Option<&Value>, setting: &str) -> Result<Vec<String>, String> {
@@ -174,14 +174,14 @@ fn parse_slots(table: Option<&Value>) -> Result<SlotSettings, String> {
     })
 }
 
-fn parse_strict(table: Option<&Value>) -> Result<(RegexSet, StrictShapes), String> {
+fn parse_strict(table: Option<&Value>) -> Result<(RegexSet, IdShapes), String> {
     refuse_unknown_keys(table, "[detect.strict]", &["allow_keys", "allow_uuids", "allow_hex_ids"])?;
     let setting = |name: &str| table.and_then(|table| table.get(name));
     let allowed_keys = match setting("allow_keys") {
         Some(keys) => string_array(Some(keys), "strict.allow_keys")?,
         None => DEFAULT_STRICT_ALLOWED_KEYS.iter().map(|pattern| pattern.to_string()).collect(),
     };
-    let shapes = StrictShapes {
+    let shapes = IdShapes {
         allow_uuids: boolean(setting("allow_uuids"), "strict.allow_uuids", true)?,
         allow_hex_ids: boolean(setting("allow_hex_ids"), "strict.allow_hex_ids", true)?,
     };

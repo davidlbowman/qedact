@@ -1,0 +1,69 @@
+#![targets("x86_64-linux")]
+
+mod shapes;
+mod tokens;
+mod vocabulary;
+
+pub use shapes::{is_safe, IdShapes};
+pub use tokens::{tokens, Token};
+pub use vocabulary::Vocabulary;
+
+pub fn unverified_spans(text: &str, verified: &[bool], safe_spans: &[(usize, usize)], shapes: IdShapes, vocabulary: &Vocabulary) -> Vec<(usize, usize)>
+    ensures hides_what_is_not_shown_safe {
+        (position : ℕ) → position < length text.now
+        → specs.InSeparator text.now position
+          ⊎ specs.InSafeToken text.now verified.now safe_spans.now shapes vocabulary.now position
+          ⊎ specs.InSpan result position
+    }
+{
+    let bytes = text.as_bytes();
+    let tokens = tokens(text);
+    let mut spans = Vec::new();
+    let mut index = 0;
+    while index < tokens.len() {
+        let token = tokens[index];
+        let is_verified = index < verified.len() && verified[index];
+        if !is_verified && !lies_in_safe_span(token.start, token.end, safe_spans) && !is_safe(&bytes[token.start..token.end], token.is_wordless, shapes, vocabulary) {
+            spans.push((token.start, token.end));
+        }
+        index += 1;
+    }
+    spans
+}
+
+fn lies_in_safe_span(start: usize, end: usize, safe_spans: &[(usize, usize)]) -> bool
+    ensures { result ≡ specs.within_one start end safe_spans.now }
+{
+    for span in safe_spans {
+        if span.0 <= start && end <= span.1 {
+            return true;
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn unverified(text: &str, verified: &[bool], safe_spans: &[(usize, usize)]) -> Vec<(usize, usize)> {
+        let vocabulary = Vocabulary::new(&["with", "SELECT", "to"], &["get", "error"], &["ms", "mg"]);
+        unverified_spans(text, verified, safe_spans, IdShapes { allow_uuids: true, allow_hex_ids: false }, &vocabulary)
+    }
+
+    #[test]
+    fn only_tokens_with_no_reason_to_be_safe_are_returned() {
+        assert!(unverified("SELECT with GET 200 31ms -4.5 -> 2ffb72e7-9e7b-47d0-9ea8-b10e8d69b771", &[], &[]).is_empty());
+        assert!(unverified("user=Okafor id=12345 select", &[], &[]) == [(0, 4), (5, 11), (12, 14), (15, 20), (21, 27)]);
+        assert!(unverified("9552ea04ebd96f12", &[], &[]) == [(0, 16)]);
+        assert!(unverified("王伟", &[], &[]) == [(0, 6)]);
+    }
+
+    #[test]
+    fn verified_tokens_and_tokens_in_safe_spans_are_kept() {
+        assert!(unverified("user Okafor", &[true], &[]) == [(5, 11)]);
+        assert!(unverified("user Okafor", &[true, true], &[]).is_empty());
+        assert!(unverified("user Okafor", &[], &[(4, 11)]) == [(0, 4)]);
+        assert!(unverified("user Okafor", &[], &[(4, 10)]) == [(0, 4), (5, 11)]);
+    }
+}

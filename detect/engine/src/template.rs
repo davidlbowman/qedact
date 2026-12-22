@@ -20,10 +20,6 @@ fn is_uuid_at(bytes: &[u8], at: usize) -> bool {
     candidate.iter().enumerate().all(|(i, &byte)| if UUID_DASHES.contains(&i) { byte == b'-' } else { byte.is_ascii_hexdigit() })
 }
 
-pub fn is_uuid(token: &str) -> bool {
-    token.len() == UUID_LENGTH && is_uuid_at(token.as_bytes(), 0)
-}
-
 fn is_alphanumeric_at(text: &str, at: usize) -> bool {
     text.get(at..).and_then(|rest| rest.chars().next()).is_some_and(char::is_alphanumeric)
 }
@@ -32,7 +28,7 @@ fn is_alphanumeric_before(text: &str, at: usize) -> bool {
     text.get(..at).and_then(|head| head.chars().next_back()).is_some_and(char::is_alphanumeric)
 }
 
-pub fn is_hex_id(token: &[u8]) -> bool {
+fn is_hex_id(token: &[u8]) -> bool {
     token.len() >= SHORTEST_HEX_ID && token.iter().all(u8::is_ascii_hexdigit) && token.iter().any(u8::is_ascii_digit)
 }
 

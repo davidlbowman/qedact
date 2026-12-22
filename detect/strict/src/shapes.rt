@@ -1,0 +1,120 @@
+use crate::vocabulary::{holds, in_lowercase, Vocabulary};
+
+const LONGEST_SAFE_INTEGER: usize = 4;
+const SHORTEST_SAFE_HEX_HASH: usize = 16;
+const UUID_LENGTH: usize = 36;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct IdShapes {
+    pub allow_uuids: bool,
+    pub allow_hex_ids: bool,
+}
+
+fn without_sign(token: &[u8]) -> &[u8]
+    ensures { result.now ≡ specs.without_sign token.now }
+{
+    let mut start = 0;
+    while start < token.len() && (token[start] == b'+' || token[start] == b'-') {
+        start += 1;
+    }
+    &token[start..]
+}
+
+fn is_integer(token: &[u8]) -> bool
+    ensures { result ≡ specs.is_integer token.now }
+{
+    for byte in token {
+        if !byte.is_ascii_digit() {
+            return false;
+        }
+    }
+    !token.is_empty()
+}
+
+fn is_decimal(token: &[u8]) -> bool
+    ensures { result ≡ true → specs.IsDecimal token.now }
+{
+    let mut point = 0;
+    while point < token.len() {
+        if token[point] == b'.' {
+            return is_integer(&token[..point]) && is_integer(&token[point + 1..]);
+        }
+        point += 1;
+    }
+    false
+}
+
+fn is_measurement(token: &[u8], units: &[Vec<u8>]) -> bool
+    ensures { result ≡ true → specs.IsMeasurement units.now token.now }
+{
+    let mut number_end = 0;
+    while number_end < token.len() && (token[number_end].is_ascii_digit() || token[number_end] == b'.') {
+        number_end += 1;
+    }
+    let number = &token[..number_end];
+    (is_integer(number) || is_decimal(number)) && holds(units, &in_lowercase(&token[number_end..]))
+}
+
+fn is_uuid(token: &[u8]) -> bool
+    ensures { result ≡ specs.is_uuid token.now }
+{
+    if token.len() != UUID_LENGTH {
+        return false;
+    }
+    let mut index: usize = 0;
+    for byte in token {
+        let is_dash_place = index == 8 || index == 13 || index == 18 || index == 23;
+        let fits = if is_dash_place { *byte == b'-' } else { byte.is_ascii_hexdigit() };
+        if !fits {
+            return false;
+        }
+        index += 1;
+    }
+    true
+}
+
+fn is_hex_hash(token: &[u8]) -> bool
+    ensures { result ≡ specs.is_hex_hash token.now }
+{
+    let mut has_digit = false;
+    let mut has_letter = false;
+    for byte in token {
+        if !byte.is_ascii_hexdigit() {
+            return false;
+        }
+        if byte.is_ascii_digit() {
+            has_digit = true;
+        } else {
+            has_letter = true;
+        }
+    }
+    token.len() >= SHORTEST_SAFE_HEX_HASH && has_digit && has_letter
+}
+
+pub fn is_safe(token: &[u8], is_wordless: bool, shapes: IdShapes, vocabulary: &Vocabulary) -> bool
+    ensures { result ≡ true → (is_wordless ≡ true) ⊎ specs.IsSafeShape shapes vocabulary.now token.now }
+{
+    let unsigned = without_sign(token);
+    if is_wordless {
+        return true;
+    }
+    if holds(&vocabulary.exact_words, token) {
+        return true;
+    }
+    if is_integer(unsigned) && unsigned.len() <= LONGEST_SAFE_INTEGER {
+        return true;
+    }
+    if is_decimal(unsigned) {
+        return true;
+    }
+    if shapes.allow_uuids && is_uuid(token) {
+        return true;
+    }
+    if shapes.allow_hex_ids && is_hex_hash(token) {
+        return true;
+    }
+    if is_measurement(token, &vocabulary.units) {
+        return true;
+    }
+    holds(&vocabulary.any_case_words, &in_lowercase(token))
+}

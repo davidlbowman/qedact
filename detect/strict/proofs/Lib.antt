@@ -1,0 +1,240 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc
+from RattleGenerated.Prelude use Bool, List, cond, None, Some, [], drop, false, inl, inr, length, refl, take, true, ℕ, ◌++◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Auto use auto, with_lists
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_end, at_front, is_nil
+from Rattle.core.specs.Text.Utf8 use IsFirst, Takes
+from Rattle.strict.crate.needs use
+    unverified_spans-loop-index-preserved-goal, unverified_spans-returns-clause-hides_what_is_not_shown_safe-goal,
+    shapes-is_decimal-returns-then-token-eq46-goal, shapes-is_measurement-returns-goal,
+    shapes-without_sign-loop-start-preserved-goal, shapes-without_sign-returns-goal,
+    tokens-tokens-loop-character-preserved-goal, tokens-tokens-returns-clause-are_sound-goal,
+    tokens-tokens-returns-clause-are_the_tokens-goal
+from Rattle.strict.crate.proofs.Shapes use nothing-to-drop, sign-dropped, split-at-byte
+from Rattle.strict.crate.proofs.Tokens use
+    Scanned, renamed, all-tokens-sound, scanned-at-the-end, separator-after-separator, separator-after-token,
+    text-is-reached, token-goes-on, token-span-of, token-spans-append, token-starts
+use Rattle.strict.specs as specs
+from native.List use elements, get_elem?, lengths, take-append-drop
+from std.List use append-nil, append_assoc
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub mod Shapes
+pub mod Tokens
+
+pub ruleset default_tactic = (auto, with_lists, append-nil, append_assoc, elements, lengths)
+
+pub tokens-tokens-loop-character-preserved {𝓁} : tokens-tokens-loop-character-preserved-goal {𝓁}
+tokens-tokens-loop-character-preserved known =
+  let text = known.args.text.now in
+  let tokens = known.loop-character.tokens in
+  let current = known.loop-character.«open» in
+  let position = known.loop-character.position in
+  let left = known.loop-character.character-iterator in
+  let character = known.in-Some.field-0 in
+  let rest = known.borrow-next.new in
+  let before = known.loop-character.invariant in
+  let first : IsFirst left character rest = grind_qf in
+  let next_at = known.next-2.is ∙ ap (λ width. position + width) known.len_utf8.ensures.value in
+  let separator = known.is_separator.ensures.value in
+  elim known.if-is_separator.branch [
+    | inl way ↦
+      let separates : specs.is_separator character ≡ true = sym separator ∙ way.if-is_separator.is in
+      elim way.if-is_open.branch [
+        | inl opened ↦
+          let scanned = subst (λ is. Scanned text tokens is current position left) opened.if-is_open.is before in
+          renamed (separator-after-token text tokens current position left character rest scanned first separates)
+            (way.tokens-is ∙ opened.tokens-is ∙ opened.push.ensures.value) way.is_open-is way.open-is next_at
+        | inr closed ↦
+          let scanned = subst (λ is. Scanned text tokens is current position left) closed.if-is_open.is before in
+          renamed (separator-after-separator text tokens current position left character rest scanned first separates)
+            (way.tokens-is ∙ closed.tokens-is) way.is_open-is way.open-is next_at
+      ]
+    | inr way ↦
+      let joins : specs.is_separator character ≡ false = sym separator ∙ way.if-is_separator.is in
+      let next = known.if-is_separator.«open» in
+      let ends : next.end ≡ position + length (specs.encode character) = ap (λ token. token.end) way.open-is ∙ next_at in
+      let none : next.is_wordless ≡ true → character < 128 → specs.is_ascii_alphanumeric character ≡ false = 
+        elim way.after-if-is_wordless.branch [
+          | inl kept ↦ λ _ low. sym (kept.is_alphanumeric.ensures.value low) ∙ kept.if-not-is_alphanumeric.is
+          | inr lost ↦ λ wordless _. absurd (grind only (wordless, way.open-is, lost.value-is))
+        ] in
+      elim way.if-not-is_open.branch [
+        | inl closed ↦
+          let scanned = subst (λ is. Scanned text tokens is current position left) closed.if-not-is_open.is before in
+          let starts : next.start ≡ position =
+            ap (λ token. token.start) way.open-is ∙ ap (λ token. token.start) closed.open-is in
+          renamed (token-starts text tokens current next position left character rest scanned first joins starts ends none)
+            way.tokens-is way.is_open-is refl next_at
+        | inr opened ↦
+          let scanned = subst (λ is. Scanned text tokens is current position left) opened.if-not-is_open.is before in
+          let starts : next.start ≡ current.start =
+            ap (λ token. token.start) way.open-is ∙ ap (λ token. token.start) opened.open-is in
+          let still : next.is_wordless ≡ true → current.is_wordless ≡ true = 
+            elim way.after-if-is_wordless.branch [
+              | inl kept ↦ λ _. ap (λ token. token.is_wordless) (sym opened.open-is) ∙ kept.if-is_wordless.is
+              | inr lost ↦ λ wordless. absurd (grind only (wordless, way.open-is, lost.value-is))
+            ] in
+          renamed (token-goes-on text tokens current next position left character rest scanned first joins starts ends still none)
+            way.tokens-is way.is_open-is refl next_at
+      ]
+  ]
+
+pub tokens-tokens-returns-clause-are_the_tokens {𝓁} : tokens-tokens-returns-clause-are_the_tokens-goal {𝓁}
+tokens-tokens-returns-clause-are_the_tokens known =
+  let before = known.loop-character.invariant in
+  let left = known.loop-character.character-iterator in
+  let ends : left ≡ [] = 
+      (subst (λ result. Takes IsFirst left result known.borrow-next.new) known.in-None.is known.next.ensures.value.lower).2 in
+  let whole = scanned-at-the-end known.args.text.now known.loop-character.tokens known.loop-character.is_open
+      known.loop-character.«open» known.loop-character.position left before ends in
+  elim known.if-is_open-2.branch [
+    | inl way ↦
+      ap specs.token_spans (way.tokens-is ∙ way.push-then-is_open.ensures.value)
+      ∙ token-spans-append known.loop-character.tokens [ known.loop-character.«open» ]
+      ∙ subst (λ is. specs.token_spans known.loop-character.tokens
+            ++ cond is [ (known.loop-character.«open».start, known.loop-character.«open».end) ] []
+          ≡ specs.tokens_of known.args.text.now) way.if-is_open-2.is whole
+    | inr way ↦
+      ap specs.token_spans way.tokens-is ∙ sym (append-nil _)
+      ∙ subst (λ is. specs.token_spans known.loop-character.tokens
+            ++ cond is [ (known.loop-character.«open».start, known.loop-character.«open».end) ] []
+          ≡ specs.tokens_of known.args.text.now) way.if-is_open-2.is whole
+  ]
+
+pub tokens-tokens-returns-clause-are_sound {𝓁} : tokens-tokens-returns-clause-are_sound-goal {𝓁}
+tokens-tokens-returns-clause-are_sound known =
+  let before = known.loop-character.invariant in
+  elim known.if-is_open-2.branch [
+    | inl way ↦ λ index token found.
+      all-tokens-sound known.args.text.now known.loop-character.tokens known.loop-character.«open» before.3
+        (before.4 way.if-is_open-2.is).0 index token
+        (ap (λ list. get_elem? list index) (sym (way.tokens-is ∙ way.push-then-is_open.ensures.value)) ∙ found)
+    | inr way ↦ λ index token found.
+      before.3 index token (ap (λ list. get_elem? list index) (sym way.tokens-is) ∙ found)
+  ]
+
+pub unverified_spans-loop-index-preserved {𝓁} : unverified_spans-loop-index-preserved-goal {𝓁}
+unverified_spans-loop-index-preserved known index token below found =
+  let spans = known.loop-index.spans in
+  let text = known.args.text.now in
+  let cases : (index < known.loop-index.index) ⊎ (index ≡ known.loop-index.index) = grind only (below, known.index.is) in
+  elim cases [
+    | inl earlier ↦ elim (known.loop-index.invariant index token earlier found) [
+        | inl safe ↦ inl safe
+        | inr (at, hidden) ↦ elim known.after-if-not-is_verified.branch [
+            | inl way ↦ inr (at
+              , ap (λ list. get_elem? list at) (way.spans-is ∙ way.push.ensures.value)
+                ∙ at_front spans _ at (at_bound spans at hidden) ∙ hidden)
+            | inr way ↦ inr (at, ap (λ list. get_elem? list at) way.spans-is ∙ hidden)
+          ]
+      ]
+    | inr latest ↦
+      let same : known.element-value.value ≡ token = grind_qf only
+          (found, latest, known.element-value.is, known.deref-token.ensures.value) in
+      elim known.after-if-not-is_verified.branch [
+        | inl way ↦ inr (length spans
+          , ap (λ list. get_elem? list (length spans)) (way.spans-is ∙ way.push.ensures.value)
+            ∙ at_end spans _ ∙ ap (λ value. Some (value.start, value.end)) same)
+        | inr way ↦ inl (elim way.not-then-not-is_verified.branch [
+            | inl verified ↦ inl (elim known.after-if-index-len.branch [
+                | inl checked ↦ ap (get_elem? known.args.verified.now) latest ∙ checked.element-verified.is ∙ ap Some checked.if-verified.is
+                | inr unchecked ↦ absurd (grind only (verified.if-not-is_verified.is, unchecked.is_verified-is))
+              ])
+            | inr (inl safe) ↦ inr (inl (ap (λ value. specs.within_one value.start value.end known.args.safe_spans.now) (sym same)
+                ∙ sym safe.lies_in_safe_span.ensures.value ∙ safe.if-not-lies_in_safe_span.is))
+            | inr (inr shape) ↦ 
+                let picked : shape.index.result.now ≡ drop token.start (take token.end text) =
+                  shape.index.ensures.value ∙ ap (λ bytes. drop known.element-value.value.start (take known.element-value.value.end bytes))
+                      known.as_bytes-bytes.ensures.same
+                    ∙ ap (λ value. drop value.start (take value.end text)) same in
+                inr (inr (elim (shape.is_safe.ensures.value shape.if-not-is_safe.is) [
+                  | inl wordless ↦ inl ((known.tokens-tokens.ensures.are_sound index token found).2 (ap (λ value. value.is_wordless) (sym same) ∙ wordless))
+                  | inr safe-shape ↦ inr (subst (specs.IsSafeShape known.args.shapes known.args.vocabulary.now) picked safe-shape)
+                ]))
+          ])
+      ]
+  ]
+
+pub unverified_spans-returns-clause-hides_what_is_not_shown_safe {𝓁} : unverified_spans-returns-clause-hides_what_is_not_shown_safe-goal {𝓁}
+unverified_spans-returns-clause-hides_what_is_not_shown_safe known position until =
+  let text = known.args.text.now in
+  let valid = known.as_bytes-bytes.ensures.is_utf8 in
+  let tokens = known.tokens-tokens.result in
+  elim (text-is-reached text position valid until) [
+    | inl separator ↦ inl separator
+    | inr (index, span, found, from, to) ↦
+      let same = known.tokens-tokens.ensures.are_the_tokens in
+      let listed = token-span-of tokens index span (rw same found) in
+      let bound = at_bound tokens index listed.1 in
+      let below : index < known.loop-index.index = grind only (bound, known.loop-index-test.is, known.len.ensures.value) in
+      let starts : listed.0.start ≡ span.0 = ap (λ pair. pair.0) listed.2 in
+      let ends : listed.0.end ≡ span.1 = ap (λ pair. pair.1) listed.2 in
+      inr (elim (known.loop-index.invariant index listed.0 below listed.1) [
+        | inl safe ↦ inl (index, span, found, from, to
+          , subst (λ start. specs.IsSafeToken text known.args.verified.now known.args.safe_spans.now known.args.shapes
+                known.args.vocabulary.now index start span.1) starts
+              (subst (λ end. specs.IsSafeToken text known.args.verified.now known.args.safe_spans.now known.args.shapes
+                known.args.vocabulary.now index listed.0.start end) ends safe))
+        | inr (at, hidden) ↦ inr (at, (listed.0.start, listed.0.end), hidden, omega (from, starts), omega (to, ends))
+      ])
+  ]
+
+pub shapes-without_sign-loop-start-preserved {𝓁} : shapes-without_sign-loop-start-preserved-goal {𝓁}
+shapes-without_sign-loop-start-preserved known =
+  let token = known.args.token.now in
+  let start = known.loop-start.start in
+  let sign : (known.element-token.value ≡ 43) ⊎ (known.element-token.value ≡ 45) =
+    elim known.after-if-token-eq43.branch [ | inl way ↦ inl way.if-token-eq43.is | inr way ↦ inr way.if-token-eq45.is ] in
+  let dropped = sign-dropped token start known.element-token.value known.element-token.is sign in
+  ( grind only (known.start.is, known.if-start-len.is, known.len.ensures.value)
+  , ap (λ index. specs.without_sign (drop index token)) known.start.is ∙ dropped ∙ known.loop-start.invariant.1 )
+
+pub shapes-without_sign-returns {𝓁} : shapes-without_sign-returns-goal {𝓁}
+shapes-without_sign-returns known =
+  let token = known.args.token.now in
+  let start = known.loop-start.start in
+  let picked : known.index.result.now ≡ drop start token = grind_qf in
+  elim known.not-then-start-len.branch [
+    | inl way ↦
+      let ends : drop start token ≡ [] = is_nil (drop start token) (grind (lengths, way.if-start-len.is, known.len.ensures.value)) in
+      picked ∙ ends ∙ ap specs.without_sign (sym ends) ∙ known.loop-start.invariant.1
+    | inr way ↦
+      picked ∙ sym (nothing-to-drop token start way.element-token.value way.element-token.is way.if-token-eq43.is way.if-token-eq45.is)
+      ∙ known.loop-start.invariant.1
+  ]
+
+pub shapes-is_decimal-returns-then-token-eq46 {𝓁} : shapes-is_decimal-returns-then-token-eq46-goal {𝓁}
+shapes-is_decimal-returns-then-token-eq46 known =
+  let token = known.args.token.now in
+  let point = known.loop-point.point in
+  elim known.after-if-is_integer.branch [
+    | inl way ↦ λ _.
+      let whole : known.index.result.now ≡ take point token = grind_qf in
+      let fraction : way.index-then-is_integer.result.now ≡ drop (point + 1) token = grind_qf in
+      ( take point token, drop (point + 1) token
+      , split-at-byte token point 46 (known.element-token.is ∙ ap Some known.if-token-eq46.is)
+      , ap specs.is_integer (sym whole) ∙ sym known.is_integer.ensures.value ∙ way.if-is_integer.is
+      , ap specs.is_integer (sym fraction) ∙ sym way.is_integer-then-is_integer.ensures.value ∙ way.if-is_integer-then-is_integer.is )
+    | inr way ↦ λ holds. absurd (grind only (holds, way.value-is))
+  ]
+
+pub shapes-is_measurement-returns {𝓁} : shapes-is_measurement-returns-goal {𝓁}
+shapes-is_measurement-returns known =
+  let token = known.args.token.now in
+  let end = known.loop-number_end.number_end in
+  let number : known.index-number.result.now ≡ take end token = grind_qf in
+  elim known.after-if-is_integer.branch [
+    | inl way ↦ λ _.
+      let unit : way.deref.result.now ≡ specs.in_lowercase (drop end token) = 
+        way.deref.ensures.value ∙ way.in_lowercase.ensures.value ∙ ap specs.in_lowercase way.index.ensures.value in
+      ( take end token, drop end token, sym (take-append-drop end token)
+      , elim way.after-if-is_integer-2.branch [
+          | inl whole ↦ inl (ap specs.is_integer (sym number) ∙ sym known.is_integer.ensures.value ∙ whole.if-is_integer.is)
+          | inr decimal ↦ inr (subst specs.IsDecimal number (decimal.is_decimal.ensures.value decimal.if-is_decimal.is))
+        ]
+      , subst (λ word. specs.Listed word known.args.units.now) unit (way.holds.ensures.value way.if-holds.is) )
+    | inr way ↦ λ holds. absurd (grind only (holds, way.value-is))
+  ]
