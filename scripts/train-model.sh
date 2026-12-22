@@ -7,7 +7,7 @@ clinical=models/stanford-deidentifier-base
 multilingual=models/multilingual-bert-ner-hrl
 model=models/multilingual-bert-ner-compact
 work=models/.training/compact
-published_sha256=d66f9524c64ec40cdc9dd88d7a93c60f4aaf4dbf62f533574abacf126d952dd8
+published_sha256=72174d32c904a4dd0fa4cf5103cfa7dd31d9ed96e243508674e393b3a4cac5b0
 
 if [[ ! -s $multilingual/model.safetensors || ! -s $clinical/model.safetensors ]]; then
     ./scripts/fetch-models.sh
