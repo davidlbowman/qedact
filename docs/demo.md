@@ -4,12 +4,12 @@
 
 You need Docker, Bazel (`bazelisk`), and the Rattle compiler, built once by `scripts/build-rattle.sh`. Its first build takes 4–6 hours and 32 GiB of memory; later runs rebuild from the compiler already built. Rattle's bootstrap needs GNU coreutils: on Ubuntu 25.10 and later, which default to uutils, the script puts GNU's on `PATH` from the `gnu-coreutils` package.
 
-`scripts/build.sh` copies the host's CA bundle into the image, as the roots an `https://` upstream is checked against; set `CA_BUNDLE` to use another.
+`scripts/build-image.sh` copies the host's CA bundle into the image, as the roots an `https://` upstream is checked against; set `CA_BUNDLE` to use another.
 
 ```sh
 ./scripts/fetch-models.sh         # the models, about 1.5 GB, checked by sha256
 ./scripts/train-model.sh          # make the default model from them: about 40 minutes with TRAIN_THREADS=16
-./scripts/build.sh                # build and prove everything, then the image
+./scripts/build-image.sh                # build and prove everything, then the image
 docker compose up -d              # Grafana at http://localhost:3000
 ./scripts/leakcheck.sh            # one run through qedact, then a search for its PHI
 HOSTILE=1 ./scripts/leakcheck.sh  # also send hand-made protobuf that hides PHI

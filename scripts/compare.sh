@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/shared.sh
 
 cores=${COMPARE_CORES:-28-31}
 core_count=$(taskset -c "$cores" nproc)
@@ -25,8 +26,9 @@ python_image=python:3.11-slim@sha256:d53230baf257e695b3d3096b8bfe47bb24ebde171eb
 
 mkdir -p "$work" "$results" "$recorded"
 chmod a+rwx "$work"
+shipped_policy=apps/qedact/qedact.toml
 strict_policy=$work/qedact-strict.toml
-sed 's/^\[detect\]$/[detect]\nmode = "strict"/' apps/qedact/qedact.toml > "$strict_policy"
+write_strict_policy "$strict_policy"
 
 wait_for_quiet_machine() {
     while true; do
@@ -58,9 +60,9 @@ build() {
         ./bazel-bin/tools/eval/make_corpus --stream test --texts "$stream_texts" --out "$work/stream-test.jsonl"
     fi
     nice -n 15 docker build -q -t qedact-compare-presidio-models:1 "$compare/presidio" >/dev/null
-    nice -n 15 docker build -q -t qedact-compare-philter:1 "$compare/python/philter" >/dev/null
-    nice -n 15 docker build -q -t qedact-compare-scrubadub:1 "$compare/python/scrubadub" >/dev/null
-    nice -n 15 docker build -q -t qedact-compare-gliner:1 "$compare/python/gliner" >/dev/null
+    for detector in philter scrubadub gliner; do
+        nice -n 15 docker build -q -t "qedact-compare-$detector:1" "$compare/python/$detector" >/dev/null
+    done
 }
 
 in_container() {
@@ -71,6 +73,12 @@ in_container() {
         -e OMP_NUM_THREADS="$core_count" -e MKL_NUM_THREADS="$core_count" -e OPENBLAS_NUM_THREADS="$core_count" \
         -v "$PWD/$compare/runners:/runners:ro" -v "$PWD/$work:/work" -v "$PWD/tools/eval/corpus:/corpus:ro" \
         -v "$PWD/apps/qedact/qedact.toml:/policy/qedact.toml:ro" -w /runners "$@" "$image" python "${runner[@]}"
+}
+
+detect_in_container() {
+    local system=$1 image=$2 script=$3 corpus=$4 detections=$5
+    runner=("$script" "$(container_path "$corpus")" "$(container_path "$detections")")
+    in_container "$system" "$image"
 }
 
 container_path() {
@@ -88,17 +96,24 @@ run_collector() {
         --cpus="$core_count" --cpuset-cpus="$cores" --cpu-shares=256 --user "$(id -u):$(id -g)" \
         -v "$PWD/$compare/collector/config.yaml:/etc/otelcol-contrib/config.yaml:ro" -v "$PWD/$work:/detections" \
         "$collector_image" >/dev/null
-    runner=(collector_runner.py "$pipeline" "$(container_path "$corpus")" "/work/$(basename "$detections")" "/work/collector-$pipeline-output.jsonl")
+    runner=(collector_runner.py "$pipeline" "$(container_path "$corpus")" "$(container_path "$detections")" "/work/collector-$pipeline-output.jsonl")
     in_container "collector-client" "$python_image" --network "$network" || true
     docker rm -f qedact-compare-collector >/dev/null 2>&1 || true
     docker network rm "$network" >/dev/null 2>&1 || true
 }
 
+on_the_cores() {
+    taskset -c "$cores" nice -n 15 env NER_THREADS="$core_count" NER_TEAM="$core_count" "$@"
+}
+
+headline() {
+    grep -E 'leak rate|false alarms  |throughput'
+}
+
 run_qedact() {
     local policy=$1 corpus=$2 json=$3
     shift 3
-    taskset -c "$cores" nice -n 15 env NER_THREADS="$core_count" NER_TEAM="$core_count" \
-        ./bazel-bin/tools/eval/eval --policy "$policy" --models models --corpus "$corpus" --json "$json" "$@" 2>/dev/null | grep -E 'leak rate|false alarms  |throughput'
+    on_the_cores ./bazel-bin/tools/eval/eval --policy "$policy" --models models --corpus "$corpus" --json "$json" "$@" 2>/dev/null | headline
 }
 
 detect_and_score() {
@@ -106,24 +121,25 @@ detect_and_score() {
     local corpus detections
     corpus=$(corpus_of "$split")
     detections=$work/$system-$split.jsonl
+    local scores=$results/$system-$split.json
     local qedact_mode=()
     [[ $split == stream-* ]] || qedact_mode=(--read-all)
     wait_for_quiet_machine
     echo "== $system on $split (load $(cut -d' ' -f1 /proc/loadavg))"
     case $system in
-        qedact) run_qedact apps/qedact/qedact.toml "$corpus" "$results/$system-$split.json" "${qedact_mode[@]}"; return ;;
-        qedact-one-at-a-time) run_qedact apps/qedact/qedact.toml "$corpus" "$results/$system-$split.json" "${qedact_mode[@]}" --batch 1; return ;;
-        qedact-strict) run_qedact "$strict_policy" "$corpus" "$results/$system-$split.json" "${qedact_mode[@]}"; return ;;
+        qedact) run_qedact "$shipped_policy" "$corpus" "$scores" "${qedact_mode[@]}"; return ;;
+        qedact-one-at-a-time) run_qedact "$shipped_policy" "$corpus" "$scores" "${qedact_mode[@]}" --batch 1; return ;;
+        qedact-strict) run_qedact "$strict_policy" "$corpus" "$scores" "${qedact_mode[@]}"; return ;;
         presidio-*) presidio_on "$system" "$corpus" "$detections" ;;
         otel-collector-redaction) run_collector redaction "$corpus" "$detections" ;;
         otel-collector-transform) run_collector transform "$corpus" "$detections" ;;
-        philter-ucsf) runner=(philter_runner.py "$(container_path "$corpus")" "/work/$(basename "$detections")"); in_container "$system" qedact-compare-philter:1 ;;
-        scrubadub) runner=(scrubadub_runner.py "$(container_path "$corpus")" "/work/$(basename "$detections")"); in_container "$system" qedact-compare-scrubadub:1 ;;
-        gliner-multi-pii) runner=(gliner_runner.py "$(container_path "$corpus")" "/work/$(basename "$detections")"); in_container "$system" qedact-compare-gliner:1 ;;
+        philter-ucsf) detect_in_container "$system" qedact-compare-philter:1 philter_runner.py "$corpus" "$detections" ;;
+        scrubadub) detect_in_container "$system" qedact-compare-scrubadub:1 scrubadub_runner.py "$corpus" "$detections" ;;
+        gliner-multi-pii) detect_in_container "$system" qedact-compare-gliner:1 gliner_runner.py "$corpus" "$detections" ;;
         *) echo "compare: no system $system" >&2; exit 1 ;;
     esac
     [[ $split == stream-* ]] || cp "$detections" "$recorded/"
-    ./bazel-bin/tools/eval/eval --spans "$detections" --corpus "$corpus" --json "$results/$system-$split.json" 2>/dev/null | grep -E 'leak rate|false alarms  |throughput'
+    ./bazel-bin/tools/eval/eval --spans "$detections" --corpus "$corpus" --json "$scores" 2>/dev/null | headline
 }
 
 presidio_on() {
@@ -131,8 +147,8 @@ presidio_on() {
     local batching=${system#presidio-defaults}
     batching=${batching#presidio-qedact-models}
     case $system in
-        presidio-defaults*) runner=(presidio_runner.py "defaults$batching" "$(container_path "$corpus")" "/work/$(basename "$detections")"); in_container "$system" "$presidio_base" -e PYTHONPATH=/app ;;
-        presidio-qedact-models*) runner=(presidio_runner.py "with-qedact-models$batching" "$(container_path "$corpus")" "/work/$(basename "$detections")" /policy/qedact.toml); in_container "$system" qedact-compare-presidio-models:1 -e PYTHONPATH=/app ;;
+        presidio-defaults*) runner=(presidio_runner.py "defaults$batching" "$(container_path "$corpus")" "$(container_path "$detections")"); in_container "$system" "$presidio_base" -e PYTHONPATH=/app ;;
+        presidio-qedact-models*) runner=(presidio_runner.py "with-qedact-models$batching" "$(container_path "$corpus")" "$(container_path "$detections")" /policy/qedact.toml); in_container "$system" qedact-compare-presidio-models:1 -e PYTHONPATH=/app ;;
     esac
 }
 
@@ -147,8 +163,7 @@ record_traffic_timing() {
 qedact_on_traffic() {
     local system=$1 warmup=$2 requests=$3
     local measured
-    measured=$(taskset -c "$cores" nice -n 15 env NER_THREADS="$core_count" NER_TEAM="$core_count" \
-        ./bazel-bin/tools/loadtest/loadtest engine --warmup "$warmup" --requests "$requests" --concurrency 1 | sed -n 's/^texts: \([0-9]*\), \([0-9.]*\) texts\/s.*/\1 \2/p')
+    measured=$(on_the_cores ./bazel-bin/tools/loadtest/loadtest engine --warmup "$warmup" --requests "$requests" --concurrency 1 | sed -n 's/^texts: \([0-9]*\), \([0-9.]*\) texts\/s.*/\1 \2/p')
     record_traffic_timing "$system" "${measured% *}" "${measured#* }"
 }
 

@@ -3,8 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 split=${1:-dev}
-models=${SCORE_MODELS:-models}
-policy=${SCORE_POLICY:-apps/qedact/qedact.toml}
+export EVAL_MODELS=${SCORE_MODELS:-models} EVAL_POLICY=${SCORE_POLICY:-apps/qedact/qedact.toml} NER_THREADS=8
 case $split in
     dev | test) lanes=("attacks-$split" "languages-$split attributes-$split tools-$split" "$split prompts-$split replies-$split") ;;
     held-out) lanes=("tools-held-out" "attributes-held-out prompts-held-out" "held-out") ;;
@@ -15,13 +14,11 @@ mkdir -p "$out"
 taskset -c 8-31 nice -n 10 bazel build //tools/eval:eval 2>"$out/build.log" || { cat "$out/build.log" >&2; exit 1; }
 
 score_lane() {
-    local cores=$1 corpus mode
+    local cores=$1 corpus
     shift
     for corpus in "$@"; do
-        mode=()
-        case $corpus in prompts-* | tools-* | replies-*) mode=(--prompts) ;; esac
-        NER_THREADS=8 taskset -c "$cores" nice -n 10 ./bazel-bin/tools/eval/eval --read-all --policy "$policy" --models "$models" "${mode[@]}" \
-            --corpus "tools/eval/corpus/$corpus.jsonl" --show-misses 400 --json "$out/$corpus.json" >"$out/$corpus.txt" 2>"$out/$corpus.err"
+        taskset -c "$cores" nice -n 10 ./scripts/eval.sh "$corpus" --show-misses 400 --json "$out/$corpus.json" \
+            >"$out/$corpus.txt" 2>"$out/$corpus.err"
     done
 }
 
