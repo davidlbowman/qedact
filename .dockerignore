@@ -3,6 +3,7 @@
 !dist/generator
 !dist/leakcheck
 !dist/mock-llm
+!dist/playground
 !dist/promptcheck
 !dist/promptload
 !dist/ca-certificates.crt

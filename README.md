@@ -31,7 +31,17 @@ Names leak 0.5% of the time, names in non-Latin scripts not at all. With every t
 
 ## Try it
 
-You need Docker, Bazel (`bazelisk`), and the Rattle compiler, built once by `scripts/build-rattle.sh` (see [the demo](docs/demo.md) for what that takes).
+You need Bazel (`bazelisk`) and the Rattle compiler, built once by `scripts/build-rattle.sh`. **That first build takes 4 to 6 hours and 32 GiB of memory**, and nothing here runs without it. There are no prebuilt binaries yet.
+
+**See it work.** One command starts a local page, without Docker:
+
+```sh
+make demo          # then open http://127.0.0.1:14880
+```
+
+Paste a log line, a note or a prompt, and the page shows what gets redacted, which detector found it and why. The text stays on your machine and is never logged or stored. It works at once with the pattern rules alone, which miss most names and places. `make models` adds two language models, and `make train` tunes one of them for the accuracy above. The page says which are loaded. More in [the playground](docs/playground.md).
+
+**Run the whole pipeline.** This needs Docker too:
 
 ```sh
 make models        # the models, about 1.5 GB, checked by sha256
@@ -48,6 +58,7 @@ If ports 3000, 4318 or 4317 are taken, set `GRAFANA_PORT`, `QEDACT_PORT` and `QE
 Each top-level folder answers one question: what runs, what plugs in, what is shared, and what is tooling. Every folder with a `BUILD.bazel` is one Rattle crate.
 
 ```
+apps/playground/      a local page to paste text into and see what gets redacted
 apps/qedact/          the service binary: settings, startup, and the adapters it runs
   qedact.toml           the policy
 adapters/             one per kind of input
@@ -111,6 +122,7 @@ A crate's code is in `src/`; a binary's is at the top of its folder. Where a cra
 - [Configuration](docs/configuration.md): the policy, reloads, who owns a finding, and every setting.
 - [Evaluation](docs/evaluation.md) and [comparison](docs/comparison.md): how much it catches, and against what.
 - [Operations](docs/operations.md): running it for real, flagging, metrics, Kubernetes, stopping.
+- [The playground](docs/playground.md): paste text and see what gets redacted.
 - [The demo](docs/demo.md): the generator, the leak checker and the hostile tricks.
 - [Security and limits](docs/security.md): what it doesn't do, and the TLS review.
 - [Development](docs/development.md): `make check` and `make verify`.
