@@ -80,6 +80,18 @@ pub static DETECTOR_GATE_SKIPS: Metric = Metric {
     description: "Texts the word gate kept from the models.",
     kind: Kind::Counter,
 };
+pub static SLOT_INFERRED: Metric = Metric {
+    name: "qedact.slot.inferred",
+    unit: "{value}",
+    description: "Values redacted because their slot in a log template is mostly detected as an entity.",
+    kind: Kind::Counter,
+};
+pub static STRICT_REDACTED: Metric = Metric {
+    name: "qedact.strict.redacted",
+    unit: "{value}",
+    description: "Values strict mode redacted because nothing showed them safe.",
+    kind: Kind::Counter,
+};
 pub static UPSTREAM_DURATION: Metric = Metric {
     name: "qedact.upstream.duration",
     unit: "s",

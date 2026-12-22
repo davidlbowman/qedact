@@ -8,7 +8,7 @@ use crate::log::{self, Field};
 use crate::owners::Owner;
 use crate::metrics::{
     DETECTION_DURATION, DETECTOR_CACHE_HITS, DETECTOR_GATE_SKIPS, DETECTOR_MODEL_READS, DETECTOR_TEMPLATE_REUSES, DETECTOR_TEXTS, FINDINGS, REDACTIONS, REQUESTS,
-    REQUEST_SIZE,
+    REQUEST_SIZE, SLOT_INFERRED, STRICT_REDACTED,
 };
 use crate::upstream::is_success;
 use crate::App;
@@ -240,6 +240,8 @@ fn record_detection(app: &App, signal: Signal, redacted: &Redaction) {
     metrics.add(&DETECTOR_MODEL_READS, &[], stats.read_by_models as f64);
     metrics.add(&DETECTOR_TEMPLATE_REUSES, &[], stats.reused_from_template as f64);
     metrics.add(&DETECTOR_GATE_SKIPS, &[], stats.skipped_by_gate as f64);
+    metrics.add(&SLOT_INFERRED, &[], stats.inferred_from_slots as f64);
+    metrics.add(&STRICT_REDACTED, &[], stats.redacted_by_strict as f64);
     for (key, finding) in &redacted.findings {
         let team = owner_of(app, key).map(|owner| owner.team).unwrap_or_default();
         metrics.add(&FINDINGS, &[("entity", &key.entity), ("service", &key.service), ("team", &team)], finding.count as f64);

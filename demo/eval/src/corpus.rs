@@ -1025,6 +1025,15 @@ pub fn generate(split: Split, seed: u64, total: usize) -> Vec<Item> {
     items
 }
 
+pub fn generate_stream(split: Split, seed: u64, total: usize) -> Vec<Item> {
+    let mut items: Vec<Item> = generate(split, seed, total)
+        .into_iter()
+        .map(|item| Item { id: format!("stream-{}", item.id), ..item })
+        .collect();
+    SplitMix64::new(seed).shuffle(&mut items);
+    items
+}
+
 pub fn to_json(item: &Item) -> String {
     let mut out = String::new();
     out.push_str("{\"id\":");

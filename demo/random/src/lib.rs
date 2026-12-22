@@ -42,6 +42,13 @@ impl SplitMix64 {
         &items[self.below(items.len() as u64) as usize]
     }
 
+    pub fn shuffle<T>(&mut self, items: &mut [T]) {
+        for last in (1..items.len()).rev() {
+            let chosen = self.below(last as u64 + 1) as usize;
+            items.swap(last, chosen);
+        }
+    }
+
     pub fn digits(&mut self, count: usize) -> String {
         (0..count).map(|_| (b'0' + self.below(10) as u8) as char).collect()
     }
@@ -73,6 +80,18 @@ impl SplitMix64 {
 #[cfg(test)]
 mod tests {
     use super::SplitMix64;
+
+    #[test]
+    fn a_shuffle_keeps_every_item_and_follows_the_seed() {
+        let mut first: Vec<u32> = (0..50).collect();
+        let mut second = first.clone();
+        SplitMix64::new(9).shuffle(&mut first);
+        SplitMix64::new(9).shuffle(&mut second);
+        assert_eq!(first, second);
+        assert_ne!(first, (0..50).collect::<Vec<u32>>());
+        first.sort_unstable();
+        assert_eq!(first, (0..50).collect::<Vec<u32>>());
+    }
 
     #[test]
     fn matches_the_reference_splitmix64_sequence() {

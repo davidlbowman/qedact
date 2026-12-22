@@ -2,10 +2,32 @@ use json::Value;
 use regex::{Regex, RegexSet};
 
 use crate::keyed::key_spellings;
+use crate::slot_evidence::SlotSettings;
+use crate::strict::StrictShapes;
 
 const DEFAULT_SCORE_THRESHOLD: f64 = 0.4;
 const DEFAULT_TEMPLATE_CACHE: usize = 100_000;
 const DEFAULT_GATE_WORDS: usize = 200_000;
+const DEFAULT_SLOTS: SlotSettings = SlotSettings { enabled: true, min_observations: 8, min_share: 0.5, max_templates: 10_000, half_life: 1_000 };
+const DEFAULT_STRICT_ALLOWED_KEYS: &[&str] = &[
+    "(k8s|container|cloud|faas|os|telemetry|otel|deployment|service)_.*",
+    "host_(name|id|arch|type|image_.*)",
+    "process_(pid|parent_pid|runtime_.*|executable_name)",
+    "(http_)?(method|request_method|status|status_code|response_status_code|flavor|scheme|route)",
+    "url_scheme",
+    "network_(protocol_.*|transport|type)",
+    "net_(transport|protocol_.*)",
+    "server_port",
+    "rpc_(system|service|method|grpc_status_code)",
+    "db_(system|operation|operation_name|name|namespace)",
+    "messaging_(system|operation|destination_name)",
+    "thread_(id|name)",
+    "(log_)?level",
+    "severity(_text)?",
+    "(duration|latency|elapsed|took|timeout)(_(ms|us|ns|s|seconds|millis))?",
+    "bytes|size|count|attempts|retries|port|pid|line|qty|quantity|amount|currency|region|env|environment|version|build|caller|state|outcome|result|op|action|event|component|module|logger|kind|span_kind|error_type|exception_type",
+    "(trace|span|parent_span|request|correlation)_id",
+];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Model {
@@ -14,6 +36,12 @@ pub struct Model {
     pub labels: Vec<(String, String)>,
     pub low_scores: Vec<(String, f64)>,
     pub precision: ner::Precision,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DetectionMode {
+    Standard,
+    Strict,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -34,6 +62,10 @@ pub struct Policy {
     pub models: Vec<Model>,
     pub template_cache: usize,
     pub gate: Gate,
+    pub mode: DetectionMode,
+    pub slots: SlotSettings,
+    strict_allowed_keys: RegexSet,
+    pub strict_shapes: StrictShapes,
 }
 
 fn string_array(value: Option<&Value>, setting: &str) -> Result<Vec<String>, String> {
@@ -59,6 +91,24 @@ fn whole_number(value: Option<&Value>, setting: &str, default: usize) -> Result<
     match value {
         Some(value) => value.as_u64().map(|number| number as usize).ok_or_else(|| format!("{setting} must be a whole number")),
         None => Ok(default),
+    }
+}
+
+fn share(value: Option<&Value>, setting: &str, default: f64) -> Result<f64, String> {
+    let Some(value) = value else { return Ok(default) };
+    let share = number(value, setting)?;
+    if (0.0..=1.0).contains(&share) {
+        Ok(share)
+    } else {
+        Err(format!("{setting} must be between 0 and 1"))
+    }
+}
+
+fn boolean(value: Option<&Value>, setting: &str, default: bool) -> Result<bool, String> {
+    match value {
+        None => Ok(default),
+        Some(Value::Bool(flag)) => Ok(*flag),
+        Some(_) => Err(format!("{setting} must be true or false")),
     }
 }
 
@@ -100,6 +150,44 @@ fn parse_keyed_values(table: Option<&Value>) -> Result<Vec<(String, RegexSet)>, 
     Ok(keyed_values)
 }
 
+fn parse_mode(value: Option<&Value>) -> Result<DetectionMode, String> {
+    match value.map(Value::as_str) {
+        None | Some(Some("standard")) => Ok(DetectionMode::Standard),
+        Some(Some("strict")) => Ok(DetectionMode::Strict),
+        _ => Err("[detect] mode must be \"standard\" or \"strict\"".to_string()),
+    }
+}
+
+fn parse_slots(table: Option<&Value>) -> Result<SlotSettings, String> {
+    refuse_unknown_keys(table, "[detect.slots]", &["enabled", "min_observations", "min_share", "max_templates", "half_life"])?;
+    let setting = |name: &str| table.and_then(|table| table.get(name));
+    let half_life = whole_number(setting("half_life"), "slots.half_life", DEFAULT_SLOTS.half_life)?;
+    if half_life == 0 {
+        return Err("slots.half_life must be at least 1".to_string());
+    }
+    Ok(SlotSettings {
+        enabled: boolean(setting("enabled"), "slots.enabled", DEFAULT_SLOTS.enabled)?,
+        min_observations: whole_number(setting("min_observations"), "slots.min_observations", DEFAULT_SLOTS.min_observations)?.max(1),
+        min_share: share(setting("min_share"), "slots.min_share", DEFAULT_SLOTS.min_share)?,
+        max_templates: whole_number(setting("max_templates"), "slots.max_templates", DEFAULT_SLOTS.max_templates)?,
+        half_life,
+    })
+}
+
+fn parse_strict(table: Option<&Value>) -> Result<(RegexSet, StrictShapes), String> {
+    refuse_unknown_keys(table, "[detect.strict]", &["allow_keys", "allow_uuids", "allow_hex_ids"])?;
+    let setting = |name: &str| table.and_then(|table| table.get(name));
+    let allowed_keys = match setting("allow_keys") {
+        Some(keys) => string_array(Some(keys), "strict.allow_keys")?,
+        None => DEFAULT_STRICT_ALLOWED_KEYS.iter().map(|pattern| pattern.to_string()).collect(),
+    };
+    let shapes = StrictShapes {
+        allow_uuids: boolean(setting("allow_uuids"), "strict.allow_uuids", true)?,
+        allow_hex_ids: boolean(setting("allow_hex_ids"), "strict.allow_hex_ids", true)?,
+    };
+    Ok((full_match_set(&allowed_keys, "strict.allow_keys")?, shapes))
+}
+
 fn parse_model(model: &Value) -> Result<Model, String> {
     refuse_unknown_keys(Some(model), "[[detect.models]]", &["name", "path", "labels", "low_scores", "precision"])?;
     let required_string = |key: &str| model.get(key).and_then(Value::as_str).map(str::to_string).ok_or_else(|| format!("[[detect.models]] needs {key}"));
@@ -133,13 +221,18 @@ impl Policy {
         let keys = file.get("keys");
         refuse_unknown_keys(keys, "[keys]", &["redact", "skip"])?;
         let detect = file.get("detect");
-        refuse_unknown_keys(detect, "[detect]", &["score_threshold", "min_length", "ignore_entities", "entity_thresholds", "keys", "keyed_values", "models", "template_cache", "gate"])?;
+        refuse_unknown_keys(
+            detect,
+            "[detect]",
+            &["mode", "score_threshold", "min_length", "ignore_entities", "entity_thresholds", "keys", "keyed_values", "models", "template_cache", "gate", "slots", "strict"],
+        )?;
         let setting = |name: &str| detect.and_then(|detect| detect.get(name));
         refuse_unknown_keys(setting("keys"), "[detect.keys]", &["entities"])?;
         let gate = setting("gate");
         refuse_unknown_keys(gate, "[detect.gate]", &["known_after", "words"])?;
         let gate_setting = |name: &str| gate.and_then(|gate| gate.get(name));
 
+        let (strict_allowed_keys, strict_shapes) = parse_strict(setting("strict"))?;
         let mut entity_thresholds = Vec::new();
         for (entity, threshold) in table_members(setting("entity_thresholds"), "[detect.entity_thresholds]")? {
             entity_thresholds.push((entity.clone(), number(threshold, entity)?));
@@ -162,6 +255,10 @@ impl Policy {
                 known_after: whole_number(gate_setting("known_after"), "gate.known_after", 0)?,
                 words: whole_number(gate_setting("words"), "gate.words", DEFAULT_GATE_WORDS)?,
             },
+            mode: parse_mode(setting("mode"))?,
+            slots: parse_slots(setting("slots"))?,
+            strict_allowed_keys,
+            strict_shapes,
         })
     }
 
@@ -185,6 +282,14 @@ impl Policy {
         key_spellings(key).iter().find_map(|spelling| {
             self.keyed_values.iter().find(|(_, keys)| keys.is_full_match_any(spelling)).map(|(entity, _)| entity.as_str())
         })
+    }
+
+    pub fn is_strict(&self) -> bool {
+        self.mode == DetectionMode::Strict
+    }
+
+    pub fn strict_allows_key(&self, key: &str) -> bool {
+        key_spellings(key).iter().any(|spelling| self.strict_allowed_keys.is_full_match_any(spelling))
     }
 
     pub fn accepts(&self, entity: &str, score: f64) -> bool {
@@ -223,6 +328,21 @@ mod tests {
         }
         for key in ["mrnx", "id", "patient", "firsts"] {
             assert_eq!(policy.keyed_value_entity(key), None, "{key}");
+        }
+    }
+
+    #[test]
+    fn slots_and_strict_mode_have_defaults_and_refuse_bad_values() {
+        let policy = Policy::parse("").unwrap();
+        assert_eq!(policy.mode, DetectionMode::Standard);
+        assert_eq!(policy.slots, DEFAULT_SLOTS);
+        assert!(policy.strict_allows_key("http.method") && policy.strict_allows_key("k8s.pod.name") && policy.strict_allows_key("duration_ms"));
+        assert!(!policy.strict_allows_key("user.name") && !policy.strict_allows_key("patient.id") && !policy.strict_allows_key("url.full"));
+        let policy = Policy::parse("[detect]\nmode = 'strict'\n[detect.slots]\nenabled = false\nmin_share = 0.7\n[detect.strict]\nallow_keys = ['tenant']\nallow_uuids = false").unwrap();
+        assert!(policy.is_strict() && !policy.slots.enabled && policy.slots.min_share == 0.7);
+        assert!(policy.strict_allows_key("tenant") && !policy.strict_allows_key("http.method") && !policy.strict_shapes.allow_uuids);
+        for broken in ["[detect]\nmode = 'loose'", "[detect.slots]\nmin_share = 2", "[detect.slots]\nhalf_life = 0", "[detect.slots]\nenabled = 1", "[detect.strict]\nallow = []"] {
+            assert!(Policy::parse(broken).is_err(), "{broken}");
         }
     }
 

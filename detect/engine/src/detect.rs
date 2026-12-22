@@ -4,14 +4,21 @@ use std::time::{Duration, Instant};
 
 use crate::batcher::Batcher;
 use crate::gate::Vocabulary;
-use crate::keyed::keyed_value_hits;
+use crate::keyed::{is_placeholder, keyed_value_hits};
+use crate::log_templates::{Gap, TemplateMatch, TemplateMiner};
 use crate::policy::{Model, Policy};
 use crate::recency::RecentCache;
+use crate::slot_evidence::SlotEvidence;
+use crate::strict::{unverified_hits, SafeWords};
 use crate::template::{self, Boundary, Template};
 use crate::REDACTED;
 
 const LONGEST_CACHED_TEXT: usize = 2048;
 const FEWEST_PHONE_NUMBER_DIGITS: usize = 7;
+const SLOT_DETECTOR: &str = "SlotEvidence";
+const SCOPE_SEPARATOR: char = '\u{1f}';
+const LABELLED_SLOT_SCORE: f64 = 0.85;
+const SHORTEST_PLURAL_STEM: usize = 3;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hit {
@@ -30,6 +37,33 @@ pub struct Stats {
     pub read_by_models: usize,
     pub reused_from_template: usize,
     pub skipped_by_gate: usize,
+    pub inferred_from_slots: usize,
+    pub redacted_by_strict: usize,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TextOrigin {
+    pub service: String,
+    pub field: String,
+}
+
+impl TextOrigin {
+    fn scope(&self) -> String {
+        format!("{}{SCOPE_SEPARATOR}{}", self.service, self.field)
+    }
+
+    fn attribute_key(&self) -> Option<&str> {
+        let mut rest = self.field.as_str();
+        while let Some(close) = rest.rfind(']') {
+            let open = rest[..close].rfind('[')?;
+            let key = &rest[open + 1..close];
+            if !key.is_empty() {
+                return Some(key);
+            }
+            rest = &rest[..open];
+        }
+        None
+    }
 }
 
 struct LoadedModel {
@@ -42,15 +76,29 @@ type Slots = Vec<(usize, usize)>;
 struct PatternScan {
     hits: Vec<Hit>,
     event_times: Vec<(usize, usize)>,
+    strict_safe_spans: Vec<(usize, usize)>,
+}
+
+#[derive(Clone)]
+struct CachedAnswer {
+    hits: Vec<Hit>,
+    template_revision: Option<(u64, u64)>,
+}
+
+struct Learning {
+    templates: TemplateMiner,
+    evidence: SlotEvidence,
+    safe_words: SafeWords,
 }
 
 pub struct Detector {
     recognizers: patterns::Recognizers,
     event_times: patterns::EventTimes,
     models: Vec<LoadedModel>,
-    cache: Mutex<RecentCache<Vec<Hit>>>,
+    cache: Mutex<RecentCache<CachedAnswer>>,
     template_answers: Mutex<RecentCache<(Slots, Vec<Hit>)>>,
     vocabulary: Mutex<Vocabulary>,
+    learning: Mutex<Learning>,
     batcher: Batcher,
 }
 
@@ -84,6 +132,7 @@ impl Detector {
             cache: Mutex::new(RecentCache::new(cache)),
             template_answers: Mutex::new(RecentCache::new(template_cache)),
             vocabulary: Mutex::new(Vocabulary::new(gate_words)),
+            learning: Mutex::new(Learning { templates: TemplateMiner::new(), evidence: SlotEvidence::new(), safe_words: SafeWords::new() }),
             batcher: Batcher::new(),
         }
     }
@@ -98,16 +147,21 @@ impl Detector {
     }
 
     pub fn analyze(&self, texts: &[String], policy: &Policy) -> (Vec<Vec<Hit>>, Stats) {
+        self.analyze_from(texts, &[], policy)
+    }
+
+    pub fn analyze_from(&self, texts: &[String], origins: &[TextOrigin], policy: &Policy) -> (Vec<Vec<Hit>>, Stats) {
         let started = Instant::now();
         let mut answers: Vec<Option<Vec<Hit>>> = vec![None; texts.len()];
         let mut stats = Stats::default();
         {
             let mut cache = self.cache.lock().unwrap();
+            let learning = self.learning.lock().unwrap();
             for (answer, text) in answers.iter_mut().zip(texts) {
                 if text.len() < policy.min_length {
                     *answer = Some(Vec::new());
-                } else if let Some(hits) = cache.get(text) {
-                    *answer = Some(hits);
+                } else if let Some(cached) = cache.get(text).filter(|cached| learning.is_current(cached)) {
+                    *answer = Some(cached.hits);
                     stats.cached += 1;
                 }
             }
@@ -123,15 +177,22 @@ impl Detector {
                 }
             }
             let mut cache = self.cache.lock().unwrap();
+            let mut learning = self.learning.lock().unwrap();
             for (&i, scan) in unanswered.iter().zip(found) {
                 let is_event_time = |hit: &Hit| scan.event_times.iter().any(|&span| lies_within_event_time(&texts[i], hit, span));
                 let accepted = merge(
                     scan.hits.into_iter().filter(|hit| policy.accepts(&hit.entity, hit.score) && is_plausible(&texts[i], hit) && !is_event_time(hit)).collect(),
                 );
+                let learned = if policy.slots.enabled || policy.is_strict() {
+                    let lesson = Lesson { text: &texts[i], origin: origins.get(i), strict_safe_spans: &scan.strict_safe_spans, policy };
+                    learning.apply(lesson, accepted, &mut stats)
+                } else {
+                    CachedAnswer { hits: accepted, template_revision: None }
+                };
                 if texts[i].len() <= LONGEST_CACHED_TEXT {
-                    cache.put(&texts[i], accepted.clone());
+                    cache.put(&texts[i], learned.clone());
                 }
-                answers[i] = Some(accepted);
+                answers[i] = Some(learned.hits);
             }
         }
         stats.elapsed = started.elapsed();
@@ -232,9 +293,137 @@ impl Detector {
             .into_iter()
             .map(|hit| Hit { start: hit.start, end: hit.end, entity: hit.entity.to_string(), score: hit.score, detector: hit.recognizer.to_string() })
             .collect();
-        hits.extend(keyed_value_hits(text, &patterns::keyed_values(text), policy));
-        PatternScan { hits, event_times: self.event_times.spans(text) }
+        let keyed_values = patterns::keyed_values(text);
+        hits.extend(keyed_value_hits(text, &keyed_values, policy));
+        let event_times = self.event_times.spans(text);
+        let strict_safe_spans = if policy.is_strict() { strict_safe_spans(&keyed_values, &event_times, policy) } else { Vec::new() };
+        PatternScan { hits, event_times, strict_safe_spans }
     }
+}
+
+struct Lesson<'a> {
+    text: &'a str,
+    origin: Option<&'a TextOrigin>,
+    strict_safe_spans: &'a [(usize, usize)],
+    policy: &'a Policy,
+}
+
+impl Learning {
+    fn is_current(&self, cached: &CachedAnswer) -> bool {
+        cached.template_revision.map_or(true, |(signature, revision)| self.evidence.revision(signature) == revision)
+    }
+
+    fn apply(&mut self, lesson: Lesson, accepted: Vec<Hit>, stats: &mut Stats) -> CachedAnswer {
+        let Lesson { text, origin, policy, .. } = lesson;
+        let scope = origin.map(TextOrigin::scope).unwrap_or_default();
+        let template = self.templates.observe(&scope, text, policy.slots.max_templates);
+        let mut added = Vec::new();
+        if let (Some(template), true) = (&template, policy.slots.enabled) {
+            added.extend(self.infer_from_slots(text, template, &accepted, policy));
+            stats.inferred_from_slots += added.len();
+        }
+        let allowed_attribute = origin.and_then(TextOrigin::attribute_key).is_some_and(|key| policy.strict_allows_key(key));
+        if policy.is_strict() && !allowed_attribute {
+            let strict_hits = self.strict_hits(lesson.text, template.as_ref(), lesson.strict_safe_spans, policy);
+            stats.redacted_by_strict += strict_hits.iter().filter(|hit| !is_covered(&accepted, hit.start, hit.end)).count();
+            added.extend(strict_hits);
+        }
+        let template_revision = template.map(|template| (template.signature, self.evidence.revision(template.signature)));
+        let hits = if added.is_empty() {
+            accepted
+        } else {
+            added.extend(accepted);
+            merge(added)
+        };
+        CachedAnswer { hits, template_revision }
+    }
+
+    fn infer_from_slots(&mut self, text: &str, template: &TemplateMatch, accepted: &[Hit], policy: &Policy) -> Vec<Hit> {
+        let entities_by_gap: Vec<Vec<String>> = template.gaps.iter().map(|gap| entities_overlapping(accepted, gap)).collect();
+        self.evidence.record(template.signature, &template.gaps, &entities_by_gap, &policy.slots);
+        let mut inferred = Vec::new();
+        for (index, gap) in template.gaps.iter().enumerate() {
+            let value = &text[gap.start..gap.end];
+            if is_covered(accepted, gap.start, gap.end) || is_placeholder(value) || patterns::is_shared_account(value) {
+                continue;
+            }
+            let from_evidence = self.evidence.inference(template.signature, index, gap).map(|inference| (inference.entity, inference.share));
+            let Some((entity, score)) = from_evidence.or_else(|| self.labelled_slot_entity(text, template, index, policy)) else { continue };
+            let hit = Hit { start: gap.start, end: gap.end, entity, score, detector: SLOT_DETECTOR.to_string() };
+            if policy.accepts(&hit.entity, hit.score) && is_plausible(text, &hit) {
+                inferred.push(hit);
+            }
+        }
+        inferred
+    }
+
+    fn labelled_slot_entity(&self, text: &str, template: &TemplateMatch, index: usize, policy: &Policy) -> Option<(String, f64)> {
+        let gap = &template.gaps[index];
+        let is_open_identifier = gap.has_digit && self.evidence.is_open(template.signature, index, &policy.slots);
+        let label_position = gap.tokens.0.checked_sub(1)?;
+        if !is_open_identifier || !template.static_positions[label_position] {
+            return None;
+        }
+        let label = &template.tokens[label_position];
+        let entity = keyed_entity_of_label(&text[label.start..label.end], policy)?;
+        Some((entity.to_string(), LABELLED_SLOT_SCORE))
+    }
+
+    fn strict_hits(&mut self, text: &str, template: Option<&TemplateMatch>, safe_spans: &[(usize, usize)], policy: &Policy) -> Vec<Hit> {
+        let Some(template) = template else {
+            let tokens = self.templates.tokens(text);
+            return unverified_hits(text, &tokens, &vec![false; tokens.len()], safe_spans, &policy.strict_shapes, &self.safe_words);
+        };
+        let min_observations = policy.slots.min_observations as u64;
+        if template.observations == min_observations {
+            self.evidence.revise(template.signature);
+        }
+        let is_known = template.observations >= min_observations;
+        let mut verified: Vec<bool> = template.static_positions.iter().map(|&is_static| is_known && is_static).collect();
+        for (index, gap) in template.gaps.iter().enumerate() {
+            if self.evidence.is_enumeration(template.signature, index, &policy.slots) {
+                verified[gap.tokens.0..gap.tokens.1].iter_mut().for_each(|token_verified| *token_verified = true);
+            }
+        }
+        unverified_hits(text, &template.tokens, &verified, safe_spans, &policy.strict_shapes, &self.safe_words)
+    }
+}
+
+fn keyed_entity_of_label<'a>(label: &str, policy: &'a Policy) -> Option<&'a str> {
+    let singular = label.strip_suffix('s').filter(|stem| stem.len() >= SHORTEST_PLURAL_STEM);
+    policy.keyed_value_entity(label).or_else(|| singular.and_then(|stem| policy.keyed_value_entity(stem)))
+}
+
+fn entities_overlapping(hits: &[Hit], gap: &Gap) -> Vec<String> {
+    let mut entities: Vec<String> = Vec::new();
+    for hit in hits.iter().filter(|hit| hit.start < gap.end && gap.start < hit.end) {
+        if !entities.contains(&hit.entity) {
+            entities.push(hit.entity.clone());
+        }
+    }
+    entities
+}
+
+fn is_covered(hits: &[Hit], start: usize, end: usize) -> bool {
+    hits.iter().any(|hit| hit.start <= start && end <= hit.end)
+}
+
+fn is_identifier_like_key(key: &str) -> bool {
+    key.chars().all(|character| character.is_ascii_lowercase() || character.is_ascii_digit() || matches!(character, '_' | '.' | '-' | '@'))
+        || key.contains(['_', '.'])
+}
+
+fn strict_safe_spans(keyed_values: &[patterns::KeyedValue], event_times: &[(usize, usize)], policy: &Policy) -> Vec<(usize, usize)> {
+    let mut spans = event_times.to_vec();
+    for keyed in keyed_values {
+        if is_identifier_like_key(keyed.key) {
+            spans.push((keyed.key_start, keyed.key_start + keyed.key.len()));
+        }
+        if policy.strict_allows_key(keyed.key) {
+            spans.push((keyed.start, keyed.end));
+        }
+    }
+    spans
 }
 
 fn is_plausible(text: &str, hit: &Hit) -> bool {
@@ -296,6 +485,7 @@ pub fn redact(text: &str, hits: &[Hit]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::strict::UNVERIFIED_ENTITY;
 
     fn hit(start: usize, end: usize, entity: &str, score: f64) -> Hit {
         Hit { start, end, entity: entity.to_string(), score, detector: "test".to_string() }
@@ -315,6 +505,51 @@ mod tests {
         let (hits, stats) = detector.analyze(&texts, &ignoring_email);
         assert_eq!(stats.cached, 0);
         assert!(!hits[0].iter().any(|hit| hit.entity == "EMAIL_ADDRESS"));
+    }
+
+    fn values_found(detector: &Detector, text: &str, policy: &Policy) -> Vec<(String, String)> {
+        let hits = detector.analyze(&[text.to_string()], policy).0.remove(0);
+        hits.into_iter().map(|hit| (text[hit.start..hit.end].to_string(), hit.entity)).collect()
+    }
+
+    #[test]
+    fn an_identifier_slot_after_a_sensitive_label_is_redacted_once_the_slot_is_known_to_vary() {
+        let detector = Detector::patterns_only(0);
+        let policy = Policy::parse("[detect.keyed_values]\nPERSON = ['patient']").unwrap();
+        let line = |id: &str| format!("fetch /api/patients/{id}/documents -> 200");
+        let unseen = "R9520221";
+        assert!(values_found(&detector, &line(unseen), &policy).is_empty());
+        for number in 0..9 {
+            values_found(&detector, &line(&format!("E{}", 4_000_017 * (number + 3))), &policy);
+        }
+        assert_eq!(values_found(&detector, &line(unseen), &policy), vec![(unseen.to_string(), "PERSON".to_string())]);
+    }
+
+    #[test]
+    fn a_slot_the_detectors_mostly_find_is_redacted_where_they_miss_it() {
+        let detector = Detector::patterns_only(0);
+        let policy = Policy::parse("").unwrap();
+        let line = |recipient: &str| format!("notify sent to {recipient} ok");
+        let missed = "ada.okafor-at-example";
+        assert!(values_found(&detector, &line(missed), &policy).is_empty());
+        for name in ["bo", "cy", "di", "ed", "fa", "gu", "ha", "io", "ju"] {
+            assert_eq!(values_found(&detector, &line(&format!("{name}@example.org")), &policy).len(), 1);
+        }
+        assert_eq!(values_found(&detector, &line(missed), &policy), vec![(missed.to_string(), "EMAIL_ADDRESS".to_string())]);
+    }
+
+    #[test]
+    fn strict_mode_redacts_what_nothing_shows_safe() {
+        let detector = Detector::patterns_only(0);
+        let policy = Policy::parse("[detect]\nmode = 'strict'").unwrap();
+        let found = values_found(&detector, "GET /health 200 in 31ms for H90303283 by jdoe", &policy);
+        let values: Vec<&str> = found.iter().map(|(value, _)| value.as_str()).collect();
+        assert!(values.contains(&"H90303283") && values.contains(&"jdoe"), "{values:?}");
+        assert!(!values.contains(&"200") && !values.contains(&"31ms") && !values.contains(&"GET"), "{values:?}");
+        assert!(found.iter().all(|(_, entity)| entity == UNVERIFIED_ENTITY));
+        assert_eq!(values_found(&detector, "E1058347", &policy), vec![("E1058347".to_string(), UNVERIFIED_ENTITY.to_string())]);
+        let named = values_found(&detector, "seen ada@example.org today", &policy);
+        assert!(named.contains(&("ada@example.org".to_string(), "EMAIL_ADDRESS".to_string())), "{named:?}");
     }
 
     #[test]

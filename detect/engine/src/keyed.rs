@@ -35,7 +35,7 @@ fn snake_case(key: &str) -> String {
     snake
 }
 
-fn is_placeholder(value: &str) -> bool {
+pub fn is_placeholder(value: &str) -> bool {
     let is_mask = value.chars().all(|character| matches!(character, '*' | 'x' | 'X' | '#' | '-' | '.' | '?'));
     is_mask || value.starts_with('<') || PLACEHOLDERS.iter().any(|placeholder| placeholder.eq_ignore_ascii_case(value))
 }

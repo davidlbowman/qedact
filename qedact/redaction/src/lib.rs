@@ -1,5 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+pub use engine::TextOrigin;
+
 use engine::{Detector, Hit, Policy, Stats, REDACTED};
 use json::Value;
 use otlp::{Context, KeyRule, Signal, Visitor};
@@ -30,12 +32,6 @@ fn key_rule(policy: &Policy, key: &str) -> KeyRule {
 }
 
 const CODE_LOCATION_FIELD: &str = "code.location";
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct TextOrigin {
-    pub service: String,
-    pub field: String,
-}
 
 struct TextCollector<'a> {
     policy: &'a Policy,
@@ -310,8 +306,9 @@ pub enum RedactionError {
 }
 
 pub fn redact_request(policy: &Policy, detector: &Detector, signal: Signal, body: &[u8], mode: Mode) -> Result<Redaction, RedactionError> {
-    let texts = collect_texts(policy, signal, body).map_err(RedactionError::NotOtlp)?;
-    let (hits, stats) = detector.analyze(&texts, policy);
+    let collected = collect_texts_with_origins(policy, signal, body).map_err(RedactionError::NotOtlp)?;
+    let (texts, origins): (Vec<String>, Vec<TextOrigin>) = collected.into_iter().unzip();
+    let (hits, stats) = detector.analyze_from(&texts, &origins, policy);
     let mut redactor = Redactor::new(policy, texts, hits, mode);
     let redacted = otlp::rewrite(signal, body, &mut redactor).map_err(|_| RedactionError::SecondWalkFailed)?;
     Ok(Redaction { body: redacted, findings: redactor.into_findings(), stats })

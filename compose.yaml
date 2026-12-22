@@ -17,7 +17,7 @@ services:
       QEDACT_QUEUE: ${QEDACT_QUEUE:-memory}
       QEDACT_CODEOWNERS: /etc/qedact/owners/CODEOWNERS
     volumes:
-      - ./qedact/qedact.toml:/etc/qedact/qedact.toml:ro
+      - ${QEDACT_POLICY_FILE:-./qedact/qedact.toml}:/etc/qedact/qedact.toml:ro
       - ./models:/models:ro
       - ./deploy/demo/CODEOWNERS:/etc/qedact/owners/CODEOWNERS:ro
       - qedact-queue:/var/lib/qedact/queue
