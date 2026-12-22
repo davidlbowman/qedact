@@ -1,0 +1,83 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Decoding ⦃this_target : ThisTarget⦄ where
+
+from Rattle.otlp_adapter.crate.needs use
+    journal-record-decode_record-returns-then-truncating_cast-from_le_bytes-clause-every_whole_record-goal,
+    journal-record-decode_record-returns-then-not-equal-2-clause-every_whole_record-goal,
+    journal-record-decode_record-returns-clause-every_whole_record-goal,
+    journal-record-decode_record-returns-clause-only_whole_records-goal,
+    journal-record-decode_record-returns-then-not-equal-clause-every_whole_record-goal
+from Rattle.core.specs.Numbers.Bits use little_endian, of_little_endian
+from Rattle.core.specs.Sequences.Slice use between
+from Rattle.otlp.types use schema-Signal
+from Rattle.otlp_adapter.crate.proofs.Records use
+    code_of_record, digest_of, digest_of_record, length-record_of, payload_of_record, read_length, reassembled
+from Rattle.otlp_adapter.specs.Journal use checksummed, code_of, magic, record_of
+from Rattle.crypto.specs.Sha256 use sha256
+from RattleGenerated.Prelude use
+    List, Ok, Some, [], drop, false, inl, inr, length, refl, take, true, ℕ, ◌%◌, ◌++◌, ◌+◌, ◌^◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌
+from native.List use get_elem?
+from std.Path use ap, sym, ◌∙◌
+
+pub journal-record-decode_record-returns-then-not-equal-clause-every_whole_record {𝓁} : journal-record-decode_record-returns-then-not-equal-clause-every_whole_record-goal {𝓁}
+journal-record-decode_record-returns-then-not-equal-clause-every_whole_record known signal body whole =
+    elim known.after-if-len-lt49-2.branch [
+      inl way ↦ absurd (omega (way.if-len-lt49.is, known.len.ensures.value, ap (λ it. length it) whole, length-record_of signal body))
+    | inr way ↦
+        let front : take 8 known.args.record.now ≡ take 8 (record_of signal body) = ap (λ it. take 8 it) whole in
+        absurd (cc only (way.if-not-equal.is, way.equal.ensures.value.1 (way.checked_subslice.ensures.picks ∙ front))) ]
+
+read_back : (bytes stored : List ℕ) (signal : schema-Signal) (body : List ℕ) (read : ℕ)
+    → bytes ≡ record_of signal body → stored ≡ between bytes 9 17 → read ≡ of_little_endian stored → read ≡ length body % 2 ^ 64
+read_back bytes stored signal body read whole stored_is read_is =
+    read_is ∙ ap (λ it. of_little_endian it) (stored_is ∙ ap (λ it. between it 9 17) whole) ∙ read_length (length body)
+
+pub journal-record-decode_record-returns-then-truncating_cast-from_le_bytes-clause-every_whole_record {𝓁} : journal-record-decode_record-returns-then-truncating_cast-from_le_bytes-clause-every_whole_record-goal {𝓁}
+journal-record-decode_record-returns-then-truncating_cast-from_le_bytes-clause-every_whole_record known signal body whole =
+    let bytes : List ℕ = known.args.record.now in
+    let payload : known.checked_subslice-payload.result.now ≡ body = known.checked_subslice-payload.ensures.picks ∙ ap (λ it. drop 49 it) whole ∙ payload_of_record signal body in
+    let stored = read_back bytes known.borrow-copy_from_slice.new signal body known.from_le_bytes.result whole
+      (known.copy_from_slice.ensures.value ∙ known.checked_subslice-2.ensures.picks) known.from_le_bytes.ensures.value.0 in
+    let size : known.len-2.result ≡ length body = known.len-2.ensures.value ∙ ap (λ it. length it) payload in
+    let small : known.len-2.result < 2 ^ 64 = grind (known.len-2.range, known.target-width) in
+    absurd (known.if-truncating_cast-from_le_bytes.is (omega only (size, small, stored)))
+
+pub journal-record-decode_record-returns-then-not-equal-2-clause-every_whole_record {𝓁} : journal-record-decode_record-returns-then-not-equal-2-clause-every_whole_record-goal {𝓁}
+journal-record-decode_record-returns-then-not-equal-2-clause-every_whole_record known signal body whole =
+    let code_is : known.element-record.value ≡ code_of signal =
+      code_of_record signal body known.element-record.value (sym (ap (λ it. get_elem? it 8) whole) ∙ known.element-record.is) in
+    let payload : known.checked_subslice-payload.result.now ≡ body = known.checked_subslice-payload.ensures.picks ∙ ap (λ it. drop 49 it) whole ∙ payload_of_record signal body in
+    let digest_is : known.record_digest.result ≡ digest_of signal body =
+      known.record_digest.ensures.value ∙ ap (λ it. sha256 (checksummed it known.checked_subslice-payload.result.now)) code_is ∙ ap (λ it. sha256 (checksummed (code_of signal) it)) payload in
+    let stored : known.checked_subslice-3.result.now ≡ digest_of signal body =
+      known.checked_subslice-3.ensures.picks ∙ ap (λ it. between it 17 49) whole ∙ digest_of_record signal body in
+    absurd (cc only (known.if-not-equal-2.is, known.equal-2.ensures.value.1 (known.deref.ensures.value ∙ digest_is ∙ sym stored)))
+
+pub journal-record-decode_record-returns-clause-every_whole_record {𝓁} : journal-record-decode_record-returns-clause-every_whole_record-goal {𝓁}
+journal-record-decode_record-returns-clause-every_whole_record known signal body whole =
+    let code_is : known.element-record.value ≡ code_of signal =
+      code_of_record signal body known.element-record.value (sym (ap (λ it. get_elem? it 8) whole) ∙ known.element-record.is) in
+    let payload : known.checked_subslice-payload.result.now ≡ body = known.checked_subslice-payload.ensures.picks ∙ ap (λ it. drop 49 it) whole ∙ payload_of_record signal body in
+    let same : Some known.in-Some.field-0 ≡ Some signal = sym known.in-Some.is ∙ known.signal_from_code-signal.ensures.decodes signal code_is in
+    (known.checked_subslice-payload.result, grind_qf only same, payload)
+
+pub journal-record-decode_record-returns-clause-only_whole_records {𝓁} : journal-record-decode_record-returns-clause-only_whole_records-goal {𝓁}
+journal-record-decode_record-returns-clause-only_whole_records known signal payload is_result =
+    let input : List ℕ = known.args.record.now in
+    let body : List ℕ = known.checked_subslice-payload.result.now in
+    let code : ℕ = known.element-record.value in
+    let same_signal : known.in-Some.field-0 ≡ signal = grind_qf only is_result in
+    let whole_payload : known.checked_subslice-payload.result ≡ payload = grind_qf only is_result in
+    let same_payload : body ≡ payload.now = ap (λ it. it.now) whole_payload in
+    let code_is : code ≡ code_of known.in-Some.field-0 = known.signal_from_code-signal.ensures.encoded known.in-Some.field-0 known.in-Some.is in
+    let front : take 8 input ≡ magic = sym known.checked_subslice.ensures.picks ∙ known.equal.ensures.value.0 known.if-not-equal.is in
+    let read : known.from_le_bytes.result ≡ length body = sym known.if-truncating_cast-from_le_bytes.is ∙ known.len-2.ensures.value in
+    let field : between input 9 17 ≡ little_endian 8 (length body) =
+      sym (known.copy_from_slice.ensures.value ∙ known.checked_subslice-2.ensures.picks) ∙ sym known.from_le_bytes.ensures.value.1
+      ∙ ap (λ n. little_endian 8 n) read in
+    let digest : between input 17 49 ≡ sha256 (checksummed code body) =
+      sym known.checked_subslice-3.ensures.picks ∙ sym (known.equal-2.ensures.value.0 known.if-not-equal-2.is) ∙ known.deref.ensures.value ∙ known.record_digest.ensures.value in
+    let made : input ≡ magic ++ code ∷ little_endian 8 (length body) ++ sha256 (checksummed code body) ++ body =
+      reassembled input code (omega (known.if-len-lt49.is, known.len.ensures.value)) known.element-record.is
+      ∙ rw (front, field, digest, ← known.checked_subslice-payload.ensures.picks) refl in
+    made ∙ rw (code_is, same_signal, same_payload) refl

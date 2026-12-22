@@ -1,1 +1,13 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub mod Records
+pub mod Decoding
+
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+pub from Rattle.otlp_adapter.crate.proofs.Decoding use
+    journal-record-decode_record-returns-then-truncating_cast-from_le_bytes-clause-every_whole_record,
+    journal-record-decode_record-returns-then-not-equal-2-clause-every_whole_record,
+    journal-record-decode_record-returns-clause-every_whole_record,
+    journal-record-decode_record-returns-clause-only_whole_records,
+    journal-record-decode_record-returns-then-not-equal-clause-every_whole_record

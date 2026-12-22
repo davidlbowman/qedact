@@ -1,0 +1,165 @@
+#![dialect(Rust)]
+
+use std::fs::logged::Logged;
+use std::fs::{DirBuilder, File, OpenOptions, Permissions};
+use std::io::Write;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use otlp::Signal;
+
+use crate::delivery::Export;
+
+mod record;
+
+pub use record::Damage;
+use record::{decode_record, encode_record};
+
+const COMMITTED_SUFFIX: &str = ".export";
+const PARTIAL_SUFFIX: &str = ".partial";
+const SEQUENCE_DIGITS: usize = 20;
+const OWNER_ONLY_FILE: u32 = 0o600;
+const OWNER_ONLY_FOLDER: u32 = 0o700;
+
+pub struct Journal {
+    folder: String,
+    next_sequence: AtomicU64,
+}
+
+#[derive(Debug)]
+pub struct Entry {
+    pub sequence: u64,
+    pub signal: Signal,
+    pub size: u64,
+}
+
+pub struct Recovery {
+    pub entries: Vec<Entry>,
+    pub torn: usize,
+    pub corrupt: usize,
+}
+
+#[never_panics]
+fn file_name(sequence: u64, suffix: &str) -> String {
+    format!("{sequence:0width$}{suffix}", width = SEQUENCE_DIGITS)
+}
+
+#[never_panics]
+fn sequence_of(name: &str, suffix: &str) -> Option<u64>
+    ensures has_a_successor { (sequence : ℕ) → result ≡ Some sequence → sequence + 1 < 2 ^ 64 }
+{
+    let digits = name.strip_suffix(suffix)?;
+    if digits.len() != SEQUENCE_DIGITS || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let sequence: u64 = digits.parse().ok()?;
+    if sequence == u64::MAX {
+        return None;
+    }
+    Some(sequence)
+}
+
+#[never_panics]
+fn describe(path: &str, error: std::io::Error) -> String {
+    format!("{path}: {error}")
+}
+
+impl Journal {
+    pub fn open(folder: &str) -> Result<(Journal, Recovery), String> {
+        DirBuilder::new().recursive(true).mode(OWNER_ONLY_FOLDER).create(folder).map_err(|error| describe(folder, error))?;
+        let journal = Journal { folder: folder.trim_end_matches('/').to_string(), next_sequence: AtomicU64::new(0) };
+        let recovery = journal.recover()?;
+        journal.prove_writable()?;
+        Ok((journal, recovery))
+    }
+
+    #[never_panics]
+    fn path(&self, name: &str) -> String {
+        format!("{}/{name}", self.folder)
+    }
+
+    #[never_panics]
+    fn recover(&self) -> Result<Recovery, String> {
+        let mut recovery = Recovery { entries: Vec::new(), torn: 0, corrupt: 0 };
+        let mut next_sequence = 0;
+        let listing = std::fs::read_dir(&self.folder).map_err(|error| describe(&self.folder, error))?;
+        for item in listing {
+            let item = item.map_err(|error| describe(&self.folder, error))?;
+            let name = item.file_name().to_string_lossy().into_owned();
+            if let Some(sequence) = sequence_of(&name, PARTIAL_SUFFIX) {
+                next_sequence = next_sequence.max(sequence + 1);
+                self.discard(&name);
+                recovery.torn = recovery.torn.saturating_add(1);
+                continue;
+            }
+            let Some(sequence) = sequence_of(&name, COMMITTED_SUFFIX) else {
+                continue;
+            };
+            next_sequence = next_sequence.max(sequence + 1);
+            let path = self.path(&name);
+            let record = std::fs::read(&path).map_err(|error| describe(&path, error))?;
+            match decode_record(&record) {
+                Ok((signal, body)) => recovery.entries.push(Entry { sequence, signal, size: body.len() as u64 }),
+                Err(damage) => {
+                    self.discard(&name);
+                    match damage {
+                        Damage::Torn => recovery.torn = recovery.torn.saturating_add(1),
+                        Damage::Corrupt => recovery.corrupt = recovery.corrupt.saturating_add(1),
+                    }
+                }
+            }
+        }
+        recovery.entries.sort_by_key(|entry| entry.sequence);
+        self.next_sequence.store(next_sequence, Ordering::SeqCst);
+        Ok(recovery)
+    }
+
+    fn prove_writable(&self) -> Result<(), String> {
+        let probe = self.path(".writable");
+        std::fs::write(&probe, b"").map_err(|error| describe(&probe, error))?;
+        std::fs::remove_file(&probe).map_err(|error| describe(&probe, error))
+    }
+
+    #[never_panics]
+    fn discard(&self, name: &str) {
+        let _ = std::fs::remove_file(self.path(name));
+    }
+
+    fn sync_folder(&self) -> std::io::Result<()> {
+        let mut folder = File::open(&self.folder)?;
+        Logged::sync_all(&mut folder)
+    }
+
+    pub fn write(&self, export: &Export) -> std::io::Result<Entry> {
+        let sequence = self.next_sequence.fetch_add(1, Ordering::SeqCst);
+        let partial = self.path(&file_name(sequence, PARTIAL_SUFFIX));
+        let written = (|| {
+            let mut file = OpenOptions::new().write(true).create_new(true).mode(OWNER_ONLY_FILE).open(&partial)?;
+            file.set_permissions(Permissions::from_mode(OWNER_ONLY_FILE))?;
+            file.write_all(&encode_record(export.signal, &export.gzipped_body))?;
+            Logged::sync_all(&mut file)?;
+            std::fs::rename(&partial, self.path(&file_name(sequence, COMMITTED_SUFFIX)))?;
+            self.sync_folder()
+        })();
+        if let Err(error) = written {
+            let _ = std::fs::remove_file(&partial);
+            return Err(error);
+        }
+        Ok(Entry { sequence, signal: export.signal, size: export.gzipped_body.len() as u64 })
+    }
+
+    #[never_panics]
+    pub fn read(&self, entry: &Entry) -> Result<Export, Damage> {
+        let record = std::fs::read(self.path(&file_name(entry.sequence, COMMITTED_SUFFIX))).map_err(|_| Damage::Torn)?;
+        let (signal, body) = decode_record(&record)?;
+        Ok(Export { signal, gzipped_body: body.to_vec() })
+    }
+
+    #[never_panics]
+    pub fn remove(&self, entry: &Entry) {
+        self.discard(&file_name(entry.sequence, COMMITTED_SUFFIX));
+    }
+}
+
+#[cfg(test)]
+mod tests;

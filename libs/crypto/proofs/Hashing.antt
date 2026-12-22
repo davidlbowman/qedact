@@ -8,7 +8,8 @@ from Rattle.crypto.crate.needs use
     sha2-padding-returns-clause-of_sha256-goal
 from Rattle.crypto.crate.proofs.Authentication use equal_copied_appends
 from Rattle.crypto.crate.proofs.Padding use hashed, low_half, padding_of_wrapped, same_low_bytes
-from Rattle.crypto.crate.proofs.Words use first_word_bytes, length-word_bytes, no_word_bytes
+from Rattle.crypto.crate.proofs.Words use first_word_bytes, no_word_bytes
+from Rattle.crypto.specs.Lemmas use length-word_bytes
 from Rattle.crypto.specs.Blocks use Consumed
 from Rattle.crypto.specs.Sha256 use compressed, initial_hash, padding, sha256, word_bytes, zero_bytes
 from RattleGenerated.Prelude use

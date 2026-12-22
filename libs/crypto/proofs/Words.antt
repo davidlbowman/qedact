@@ -72,8 +72,3 @@ no_word_bytes = refl
 pub first_word_bytes : (word : ℕ) (words : List ℕ) → word_bytes (word ∷ words) ≡ big_endian 4 word ++ word_bytes words
 unfolding word_bytes
 first_word_bytes word words = refl
-
-pub length-word_bytes : (words : List ℕ) → length (word_bytes words) ≡ 4 * length words
-unfolding word_bytes
-length-word_bytes [] = refl
-length-word_bytes (word ∷ words) = grind (lengths, length-word_bytes words)

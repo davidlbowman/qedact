@@ -1,0 +1,19 @@
+from Rattle.core.specs.Numbers.Bits use little_endian
+from Rattle.crypto.specs.Sha256 use sha256
+from Rattle.otlp.types use schema-Signal, Traces, Logs, Metrics
+from RattleGenerated.Prelude use List, [], length, ℕ, ◌++◌, ◌∷◌
+
+abbrev pub code_of : schema-Signal → ℕ
+code_of Traces = 0
+code_of Logs = 1
+code_of Metrics = 2
+
+abbrev pub magic : List ℕ
+magic = [ 0x51, 0x45, 0x44, 0x41, 0x43, 0x54, 0x51, 0x31 ]
+
+abbrev pub checksummed : (code : ℕ) (payload : List ℕ) → List ℕ
+checksummed code payload = code ∷ little_endian 8 (length payload) ++ payload
+
+abbrev pub record_of : schema-Signal → (payload : List ℕ) → List ℕ
+record_of signal payload =
+  magic ++ code_of signal ∷ little_endian 8 (length payload) ++ sha256 (checksummed (code_of signal) payload) ++ payload
