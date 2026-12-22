@@ -33,7 +33,6 @@ fn main() {
     std::fs::create_dir_all(&out).unwrap_or_else(|error| fail(&format!("{out}: {error}")));
     std::fs::copy(format!("{teacher}/vocab.txt"), format!("{out}/vocab.txt")).unwrap_or_else(|error| fail(&format!("vocab.txt: {error}")));
     std::fs::write(format!("{out}/config.json"), student.config).unwrap_or_else(|error| fail(&format!("config.json: {error}")));
-    let named: Vec<(&str, Vec<usize>, &[f32])> = student.tensors.iter().map(|(name, shape, values)| (name.as_str(), shape.clone(), values.as_slice())).collect();
-    ner::write_safetensors(&format!("{out}/model.safetensors"), &named).unwrap_or_else(|error| fail(&error));
+    train::write_tensors(&format!("{out}/model.safetensors"), &student.tensors).unwrap_or_else(|error| fail(&error));
     println!("{} layers in {out}", layers.len());
 }

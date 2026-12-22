@@ -14,4 +14,4 @@ pub use network::{Network, PackedWeights, Sequence, Tally};
 pub use optimizer::{AdamW, Settings, Update};
 pub use weights::{Layout, Weights};
 pub use shards::ShardGradients;
-pub use student::{make_student, Student};
+pub use student::{average_models, make_student, write_tensors, NamedTensor, Student};

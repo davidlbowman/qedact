@@ -3,32 +3,42 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 threads=${TRAIN_THREADS:-4}
-base=models/multilingual-bert-ner-hrl
-model=models/multilingual-bert-ner-telemetry
-work=models/.training
-published_sha256=5898ae0c7c94caa1ebffcfbcf2a2c72798171077f2fa26a3ecc409a3048a25f4
+clinical=models/stanford-deidentifier-base
+multilingual=models/multilingual-bert-ner-hrl
+model=models/multilingual-bert-ner-compact
+work=models/.training/compact
+published_sha256=d66f9524c64ec40cdc9dd88d7a93c60f4aaf4dbf62f533574abacf126d952dd8
 
-if [[ ! -s $base/model.safetensors ]]; then
+if [[ ! -s $multilingual/model.safetensors || ! -s $clinical/model.safetensors ]]; then
     ./scripts/fetch-models.sh
 fi
-nice -n 15 bazel build //tools/trainset:make_trainset //tools/train:trainer
+nice -n 15 bazel build //tools/trainset:make_trainset //tools/train:make_student //tools/train:label_with_teachers //tools/train:trainer //tools/train:average_models
 mkdir -p "$work"
-./bazel-bin/tools/trainset/make_trainset --out "$work/train.jsonl" --count 40000 --seed 1
-./bazel-bin/tools/trainset/make_trainset --out "$work/validation.jsonl" --count 2000 --seed 2 --id-prefix validation
+./bazel-bin/tools/train/make_student --teacher "$multilingual" --out "$work/start" --layers 0,2,4,6,8,10 --new-label ID --new-label PHONE
+./bazel-bin/tools/trainset/make_trainset --out "$work/synthetic.jsonl" --count 90000 --seed 1
+./bazel-bin/tools/trainset/make_trainset --out "$work/validation.jsonl" --count 1500 --seed 2 --id-prefix validation
+./bazel-bin/tools/trainset/make_trainset --out "$work/vocabulary.jsonl" --count 15000 --seed 3 --id-prefix vocabulary --vocabulary "$clinical/vocab.txt"
+NER_THREADS=$threads nice -n 19 ./bazel-bin/tools/train/label_with_teachers --judge "$clinical" --witness "$multilingual" \
+    --examples "$work/vocabulary.jsonl" --out "$work/vocabulary-labeled.jsonl" \
+    --entity PATIENT=PERSON --entity HCW=PERSON --entity PER=PERSON --entity HOSPITAL=LOCATION --entity LOC=LOCATION \
+    --entity VENDOR=ORGANIZATION --entity ORG=ORGANIZATION --entity DATE=DATE_TIME --entity ID=MEDICAL_RECORD_NUMBER --entity PHONE=PHONE_NUMBER
+cat "$work/synthetic.jsonl" "$work/vocabulary-labeled.jsonl" >"$work/blend.jsonl"
 
-resume=()
-if [[ -s $work/run/training.json ]]; then
-    resume=(--resume)
-fi
-nice -n 19 ./bazel-bin/tools/train/trainer --base "$base" --examples "$work/train.jsonl" --validation "$work/validation.jsonl" \
-    --out "$work/run" "${resume[@]}" --threads "$threads" --frozen-layers 6 \
-    --entity PERSON=PER --entity LOCATION=LOC --entity ORGANIZATION=ORG --entity DATE_TIME=DATE \
-    --epochs 1 --tokens-per-step 2048 --learning-rate 3e-5 --warmup-fraction 0.1 --weight-decay 0.01 --largest-gradient-norm 1.0 \
-    --seed 1 --checkpoint-every 100 --log-every 20
+train() {
+    local name=$1 resume=()
+    if [[ -s $work/run-$name/training.json ]]; then
+        resume=(--resume)
+    fi
+    nice -n 19 ./bazel-bin/tools/train/trainer --base "$work/start" --examples "$work/$name.jsonl" --validation "$work/validation.jsonl" \
+        --out "$work/run-$name" "${resume[@]}" --threads "$threads" \
+        --entity PERSON=PER --entity LOCATION=LOC --entity ORGANIZATION=ORG --entity DATE_TIME=DATE --entity MEDICAL_RECORD_NUMBER=ID --entity PHONE_NUMBER=PHONE \
+        --tokens-per-step 4096 --learning-rate 5e-5 --warmup-fraction 0.1 --seed 1 --checkpoint-every 50 --log-every 50 --stop-at 450
+}
+train synthetic
+train blend
 
 rm -rf "$model.partial"
-mkdir -p "$model.partial"
-cp "$work/run/config.json" "$work/run/vocab.txt" "$work/run/model.safetensors" "$model.partial/"
+./bazel-bin/tools/train/average_models --model "$work/run-synthetic" --model "$work/run-blend" --out "$model.partial"
 rm -rf "$model"
 mv "$model.partial" "$model"
 trained_sha256=$(sha256sum "$model/model.safetensors" | cut -d' ' -f1)
@@ -36,5 +46,5 @@ if [[ $trained_sha256 == "$published_sha256" ]]; then
     echo "$model is the model the README's numbers are for"
 else
     echo "$model differs from the model the README's numbers are for (sha256 $trained_sha256, not $published_sha256)"
-    echo "a different TRAIN_THREADS or CPU can round differently; run tools/eval to measure it"
+    echo "a different CPU can round differently; run tools/eval to measure it"
 fi

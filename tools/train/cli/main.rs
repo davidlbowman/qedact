@@ -24,7 +24,7 @@ trainer --base DIR --examples FILE --out DIR [flags]
   --log-every N           steps between progress lines (10)
   --entity ENTITY=LABEL   train an entity as a model label; repeat; replaces the stanford defaults
   --resume                continue from the checkpoint in --out
-  --stop-after N          stop after N steps, as a benchmark";
+  --stop-at N             save and stop at step N of the schedule";
 
 const TRAINING_STATE: &str = "training.json";
 const OPTIMIZER_STATE: &str = "optimizer.safetensors";
@@ -51,7 +51,7 @@ struct Options {
     log_every: u64,
     labels_by_entity: Vec<(String, String)>,
     resume: bool,
-    stop_after: Option<u64>,
+    stop_at: Option<u64>,
 }
 
 fn options() -> Options {
@@ -74,7 +74,7 @@ fn options() -> Options {
         log_every: 10,
         labels_by_entity: Vec::new(),
         resume: false,
-        stop_after: None,
+        stop_at: None,
     };
     while let Some(flag) = flags.next_flag() {
         match flag.as_str() {
@@ -99,7 +99,7 @@ fn options() -> Options {
                 options.labels_by_entity.push((entity.to_string(), label.to_string()));
             }
             "--resume" => options.resume = true,
-            "--stop-after" => options.stop_after = Some(flags.number(&flag)),
+            "--stop-at" => options.stop_at = Some(flags.number(&flag)),
             _ => flags.unknown(&flag),
         }
     }
@@ -273,7 +273,7 @@ fn main() {
     let mut window_tokens = 0usize;
     let mut window_started = Instant::now();
     let steps_at_start = optimizer.steps_taken;
-    while optimizer.steps_taken < total_steps && position.epoch < options.epochs as u64 {
+    while optimizer.steps_taken < options.stop_at.unwrap_or(total_steps).min(total_steps) && position.epoch < options.epochs as u64 {
         let batch = next_batch(&examples, &options, &mut position, &mut order);
         if batch.is_empty() {
             break;
@@ -305,11 +305,8 @@ fn main() {
             window_tokens = 0;
             window_started = Instant::now();
         }
-        if options.stop_after.is_some_and(|stop_after| step - steps_at_start >= stop_after) {
-            println!("stopped after {} steps, as asked; nothing saved", step - steps_at_start);
-            return;
-        }
-        if step % options.checkpoint_every == 0 || step == total_steps {
+        let is_last = step == total_steps || options.stop_at == Some(step);
+        if step % options.checkpoint_every == 0 || is_last {
             save(&options, &weights, &optimizer, &position);
             let mut line = format!("checkpoint at step {step} in {}", options.out);
             if !validation.is_empty() {
