@@ -78,15 +78,19 @@ fn is_json_number(scanned: &ScannedText, hit: &Hit) -> bool {
     scanned.shape.as_ref().and_then(|shape| shape.scalar_at(hit.start, hit.end)).is_some_and(|scalar| scalar.kind == ScalarKind::Number)
 }
 
-pub fn replacements(text: &str, scanned: &ScannedText, replaced: &[&Hit], stand_ins: &mut StandIns, form: TagForm) -> Vec<(usize, usize, Vec<u8>)> {
+pub fn replacements_named(text: &str, scanned: &ScannedText, replaced: &[&Hit], name: &mut dyn FnMut(&Hit, &str) -> String) -> Vec<(usize, usize, Vec<u8>)> {
     replaced
         .iter()
         .map(|hit| {
-            let tag = written(&stand_ins.tag_for(&hit.entity, &original_of(text, scanned, hit)), form);
-            let replacement = if is_json_number(scanned, hit) { format!("\"{tag}\"") } else { tag };
+            let name = name(hit, &original_of(text, scanned, hit));
+            let replacement = if is_json_number(scanned, hit) { format!("\"{name}\"") } else { name };
             (hit.start, hit.end, replacement.into_bytes())
         })
         .collect()
+}
+
+pub fn replacements(text: &str, scanned: &ScannedText, replaced: &[&Hit], stand_ins: &mut StandIns, form: TagForm) -> Vec<(usize, usize, Vec<u8>)> {
+    replacements_named(text, scanned, replaced, &mut |hit, original| written(&stand_ins.tag_for(&hit.entity, original), form))
 }
 
 #[cfg(test)]

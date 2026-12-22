@@ -4,7 +4,7 @@ rattle_binary(
     name = "promptcheck",
     const_eval = True,
     o3 = True,
-    deps = ["//tools/cli", "//tools/synth", "//libs/http", "//libs/json", "@rattle//library/std"],
+    deps = ["//tools/cli", "//tools/leaks", "//tools/synth", "//libs/http", "//libs/json", "@rattle//library/std"],
 )
 
 rattle_test(name = "tests", crate = ":promptcheck")

@@ -1,6 +1,7 @@
 use http::{Request, Response};
 use otlp::Signal;
 use otlp_redaction::{Redaction, RedactionError};
+use service::incoming::decoded_body;
 use service::Service;
 use telemetry::log::{self, Field};
 
@@ -86,15 +87,7 @@ fn export_http(adapter: &OtlpAdapter, service: &Service, signal: Signal, request
     if !is_json && !content_type.starts_with("application/x-protobuf") {
         return Err(refusal(415, "invalid", "qedact accepts OTLP/HTTP as protobuf or JSON"));
     }
-    let body = match request.headers.get("Content-Encoding").map(str::trim) {
-        None | Some("") | Some("identity") => request.body.clone(),
-        Some("gzip") => match gzip::decompress(&request.body, adapter.max_body) {
-            Ok(inflated) => inflated,
-            Err(gzip::Error::TooLarge) => return Err(refusal(413, "too_large", "body too large")),
-            Err(gzip::Error::Invalid) => return Err(refusal(400, "invalid", "bad gzip")),
-        },
-        Some(other) => return Err(refusal(415, "invalid", &format!("unsupported Content-Encoding {other}"))),
-    };
+    let body = decoded_body(request, adapter.max_body).map_err(|unreadable| refusal(unreadable.status, unreadable.outcome, unreadable.reason))?;
     let protobuf = if is_json {
         otlp::json::decode(signal, &body).map_err(|error| {
             let reason = why_not_otlp(error);

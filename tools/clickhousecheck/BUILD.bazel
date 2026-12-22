@@ -1,0 +1,10 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_test")
+
+rattle_binary(
+    name = "clickhousecheck",
+    const_eval = True,
+    o3 = True,
+    deps = ["//libs/gzip", "//libs/http", "//libs/json", "//tools/cli", "//tools/leaks", "//tools/synth", "@rattle//library/std"],
+)
+
+rattle_test(name = "tests", crate = ":clickhousecheck")

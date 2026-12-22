@@ -1,0 +1,18 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "json_redaction",
+    const_eval = True,
+    visibility = ["//adapters:__subpackages__", "//apps/qedact:__pkg__"],
+    deps = [
+        "//adapters/prompts/redaction:prompt_redaction",
+        "//adapters/prompts/request_texts",
+        "//core/findings",
+        "//detect/engine",
+        "//detect/splice",
+        "//libs/json",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(name = "tests", crate = ":json_redaction")

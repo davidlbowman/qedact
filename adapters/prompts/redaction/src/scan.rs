@@ -1,6 +1,6 @@
 use engine::{Detector, Hit, Policy, Stats, TextOrigin};
 
-use crate::json_shape::{shape_of, JsonShape, ScalarKind};
+use crate::json_shape::{decode_with_escapes, shape_of, DecodedLiteral, JsonShape, ScalarKind};
 
 pub const SENSITIVE_KEY_ENTITY: &str = "SENSITIVE_KEY";
 pub const SENSITIVE_KEY_DETECTOR: &str = "policy.keys.redact";
@@ -102,7 +102,7 @@ struct FlatView {
 struct Segment {
     view_start: usize,
     original_start: usize,
-    length: usize,
+    literal: DecodedLiteral,
     is_key: bool,
 }
 
@@ -111,8 +111,10 @@ fn flattened(text: &str, shape: &JsonShape) -> FlatView {
     for (index, scalar) in shape.scalars.iter().enumerate() {
         let is_key = scalar.kind == ScalarKind::Key;
         let holds_a_scalar = shape.scalars.get(index + 1).is_some_and(|next| next.kind != ScalarKind::Key);
-        view.segments.push(Segment { view_start: view.text.len(), original_start: scalar.start, length: scalar.end - scalar.start, is_key });
-        view.text.push_str(&text[scalar.start..scalar.end]);
+        let literal = decode_with_escapes(&text[scalar.start..scalar.end]);
+        let view_start = view.text.len();
+        view.text.push_str(&literal.text);
+        view.segments.push(Segment { view_start, original_start: scalar.start, literal, is_key });
         view.text.push_str(if is_key && holds_a_scalar { ": " } else { "\n" });
     }
     view
@@ -123,15 +125,15 @@ impl FlatView {
         let mut mapped = Vec::new();
         for hit in hits {
             for segment in &self.segments {
-                let segment_end = segment.view_start + segment.length;
+                let segment_end = segment.view_start + segment.literal.text.len();
                 if segment.is_key && (hit.start < segment.view_start || segment_end < hit.end) {
                     continue;
                 }
                 let start = hit.start.max(segment.view_start);
                 let end = hit.end.min(segment_end);
                 if start < end {
-                    let shift = |offset: usize| segment.original_start + offset - segment.view_start;
-                    mapped.push(Hit { start: shift(start), end: shift(end), ..hit.clone() });
+                    let (start, end) = segment.literal.to_raw(start - segment.view_start, end - segment.view_start);
+                    mapped.push(Hit { start: segment.original_start + start, end: segment.original_start + end, ..hit.clone() });
                 }
             }
         }
@@ -183,6 +185,16 @@ mod tests {
         assert!(spans.windows(2).all(|pair| pair[0].1 == pair[1].0));
         assert!(spans.iter().take(3).all(|&(_, end)| text[..end].ends_with('\n') || text[..end].ends_with(' ')));
         assert_eq!(piece_spans("short"), vec![(0, 5)]);
+    }
+
+    #[test]
+    fn reads_escaped_json_as_the_text_it_stands_for() {
+        let detector = Detector::patterns_only(100);
+        let policy = Policy::parse("").unwrap();
+        let text = r#"{"note": "caf\u00e9 \ud83d\ude00\nada.okafor\u0040example.org\tnow"}"#.to_string();
+        let (scanned, _) = analyze(&policy, &detector, &[text.clone()], &[]);
+        let found: Vec<&str> = scanned[0].hits.iter().map(|hit| &text[hit.start..hit.end]).collect();
+        assert_eq!(found, vec!["ada.okafor\\u0040example.org"]);
     }
 
     #[test]

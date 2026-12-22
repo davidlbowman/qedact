@@ -1,10 +1,10 @@
-use std::collections::BTreeMap;
 use std::time::Duration;
 
 use cli::{environment, environment_number, fail, Flags};
 use http::{Client, Headers, Url};
 use json::Value;
-use synth::{Kind, Patient};
+use leaks::{collect_strings, quoted, random_run_id, Survivors};
+use synth::Patient;
 
 const USAGE: &str = "promptcheck [--run-id HEX8] [--patients N] [--proxy URL] [--mock URL]
 
@@ -49,17 +49,6 @@ fn parse_options() -> Options {
         }
     }
     options
-}
-
-fn random_run_id() -> String {
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |elapsed| elapsed.subsec_nanos() ^ elapsed.as_secs() as u32);
-    format!("{:08x}", nanos ^ std::process::id().rotate_left(16))
-}
-
-fn quoted(text: &str) -> String {
-    let mut out = String::new();
-    json::write_string(&mut out, text);
-    out
 }
 
 pub struct Conversation {
@@ -203,50 +192,6 @@ pub fn read_reply(body: &str, streamed: bool) -> Result<Reply, String> {
     }
 }
 
-fn collect_strings(value: &Value, into: &mut Vec<String>) {
-    match value {
-        Value::String(text) => {
-            if let Ok(nested @ (Value::Object(_) | Value::Array(_))) = json::parse(text) {
-                collect_strings(&nested, into);
-            }
-            into.push(text.clone());
-        }
-        Value::Array(items) => items.iter().for_each(|item| collect_strings(item, into)),
-        Value::Object(members) => members.iter().for_each(|(key, member)| {
-            into.push(key.clone());
-            collect_strings(member, into);
-        }),
-        Value::Number(number) => into.push(number.clone()),
-        _ => {}
-    }
-}
-
-fn is_word_byte(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric()
-}
-
-pub fn contains_value(haystack: &str, value: &str) -> bool {
-    let haystack = haystack.to_lowercase();
-    let needle = value.to_lowercase();
-    let bytes = haystack.as_bytes();
-    let mut from = 0;
-    while let Some(found) = haystack[from..].find(&needle) {
-        let start = from + found;
-        let end = start + needle.len();
-        let bounded_before = start == 0 || !is_word_byte(bytes[start - 1]) || !is_word_byte(needle.as_bytes()[0]);
-        let bounded_after = end == bytes.len() || !is_word_byte(bytes[end]) || !is_word_byte(needle.as_bytes()[needle.len() - 1]);
-        if bounded_before && bounded_after {
-            return true;
-        }
-        from = start + haystack[start..].chars().next().map_or(1, char::len_utf8);
-    }
-    false
-}
-
-fn planted(patients: &[Patient]) -> Vec<(Kind, String)> {
-    patients.iter().flat_map(Patient::planted_values).collect()
-}
-
 fn received_strings(mock: &Client) -> Result<Vec<String>, String> {
     let response = mock.send("GET", "/received", &Headers::new(), b"").map_err(|error| format!("mock-llm: {error}"))?;
     let bodies = json::parse(&String::from_utf8_lossy(&response.body)).map_err(|_| "mock-llm's /received isn't JSON".to_string())?;
@@ -313,22 +258,10 @@ fn main() {
             std::process::exit(EXIT_FAILED);
         }
     };
-    let mut leaked_by_kind: BTreeMap<Kind, (usize, usize)> = BTreeMap::new();
-    let mut leaked_any = false;
-    for (kind, value) in planted(&patients) {
-        let tally = leaked_by_kind.entry(kind).or_insert((0, 0));
-        tally.0 += 1;
-        if strings.iter().any(|text| contains_value(text, &value)) {
-            tally.1 += 1;
-            leaked_any = true;
-        }
-    }
+    let survivors = Survivors::count(&patients, &strings);
     println!("promptcheck run {run}: {sent} chat requests through {} to {}", options.proxy, options.mock);
     println!("\nPlanted values that reached mock-llm:");
-    for (kind, (planted, leaked)) in &leaked_by_kind {
-        let mark = if *leaked == 0 { "  " } else { "✗ " };
-        println!("  {mark}{:<24} {leaked:>3} of {planted:>3}", kind.label());
-    }
+    survivors.print();
     println!("\nText that isn't PHI, which should arrive intact:");
     for text in TEXT_THAT_MUST_ARRIVE_INTACT {
         let mark = if strings.iter().any(|received| received.contains(text)) { "  kept     " } else { "  MISSING  " };
@@ -342,7 +275,7 @@ fn main() {
     }
     let (verdict, status) = if strings.is_empty() || !failures.is_empty() {
         ("FAIL: requests failed or nothing reached mock-llm, so nothing was checked", EXIT_FAILED)
-    } else if leaked_any {
+    } else if survivors.any() {
         ("FAIL: planted PHI reached the model", EXIT_LEAKED)
     } else if !unrestored.is_empty() {
         ("FAIL: replies came back with stand-ins in place of the originals", EXIT_NOT_RESTORED)
@@ -355,15 +288,9 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use leaks::contains_value;
 
-    #[test]
-    fn finds_values_only_as_whole_words() {
-        assert!(contains_value("call (202) 555-0142 today", "(202) 555-0142"));
-        assert!(contains_value("Ada Okafor", "ada okafor"));
-        assert!(!contains_value("[US_ZIP_CODE_123456]", "12345"));
-        assert!(contains_value("zip=12345", "12345"));
-    }
+    use super::*;
 
     #[test]
     fn every_conversation_is_json_and_plants_every_kind() {

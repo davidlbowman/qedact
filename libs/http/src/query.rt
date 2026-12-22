@@ -29,9 +29,62 @@ fn percent_encode(text: &str) -> String {
     encoded
 }
 
+#[never_panics]
+fn hex_value(digit: Option<&u8>) -> Option<u8> {
+    let value = (*digit? as char).to_digit(16)?;
+    Some(value as u8)
+}
+
+#[never_panics]
+fn percent_decode(text: &str) -> Option<String> {
+    let mut decoded = Vec::new();
+    let mut bytes = text.as_bytes();
+    while let Some((&byte, rest)) = bytes.split_first() {
+        bytes = rest;
+        if byte == b'+' {
+            decoded.push(b' ');
+        } else if byte == b'%' {
+            let (high, low) = (hex_value(rest.get(0))?, hex_value(rest.get(1))?);
+            decoded.push(high.wrapping_mul(16).wrapping_add(low));
+            bytes = rest.get(2..)?;
+        } else {
+            decoded.push(byte);
+        }
+    }
+    String::from_utf8(decoded).ok()
+}
+
+#[never_panics]
+pub fn query_pairs(target: &str) -> Option<Vec<(String, String)>> {
+    let mut pairs = Vec::new();
+    let Some((_, query)) = target.split_once('?') else {
+        return Some(pairs);
+    };
+    for pair in query.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        pairs.push((percent_decode(key)?, percent_decode(value)?));
+    }
+    Some(pairs)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::query_string;
+    use super::{query_pairs, query_string};
+
+    #[test]
+    fn reads_back_the_pairs_it_writes_and_refuses_broken_escapes() {
+        let pairs = [("query", "INSERT INTO t\n{\"a\": 1} + 50%"), ("name", "zoë&co"), ("empty", "")];
+        let read = query_pairs(&format!("/{}", query_string(&pairs))).unwrap();
+        assert_eq!(read, pairs.map(|(key, value)| (key.to_string(), value.to_string())).to_vec());
+        assert_eq!(query_pairs("/x?a=1+2&&b"), Some(vec![("a".to_string(), "1 2".to_string()), ("b".to_string(), String::new())]));
+        assert_eq!(query_pairs("/x"), Some(Vec::new()));
+        for broken in ["/?a=%", "/?a=%4", "/?a=%zz", "/?a=%+1", "/?a=%ff"] {
+            assert_eq!(query_pairs(broken), None, "{broken}");
+        }
+    }
 
     #[test]
     fn percent_encodes_every_key_and_value() {

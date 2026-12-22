@@ -1,0 +1,25 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "json_adapter",
+    const_eval = True,
+    test_deps = [
+        "//core/service/testing:service_testing",
+        "//libs/gzip",
+    ],
+    visibility = ["//adapters:__subpackages__", "//apps/qedact:__pkg__"],
+    deps = [
+        "//adapters/json/redaction:json_redaction",
+        "//adapters/prompts/redaction:prompt_redaction",
+        "//core/findings",
+        "//core/service",
+        "//core/telemetry",
+        "//libs/crypto",
+        "//libs/http",
+        "//libs/json",
+        "//libs/settings",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(name = "tests", crate = ":json_adapter")
