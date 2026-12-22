@@ -138,18 +138,23 @@ Run `bazel run //demo/eval:eval -- --policy … --compare demo/eval/baseline-tes
 
 Rattle checks proofs as part of the build, so a build that succeeds has proved these:
 
-- **`detect/splice`: merging and redacting.**
-  - **Merging:** of detections sorted by start, every one lies inside one of the merged spans. So everything detected is redacted, however detections overlap.
-  - **Redacting** gives exactly the spec's text: what lies between pieces is copied, and each piece is replaced by its label.
-    - It needs the pieces in order and inside the text.
-    - `fits` checks that, and qedact runs it before every redaction.
-
-  Planting a bug in the code or in the spec makes the build fail.
+- **Detected bytes never reach the output.** `detect/splice` proves, for the `redact` that every redaction goes through:
+  - **Merging:** of detections sorted by start, every one lies inside one of the merged spans, however they overlap.
+  - **Redacting** gives exactly the spec's text: what lies between pieces is copied, and each piece is replaced by its label. If the pieces aren't in order and inside the text, the whole text is replaced instead.
+  - **Non-interference:** let the pieces be the merge of a sorted list of detections. Then the output is the same for every text of the same length that agrees with this one outside the detections. No byte inside a detection can change what leaves, so no detected value can be read back from the output.
 - **`io/wire`: the protobuf wire format.**
-  - Varints and fields are read and written correctly, with round-trip proofs.
-  - Every offset read lies inside its input.
+  - Varints and fields are read and written correctly, with round-trip proofs, and every offset read lies inside its input.
+  - **Well-formed by construction.** Every message qedact writes, at every level of nesting, is a sequence of whole fields: the type that holds its bytes can't be built any other way. A replaced text field is exactly its key, the replacement's length and the replacement. A nested message is exactly its key, its length and its bytes. A copied field is copied byte for byte, and only if it is one whole field.
+
+  Planting a bug in the code or in the spec of either makes the build fail.
 - **gzip's compression** is Rattle's verified zlib. `io/gzip` adds the header, CRC and size checks around it.
 - **`io/tls/frame`: TLS's byte framing.** The readers for records, handshake messages, length-prefixed vectors and DER elements never fail to return. Each gives exactly its spec, and each part it finds lies inside its parent. All of TLS's parsing goes through them.
+
+What the proofs don't cover:
+- **The walk over a request** decides which fields are text to scan and which are copied. It is in Rattle's Rust dialect, as is the step in `detect/engine` that turns detections into pieces.
+  - Both are tested, by the OTLP golden and hostile-protobuf tests and by the leak checker, not proved.
+  - A request the walk can't parse is refused whole, with a 400, and nothing of it is forwarded.
+- **What the detectors miss.** The proofs cover what was detected.
 
 Everything else uses Rattle's Rust dialect:
 - The compiler proves it memory-safe, with no `unsafe` anywhere.

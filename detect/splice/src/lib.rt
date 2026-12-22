@@ -3,7 +3,7 @@
 ghost { from native.List use get_elem?, get_or };
 #![total]
 
-pub fn fits(pieces: &[(usize, usize, Vec<u8>)], text_length: usize) -> bool
+fn fits(pieces: &[(usize, usize, Vec<u8>)], text_length: usize) -> bool
     ensures { result ≡ specs.fits 0 text_length pieces.now }
 {
     let mut position = 0;
@@ -16,7 +16,7 @@ pub fn fits(pieces: &[(usize, usize, Vec<u8>)], text_length: usize) -> bool
     true
 }
 
-pub fn splice(text: &[u8], pieces: &[(usize, usize, Vec<u8>)]) -> Vec<u8>
+fn splice(text: &[u8], pieces: &[(usize, usize, Vec<u8>)]) -> Vec<u8>
     requires { specs.fits 0 (length text.now) pieces.now ≡ true }
     ensures { result ≡ specs.splice_from text.now 0 pieces.now }
     ensures hides_every_byte_it_replaces {
@@ -34,6 +34,28 @@ pub fn splice(text: &[u8], pieces: &[(usize, usize, Vec<u8>)]) -> Vec<u8>
     }
     append(&mut spliced, &text[position..]);
     spliced
+}
+
+pub fn redact(text: &[u8], pieces: &[(usize, usize, Vec<u8>)], fallback: &[u8]) -> Vec<u8>
+    ensures { result ≡ cond (specs.fits 0 (length text.now) pieces.now) (specs.splice_from text.now 0 pieces.now) fallback.now }
+    ensures hides_every_byte_it_replaces {
+        (other : List ℕ) → length other ≡ length text.now
+        → ((position : ℕ) → specs.outside position pieces.now ≡ true → get_or other position 0 ≡ get_or text.now position 0)
+        → result ≡ cond (specs.fits 0 (length other) pieces.now) (specs.splice_from other 0 pieces.now) fallback.now
+    }
+    ensures hides_every_detected_byte {
+        (detections : List (ℕ × ℕ)) → specs.sorted_from 0 detections ≡ true → specs.spans_of pieces.now ≡ specs.merge detections
+        → (other : List ℕ) → length other ≡ length text.now
+        → ((position : ℕ) → specs.detected position detections ≡ false → get_or other position 0 ≡ get_or text.now position 0)
+        → result ≡ cond (specs.fits 0 (length other) pieces.now) (specs.splice_from other 0 pieces.now) fallback.now
+    }
+{
+    if fits(pieces, text.len()) {
+        return splice(text, pieces);
+    }
+    let mut whole = Vec::new();
+    append(&mut whole, fallback);
+    whole
 }
 
 pub fn sorted(spans: &[(usize, usize)]) -> bool
@@ -98,6 +120,14 @@ mod tests {
     fn refuses_pieces_out_of_order_or_past_the_end() {
         assert!(!fits(&vec![(5, 10, Vec::new()), (4, 6, Vec::new())], 20));
         assert!(!fits(&vec![(5, 30, Vec::new())], 20));
+    }
+
+    #[test]
+    fn redacts_the_whole_text_when_the_pieces_do_not_fit() {
+        let fitting = vec![(5, 10, b"<P>".to_vec())];
+        let overlapping = vec![(5, 10, b"<P>".to_vec()), (8, 12, b"<N>".to_vec())];
+        assert!(redact(b"name=Alice mrn=123", &fitting, b"<REDACTED>") == b"name=<P> mrn=123".to_vec());
+        assert!(redact(b"name=Alice mrn=123", &overlapping, b"<REDACTED>") == b"<REDACTED>".to_vec());
     }
 
     #[test]

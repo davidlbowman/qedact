@@ -290,11 +290,7 @@ pub fn merge(mut hits: Vec<Hit>) -> Vec<Hit> {
 
 pub fn redact(text: &str, hits: &[Hit]) -> String {
     let pieces: Vec<(usize, usize, Vec<u8>)> = hits.iter().map(|hit| (hit.start, hit.end, format!("<{}>", hit.entity).into_bytes())).collect();
-    let bytes = text.as_bytes();
-    if !splice::fits(&pieces, bytes.len()) {
-        return REDACTED.to_string();
-    }
-    String::from_utf8(splice::splice(bytes, &pieces)).unwrap_or_else(|_| REDACTED.to_string())
+    String::from_utf8(splice::redact(text.as_bytes(), &pieces, REDACTED.as_bytes())).unwrap_or_else(|_| REDACTED.to_string())
 }
 
 #[cfg(test)]

@@ -1,10 +1,12 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
-from RattleGenerated.Prelude use true, ◌≡◌
+from RattleGenerated.Prelude use length, refl, true, ◌≡◌
 from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.splice.crate.needs use merge-returns-clause-covers-goal, splice-returns-clause-hides_every_byte_it_replaces-goal
-from Rattle.splice.crate.proofs.Hiding use splice-agrees-outside-pieces
+from Rattle.splice.crate.needs use
+    merge-returns-clause-covers-goal, redact-returns-then-fits-clause-hides_every_detected_byte-goal,
+    splice-returns-clause-hides_every_byte_it_replaces-goal
+from Rattle.splice.crate.proofs.Hiding use splice-agrees-outside-pieces, undetected-when-outside
 from Rattle.splice.crate.proofs.Merge use merge-covers
 from Rattle.splice.specs use merge
 use Rattle.splice.specs as specs
@@ -27,3 +29,11 @@ splice-returns-clause-hides_every_byte_it_replaces known other same agree =
   let spliced : known.borrow-append-3.new ≡ specs.splice_from known.args.text.now 0 known.args.pieces.now = grind_qf in
   spliced ∙ splice-agrees-outside-pieces known.args.text.now other 0 known.args.pieces.now known.requires omega same
     (λ at after clear. agree at clear)
+
+pub redact-returns-then-fits-clause-hides_every_detected_byte {𝓁} : redact-returns-then-fits-clause-hides_every_detected_byte-goal {𝓁}
+redact-returns-then-fits-clause-hides_every_detected_byte known detections sorted same other same_length agree =
+  let pieces = known.args.pieces.now in
+  let fitting : specs.fits 0 (length other) pieces ≡ true = grind (known.if-fits.is, known.fits.ensures.value, known.len.ensures.value, same_length) in
+  let hidden = known.splice.ensures.hides_every_byte_it_replaces other same_length
+      (λ position clear. agree position (undetected-when-outside position detections pieces sorted same clear (specs.detected position detections) refl)) in
+  grind (hidden, fitting)

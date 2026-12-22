@@ -1,9 +1,9 @@
 from RattleGenerated.Prelude use
-    Bool, List, [], false, length, leb, ltb, refl, true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌<◌, ◌||◌, ◌∷◌,
+    Bool, List, None, Option, Some, [], false, length, leb, ltb, refl, true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌<◌, ◌||◌, ◌∷◌,
     ◌≡◌, ◌≤◌
-from Rattle.splice.specs use Piece, covered, fits, outside, splice_from
-from std.List use map
-from native.List use drop, elements, ext_get_or, get_or, lengths, take
+from Rattle.splice.specs use Piece, covered, detected, fits, merge, outside, sorted_from, spans_of, splice_from
+from Rattle.splice.crate.proofs.Merge use merge-covers
+from native.List use drop, elements, ext_get_or, get_elem?, get_or, lengths, take
 
 pub outside-before-every-piece : (position start text_length : ℕ) (pieces : List Piece)
     → fits start text_length pieces ≡ true → position < start → outside position pieces ≡ true
@@ -32,9 +32,6 @@ splice-agrees-outside-pieces text other position (piece ∷ rest) fitting within
       (λ at after clear. agree at omega (grind (clear))) in
   grind (front, back)
 
-abbrev pub spans_of : List Piece → List (ℕ × ℕ)
-spans_of pieces = map (λ piece. (piece.0, piece.1)) pieces
-
 pub covered-by-head-or-rest : (start end at : ℕ) (piece : Piece) (rest : List Piece)
     → covered start end (spans_of (piece ∷ rest)) ≡ true → start ≤ at → at < end
     → (covered start end (spans_of rest) ≡ true → start ≤ at → at < end → outside at rest ≡ false)
@@ -50,3 +47,38 @@ covered-bytes-are-not-outside start end at [] cover after before = absurd (grind
 covered-bytes-are-not-outside start end at (piece ∷ rest) cover after before =
   covered-by-head-or-rest start end at piece rest cover after before
     (covered-bytes-are-not-outside start end at rest) (covered start end (spans_of rest)) refl
+
+abbrev pub Detection : ℕ → List (ℕ × ℕ) → Type 0
+Detection at detections =
+  (index : ℕ) × (span : ℕ × ℕ) × (get_elem? detections index ≡ Some span) × (span.0 ≤ at) × (at < span.1)
+
+pub detection-in-head-or-rest : (at : ℕ) (span : ℕ × ℕ) (rest : List (ℕ × ℕ))
+    → detected at (span ∷ rest) ≡ true
+    → (detected at rest ≡ true → Detection at rest)
+    → (b : Bool) → (leb span.0 at && ltb at span.1) ≡ b → Detection at (span ∷ rest)
+detection-in-head-or-rest at span rest found later true inside = (0, span, grind, grind (inside), grind (inside))
+detection-in-head-or-rest at span rest found later false inside =
+  let deeper = later (grind (found, inside)) in
+  (deeper.0 + 1, deeper.1, grind (deeper.2), deeper.3, deeper.4)
+
+pub detection-at : (at : ℕ) (detections : List (ℕ × ℕ)) → detected at detections ≡ true → Detection at detections
+detection-at at [] found = absurd (grind found)
+detection-at at (span ∷ rest) found =
+  detection-in-head-or-rest at span rest found (detection-at at rest) (leb span.0 at && ltb at span.1) refl
+
+pub detected-bytes-are-not-outside : (at : ℕ) (detections : List (ℕ × ℕ)) (pieces : List Piece)
+    → sorted_from 0 detections ≡ true → spans_of pieces ≡ merge detections → detected at detections ≡ true
+    → outside at pieces ≡ false
+detected-bytes-are-not-outside at detections pieces sorted same found =
+  let detection = detection-at at detections found in
+  let span = detection.1 in
+  let listed : get_elem? detections detection.0 ≡ Some (span.0, span.1) = grind (detection.2) in
+  let covering = merge-covers detections sorted detection.0 span.0 span.1 listed in
+  covered-bytes-are-not-outside span.0 span.1 at pieces (rw same covering) detection.3 detection.4
+
+pub undetected-when-outside : (at : ℕ) (detections : List (ℕ × ℕ)) (pieces : List Piece)
+    → sorted_from 0 detections ≡ true → spans_of pieces ≡ merge detections → outside at pieces ≡ true
+    → (b : Bool) → detected at detections ≡ b → detected at detections ≡ false
+undetected-when-outside at detections pieces sorted same clear true found =
+  absurd (grind (clear, detected-bytes-are-not-outside at detections pieces sorted same found))
+undetected-when-outside at detections pieces sorted same clear false found = found

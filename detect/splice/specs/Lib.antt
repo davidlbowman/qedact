@@ -36,3 +36,11 @@ covered start end (span ∷ rest) = (leb span.0 start && leb end span.1) || cove
 abbrev pub outside : ℕ → List Piece → Bool
 outside position [] = true
 outside position (piece ∷ rest) = (ltb position piece.0 || leb piece.1 position) && outside position rest
+
+abbrev pub spans_of : List Piece → List (ℕ × ℕ)
+spans_of [] = []
+spans_of (piece ∷ rest) = (piece.0, piece.1) ∷ spans_of rest
+
+abbrev pub detected : ℕ → List (ℕ × ℕ) → Bool
+detected position [] = false
+detected position (span ∷ rest) = (leb span.0 position && ltb position span.1) || detected position rest
