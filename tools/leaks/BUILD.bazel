@@ -4,7 +4,7 @@ rattle_library(
     name = "leaks",
     const_eval = True,
     visibility = ["//tools:__subpackages__"],
-    deps = ["//libs/json", "//tools/synth", "@rattle//library/std"],
+    deps = ["//libs/http", "//libs/json", "//tools/cli", "//tools/synth", "@rattle//library/std"],
 )
 
 rattle_test(name = "tests", crate = ":leaks")

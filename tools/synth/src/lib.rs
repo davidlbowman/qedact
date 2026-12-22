@@ -1,4 +1,3 @@
-
 use std::net::Ipv6Addr;
 
 use random::SplitMix64;
@@ -73,7 +72,7 @@ const CITIES: [(&str, &str, u32); 6] = [
     ("Greenville", "SC", 29601),
     ("Salem", "MA", 1970),
 ];
-const MONTHS: [&str; 12] = [
+pub const MONTHS: [&str; 12] = [
     "January",
     "February",
     "March",
@@ -96,7 +95,7 @@ pub struct Patient {
     pub last_name: &'static str,
     pub medical_record_number: String,
     pub social_security_number: String,
-    pub birth_date: BirthDate,
+    pub birth_date: Date,
     pub phone: String,
     pub email: String,
     pub street: String,
@@ -107,10 +106,30 @@ pub struct Patient {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct BirthDate {
+pub struct Date {
     pub year: u32,
     pub month: u32,
     pub day: u32,
+}
+
+impl Date {
+    pub fn month_name(self) -> &'static str {
+        MONTHS[self.month as usize - 1]
+    }
+
+    pub fn iso(self) -> String {
+        let Date { year, month, day } = self;
+        format!("{year}-{month:02}-{day:02}")
+    }
+
+    pub fn us(self) -> String {
+        let Date { year, month, day } = self;
+        format!("{month:02}/{day:02}/{year}")
+    }
+
+    pub fn long(self) -> String {
+        format!("{} {}, {}", self.month_name(), self.day, self.year)
+    }
 }
 
 impl Patient {
@@ -123,7 +142,7 @@ impl Patient {
         if area == SSN_EXCLUDED_AREA {
             area += 1;
         }
-        let birth_date = BirthDate { year: 1935 + random.below(70) as u32, month: 1 + random.below(12) as u32, day: 1 + random.below(28) as u32 };
+        let birth_date = Date { year: 1935 + random.below(70) as u32, month: 1 + random.below(12) as u32, day: 1 + random.below(28) as u32 };
         Patient {
             first_name,
             last_name,
@@ -144,30 +163,15 @@ impl Patient {
         format!("{} {}", self.first_name, self.last_name)
     }
 
-    pub fn birth_date_iso(&self) -> String {
-        let BirthDate { year, month, day } = self.birth_date;
-        format!("{year}-{month:02}-{day:02}")
-    }
-
-    pub fn birth_date_us(&self) -> String {
-        let BirthDate { year, month, day } = self.birth_date;
-        format!("{month:02}/{day:02}/{year}")
-    }
-
-    pub fn birth_date_long(&self) -> String {
-        let BirthDate { year, month, day } = self.birth_date;
-        format!("{} {day}, {year}", MONTHS[month as usize - 1])
-    }
-
     pub fn planted_values(&self) -> Vec<(Kind, String)> {
         vec![
             (Kind::FullName, self.full_name()),
             (Kind::Surname, self.last_name.to_owned()),
             (Kind::MedicalRecordNumber, self.medical_record_number.clone()),
             (Kind::SocialSecurityNumber, self.social_security_number.clone()),
-            (Kind::BirthDate, self.birth_date_iso()),
-            (Kind::BirthDate, self.birth_date_us()),
-            (Kind::BirthDate, self.birth_date_long()),
+            (Kind::BirthDate, self.birth_date.iso()),
+            (Kind::BirthDate, self.birth_date.us()),
+            (Kind::BirthDate, self.birth_date.long()),
             (Kind::Phone, self.phone.clone()),
             (Kind::Email, self.email.clone()),
             (Kind::StreetAddress, self.street.clone()),
@@ -176,6 +180,10 @@ impl Patient {
             (Kind::MemberId, self.member_id.clone()),
         ]
     }
+}
+
+pub fn patients(run: u32, batch: u64, count: u32) -> impl Iterator<Item = Patient> {
+    (0..count).map(move |index| Patient::new(run, batch, index))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -267,17 +275,23 @@ impl HostileTrick {
     }
 
     pub fn patient(self, run: u32, batch: u64) -> Patient {
-        let position = HostileTrick::ALL.iter().position(|trick| *trick == self).unwrap_or(0);
-        Patient::new(run, batch, FIRST_HOSTILE_PATIENT_INDEX + position as u32)
+        Patient::new(run, batch, FIRST_HOSTILE_PATIENT_INDEX + self.position() as u32)
+    }
+
+    pub fn position(self) -> usize {
+        HostileTrick::ALL.iter().position(|trick| *trick == self).unwrap_or(0)
     }
 }
 
-pub fn parse_run_id(text: &str) -> Option<u32> {
-    if text.len() == 8 {
-        u32::from_str_radix(text, 16).ok()
-    } else {
-        None
-    }
+pub fn parse_run_id(text: &str) -> Result<u32, String> {
+    let number = if text.len() == 8 { u32::from_str_radix(text, 16).ok() } else { None };
+    number.ok_or_else(|| "the run id must be eight hex digits".to_string())
+}
+
+pub fn random_run_id() -> String {
+    let mut bytes = [0u8; 4];
+    crypto::rng::fill(&mut bytes);
+    format!("{:08x}", u32::from_le_bytes(bytes))
 }
 
 #[cfg(test)]
@@ -302,8 +316,9 @@ mod tests {
 
     #[test]
     fn run_ids_are_eight_hex_digits() {
-        assert_eq!(parse_run_id("00c0ffee"), Some(0xc0ffee));
-        assert_eq!(parse_run_id("c0ffee"), None);
-        assert_eq!(parse_run_id("nothex!!"), None);
+        assert_eq!(parse_run_id("00c0ffee"), Ok(0xc0ffee));
+        assert!(parse_run_id("c0ffee").is_err());
+        assert!(parse_run_id("nothex!!").is_err());
+        assert!(parse_run_id(&random_run_id()).is_ok());
     }
 }

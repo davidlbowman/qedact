@@ -1,17 +1,24 @@
 use std::collections::BTreeMap;
+use std::time::Duration;
 
+use cli::fail;
+use http::{Client, Url};
 use json::Value;
 use synth::{Kind, Patient};
 
-pub fn random_run_id() -> String {
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |elapsed| elapsed.subsec_nanos() ^ elapsed.as_secs() as u32);
-    format!("{:08x}", nanos ^ std::process::id().rotate_left(16))
+pub const EXIT_PASSED: i32 = 0;
+pub const EXIT_LEAKED: i32 = 1;
+pub const EXIT_FAILED: i32 = 2;
+
+pub fn client_for(url: &str, timeout: Duration) -> Client {
+    let parsed = Url::parse(url).unwrap_or_else(|error| fail(&format!("{url}: {error}")));
+    Client::new(&parsed, timeout)
 }
 
 pub fn quoted(text: &str) -> String {
-    let mut out = String::new();
-    json::write_string(&mut out, text);
-    out
+    let mut quoted = String::new();
+    json::write_string(&mut quoted, text);
+    quoted
 }
 
 pub fn collect_strings(value: &Value, into: &mut Vec<String>) {
@@ -54,39 +61,59 @@ pub fn contains_value(haystack: &str, value: &str) -> bool {
     false
 }
 
+pub fn values_missing_from(strings: &[String], patient: &Patient) -> Vec<(Kind, String)> {
+    patient.planted_values().into_iter().filter(|(_, value)| !strings.iter().any(|text| contains_value(text, value))).collect()
+}
+
 #[derive(Default)]
-struct Tally {
+struct KindCount {
     planted: usize,
-    survived: usize,
+    leaked: usize,
 }
 
-pub struct Survivors {
-    by_kind: BTreeMap<Kind, Tally>,
+#[derive(Default)]
+pub struct LeakTally {
+    by_kind: BTreeMap<Kind, KindCount>,
 }
 
-impl Survivors {
-    pub fn count(patients: &[Patient], strings: &[String]) -> Survivors {
-        let mut by_kind: BTreeMap<Kind, Tally> = BTreeMap::new();
+impl LeakTally {
+    pub fn count(patients: &[Patient], strings: &[String]) -> LeakTally {
+        let mut tally = LeakTally::default();
         for (kind, value) in patients.iter().flat_map(Patient::planted_values) {
-            let tally = by_kind.entry(kind).or_default();
-            tally.planted += 1;
-            if strings.iter().any(|text| contains_value(text, &value)) {
-                tally.survived += 1;
-            }
+            tally.add(kind, strings.iter().any(|text| contains_value(text, &value)));
         }
-        Survivors { by_kind }
+        tally
+    }
+
+    pub fn add(&mut self, kind: Kind, leaked: bool) {
+        let count = self.by_kind.entry(kind).or_default();
+        count.planted += 1;
+        count.leaked += usize::from(leaked);
     }
 
     pub fn any(&self) -> bool {
-        self.by_kind.values().any(|tally| tally.survived > 0)
+        self.by_kind.values().any(|count| count.leaked > 0)
     }
 
     pub fn print(&self) {
-        for (kind, tally) in &self.by_kind {
-            let mark = if tally.survived == 0 { "  " } else { "✗ " };
-            println!("  {mark}{:<24} {:>3} of {:>3}", kind.label(), tally.survived, tally.planted);
+        for (kind, KindCount { planted, leaked }) in &self.by_kind {
+            let mark = if *leaked == 0 { "  " } else { "✗ " };
+            println!("  {mark}{:<24} {leaked:>3} of {planted:>3}", kind.label());
         }
     }
+}
+
+pub fn print_text_that_must_arrive_intact(texts: &[&str], arrived: impl Fn(&str) -> bool) {
+    println!("\nText that isn't PHI, which should arrive intact:");
+    for text in texts {
+        let mark = if arrived(text) { "  kept     " } else { "  MISSING  " };
+        println!("{mark}{text}");
+    }
+}
+
+pub fn exit_with(verdict: &str, status: i32) -> ! {
+    println!("\n{verdict}");
+    std::process::exit(status)
 }
 
 #[cfg(test)]
@@ -102,11 +129,11 @@ mod tests {
     }
 
     #[test]
-    fn counts_what_survived_even_inside_nested_json() {
+    fn counts_what_leaked_even_inside_nested_json() {
         let patient = Patient::new(7, 0, 1);
         let mut strings = Vec::new();
         collect_strings(&Value::String(format!("{{\"a\":[{}]}}", quoted(&patient.email))), &mut strings);
-        assert!(Survivors::count(&[patient], &strings).any());
-        assert!(!Survivors::count(&[Patient::new(7, 0, 1)], &["nothing".to_string()]).any());
+        assert!(LeakTally::count(&[patient], &strings).any());
+        assert!(!LeakTally::count(&[Patient::new(7, 0, 1)], &["nothing".to_string()]).any());
     }
 }

@@ -1,7 +1,8 @@
 use std::time::{Duration, Instant};
 
-use cli::{environment, fail, Flags};
-use http::{Client, Headers, Url};
+use cli::{environment_or, fail, Flags};
+use http::{Client, Headers};
+use leaks::{client_for, quoted};
 use synth::Patient;
 
 const USAGE: &str = "promptload [--proxy URL] [--mock URL] [--scale PERCENT]
@@ -26,15 +27,9 @@ const PROSE: [&str; 6] = [
     "Will follow up on the pending cultures before discharge.",
 ];
 
-fn quoted(text: &str) -> String {
-    let mut out = String::new();
-    json::write_string(&mut out, text);
-    out
-}
-
 fn line_about(patient: &Patient, line: usize) -> String {
     match line % 4 {
-        0 => format!("Seen {} (MRN {}), born {}, for follow up.", patient.full_name(), patient.medical_record_number, patient.birth_date_iso()),
+        0 => format!("Seen {} (MRN {}), born {}, for follow up.", patient.full_name(), patient.medical_record_number, patient.birth_date.iso()),
         1 => format!("Call back at {} or write to {} with the results.", patient.phone, patient.email),
         2 => format!("Lives at {}, {}; member id {}.", patient.street, patient.city_state_zip, patient.member_id),
         _ => format!("Dr. {} reviewed the chart for {} today.", patient.last_name, patient.first_name),
@@ -63,11 +58,7 @@ fn chat_body(text: &str) -> String {
     format!(r#"{{"model":"mock/echo","messages":[{{"role":"system","content":"You summarize clinical notes."}},{{"role":"user","content":{}}}]}}"#, quoted(text))
 }
 
-fn client(url: &str) -> Client {
-    Client::new(&Url::parse(url).unwrap_or_else(|error| fail(&format!("{url}: {error}"))), REQUEST_TIMEOUT)
-}
-
-fn headers() -> Headers {
+fn request_headers() -> Headers {
     let mut headers = Headers::new();
     headers.add("Content-Type", "application/json");
     headers.add("X-Title", "promptload");
@@ -76,7 +67,7 @@ fn headers() -> Headers {
 
 fn time_request(client: &Client, body: &str) -> Duration {
     let started = Instant::now();
-    match client.send("POST", "/api/v1/chat/completions", &headers(), body.as_bytes()) {
+    match client.send("POST", "/api/v1/chat/completions", &request_headers(), body.as_bytes()) {
         Ok(response) if response.status == 200 => started.elapsed(),
         Ok(response) => fail(&format!("status {}: {}", response.status, String::from_utf8_lossy(&response.body).chars().take(200).collect::<String>())),
         Err(error) => fail(&format!("request failed: {error}")),
@@ -101,13 +92,9 @@ fn milliseconds(duration: Duration) -> String {
     format!("{:8.2}", duration.as_secs_f64() * 1000.0)
 }
 
-fn added(proxied: Duration, direct: Duration) -> Duration {
-    proxied.saturating_sub(direct)
-}
-
 fn main() {
-    let mut proxy_url = environment("PROXY_URL").unwrap_or_else(|| "http://localhost:14790".to_string());
-    let mut mock_url = environment("MOCK_URL").unwrap_or_else(|| "http://localhost:14791".to_string());
+    let mut proxy_url = environment_or("PROXY_URL", "http://localhost:14790");
+    let mut mock_url = environment_or("MOCK_URL", "http://localhost:14791");
     let mut scale: usize = 100;
     let mut flags = Flags::new(USAGE);
     while let Some(flag) = flags.next_flag() {
@@ -118,7 +105,7 @@ fn main() {
             _ => flags.unknown(&flag),
         }
     }
-    let (proxy, mock) = (client(&proxy_url), client(&mock_url));
+    let (proxy, mock) = (client_for(&proxy_url, REQUEST_TIMEOUT), client_for(&mock_url, REQUEST_TIMEOUT));
     for request in 0..WARMUP_REQUESTS {
         let body = chat_body(&clinical_text(0xFFFF_0000 + request as u32, 2_000));
         time_request(&proxy, &body);
@@ -141,8 +128,8 @@ fn main() {
                 milliseconds(direct_99),
                 milliseconds(proxy_50),
                 milliseconds(proxy_99),
-                milliseconds(added(proxy_50, direct_50)),
-                milliseconds(added(proxy_99, direct_99))
+                milliseconds(proxy_50.saturating_sub(direct_50)),
+                milliseconds(proxy_99.saturating_sub(direct_99))
             );
         }
     }

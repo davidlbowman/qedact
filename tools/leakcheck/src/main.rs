@@ -2,9 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use cli::{environment, environment_number, environment_switch, fail, Flags};
+use cli::{environment, environment_number, environment_or, environment_switch, fail, Flags};
 use http::{Client, Headers, Url};
 use json::Value;
+use leaks::{exit_with, print_text_that_must_arrive_intact, LeakTally, EXIT_FAILED, EXIT_LEAKED, EXIT_PASSED};
 use synth::{HostileTrick, Kind, Patient, TEXT_THAT_MUST_ARRIVE_INTACT};
 
 const USAGE: &str = "leakcheck --run-id HEX8 [--patients N] [--batches N] [--hostile] [--tempo URL] [--loki URL] [--timeout SECONDS]
@@ -12,9 +13,6 @@ const USAGE: &str = "leakcheck --run-id HEX8 [--patients N] [--batches N] [--hos
 Searches Tempo and Loki for the PHI a generator run planted. The environment can also set
 RUN_ID, PATIENTS, HOSTILE, TEMPO_URL, LOKI_URL and LEAKCHECK_TIMEOUT.";
 
-const EXIT_NOTHING_LEAKED: i32 = 0;
-const EXIT_SOMETHING_LEAKED: i32 = 1;
-const EXIT_NOTHING_ARRIVED: i32 = 2;
 const JSON_NESTING_LIMIT_FOR_HOSTILE_RUNS: usize = 100_000;
 const SEARCH_WINDOW_SECONDS: u64 = 3600;
 const CLOCK_SKEW_SECONDS: u64 = 60;
@@ -35,8 +33,8 @@ fn parse_options() -> Options {
         patients: environment_number("PATIENTS", 5),
         batches: 1,
         hostile: environment_switch("HOSTILE"),
-        tempo: environment("TEMPO_URL").unwrap_or_else(|| "http://localhost:3200".to_string()),
-        loki: environment("LOKI_URL").unwrap_or_else(|| "http://localhost:3100".to_string()),
+        tempo: environment_or("TEMPO_URL", "http://localhost:3200"),
+        loki: environment_or("LOKI_URL", "http://localhost:3100"),
         timeout_seconds: environment_number("LEAKCHECK_TIMEOUT", 120),
     };
     let mut flags = Flags::new(USAGE);
@@ -73,7 +71,7 @@ impl PlantedValue {
 fn planted_values(options: &Options, run_number: u32) -> Vec<PlantedValue> {
     let mut planted = Vec::new();
     for batch in 0..options.batches {
-        let mut patients: Vec<(Patient, Option<HostileTrick>)> = (0..options.patients).map(|index| (Patient::new(run_number, batch, index), None)).collect();
+        let mut patients: Vec<(Patient, Option<HostileTrick>)> = synth::patients(run_number, batch, options.patients).map(|patient| (patient, None)).collect();
         if options.hostile {
             for trick in HostileTrick::ALL {
                 patients.push((trick.patient(run_number, batch), Some(trick)));
@@ -81,7 +79,7 @@ fn planted_values(options: &Options, run_number: u32) -> Vec<PlantedValue> {
         }
         for (patient, trick) in patients {
             for (kind, value) in patient.planted_values() {
-                if trick.map_or(true, |trick| trick.plants(kind)) {
+                if trick.is_none_or(|trick| trick.plants(kind)) {
                     planted.push(PlantedValue { value, kind, trick });
                 }
             }
@@ -93,21 +91,11 @@ fn planted_values(options: &Options, run_number: u32) -> Vec<PlantedValue> {
 fn main() {
     let options = parse_options();
     let run = options.run_id.to_lowercase();
-    let Some(run_number) = synth::parse_run_id(&run) else { fail("the run id must be eight hex digits") };
+    let run_number = synth::parse_run_id(&run).unwrap_or_else(|error| fail(&error));
     let tempo = Url::parse(&options.tempo).unwrap_or_else(|error| fail(&error));
     let loki = Url::parse(&options.loki).unwrap_or_else(|error| fail(&error));
     let planted = planted_values(&options, run_number);
-
-    let deadline = Instant::now() + Duration::from_secs(options.timeout_seconds);
-    let (traces, logs) = loop {
-        let traces = fetch_traces(&tempo, &run);
-        let logs = fetch_logs(&loki, &format!("{{service_instance_id=\"run-{run}\"}}"));
-        let arrived = matches!((&traces, &logs), (Ok(traces), Ok(logs)) if !traces.is_empty() && !logs.is_empty());
-        if arrived || Instant::now() >= deadline {
-            break (traces, logs);
-        }
-        thread::sleep(Duration::from_secs(2));
-    };
+    let (traces, logs) = wait_for_traces_and_logs(&tempo, &loki, &run, Duration::from_secs(options.timeout_seconds));
 
     let mut search = Search::new(&planted);
     let mut nothing_arrived = false;
@@ -130,34 +118,41 @@ fn main() {
         }
     }
 
-    report_leaks_by_kind(&planted, &search);
+    report_leaks(&planted, &search);
     report_findings(&loki, &run);
 
     let (verdict, status) = if nothing_arrived {
-        ("FAIL: the run's data didn't arrive, so nothing was checked", EXIT_NOTHING_ARRIVED)
+        ("FAIL: the run's data didn't arrive, so nothing was checked", EXIT_FAILED)
     } else if !search.leaks_by_field.is_empty() {
-        ("FAIL: planted PHI reached the backend", EXIT_SOMETHING_LEAKED)
+        ("FAIL: planted PHI reached the backend", EXIT_LEAKED)
     } else {
-        ("PASS: data arrived and no planted PHI reached the backend", EXIT_NOTHING_LEAKED)
+        ("PASS: data arrived and no planted PHI reached the backend", EXIT_PASSED)
     };
-    println!("\n{verdict}");
-    std::process::exit(status);
+    exit_with(verdict, status)
 }
 
-fn report_leaks_by_kind(planted: &[PlantedValue], search: &Search) {
-    println!("\nPlanted values that reached the backend:");
-    let mut planted_and_leaked_by_kind: BTreeMap<Kind, (usize, usize)> = BTreeMap::new();
-    for (index, value) in planted.iter().enumerate() {
-        let tally = planted_and_leaked_by_kind.entry(value.kind).or_insert((0, 0));
-        tally.0 += 1;
-        if search.leaked.contains(&index) {
-            tally.1 += 1;
+type Fetched = Result<Vec<Value>, String>;
+
+fn wait_for_traces_and_logs(tempo: &Url, loki: &Url, run: &str, timeout: Duration) -> (Fetched, Fetched) {
+    let deadline = Instant::now() + timeout;
+    loop {
+        let traces = fetch_traces(tempo, run);
+        let logs = fetch_logs(loki, &format!("{{service_instance_id=\"run-{run}\"}}"));
+        let arrived = matches!((&traces, &logs), (Ok(traces), Ok(logs)) if !traces.is_empty() && !logs.is_empty());
+        if arrived || Instant::now() >= deadline {
+            return (traces, logs);
         }
+        thread::sleep(Duration::from_secs(2));
     }
-    for (kind, (planted, leaked)) in &planted_and_leaked_by_kind {
-        let mark = if *leaked == 0 { "  " } else { "✗ " };
-        println!("  {mark}{:<24} {leaked:>3} of {planted:>3}", kind.label());
+}
+
+fn report_leaks(planted: &[PlantedValue], search: &Search) {
+    println!("\nPlanted values that reached the backend:");
+    let mut tally = LeakTally::default();
+    for (index, value) in planted.iter().enumerate() {
+        tally.add(value.kind, search.leaked.contains(&index));
     }
+    tally.print();
 
     if !search.leaks_by_field.is_empty() {
         println!("\nLEAKED through:");
@@ -166,11 +161,11 @@ fn report_leaks_by_kind(planted: &[PlantedValue], search: &Search) {
         }
     }
 
-    println!("\nText that isn't PHI, which should arrive intact:");
-    for text in TEXT_THAT_MUST_ARRIVE_INTACT {
-        let mark = if search.intact.contains(text) { "  kept     " } else { "  MISSING  " };
-        println!("{mark}{text}");
-    }
+    print_text_that_must_arrive_intact(&TEXT_THAT_MUST_ARRIVE_INTACT, |text| search.intact.contains(text));
+}
+
+fn array_items(value: Option<&Value>) -> &[Value] {
+    value.and_then(Value::as_array).map_or(&[], Vec::as_slice)
 }
 
 fn redacted_count_in_finding_line(line: &Value) -> u64 {
@@ -193,7 +188,7 @@ fn report_findings(loki: &Url, run: &str) {
                     .and_then(|entity| entity.as_str())
                     .unwrap_or("?")
                     .to_string();
-                for line in stream.get("body").and_then(|body| body.as_array()).map(|lines| lines.as_slice()).unwrap_or(&[]) {
+                for line in array_items(stream.get("body")) {
                     *count_by_entity.entry(entity.clone()).or_insert(0) += redacted_count_in_finding_line(line);
                 }
             }
@@ -265,17 +260,17 @@ impl<'a> Search<'a> {
 }
 
 fn contains_whole_word(text: &str, word: &str) -> bool {
-    let is_word_character = |character: Option<char>| character.map_or(false, |character| character.is_alphanumeric());
+    let is_word_character = |character: Option<char>| character.is_some_and(char::is_alphanumeric);
     text.match_indices(word)
         .any(|(at, _)| !is_word_character(text[..at].chars().next_back()) && !is_word_character(text[at + word.len()..].chars().next()))
 }
 
-fn fetch_traces(tempo: &Url, run: &str) -> Result<Vec<Value>, String> {
+fn fetch_traces(tempo: &Url, run: &str) -> Fetched {
     let (start, end) = search_window();
     let query = format!("{{ resource.service.instance.id = \"run-{run}\" }}");
     let found = get_json(tempo, "/api/search", &[("q", &query), ("limit", "1000"), ("start", &start.to_string()), ("end", &end.to_string())])?;
     let mut documents = Vec::new();
-    for trace in found.get("traces").and_then(|traces| traces.as_array()).map(|traces| traces.as_slice()).unwrap_or(&[]) {
+    for trace in array_items(found.get("traces")) {
         if let Some(id) = trace.get("traceID").and_then(|id| id.as_str()) {
             documents.push(get_json(tempo, &format!("/api/traces/{id}"), &[])?);
         }
@@ -283,7 +278,7 @@ fn fetch_traces(tempo: &Url, run: &str) -> Result<Vec<Value>, String> {
     Ok(documents)
 }
 
-fn fetch_logs(loki: &Url, query: &str) -> Result<Vec<Value>, String> {
+fn fetch_logs(loki: &Url, query: &str) -> Fetched {
     let (start, end) = search_window();
     let found = get_json(
         loki,
@@ -291,8 +286,7 @@ fn fetch_logs(loki: &Url, query: &str) -> Result<Vec<Value>, String> {
         &[("query", query), ("limit", "5000"), ("start", &format!("{start}000000000")), ("end", &format!("{end}000000000"))],
     )?;
     let mut streams = Vec::new();
-    let result = found.get("data").and_then(|data| data.get("result")).and_then(|result| result.as_array());
-    for stream in result.map(|streams| streams.as_slice()).unwrap_or(&[]) {
+    for stream in array_items(found.get("data").and_then(|data| data.get("result"))) {
         let labels = stream.get("stream").cloned().unwrap_or(Value::Null);
         let body = stream.get("values").cloned().unwrap_or(Value::Null);
         streams.push(Value::Object(vec![("labels".to_string(), labels), ("body".to_string(), body)]));

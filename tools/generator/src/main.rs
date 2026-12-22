@@ -3,8 +3,8 @@ mod hostile;
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use cli::{environment, environment_number, environment_or, environment_switch, fail, Flags};
 use crypto::rng::random_bytes;
-use cli::{environment, environment_number, environment_switch, fail, Flags};
 use http::{Client, Headers, Url};
 use otlp::build::{logs_request, traces_request, Attributes, Event, LogRecord, Resource, Scope, Severity, Span, SpanKind, StatusCode, Value};
 use synth::Patient;
@@ -32,7 +32,7 @@ impl Options {
 
 fn parse_options() -> Options {
     let mut options = Options {
-        endpoint: environment("OTLP_ENDPOINT").unwrap_or_else(|| "http://localhost:4318".to_string()),
+        endpoint: environment_or("OTLP_ENDPOINT", "http://localhost:4318"),
         run_id: environment("RUN_ID"),
         patients: environment_number("PATIENTS", 5),
         loop_seconds: environment_number("LOOP_SECONDS", 0),
@@ -54,8 +54,8 @@ fn parse_options() -> Options {
 
 fn main() {
     let options = parse_options();
-    let run = options.run_id.clone().unwrap_or_else(|| format!("{:08x}", random_u32()));
-    let Some(run_number) = synth::parse_run_id(&run) else { fail("the run id must be eight hex digits") };
+    let run = options.run_id.clone().unwrap_or_else(synth::random_run_id);
+    let run_number = synth::parse_run_id(&run).unwrap_or_else(|error| fail(&error));
     let url = Url::parse(&options.endpoint).unwrap_or_else(|error| fail(&error));
     let client = Client::new(&url, Duration::from_secs(30));
     let base_path = url.path.trim_end_matches('/').to_string();
@@ -66,18 +66,9 @@ fn main() {
     loop {
         let mut batch = build_batch(&run, run_number, batch_number, options.patients);
         if options.hostile {
-            batch.traces.extend_from_slice(&hostile::resource_spans(run_number, batch_number));
+            batch.traces.extend_from_slice(&hostile::traces_with_every_trick(run_number, batch_number));
         }
-        let mut sent = Err(String::new());
-        for attempt in 1..=attempts {
-            sent = post(&client, &format!("{base_path}/v1/traces"), &batch.traces)
-                .and_then(|()| post(&client, &format!("{base_path}/v1/logs"), &batch.logs));
-            if sent.is_ok() || attempt == attempts {
-                break;
-            }
-            thread::sleep(Duration::from_secs(2));
-        }
-        match sent {
+        match send_batch(&client, &base_path, &batch, attempts) {
             Ok(()) => println!("batch {batch_number}: sent {} spans and {} log records", batch.span_count, batch.record_count),
             Err(error) if options.sends_once() => {
                 eprintln!("batch {batch_number}: {error}");
@@ -90,6 +81,18 @@ fn main() {
         }
         batch_number += 1;
         thread::sleep(Duration::from_secs(options.loop_seconds));
+    }
+}
+
+fn send_batch(client: &Client, base_path: &str, batch: &Batch, attempts: u32) -> Result<(), String> {
+    let mut attempt = 1;
+    loop {
+        let sent = post(client, &format!("{base_path}/v1/traces"), &batch.traces).and_then(|()| post(client, &format!("{base_path}/v1/logs"), &batch.logs));
+        if sent.is_ok() || attempt >= attempts {
+            return sent;
+        }
+        attempt += 1;
+        thread::sleep(Duration::from_secs(2));
     }
 }
 
@@ -157,7 +160,7 @@ impl PatientTrace {
             .int_attribute("http.response.status_code", 200)
             .string_attribute("url.scheme", "https")
             .string_attribute("url.path", &format!("/patients/{record_number}/labs"))
-            .string_attribute("url.query", &format!("dob={}&include=all", patient.birth_date_iso()))
+            .string_attribute("url.query", &format!("dob={}&include=all", patient.birth_date.iso()))
             .string_attribute("client.address", &patient.documentation_ip.to_string())
             .string_attribute("user_agent.original", "ClinicPortal/4.2 (iPad)")
             .string_attribute("enduser.id", &patient.email)
@@ -167,7 +170,7 @@ impl PatientTrace {
                 "patient",
                 &Value::map(&[
                     ("mrn", Value::string(record_number)),
-                    ("dob", Value::string(&patient.birth_date_iso())),
+                    ("dob", Value::string(&patient.birth_date.iso())),
                     ("address", Value::string(&address)),
                 ]),
             )
@@ -212,13 +215,12 @@ impl PatientTrace {
     }
 }
 
-fn build_batch(run: &str, run_number: u32, batch_number: u64, patients: u32) -> Batch {
+fn build_batch(run: &str, run_number: u32, batch_number: u64, patient_count: u32) -> Batch {
     let now = now_nanos();
     let mut spans = Vec::new();
     let mut records = Vec::new();
 
-    for index in 0..patients {
-        let patient = Patient::new(run_number, batch_number, index);
+    for (index, patient) in synth::patients(run_number, batch_number, patient_count).enumerate() {
         let name = patient.full_name();
         let trace = PatientTrace {
             trace_id: random_bytes(16),
@@ -227,7 +229,7 @@ fn build_batch(run: &str, run_number: u32, batch_number: u64, patients: u32) -> 
             render_id: random_bytes(8),
             start: now - 250_000_000 + index as u64 * 1_000_000,
         };
-        let consent_error = format!("no consent on file for {name}, born {}, MRN {}", patient.birth_date_long(), patient.medical_record_number);
+        let consent_error = format!("no consent on file for {name}, born {}, MRN {}", patient.birth_date.long(), patient.medical_record_number);
 
         spans.push(trace.server_span_with_phi_in_attributes(&patient));
         spans.push(trace.database_span_with_phi_in_query(&patient));
@@ -259,7 +261,7 @@ fn build_batch(run: &str, run_number: u32, batch_number: u64, patients: u32) -> 
 
         let patient_as_json = format!(
             r#"loaded patient {{"name":"{name}","dob":"{}","ssn":"{}","address":"{}, {}","insurance":{{"member_id":"{}"}}}}"#,
-            patient.birth_date_us(),
+            patient.birth_date.us(),
             patient.social_security_number,
             patient.street,
             patient.city_state_zip,
@@ -292,17 +294,11 @@ fn build_batch(run: &str, run_number: u32, batch_number: u64, patients: u32) -> 
     }
 }
 
-pub(crate) fn resource(run: &str) -> Resource {
+fn resource(run: &str) -> Resource {
     let mut resource = Resource::new();
     resource
         .string_attribute("service.name", "clinic-api")
         .string_attribute("service.instance.id", &format!("run-{run}"))
         .string_attribute("deployment.environment.name", "demo");
     resource
-}
-
-fn random_u32() -> u32 {
-    let mut bytes = [0u8; 4];
-    crypto::rng::fill(&mut bytes);
-    u32::from_le_bytes(bytes)
 }

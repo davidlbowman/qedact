@@ -1,10 +1,10 @@
 use std::time::Duration;
 
-use cli::{environment, environment_number, fail, Flags};
-use http::{Client, Headers, Url};
+use cli::{environment, environment_number, environment_or, fail, Flags};
+use http::{Client, Headers};
 use json::Value;
-use leaks::{collect_strings, quoted, random_run_id, Survivors};
-use synth::Patient;
+use leaks::{client_for, collect_strings, exit_with, print_text_that_must_arrive_intact, quoted, LeakTally, EXIT_FAILED, EXIT_LEAKED, EXIT_PASSED};
+use synth::{random_run_id, Patient};
 
 const USAGE: &str = "promptcheck [--run-id HEX8] [--patients N] [--proxy URL] [--mock URL]
 
@@ -17,11 +17,11 @@ The environment can also set RUN_ID, PATIENTS, PROXY_URL and MOCK_URL.
 Exit status: 0 nothing leaked and every reply was restored, 1 planted PHI reached mock-llm,
 2 a request failed or nothing arrived, 3 a reply came back with stand-ins left in it.";
 
-const EXIT_PASSED: i32 = 0;
-const EXIT_LEAKED: i32 = 1;
-const EXIT_FAILED: i32 = 2;
 const EXIT_NOT_RESTORED: i32 = 3;
-const TEXT_THAT_MUST_ARRIVE_INTACT: [&str; 3] = ["You help clinic staff with paperwork.", "Please write a reminder for", "What is a normal A1c range?"];
+const SYSTEM_PROMPT: &str = "You help clinic staff with paperwork.";
+const REMINDER_REQUEST: &str = "Please write a reminder for";
+const QUESTION_WITHOUT_PHI: &str = "What is a normal A1c range?";
+const TEXT_THAT_MUST_ARRIVE_INTACT: [&str; 3] = [SYSTEM_PROMPT, REMINDER_REQUEST, QUESTION_WITHOUT_PHI];
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
 
 struct Options {
@@ -35,8 +35,8 @@ fn parse_options() -> Options {
     let mut options = Options {
         run_id: environment("RUN_ID").unwrap_or_else(random_run_id),
         patients: environment_number("PATIENTS", 8),
-        proxy: environment("PROXY_URL").unwrap_or_else(|| "http://localhost:14790".to_string()),
-        mock: environment("MOCK_URL").unwrap_or_else(|| "http://localhost:14791".to_string()),
+        proxy: environment_or("PROXY_URL", "http://localhost:14790"),
+        mock: environment_or("MOCK_URL", "http://localhost:14791"),
     };
     let mut flags = Flags::new(USAGE);
     while let Some(flag) = flags.next_flag() {
@@ -57,15 +57,14 @@ pub struct Conversation {
     pub streams: bool,
 }
 
-fn tools() -> &'static str {
-    r#"[{"type":"function","function":{"name":"lookup_patient","description":"Finds a patient","parameters":{"type":"object","properties":{"mrn":{"type":"string"}}}}}]"#
-}
+const TOOLS: &str =
+    r#"[{"type":"function","function":{"name":"lookup_patient","description":"Finds a patient","parameters":{"type":"object","properties":{"mrn":{"type":"string"}}}}}]"#;
 
 pub fn conversations(patient: &Patient, streams: bool) -> Vec<Conversation> {
     let name = patient.full_name();
     let reminder = format!(
-        "Please write a reminder for {name}, born {}, MRN {}. Call them at {} or write to {}.",
-        patient.birth_date_iso(),
+        "{REMINDER_REQUEST} {name}, born {}, MRN {}. Call them at {} or write to {}.",
+        patient.birth_date.iso(),
         patient.medical_record_number,
         patient.phone,
         patient.email
@@ -75,31 +74,31 @@ pub fn conversations(patient: &Patient, streams: bool) -> Vec<Conversation> {
         "{{\"patient\":{{\"name\":{},\"ssn\":{},\"dob\":{},\"address\":{},\"member_id\":{}}}}}",
         quoted(&name),
         quoted(&patient.social_security_number),
-        quoted(&patient.birth_date_us()),
+        quoted(&patient.birth_date.us()),
         quoted(&format!("{}, {}", patient.street, patient.city_state_zip)),
         quoted(&patient.member_id)
     );
-    let follow_up = format!("Now draft the appeal for {} at {}, member {}, born {}.", patient.last_name, patient.street, patient.member_id, patient.birth_date_long());
+    let follow_up = format!("Now draft the appeal for {} at {}, member {}, born {}.", patient.last_name, patient.street, patient.member_id, patient.birth_date.long());
     let pasted_log = format!(
         "Why does this fail?\n2025-03-02T10:15:00Z ERROR eligibility lookup failed for {name} ssn={} from {} zip={}",
         patient.social_security_number, patient.documentation_ip, patient.zip
     );
-    let first = format!(
+    let offering_tools = format!(
         r#"{{"model":"mock/echo","stream":{streams},"user":{},"tools":{},"messages":[{{"role":"system","content":{}}},{{"role":"user","content":{}}}]}}"#,
         quoted(&patient.email),
-        tools(),
-        quoted(TEXT_THAT_MUST_ARRIVE_INTACT[0]),
+        TOOLS,
+        quoted(SYSTEM_PROMPT),
         quoted(&reminder)
     );
-    let second = format!(
+    let after_a_tool_result = format!(
         r#"{{"model":"mock/echo","stream":{streams},"messages":[{{"role":"system","content":{}}},{{"role":"user","content":{}}},{{"role":"assistant","content":null,"tool_calls":[{{"id":"call_1","type":"function","function":{{"name":"lookup_patient","arguments":{}}}}}]}},{{"role":"tool","tool_call_id":"call_1","content":{}}},{{"role":"user","content":[{{"type":"text","text":{}}}]}}]}}"#,
-        quoted(TEXT_THAT_MUST_ARRIVE_INTACT[0]),
+        quoted(SYSTEM_PROMPT),
         quoted(&reminder),
         quoted(&arguments),
         quoted(&tool_result),
         quoted(&follow_up)
     );
-    let everywhere_else = format!(
+    let in_every_other_field = format!(
         r#"{{"model":"mock/echo","stream":{streams},"metadata":{{"patient":{}}},"session_id":{},"stop":[{}],"prediction":{{"type":"content","content":{}}},"response_format":{{"type":"json_schema","json_schema":{{"name":"letter","description":{},"schema":{{"type":"object"}}}}}},"tools":[{{"type":"function","function":{{"name":"lookup_patient","description":{},"parameters":{{"type":"object"}}}}}}],"messages":[{{"role":"assistant","content":"Sure.","refusal":{},"reasoning":{},"reasoning_details":[{{"type":"reasoning.text","text":{}}}]}},{{"role":"user","content":{}}}]}}"#,
         quoted(&format!("Patient {name}")),
         quoted(&patient.email),
@@ -112,25 +111,24 @@ pub fn conversations(patient: &Patient, streams: bool) -> Vec<Conversation> {
         quoted(&follow_up),
         quoted(&follow_up)
     );
-    let third = format!(
+    let pasting_a_log = format!(
         r#"{{"model":"mock/echo","stream":{streams},"messages":[{{"role":"user","content":{}}},{{"role":"assistant","content":"Sure."}},{{"role":"user","content":{}}}]}}"#,
-        quoted(TEXT_THAT_MUST_ARRIVE_INTACT[2]),
+        quoted(QUESTION_WITHOUT_PHI),
         quoted(&pasted_log)
     );
     vec![
-        Conversation { body: first, last_user_text: reminder, streams },
-        Conversation { body: second, last_user_text: follow_up.clone(), streams },
-        Conversation { body: everywhere_else, last_user_text: follow_up.clone(), streams },
-        Conversation { body: third, last_user_text: pasted_log, streams },
+        Conversation { body: offering_tools, last_user_text: reminder, streams },
+        Conversation { body: after_a_tool_result, last_user_text: follow_up.clone(), streams },
+        Conversation { body: in_every_other_field, last_user_text: follow_up.clone(), streams },
+        Conversation { body: pasting_a_log, last_user_text: pasted_log, streams },
     ]
 }
 
-fn client(url: &str) -> Client {
-    let parsed = Url::parse(url).unwrap_or_else(|error| fail(&format!("{url}: {error}")));
-    Client::new(&parsed, REQUEST_TIMEOUT)
+fn excerpt(body: &str) -> String {
+    body.chars().take(200).collect()
 }
 
-fn json_headers() -> Headers {
+fn request_headers() -> Headers {
     let mut headers = Headers::new();
     headers.add("Content-Type", "application/json");
     headers.add("Authorization", "Bearer promptcheck-not-a-real-key");
@@ -144,16 +142,16 @@ pub struct Reply {
     pub tool_arguments: String,
 }
 
-fn delta_text(choice: &Value, key: &str) -> Option<String> {
-    choice.get(key).and_then(Value::as_str).map(str::to_string)
+fn text_member(message: &Value, key: &str) -> Option<String> {
+    message.get(key).and_then(Value::as_str).map(str::to_string)
 }
 
 fn collect_message(message: &Value, reply: &mut Reply) {
-    if let Some(content) = delta_text(message, "content") {
+    if let Some(content) = text_member(message, "content") {
         reply.content.push_str(&content);
     }
     for call in message.get("tool_calls").and_then(Value::as_array).into_iter().flatten() {
-        if let Some(arguments) = call.get("function").and_then(|function| delta_text(function, "arguments")) {
+        if let Some(arguments) = call.get("function").and_then(|function| text_member(function, "arguments")) {
             reply.tool_arguments.push_str(&arguments);
         }
     }
@@ -162,8 +160,8 @@ fn collect_message(message: &Value, reply: &mut Reply) {
 pub fn read_reply(body: &str, streamed: bool) -> Result<Reply, String> {
     let mut reply = Reply::default();
     if !streamed {
-        let parsed = json::parse(body).map_err(|_| format!("the reply isn't JSON: {}", body.chars().take(200).collect::<String>()))?;
-        let choices = parsed.get("choices").and_then(Value::as_array).ok_or_else(|| format!("the reply has no choices: {}", body.chars().take(200).collect::<String>()))?;
+        let parsed = json::parse(body).map_err(|_| format!("the reply isn't JSON: {}", excerpt(body)))?;
+        let choices = parsed.get("choices").and_then(Value::as_array).ok_or_else(|| format!("the reply has no choices: {}", excerpt(body)))?;
         for choice in choices {
             if let Some(message) = choice.get("message") {
                 collect_message(message, &mut reply);
@@ -206,89 +204,87 @@ fn received_strings(mock: &Client) -> Result<Vec<String>, String> {
     Ok(strings)
 }
 
+fn exchange(proxy: &Client, conversation: &Conversation) -> Result<Reply, String> {
+    let response = proxy.send("POST", "/api/v1/chat/completions", &request_headers(), conversation.body.as_bytes()).map_err(|error| error.to_string())?;
+    let body = String::from_utf8_lossy(&response.body).into_owned();
+    if response.status != 200 {
+        return Err(format!("status {} {}", response.status, excerpt(&body)));
+    }
+    read_reply(&body, conversation.streams)
+}
+
+fn restoration_problems(conversation: &Conversation, reply: &Reply) -> Vec<String> {
+    let mut problems = Vec::new();
+    if reply.content != format!("You said: {}", conversation.last_user_text) {
+        problems.push(format!("content came back as {:?}", reply.content));
+    }
+    let echoed_arguments = json::parse(&reply.tool_arguments).ok().and_then(|arguments| text_member(&arguments, "echo"));
+    if conversation.body.contains("\"tools\"") && echoed_arguments.as_deref() != Some(conversation.last_user_text.as_str()) {
+        problems.push(format!("tool call arguments came back as {:?}", reply.tool_arguments));
+    }
+    problems
+}
+
+#[derive(Default)]
+struct Exchanges {
+    sent: usize,
+    failures: Vec<String>,
+    unrestored: Vec<String>,
+}
+
+fn send_conversations(proxy: &Client, patients: &[Patient]) -> Exchanges {
+    let mut exchanges = Exchanges::default();
+    for (index, patient) in patients.iter().enumerate() {
+        for conversation in conversations(patient, index % 2 == 1) {
+            exchanges.sent += 1;
+            let label = format!("patient {index}, {} request {}", if conversation.streams { "streamed" } else { "whole" }, exchanges.sent);
+            match exchange(proxy, &conversation) {
+                Ok(reply) => exchanges.unrestored.extend(restoration_problems(&conversation, &reply).iter().map(|problem| format!("{label}: {problem}"))),
+                Err(error) => exchanges.failures.push(format!("{label}: {error}")),
+            }
+        }
+    }
+    exchanges
+}
+
 fn main() {
     let options = parse_options();
     let run = options.run_id.to_lowercase();
-    let Some(run_number) = synth::parse_run_id(&run) else { fail("the run id must be eight hex digits") };
-    let proxy = client(&options.proxy);
-    let mock = client(&options.mock);
+    let run_number = synth::parse_run_id(&run).unwrap_or_else(|error| fail(&error));
+    let proxy = client_for(&options.proxy, REQUEST_TIMEOUT);
+    let mock = client_for(&options.mock, REQUEST_TIMEOUT);
     if let Err(error) = mock.send("DELETE", "/received", &Headers::new(), b"") {
         println!("FAIL: mock-llm at {} doesn't answer: {error}", options.mock);
         std::process::exit(EXIT_FAILED);
     }
-    let patients: Vec<Patient> = (0..options.patients).map(|index| Patient::new(run_number, 0, index)).collect();
-    let mut failures = Vec::new();
-    let mut unrestored = Vec::new();
-    let mut sent = 0;
-    for (index, patient) in patients.iter().enumerate() {
-        for conversation in conversations(patient, index % 2 == 1) {
-            sent += 1;
-            let label = format!("patient {index}, {} request {sent}", if conversation.streams { "streamed" } else { "whole" });
-            let response = match proxy.send("POST", "/api/v1/chat/completions", &json_headers(), conversation.body.as_bytes()) {
-                Ok(response) => response,
-                Err(error) => {
-                    failures.push(format!("{label}: {error}"));
-                    continue;
-                }
-            };
-            let body = String::from_utf8_lossy(&response.body).into_owned();
-            if response.status != 200 {
-                failures.push(format!("{label}: status {} {}", response.status, body.chars().take(200).collect::<String>()));
-                continue;
-            }
-            match read_reply(&body, conversation.streams) {
-                Err(error) => failures.push(format!("{label}: {error}")),
-                Ok(reply) => {
-                    let expected = format!("You said: {}", conversation.last_user_text);
-                    let echoed_arguments = json::parse(&reply.tool_arguments).ok().and_then(|arguments| arguments.get("echo").and_then(Value::as_str).map(str::to_string));
-                    if reply.content != expected {
-                        unrestored.push(format!("{label}: content came back as {:?}", reply.content));
-                    }
-                    if conversation.body.contains("\"tools\"") && echoed_arguments.as_deref() != Some(conversation.last_user_text.as_str()) {
-                        unrestored.push(format!("{label}: tool call arguments came back as {:?}", reply.tool_arguments));
-                    }
-                }
-            }
-        }
-    }
-    let strings = match received_strings(&mock) {
-        Ok(strings) => strings,
-        Err(error) => {
-            println!("FAIL: {error}");
-            std::process::exit(EXIT_FAILED);
-        }
-    };
-    let survivors = Survivors::count(&patients, &strings);
+    let patients: Vec<Patient> = synth::patients(run_number, 0, options.patients).collect();
+    let Exchanges { sent, failures, unrestored } = send_conversations(&proxy, &patients);
+    let strings = received_strings(&mock).unwrap_or_else(|error| {
+        println!("FAIL: {error}");
+        std::process::exit(EXIT_FAILED)
+    });
+    let leaks = LeakTally::count(&patients, &strings);
     println!("promptcheck run {run}: {sent} chat requests through {} to {}", options.proxy, options.mock);
     println!("\nPlanted values that reached mock-llm:");
-    survivors.print();
-    println!("\nText that isn't PHI, which should arrive intact:");
-    for text in TEXT_THAT_MUST_ARRIVE_INTACT {
-        let mark = if strings.iter().any(|received| received.contains(text)) { "  kept     " } else { "  MISSING  " };
-        println!("{mark}{text}");
-    }
-    for failure in &failures {
-        println!("  request failed: {failure}");
-    }
-    for problem in unrestored.iter().take(5) {
-        println!("  not restored: {problem}");
-    }
+    leaks.print();
+    print_text_that_must_arrive_intact(&TEXT_THAT_MUST_ARRIVE_INTACT, |text| strings.iter().any(|received| received.contains(text)));
+    failures.iter().for_each(|failure| println!("  request failed: {failure}"));
+    unrestored.iter().take(5).for_each(|problem| println!("  not restored: {problem}"));
     let (verdict, status) = if strings.is_empty() || !failures.is_empty() {
         ("FAIL: requests failed or nothing reached mock-llm, so nothing was checked", EXIT_FAILED)
-    } else if survivors.any() {
+    } else if leaks.any() {
         ("FAIL: planted PHI reached the model", EXIT_LEAKED)
     } else if !unrestored.is_empty() {
         ("FAIL: replies came back with stand-ins in place of the originals", EXIT_NOT_RESTORED)
     } else {
         ("PASS: no planted PHI reached the model, and every reply came back with its originals", EXIT_PASSED)
     };
-    println!("\n{verdict}");
-    std::process::exit(status);
+    exit_with(verdict, status)
 }
 
 #[cfg(test)]
 mod tests {
-    use leaks::contains_value;
+    use leaks::values_missing_from;
 
     use super::*;
 
@@ -300,9 +296,7 @@ mod tests {
         for body in &bodies {
             collect_strings(&json::parse(body).unwrap(), &mut strings);
         }
-        for (kind, value) in patient.planted_values() {
-            assert!(strings.iter().any(|text| contains_value(text, &value)), "{} {value} isn't planted", kind.label());
-        }
+        assert_eq!(values_missing_from(&strings, &patient), vec![]);
     }
 
     #[test]

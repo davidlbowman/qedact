@@ -13,10 +13,10 @@ impl SplitMix64 {
 
     pub fn next_u64(&mut self) -> u64 {
         self.state = self.state.wrapping_add(GOLDEN_GAMMA);
-        let mut z = self.state;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        z ^ (z >> 31)
+        let mut mixed = self.state;
+        mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        mixed ^ (mixed >> 31)
     }
 
     pub fn below(&mut self, bound: u64) -> u64 {
@@ -72,6 +72,22 @@ impl SplitMix64 {
         (0..count).map(|_| *self.pick(LOWERCASE_ALPHANUMERICS) as char).collect()
     }
 
+    pub fn uuid(&mut self) -> String {
+        format!(
+            "{}-{}-4{}-{}{}-{}",
+            self.hex_digits(8),
+            self.hex_digits(4),
+            self.hex_digits(3),
+            self.pick(&["8", "9", "a", "b"]),
+            self.hex_digits(3),
+            self.hex_digits(12)
+        )
+    }
+
+    pub fn time_of_day(&mut self) -> String {
+        format!("{:02}:{:02}:{:02}", self.below(24), self.below(60), self.below(60))
+    }
+
     pub fn bytes(&mut self, count: usize) -> Vec<u8> {
         (0..count).map(|_| self.next_u64() as u8).collect()
     }
@@ -115,6 +131,15 @@ mod tests {
         for _ in 0..200 {
             assert!(!random.number(3).starts_with('0'));
         }
+    }
+
+    #[test]
+    fn uuids_are_version_four() {
+        let uuid = SplitMix64::new(3).uuid();
+        let lengths: Vec<usize> = uuid.split('-').map(str::len).collect();
+        assert_eq!(lengths, vec![8, 4, 4, 4, 12]);
+        assert_eq!(uuid.as_bytes()[14], b'4');
+        assert!(b"89ab".contains(&uuid.as_bytes()[19]));
     }
 
     #[test]

@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use cli::{environment, environment_number, fail};
+use cli::{environment_number, environment_or, fail};
 use http::{Client, Headers, Limits, Request, Responder, Response, Url};
 use json::Value;
 
@@ -157,7 +157,7 @@ fn healthcheck(listen: &str) -> bool {
 }
 
 fn main() {
-    let listen = environment("MOCK_LISTEN").unwrap_or_else(|| DEFAULT_LISTEN.to_string());
+    let listen = environment_or("MOCK_LISTEN", DEFAULT_LISTEN);
     match std::env::args().nth(1).as_deref() {
         Some("-h") | Some("--help") => {
             println!("{USAGE}");

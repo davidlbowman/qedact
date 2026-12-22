@@ -16,7 +16,7 @@ struct HostileTrace {
 
 impl HostileTrace {
     fn span(&self, trick: HostileTrick, attributes: &[Message], fields_appended: &Message) -> Span {
-        let position = HostileTrick::ALL.iter().position(|each| *each == trick).unwrap_or(0) as u8;
+        let position = trick.position() as u8;
         let mut hostile = Span::new(&self.trace_id, &[0x11, 0x22, 0x33, 0x44, 0x55, 0x66, self.batch as u8, position + 1]);
         hostile.name("GET /patients/{id}/labs").kind(SpanKind::Server).start(self.now - 50_000_000).end(self.now);
         for attribute in attributes {
@@ -32,7 +32,7 @@ fn trace_id_of_run_and_batch(run: u32, batch: u64) -> Vec<u8> {
     (0..16u8).map(|index| run_bytes[(index % 4) as usize] ^ (batch as u8) ^ index ^ 0x5a).collect()
 }
 
-pub fn resource_spans(run: u32, batch: u64) -> Vec<u8> {
+pub fn traces_with_every_trick(run: u32, batch: u64) -> Vec<u8> {
     let trace = HostileTrace { trace_id: trace_id_of_run_and_batch(run, batch), batch, now: now_nanos() };
     let patient = |trick: HostileTrick| trick.patient(run, batch);
     let allowed_method = || key_value("http.request.method", &Value::string("GET"));

@@ -6,7 +6,7 @@ rattle_binary(
     name = "leakcheck",
     o3 = True,
     stack_size = STACK_FOR_PARSING_DEEPLY_NESTED_HOSTILE_JSON,
-    deps = ["//tools/cli", "//tools/synth", "//libs/http", "//libs/json", "@rattle//library/std"],
+    deps = ["//tools/cli", "//tools/leaks", "//tools/synth", "//libs/http", "//libs/json", "@rattle//library/std"],
 )
 
 rattle_test(name = "tests", crate = ":leakcheck")

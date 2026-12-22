@@ -24,6 +24,10 @@ pub fn environment(name: &str) -> Option<String> {
     settings::text(name)
 }
 
+pub fn environment_or(name: &str, default: &str) -> String {
+    environment(name).unwrap_or_else(|| default.to_string())
+}
+
 pub fn environment_switch(name: &str) -> bool {
     settings::switch(name)
 }

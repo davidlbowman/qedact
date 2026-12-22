@@ -1,24 +1,13 @@
 use otlp::build::{logs_request, traces_request, Attributes, Event, LogRecord, Resource, Scope, Severity, Span, SpanKind, StatusCode, Value};
 use otlp::Signal;
 use random::SplitMix64;
+use synth::Date;
 
 const TIMESTAMPS_START_NANOS: u64 = 1_766_000_000_000_000_000;
 const PODS_PER_SERVICE: u64 = 6;
 
 pub fn seeded_random(seed: u64) -> SplitMix64 {
     SplitMix64::new(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(0x2545_F491_4F6C_DD1D))
-}
-
-fn uuid(random: &mut SplitMix64) -> String {
-    format!(
-        "{}-{}-4{}-{}{}-{}",
-        random.hex_digits(8),
-        random.hex_digits(4),
-        random.hex_digits(3),
-        random.pick(&["8", "9", "a", "b"]),
-        random.hex_digits(3),
-        random.hex_digits(12)
-    )
 }
 
 fn duration(random: &mut SplitMix64) -> String {
@@ -33,12 +22,10 @@ fn duration(random: &mut SplitMix64) -> String {
 
 fn late_2026_timestamp(random: &mut SplitMix64) -> String {
     format!(
-        "2026-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
+        "2026-{:02}-{:02}T{}.{:03}Z",
         random.between(11, 12),
         random.between(1, 28),
-        random.below(24),
-        random.below(60),
-        random.below(60),
+        random.time_of_day(),
         random.below(1000)
     )
 }
@@ -65,7 +52,6 @@ const LAST_NAMES: &[&str] = &[
 ];
 const STREETS: &[&str] = &["Larkspur Ln", "Old Mill Rd", "Cedar Hollow Dr", "Quarry St", "Bayview Ave", "Juniper Ct", "Harbor Way", "Foxglove Pl"];
 const CITIES: &[&str] = &["Millbrook", "Ashford", "Port Calder", "Riverton", "Glenhaven", "Easton Falls", "Marlow", "Sutter Creek"];
-const MONTHS: &[&str] = &["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 const SERVICES: &[&str] = &[
     "api-gateway", "scheduling-svc", "ehr-core", "billing-svc", "lab-integration", "pharmacy-svc", "notify-svc", "auth-svc", "fhir-adapter",
@@ -138,9 +124,7 @@ const JAVA_STACK_TRACE_PREFIX: &str = "\tat java.base/sun.nio.ch.NioSocketImpl.t
 pub struct Person {
     pub first: &'static str,
     pub last: &'static str,
-    pub year: u64,
-    pub month: u64,
-    pub day: u64,
+    pub birth_date: Date,
     pub phone: String,
     pub email: String,
     pub street: String,
@@ -162,9 +146,7 @@ impl Person {
         Person {
             first,
             last,
-            year: random.between(1938, 2019),
-            month: random.between(1, 12),
-            day: random.between(1, 28),
+            birth_date: Date { year: random.between(1938, 2019) as u32, month: random.between(1, 12) as u32, day: random.between(1, 28) as u32 },
             phone: format!("({}) 555-01{:02}", random.between(201, 989), random.below(100)),
             email,
             street: format!("{} {}", random.between(10, 9899), random.pick(STREETS)),
@@ -179,9 +161,9 @@ impl Person {
 
     pub fn birth_date_in_some_format(&self, random: &mut SplitMix64) -> String {
         match random.below(3) {
-            0 => format!("{}-{:02}-{:02}", self.year, self.month, self.day),
-            1 => format!("{:02}/{:02}/{}", self.month, self.day, self.year),
-            _ => format!("{} {}, {}", MONTHS[(self.month - 1) as usize], self.day, self.year),
+            0 => self.birth_date.iso(),
+            1 => self.birth_date.us(),
+            _ => self.birth_date.long(),
         }
     }
 }
@@ -254,7 +236,7 @@ impl Traffic {
     fn concrete_path(&mut self, route: &str, person_in_path: Option<&Person>) -> String {
         let mut path = route.to_string();
         while let Some(at) = path.find("{id}") {
-            let id = if self.random.chance(0.2) { uuid(&mut self.random) } else { self.id() };
+            let id = if self.random.chance(0.2) { self.random.uuid() } else { self.id() };
             path.replace_range(at..at + "{id}".len(), &id);
         }
         if let Some(person) = person_in_path {
@@ -292,7 +274,7 @@ impl Traffic {
             .string_attribute("network.protocol.version", "1.1")
             .string_attribute("user_agent.original", self.random.pick(USER_AGENTS))
             .string_attribute("client.address", &internal_ip(&mut self.random))
-            .string_attribute("http.request.header.x-request-id", &uuid(&mut self.random));
+            .string_attribute("http.request.header.x-request-id", &self.random.uuid());
         if self.random.chance(0.3) {
             let query = self.url_query(person);
             root.string_attribute("url.query", &query);
@@ -359,7 +341,7 @@ impl Traffic {
         span.name(&format!("publish {queue}")).kind(SpanKind::Producer);
         span.string_attribute("messaging.system", "kafka")
             .string_attribute("messaging.destination.name", queue)
-            .string_attribute("messaging.message.id", &uuid(&mut self.random))
+            .string_attribute("messaging.message.id", &self.random.uuid())
             .int_attribute("messaging.kafka.offset", self.random.below(1 << 30) as i64);
     }
 
@@ -422,10 +404,8 @@ impl Traffic {
             Some(person) if self.random.chance(0.4) => match self.random.below(3) {
                 0 => format!("SELECT id FROM patients WHERE last_name = '{}' AND first_name = '{}'", person.last.replace('\'', "''"), person.first),
                 1 => format!(
-                    "SELECT * FROM patients WHERE dob = '{}-{:02}-{:02}' AND last_name ILIKE '{}%'",
-                    person.year,
-                    person.month,
-                    person.day,
+                    "SELECT * FROM patients WHERE dob = '{}' AND last_name ILIKE '{}%'",
+                    person.birth_date.iso(),
                     person.last.get(..3).unwrap_or(person.last)
                 ),
                 _ => format!("UPDATE patients SET phone = '{}', street = '{}' WHERE id = {}", person.phone, person.street, self.id()),
@@ -496,7 +476,7 @@ impl Traffic {
             15 => format!("upstream fhir-adapter responded 503, circuit breaker half-open, next attempt in {}s", random.between(1, 30)),
             16 => format!("prescription RX{} refill request queued for pharmacy NCPDP {}", random.number(9), random.number(7)),
             17 => format!("eligibility check for member {} with payer {} returned active coverage", random.lowercase_alphanumerics(11).to_uppercase(), random.pick(PAYERS)),
-            18 => format!("websocket session {} closed by client, code=1001 after {}", uuid(random), duration(random)),
+            18 => format!("websocket session {} closed by client, code=1001 after {}", random.uuid(), duration(random)),
             19 => format!("GC pause young generation {} heap {}MB -> {}MB", duration(random), random.between(800, 3000), random.between(200, 800)),
             20 => format!("feature flag new-scheduling-ui evaluated to {} for tenant clinic-{:03}", random.pick(&["true", "false"]), random.below(120)),
             21 => format!(
@@ -507,7 +487,7 @@ impl Traffic {
                 random.below(20)
             ),
             22 => format!("token refresh for session {} succeeded, expires at {}", random.hex_digits(32), late_2026_timestamp(random)),
-            23 => format!("imported {} observations from interface engine batch {}", random.between(1, 5000), uuid(random)),
+            23 => format!("imported {} observations from interface engine batch {}", random.between(1, 5000), random.uuid()),
             24 => format!("Started {} in {} seconds (process running for {})", service, random.between(3, 40), random.between(4, 60)),
             25 => format!("health check ok: db={} redis={} kafka={}", duration(random), duration(random), duration(random)),
             26 => format!("validation failed for appointment {}: field 'reason_code' must be one of [routine, followup, urgent]", random.number(7)),
@@ -530,9 +510,9 @@ impl Traffic {
                 200,
                 duration(random)
             ),
-            34 => format!("message {} delivered to notifications.outbound in {}", uuid(random), duration(random)),
+            34 => format!("message {} delivered to notifications.outbound in {}", random.uuid(), duration(random)),
             35 => format!("batch {} committed: {} inserted, {} updated, {} unchanged", random.number(6), random.below(500), random.below(500), random.below(5000)),
-            36 => format!("worker pool-{}-thread-{} picked up task {}", random.between(1, 8), random.between(1, 32), uuid(random)),
+            36 => format!("worker pool-{}-thread-{} picked up task {}", random.between(1, 8), random.between(1, 32), random.uuid()),
             37 => format!("denied access to encounter {} for role front_desk: missing scope encounters:read", random.number(8)),
             38 => format!(
                 "DICOM study {}.{}.{} stored, {} instances, {} MB",
@@ -559,22 +539,17 @@ impl Traffic {
                 random.pick(&["annual physical", "follow-up", "lab draw", "telehealth"])
             ),
             2 => format!("chart opened for {}, {} (DOB {birth_date}) by user {}", person.last, person.first, random.hex_digits(8)),
-            3 => format!("failed to match insurance for {} {}: member id {} not found", person.first, person.last, random.lowercase_alphanumerics(11).to_uppercase()),
+            3 => format!("failed to match insurance for {name}: member id {} not found", random.lowercase_alphanumerics(11).to_uppercase()),
             4 => format!("sending portal invite to {}", person.email),
             5 => format!("Dr. {} signed order ORD-{} for patient {}", person.last, random.hex_digits(6).to_uppercase(), random.number(7)),
             6 => format!("address updated for patient {}: {}, {}", random.number(7), person.street, person.city),
             7 => format!("duplicate patient suspected: {name} born {birth_date} matches MRN {}", person.medical_record_number),
             8 => format!("SMS to {} failed: carrier rejected", person.phone),
             9 => format!("{name} missed appointment {} on 2026-12-{:02}, no-show fee applied", random.number(7), random.between(1, 28)),
-            10 => format!(
-                "refill approved by {} {} for {}",
-                person.first,
-                person.last,
-                random.pick(&["lisinopril 10 mg", "metformin 500 mg", "atorvastatin 20 mg"])
-            ),
-            11 => format!("emergency contact for {}: {} {}, phone {}", random.number(7), person.first, person.last, person.phone),
+            10 => format!("refill approved by {name} for {}", random.pick(&["lisinopril 10 mg", "metformin 500 mg", "atorvastatin 20 mg"])),
+            11 => format!("emergency contact for {}: {name}, phone {}", random.number(7), person.phone),
             12 => format!("lab result critical for {name} (DOB {birth_date}): potassium 6.8 mmol/L, notify provider"),
-            13 => format!("new patient registration: {} {}, {}, {}", person.first, person.last, person.street, person.city),
+            13 => format!("new patient registration: {name}, {}, {}", person.street, person.city),
             14 => format!("Hi {}, your visit on December {} is confirmed. Reply STOP to opt out.", person.first, random.between(1, 28)),
             _ => format!("user {} changed password", person.email),
         }
@@ -589,7 +564,7 @@ impl Traffic {
         json::write_string(&mut body, message);
         body.push_str(&format!(
             ",\"request_id\":\"{}\",\"caller\":\"{}/handler.go:{}\"}}",
-            uuid(&mut self.random),
+            self.random.uuid(),
             service,
             self.random.between(30, 400)
         ));
@@ -614,7 +589,7 @@ impl Traffic {
             &format!("com.clinic.{}.{}", service.replace('-', "."), self.random.pick(&["Handler", "Worker", "Repository", "Client", "Job"])),
         );
         if self.random.chance(0.5) {
-            record.string_attribute("request.id", &uuid(&mut self.random));
+            record.string_attribute("request.id", &self.random.uuid());
         }
         if self.random.chance(0.3) {
             record.string_attribute("tenant.id", &format!("clinic-{:03}", self.random.below(120)));
