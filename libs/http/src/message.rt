@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use std::io::{self, BufRead, Read, Write};
 
 pub(crate) const DEFAULT_MAX_HEAD: usize = 64 * 1024;
@@ -11,18 +13,22 @@ const MAX_HEX_DIGITS: usize = 15;
 pub struct Headers(pub Vec<(String, String)>);
 
 impl Headers {
+    #[never_panics]
     pub fn new() -> Headers {
         Headers(Vec::new())
     }
 
+    #[never_panics]
     pub fn get(&self, name: &str) -> Option<&str> {
         self.0.iter().find(|(field, _)| field.eq_ignore_ascii_case(name)).map(|(_, value)| value.as_str())
     }
 
+    #[never_panics]
     pub fn add(&mut self, name: &str, value: &str) {
         self.0.push((name.to_string(), value.to_string()));
     }
 
+    #[never_panics]
     pub fn has_token(&self, name: &str, token: &str) -> bool {
         self.0.iter().filter(|(field, _)| field.eq_ignore_ascii_case(name)).any(|(_, value)| value.split(',').any(|part| part.trim().eq_ignore_ascii_case(token)))
     }
@@ -37,6 +43,7 @@ pub struct Request {
 }
 
 impl Request {
+    #[never_panics]
     pub fn path(&self) -> &str {
         match self.target.find('?') {
             Some(query_start) => &self.target[..query_start],
@@ -53,6 +60,7 @@ pub struct Response {
 }
 
 impl Response {
+    #[never_panics]
     pub fn new(status: u16, content_type: &str, body: Vec<u8>) -> Response {
         let mut headers = Headers::new();
         if !body.is_empty() || !content_type.is_empty() {
@@ -61,6 +69,7 @@ impl Response {
         Response { status, headers, body }
     }
 
+    #[never_panics]
     pub fn text(status: u16, text: &str) -> Response {
         Response::new(status, "text/plain; charset=utf-8", text.as_bytes().to_vec())
     }
@@ -73,19 +82,23 @@ pub struct Limits {
 }
 
 impl Default for Limits {
+    #[never_panics]
     fn default() -> Limits {
         Limits { max_head: DEFAULT_MAX_HEAD, max_body: DEFAULT_MAX_BODY }
     }
 }
 
+#[never_panics]
 pub(crate) fn invalid(reason: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, reason.to_string())
 }
 
+#[never_panics]
 pub(crate) fn body_too_large() -> io::Error {
     io::Error::new(io::ErrorKind::OutOfMemory, "body too large".to_string())
 }
 
+#[never_panics]
 pub(crate) fn read_line<R: BufRead>(input: &mut R, remaining_head: &mut usize) -> io::Result<Option<String>> {
     let mut line = Vec::new();
     loop {
@@ -123,6 +136,7 @@ pub(crate) fn read_line<R: BufRead>(input: &mut R, remaining_head: &mut usize) -
     String::from_utf8(line).map(Some).map_err(|_| invalid("header is not text"))
 }
 
+#[never_panics]
 pub(crate) fn read_headers<R: BufRead>(input: &mut R, remaining_head: &mut usize) -> io::Result<Headers> {
     let mut headers = Headers::new();
     loop {
@@ -143,6 +157,7 @@ pub(crate) fn read_headers<R: BufRead>(input: &mut R, remaining_head: &mut usize
     }
 }
 
+#[never_panics]
 pub(crate) fn read_body<R: BufRead>(input: &mut R, headers: &Headers, max_body: usize, unframed_runs_to_end: bool) -> io::Result<Vec<u8>> {
     if let Some(coding) = headers.get("Transfer-Encoding") {
         if !coding.trim().eq_ignore_ascii_case("chunked") {
@@ -171,13 +186,19 @@ pub(crate) fn read_body<R: BufRead>(input: &mut R, headers: &Headers, max_body: 
         if read == 0 {
             return Ok(body);
         }
-        if body.len() + read > max_body {
+        if body.len().saturating_add(read) > max_body {
             return Err(body_too_large());
         }
-        body.extend_from_slice(&buffer[..read]);
+        body.extend_from_slice(received(&buffer, read));
     }
 }
 
+#[never_panics]
+fn received(buffer: &[u8], read: usize) -> &[u8] {
+    &buffer[..read.min(buffer.len())]
+}
+
+#[never_panics]
 fn read_chunked<R: BufRead>(input: &mut R, max_body: usize) -> io::Result<Vec<u8>> {
     let mut body = Vec::new();
     loop {
@@ -194,7 +215,7 @@ fn read_chunked<R: BufRead>(input: &mut R, max_body: usize) -> io::Result<Vec<u8
             read_headers(input, &mut remaining_trailer)?;
             return Ok(body);
         }
-        if size > max_body - body.len() {
+        if size > max_body.saturating_sub(body.len()) {
             return Err(body_too_large());
         }
         let start = body.len();
@@ -208,25 +229,31 @@ fn read_chunked<R: BufRead>(input: &mut R, max_body: usize) -> io::Result<Vec<u8
     }
 }
 
-fn parse_digits(text: &str, radix: u32, max_digits: usize) -> Option<usize> {
+#[never_panics]
+fn parse_digits(text: &str, radix: u32, max_digits: usize) -> Option<usize>
+    requires { (2 ≤ radix) × (radix ≤ 36) }
+{
     if text.is_empty() || text.len() > max_digits {
         return None;
     }
     let mut number: usize = 0;
     for character in text.chars() {
-        number = number * radix as usize + character.to_digit(radix)? as usize;
+        number = number.saturating_mul(radix as usize).saturating_add(character.to_digit(radix)? as usize);
     }
     Some(number)
 }
 
+#[never_panics]
 pub(crate) fn parse_decimal(text: &str) -> Option<usize> {
     parse_digits(text, 10, MAX_DECIMAL_DIGITS)
 }
 
+#[never_panics]
 fn parse_hex(text: &str) -> Option<usize> {
     parse_digits(text, 16, MAX_HEX_DIGITS)
 }
 
+#[never_panics]
 fn push_header_fields(head: &mut String, headers: &Headers) -> io::Result<()> {
     for (name, value) in &headers.0 {
         if name.eq_ignore_ascii_case("Content-Length") || name.eq_ignore_ascii_case("Transfer-Encoding") {
@@ -243,6 +270,7 @@ fn push_header_fields(head: &mut String, headers: &Headers) -> io::Result<()> {
     Ok(())
 }
 
+#[never_panics]
 pub(crate) fn write_message<W: Write>(output: &mut W, mut head: String, headers: &Headers, body: &[u8]) -> io::Result<()> {
     push_header_fields(&mut head, headers)?;
     head.push_str("Content-Length: ");
@@ -254,6 +282,7 @@ pub(crate) fn write_message<W: Write>(output: &mut W, mut head: String, headers:
     output.flush()
 }
 
+#[never_panics]
 pub(crate) fn write_chunked_head<W: Write>(output: &mut W, mut head: String, headers: &Headers) -> io::Result<()> {
     push_header_fields(&mut head, headers)?;
     head.push_str("Transfer-Encoding: chunked\r\n\r\n");
@@ -261,6 +290,7 @@ pub(crate) fn write_chunked_head<W: Write>(output: &mut W, mut head: String, hea
     output.flush()
 }
 
+#[never_panics]
 pub(crate) fn write_chunk<W: Write>(output: &mut W, bytes: &[u8]) -> io::Result<()> {
     if bytes.is_empty() {
         return Ok(());
@@ -272,6 +302,7 @@ pub(crate) fn write_chunk<W: Write>(output: &mut W, bytes: &[u8]) -> io::Result<
     output.flush()
 }
 
+#[never_panics]
 pub(crate) fn write_last_chunk<W: Write>(output: &mut W) -> io::Result<()> {
     output.write_all(b"0\r\n\r\n")?;
     output.flush()
@@ -284,6 +315,7 @@ pub(crate) enum BodyFraming {
     Finished,
 }
 
+#[never_panics]
 pub(crate) fn body_framing(headers: &Headers, has_no_body: bool) -> io::Result<BodyFraming> {
     if has_no_body {
         return Ok(BodyFraming::Finished);
@@ -300,6 +332,7 @@ pub(crate) fn body_framing(headers: &Headers, has_no_body: bool) -> io::Result<B
     }
 }
 
+#[never_panics]
 pub(crate) fn read_piece<R: BufRead>(input: &mut R, framing: &mut BodyFraming) -> io::Result<Option<Vec<u8>>> {
     let mut buffer = [0u8; READ_TO_END_BUFFER];
     loop {
@@ -315,8 +348,8 @@ pub(crate) fn read_piece<R: BufRead>(input: &mut R, framing: &mut BodyFraming) -
                 if read == 0 {
                     return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "body ended early".to_string()));
                 }
-                *left -= read;
-                return Ok(Some(buffer[..read].to_vec()));
+                *left = left.saturating_sub(read);
+                return Ok(Some(received(&buffer, read).to_vec()));
             }
             BodyFraming::ToEnd => {
                 let read = input.read(&mut buffer)?;
@@ -324,7 +357,7 @@ pub(crate) fn read_piece<R: BufRead>(input: &mut R, framing: &mut BodyFraming) -
                     *framing = BodyFraming::Finished;
                     return Ok(None);
                 }
-                return Ok(Some(buffer[..read].to_vec()));
+                return Ok(Some(received(&buffer, read).to_vec()));
             }
             BodyFraming::Chunked { left_in_chunk: 0 } => {
                 let mut remaining_line = MAX_CHUNK_SIZE_LINE;
@@ -349,7 +382,7 @@ pub(crate) fn read_piece<R: BufRead>(input: &mut R, framing: &mut BodyFraming) -
                 if read == 0 {
                     return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "chunk ended early".to_string()));
                 }
-                *left_in_chunk -= read;
+                *left_in_chunk = left_in_chunk.saturating_sub(read);
                 if *left_in_chunk == 0 {
                     let mut line_end = [0u8; 2];
                     input.read_exact(&mut line_end)?;
@@ -357,12 +390,13 @@ pub(crate) fn read_piece<R: BufRead>(input: &mut R, framing: &mut BodyFraming) -
                         return Err(invalid("chunk without CRLF"));
                     }
                 }
-                return Ok(Some(buffer[..read].to_vec()));
+                return Ok(Some(received(&buffer, read).to_vec()));
             }
         }
     }
 }
 
+#[never_panics]
 pub(crate) fn reason_phrase(status: u16) -> &'static str {
     match status {
         100 => "Continue",

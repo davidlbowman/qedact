@@ -1,5 +1,8 @@
+#![dialect(Rust)]
+
 const UPPERCASE_HEX_DIGITS: &[u8; 16] = b"0123456789ABCDEF";
 
+#[never_panics]
 pub fn query_string(pairs: &[(&str, &str)]) -> String {
     let mut query = String::new();
     for (index, (key, value)) in pairs.iter().enumerate() {
@@ -11,6 +14,7 @@ pub fn query_string(pairs: &[(&str, &str)]) -> String {
     query
 }
 
+#[never_panics]
 fn percent_encode(text: &str) -> String {
     let mut encoded = String::new();
     for byte in text.bytes() {
