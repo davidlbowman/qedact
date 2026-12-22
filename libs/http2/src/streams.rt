@@ -1,0 +1,60 @@
+#![dialect(Rattle)]
+
+use std::collections::btree_map::{BTreeMap, Iter, Values, ValuesMut};
+
+#[derive(Drop)]
+pub struct StreamTable<S: Drop> {
+    streams: BTreeMap<u32, S>,
+}
+
+impl<S: Drop> StreamTable<S> {
+    #[never_panics]
+    pub fn new() -> StreamTable<S> {
+        StreamTable { streams: BTreeMap::new() }
+    }
+
+    #[never_panics]
+    pub fn len(&self) -> usize {
+        self.streams.len()
+    }
+
+    #[never_panics]
+    pub fn is_empty(&self) -> bool {
+        self.streams.len() == 0
+    }
+
+    #[never_panics]
+    pub fn contains(&self, stream_id: u32) -> bool {
+        self.streams.contains_key(&stream_id)
+    }
+
+    #[never_panics]
+    pub fn get_mut(&mut self, stream_id: u32) -> Option<&mut S> {
+        self.streams.get_mut(&stream_id)
+    }
+
+    #[never_panics]
+    pub fn insert(&mut self, stream_id: u32, stream: S) {
+        self.streams.insert(stream_id, stream);
+    }
+
+    #[never_panics]
+    pub fn remove(&mut self, stream_id: u32) -> Option<S> {
+        self.streams.remove(&stream_id)
+    }
+
+    #[never_panics]
+    pub fn iter(&self) -> Iter<'_, u32, S> {
+        self.streams.iter()
+    }
+
+    #[never_panics]
+    pub fn values(&self) -> Values<'_, u32, S> {
+        self.streams.values()
+    }
+
+    #[never_panics]
+    pub fn values_mut(&mut self) -> ValuesMut<'_, u32, S> {
+        self.streams.values_mut()
+    }
+}

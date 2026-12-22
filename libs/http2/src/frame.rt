@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 pub const DATA: u8 = 0;
 pub const HEADERS: u8 = 1;
 pub const PRIORITY: u8 = 2;
@@ -37,7 +39,6 @@ pub const SETTING_LENGTH: usize = 6;
 pub const PRIORITY_LENGTH: usize = 5;
 pub const PING_LENGTH: usize = 8;
 pub const RST_STREAM_LENGTH: usize = 4;
-pub const WINDOW_UPDATE_LENGTH: usize = 4;
 pub const MAX_WINDOW_SIZE: i64 = (1 << 31) - 1;
 pub const DEFAULT_WINDOW_SIZE: i64 = 65535;
 pub const DEFAULT_MAX_FRAME_SIZE: usize = 16384;
@@ -53,24 +54,26 @@ pub struct FrameHeader {
 }
 
 impl FrameHeader {
-    pub fn parse(bytes: &[u8]) -> FrameHeader {
-        FrameHeader {
-            length: ((bytes[0] as usize) << 16) | ((bytes[1] as usize) << 8) | bytes[2] as usize,
-            kind: bytes[3],
-            flags: bytes[4],
-            stream: u32::from_be_bytes([bytes[5], bytes[6], bytes[7], bytes[8]]) & RESERVED_BIT_CLEARED,
-        }
+    #[never_panics]
+    pub fn parse(bytes: &[u8]) -> Option<FrameHeader> {
+        let &[length_high, length_middle, length_low, kind, flags, first, second, third, fourth, ..] = bytes else {
+            return None;
+        };
+        Some(FrameHeader {
+            length: ((length_high as usize) << 16) | ((length_middle as usize) << 8) | length_low as usize,
+            kind,
+            flags,
+            stream: u32::from_be_bytes([first, second, third, fourth]) & RESERVED_BIT_CLEARED,
+        })
     }
 
+    #[never_panics]
     pub fn has_flag(&self, flag: u8) -> bool {
         self.flags & flag != 0
     }
 }
 
-pub fn read_u32(bytes: &[u8]) -> u32 {
-    u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
-}
-
+#[never_panics]
 pub fn write(output: &mut Vec<u8>, kind: u8, flags: u8, stream: u32, payload: &[u8]) {
     let length = payload.len();
     output.push((length >> 16) as u8);
@@ -82,6 +85,7 @@ pub fn write(output: &mut Vec<u8>, kind: u8, flags: u8, stream: u32, payload: &[
     output.extend_from_slice(payload);
 }
 
+#[never_panics]
 pub fn write_settings(output: &mut Vec<u8>, settings: &[(u16, u32)]) {
     let mut payload = Vec::new();
     for (identifier, value) in settings {
@@ -91,14 +95,17 @@ pub fn write_settings(output: &mut Vec<u8>, settings: &[(u16, u32)]) {
     write(output, SETTINGS, 0, 0, &payload);
 }
 
+#[never_panics]
 pub fn write_window_update(output: &mut Vec<u8>, stream: u32, increment: u32) {
     write(output, WINDOW_UPDATE, 0, stream, &(increment & RESERVED_BIT_CLEARED).to_be_bytes());
 }
 
+#[never_panics]
 pub fn write_rst_stream(output: &mut Vec<u8>, stream: u32, error_code: u32) {
     write(output, RST_STREAM, 0, stream, &error_code.to_be_bytes());
 }
 
+#[never_panics]
 pub fn write_goaway(output: &mut Vec<u8>, last_stream: u32, error_code: u32, debug_data: &str) {
     let mut payload = Vec::new();
     payload.extend_from_slice(&(last_stream & RESERVED_BIT_CLEARED).to_be_bytes());
@@ -107,19 +114,20 @@ pub fn write_goaway(output: &mut Vec<u8>, last_stream: u32, error_code: u32, deb
     write(output, GOAWAY, 0, 0, &payload);
 }
 
+#[never_panics]
 pub fn write_header_block(output: &mut Vec<u8>, stream: u32, block: &[u8], end_stream: bool, max_frame: usize) {
     let max_frame = max_frame.max(1);
-    let mut at = 0;
+    let mut unwritten = block;
     let mut is_first = true;
     loop {
-        let fragment_length = (block.len() - at).min(max_frame);
-        let is_last = at + fragment_length == block.len();
+        let (fragment, rest) = unwritten.split_at(unwritten.len().min(max_frame));
+        let is_last = rest.is_empty();
         let mut flags = if is_last { END_HEADERS } else { 0 };
         if is_first && end_stream {
             flags |= END_STREAM;
         }
-        write(output, if is_first { HEADERS } else { CONTINUATION }, flags, stream, &block[at..at + fragment_length]);
-        at += fragment_length;
+        write(output, if is_first { HEADERS } else { CONTINUATION }, flags, stream, fragment);
+        unwritten = rest;
         is_first = false;
         if is_last {
             return;
@@ -127,7 +135,10 @@ pub fn write_header_block(output: &mut Vec<u8>, stream: u32, block: &[u8], end_s
     }
 }
 
-pub fn unpadded_range(header: &FrameHeader, payload: &[u8]) -> Option<(usize, usize)> {
+#[never_panics]
+pub fn unpadded_range(header: &FrameHeader, payload: &[u8]) -> Option<(usize, usize)>
+    ensures { (start end : ℕ) → result ≡ Some (start, end) → (start ≤ end) × (end ≤ length payload.now) }
+{
     if !header.has_flag(PADDED) {
         return Some((0, payload.len()));
     }

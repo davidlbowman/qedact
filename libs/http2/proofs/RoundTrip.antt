@@ -1,0 +1,59 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    List, Ok, [], cond, false, inl, inr, length, ltb, refl, true, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌,
+    ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.http2.specs use continuation, continued, encode_integer, integer, largest_integer
+from native.List use lengths
+from native.Nat use add-mod, mod-eq_of_lt, zero-add
+from std.List use append_assoc, ◌++◌
+from std.Path use ap, sym, ◌∙◌
+
+abbrev pub top : ℕ → ℕ
+top zero = 128
+top (suc left) = 128 * top left
+
+pub read-continued : (left extra i value scale n : ℕ) (rest : List ℕ)
+    → i + left ≡ 4 → n < top left → value + n * scale ≤ largest_integer
+    → continued i value scale (continuation (left + extra) n ++ rest)
+      ≡ Ok (value + n * scale, i + 1 + length (continuation (left + extra) n))
+unfolding ◌++◌
+read-continued zero zero i value scale n rest sum small fits = grind
+read-continued zero (suc extra) i value scale n rest sum small fits =
+  let bytes : continuation (zero + suc extra) n ≡ [ n ] = grind in
+  rw bytes grind
+read-continued (suc left) extra i value scale n rest sum small fits =
+  let fuel : suc left + extra ≡ suc (left + extra) = omega in
+  let cases : (n < 128) ⊎ (128 ≤ n) = omega in
+  elim cases [
+    | inl one ↦
+        let bytes : continuation (suc left + extra) n ≡ [ n ] = rw fuel grind_qf in
+        rw bytes grind
+    | inr more ↦
+        let tail : List ℕ = continuation (left + extra) (n / 128) in
+        let bytes : continuation (suc left + extra) n ≡ (n % 128 + 128) ∷ tail = rw fuel grind_qf in
+        let split : n ≡ n % 128 + 128 * (n / 128) = omega in
+        let weight : value + n % 128 * scale + n / 128 * (scale * 128) ≡ value + n * scale =
+          omega (ap (λ x. x * scale) split) in
+        let step : continued i value scale (((n % 128 + 128) ∷ tail) ++ rest)
+            ≡ continued (i + 1) (value + n % 128 * scale) (scale * 128) (tail ++ rest) = grind (weight) in
+        let next = read-continued left extra (i + 1) (value + n % 128 * scale) (scale * 128) (n / 128) rest
+            omega omega (omega (weight, fits)) in
+        rw bytes (step ∙ next ∙ grind (weight))
+  ]
+
+pub integer-round_trip : (largest pattern value : ℕ) (rest : List ℕ)
+    → pattern % (largest + 1) ≡ 0 → value ≤ largest_integer
+    → integer largest (encode_integer largest pattern value ++ rest)
+      ≡ Ok (value, length (encode_integer largest pattern value))
+unfolding ◌++◌
+integer-round_trip largest pattern value rest aligned fits =
+  let under : (n : ℕ) → n < largest + 1 → (pattern + n) % (largest + 1) ≡ n =
+    λ n less. add-mod pattern n (largest + 1)
+      ∙ rw (aligned, mod-eq_of_lt less, zero-add) (mod-eq_of_lt less) in
+  let cases : (value < largest) ⊎ (largest ≤ value) = omega in
+  elim cases [
+    | inl short ↦ grind (under value omega)
+    | inr long ↦
+        let read = read-continued 4 5 0 largest 1 (value - largest) rest refl omega omega in
+        grind (under largest omega, read)
+  ]

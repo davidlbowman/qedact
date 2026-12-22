@@ -1,0 +1,93 @@
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, leb, length, ltb, ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌||◌, ◌∷◌
+from Prim.Native.Nat use suc, zero
+pub from Rattle.core.specs.Text.Utf8 use IsScalar
+from Rattle.core.specs.Text.Utf8 use encode
+from Rattle.hex.specs use digit, nibble
+
+abbrev pub escape_byte : ℕ → List ℕ
+escape_byte byte =
+  cond (eqb byte 34) [ 92, 34 ]
+  (cond (eqb byte 92) [ 92, 92 ]
+  (cond (eqb byte 10) [ 92, 110 ]
+  (cond (eqb byte 13) [ 92, 114 ]
+  (cond (eqb byte 9) [ 92, 116 ]
+  (cond (ltb byte 32) [ 92, 117, 48, 48, digit (byte / 16), digit (byte % 16) ]
+    [ byte ])))))
+
+abbrev pub escape : List ℕ → List ℕ
+escape [] = []
+escape (byte ∷ rest) = escape_byte byte ++ escape rest
+
+abbrev pub written : ℕ → List ℕ
+written character = cond (ltb character 128) (escape_byte character) (encode character)
+
+abbrev pub quoted : List ℕ → List ℕ
+quoted text = 34 ∷ (escape text ++ [ 34 ])
+
+abbrev pub short_escape : ℕ → Option ℕ
+short_escape kind =
+  cond (eqb kind 34 || eqb kind 92 || eqb kind 47) (Some kind)
+  (cond (eqb kind 98) (Some 8)
+  (cond (eqb kind 102) (Some 12)
+  (cond (eqb kind 110) (Some 10)
+  (cond (eqb kind 114) (Some 13)
+  (cond (eqb kind 116) (Some 9)
+    None)))))
+
+abbrev pub join : Option ℕ → Option ℕ → Option ℕ → Option ℕ → List ℕ → Option (ℕ × List ℕ)
+join (Some first) (Some second) (Some third) (Some fourth) rest =
+  Some (first * 4096 + second * 256 + third * 16 + fourth, rest)
+join (Some first) (Some second) (Some third) None rest = None
+join (Some first) (Some second) None fourth rest = None
+join (Some first) None third fourth rest = None
+join None second third fourth rest = None
+
+abbrev pub code_unit : List ℕ → Option (ℕ × List ℕ)
+code_unit [] = None
+code_unit (first ∷ []) = None
+code_unit (first ∷ second ∷ []) = None
+code_unit (first ∷ second ∷ third ∷ []) = None
+code_unit (first ∷ second ∷ third ∷ fourth ∷ rest) =
+  join (nibble first) (nibble second) (nibble third) (nibble fourth) rest
+
+abbrev pub pair : ℕ → Option (ℕ × List ℕ) → Option (ℕ × List ℕ)
+pair first None = None
+pair first (Some second) =
+  cond (ltb second.0 56320 || leb 57344 second.0) None
+    (Some (65536 + (first - 55296) * 1024 + (second.0 - 56320), second.1))
+
+abbrev pub low_surrogate : ℕ → List ℕ → Option (ℕ × List ℕ)
+low_surrogate first [] = None
+low_surrogate first (backslash ∷ []) = None
+low_surrogate first (backslash ∷ kind ∷ rest) =
+  cond (eqb backslash 92 && eqb kind 117) (pair first (code_unit rest)) None
+
+abbrev pub character : Option (ℕ × List ℕ) → Option (ℕ × List ℕ)
+character None = None
+character (Some first) =
+  cond (ltb first.0 55296 || leb 57344 first.0) (Some first)
+    (cond (leb 56320 first.0) None (low_surrogate first.0 first.1))
+
+abbrev pub unicode : List ℕ → Option (ℕ × List ℕ)
+unicode bytes = character (code_unit bytes)
+
+abbrev pub followed_by : List ℕ → Option ℕ → Option (ℕ × List ℕ)
+followed_by rest None = None
+followed_by rest (Some character) = Some (character, rest)
+
+abbrev pub escaped : List ℕ → Option (ℕ × List ℕ)
+escaped [] = None
+escaped (kind ∷ rest) = cond (eqb kind 117) (unicode rest) (followed_by rest (short_escape kind))
+
+abbrev pub unescape_from : ℕ → List ℕ → List ℕ → Option (List ℕ × List ℕ)
+unescape_from zero text bytes = None
+unescape_from (suc fuel) text [] = None
+unescape_from (suc fuel) text (byte ∷ rest) =
+  cond (eqb byte 34) (Some (text, rest))
+  (cond (eqb byte 92)
+    (elim (escaped rest) [ None ↦ None | Some found ↦ unescape_from fuel (text ++ encode found.0) found.1 ])
+  (cond (ltb byte 32) None (unescape_from fuel (text ++ [ byte ]) rest)))
+
+abbrev pub unescape : List ℕ → Option (List ℕ × List ℕ)
+unescape bytes = unescape_from (length bytes) [] bytes

@@ -1,0 +1,162 @@
+#![targets("x86_64-linux")]
+#![total]
+
+const PADDING: u8 = b'=';
+
+pub fn encode(bytes: &[u8]) -> String
+    ensures { result ≡ specs.encode bytes.now }
+{
+    let mut text = String::with_capacity(bytes.len() / 3 * 4 + 4);
+    let mut rest = bytes;
+    while let [first, second, third, tail @ ..] = rest {
+        text.push(symbol(*first / 4) as char);
+        text.push(symbol(*first % 4 * 16 + *second / 16) as char);
+        text.push(symbol(*second % 16 * 4 + *third / 64) as char);
+        text.push(symbol(*third % 64) as char);
+        rest = tail;
+    }
+    if let [first, second] = rest {
+        text.push(symbol(*first / 4) as char);
+        text.push(symbol(*first % 4 * 16 + *second / 16) as char);
+        text.push(symbol(*second % 16 * 4) as char);
+        text.push(PADDING as char);
+    } else if let [first] = rest {
+        text.push(symbol(*first / 4) as char);
+        text.push(symbol(*first % 4 * 16) as char);
+        text.push(PADDING as char);
+        text.push(PADDING as char);
+    }
+    text
+}
+
+fn symbol(sextet: u8) -> u8
+    requires { sextet < 64 }
+    ensures { result ≡ specs.symbol sextet }
+    ensures ascii { result < 128 }
+{
+    if sextet < 26 {
+        b'A' + sextet
+    } else if sextet < 52 {
+        b'a' - 26 + sextet
+    } else if sextet < 62 {
+        sextet - 52 + b'0'
+    } else if sextet == 62 {
+        b'+'
+    } else {
+        b'/'
+    }
+}
+
+pub fn decode(text: &str) -> Option<Vec<u8>>
+    ensures { result ≡ specs.decode text.now }
+{
+    let mut bytes = Vec::with_capacity(text.len() / 4 * 3 + 2);
+    let mut rest = text.as_bytes();
+    while let [first, second, third, fourth, tail @ ..] = rest {
+        if *fourth == PADDING {
+            if tail.len() != 0 {
+                return None;
+            }
+            let decoded = if *third == PADDING { push_one(&mut bytes, *first, *second) } else { push_two(&mut bytes, *first, *second, *third) };
+            return if decoded { Some(bytes) } else { None };
+        }
+        if !push_three(&mut bytes, *first, *second, *third, *fourth) {
+            return None;
+        }
+        rest = tail;
+    }
+    let decoded = if let [first, second, third] = rest {
+        push_two(&mut bytes, *first, *second, *third)
+    } else if let [first, second] = rest {
+        push_one(&mut bytes, *first, *second)
+    } else {
+        rest.len() == 0
+    };
+    if decoded { Some(bytes) } else { None }
+}
+
+fn push_one(bytes: &mut Vec<u8>, first: u8, second: u8) -> bool
+    ensures { specs.Pushes bytes.old bytes.new result (specs.one first second) }
+{
+    if let Some(high) = sextet(first) && let Some(low) = sextet(second) {
+        bytes.push(high * 4 + low / 16);
+        return true;
+    }
+    false
+}
+
+fn push_two(bytes: &mut Vec<u8>, first: u8, second: u8, third: u8) -> bool
+    ensures { specs.Pushes bytes.old bytes.new result (specs.two first second third) }
+{
+    if let Some(high) = sextet(first) && let Some(middle) = sextet(second) && let Some(low) = sextet(third) {
+        bytes.push(high * 4 + middle / 16);
+        bytes.push(middle % 16 * 16 + low / 4);
+        return true;
+    }
+    false
+}
+
+fn push_three(bytes: &mut Vec<u8>, first: u8, second: u8, third: u8, fourth: u8) -> bool
+    ensures { specs.Pushes bytes.old bytes.new result (specs.three first second third fourth) }
+{
+    if let Some(highest) = sextet(first) && let Some(high) = sextet(second) && let Some(low) = sextet(third) && let Some(lowest) = sextet(fourth) {
+        bytes.push(highest * 4 + high / 16);
+        bytes.push(high % 16 * 16 + low / 4);
+        bytes.push(low % 4 * 64 + lowest);
+        return true;
+    }
+    false
+}
+
+fn sextet(symbol: u8) -> Option<u8>
+    ensures { result ≡ specs.sextet symbol }
+    ensures small { (value : ℕ) → result ≡ Some value → value < 64 }
+{
+    if b'A' <= symbol && symbol <= b'Z' {
+        Some(symbol - b'A')
+    } else if b'a' <= symbol && symbol <= b'z' {
+        Some(symbol - b'a' + 26)
+    } else if b'0' <= symbol && symbol <= b'9' {
+        Some(symbol - b'0' + 52)
+    } else if symbol == b'+' || symbol == b'-' {
+        Some(62)
+    } else if symbol == b'/' || symbol == b'_' {
+        Some(63)
+    } else {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{decode, encode};
+
+    #[test]
+    #[partial]
+    fn matches_rfc_4648_test_vectors() {
+        let vectors = [("", ""), ("f", "Zg=="), ("fo", "Zm8="), ("foo", "Zm9v"), ("foob", "Zm9vYg=="), ("fooba", "Zm9vYmE="), ("foobar", "Zm9vYmFy")];
+        for (plain, encoded) in vectors {
+            assert_eq!(encode(plain.as_bytes()), encoded);
+            assert_eq!(decode(encoded), Some(plain.as_bytes().to_vec()));
+        }
+    }
+
+    #[test]
+    #[partial]
+    fn reads_the_url_safe_alphabet_and_missing_padding() {
+        assert_eq!(decode("-_8"), Some(vec![0xfb, 0xff]));
+        assert_eq!(decode("Zg"), Some(b"f".to_vec()));
+    }
+
+    #[test]
+    #[partial]
+    fn refuses_bad_padding_lengths_and_symbols() {
+        assert_eq!(decode("Zg="), None);
+        assert_eq!(decode("Z===="), None);
+        assert_eq!(decode("Zm9vY"), None);
+        assert_eq!(decode("Zm9v!A=="), None);
+        assert_eq!(decode("===="), None);
+        assert_eq!(decode("Zm9=v"), None);
+        assert_eq!(decode("Zg==Zg=="), None);
+    }
+}

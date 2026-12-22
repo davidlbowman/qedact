@@ -1,0 +1,170 @@
+#![dialect(Rattle)]
+
+#[total]
+pub fn write_string(output: &mut String, text: &str)
+    ensures { output.new ≡ output.old ++ specs.quoted text.now }
+{
+    output.push('"');
+    for character in text.chars() {
+        write_character(output, character);
+    }
+    output.push('"');
+}
+
+#[total]
+#[inline(always)]
+fn write_character(output: &mut String, character: char)
+    ensures { output.new ≡ output.old ++ specs.written character }
+{
+    if (character as u32) >= 32 && character != '"' && character != '\\' {
+        output.push(character);
+    } else if character == '"' {
+        output.push_str("\\\"");
+    } else if character == '\\' {
+        output.push_str("\\\\");
+    } else if character == '\n' {
+        output.push_str("\\n");
+    } else if character == '\r' {
+        output.push_str("\\r");
+    } else if character == '\t' {
+        output.push_str("\\t");
+    } else {
+        output.push_str("\\u00");
+        output.push_str(&hex::encode(&[character as u32 as u8]));
+    }
+}
+
+#[total]
+pub fn unescape(bytes: &[u8]) -> Result<(Vec<u8>, &[u8]), (&[u8], &'static str)>
+    ensures reads { (found : _) → result ≡ Ok found → specs.unescape bytes.now ≡ Some (found.0, found.1.now) }
+    ensures refuses { (failure : _) → result ≡ Err failure → specs.unescape bytes.now ≡ None }
+{
+    let mut text = Vec::new();
+    let mut rest = bytes;
+    while let [byte, after @ ..] = rest {
+        let byte = *byte;
+        if byte == b'"' {
+            return Ok((text, after));
+        }
+        if byte == b'\\' {
+            match escaped(after) {
+                Ok((character, after_escape)) => {
+                    let mut encoded = [0u8; 4];
+                    text.extend_from_slice(character.encode_utf8(&mut encoded).as_bytes());
+                    rest = after_escape;
+                }
+                Err(failure) => return Err(failure),
+            }
+        } else if byte < 32 {
+            return Err((after, "control character in string"));
+        } else {
+            text.push(byte);
+            rest = after;
+        }
+    }
+    Err((rest, "unterminated string"))
+}
+
+#[total]
+fn escaped(bytes: &[u8]) -> Result<(char, &[u8]), (&[u8], &'static str)>
+    ensures reads { (found : _) → result ≡ Ok found → specs.escaped bytes.now ≡ Some (found.0, found.1.now) }
+    ensures shorter { (found : _) → result ≡ Ok found → length found.1.now < length bytes.now }
+    ensures refuses { (failure : _) → result ≡ Err failure → specs.escaped bytes.now ≡ None }
+{
+    let [kind, after @ ..] = bytes else {
+        return Err((bytes, "unterminated string"));
+    };
+    let kind = *kind;
+    if kind == b'u' {
+        return unicode(after);
+    }
+    match short_escape(kind) {
+        Some(character) => Ok((character, after)),
+        None => Err((after, "bad escape")),
+    }
+}
+
+#[total]
+fn short_escape(kind: u8) -> Option<char>
+    ensures { result ≡ specs.short_escape kind }
+{
+    if kind == b'"' || kind == b'\\' || kind == b'/' {
+        Some(kind as char)
+    } else if kind == b'b' {
+        Some('\u{8}')
+    } else if kind == b'f' {
+        Some('\u{c}')
+    } else if kind == b'n' {
+        Some('\n')
+    } else if kind == b'r' {
+        Some('\r')
+    } else if kind == b't' {
+        Some('\t')
+    } else {
+        None
+    }
+}
+
+#[total]
+fn code_unit(bytes: &[u8]) -> Result<(u32, &[u8]), (&[u8], &'static str)>
+    ensures reads { (found : _) → result ≡ Ok found → specs.code_unit bytes.now ≡ Some (found.0, found.1.now) }
+    ensures small { (found : _) → result ≡ Ok found → (found.0 < 65536) × (length found.1.now < length bytes.now) }
+    ensures refuses { (failure : _) → result ≡ Err failure → specs.code_unit bytes.now ≡ None }
+{
+    let [first, second, third, fourth, after @ ..] = bytes else {
+        return Err((bytes, "short \\u escape"));
+    };
+    let Some(first) = hex::nibble(*first) else {
+        return Err((bytes, "bad \\u escape"));
+    };
+    let Some(second) = hex::nibble(*second) else {
+        return Err((bytes, "bad \\u escape"));
+    };
+    let Some(third) = hex::nibble(*third) else {
+        return Err((bytes, "bad \\u escape"));
+    };
+    let Some(fourth) = hex::nibble(*fourth) else {
+        return Err((bytes, "bad \\u escape"));
+    };
+    Ok((first as u32 * 4096 + second as u32 * 256 + third as u32 * 16 + fourth as u32, after))
+}
+
+#[total]
+fn unicode(bytes: &[u8]) -> Result<(char, &[u8]), (&[u8], &'static str)>
+    ensures reads { (found : _) → result ≡ Ok found → specs.unicode bytes.now ≡ Some (found.0, found.1.now) }
+    ensures shorter { (found : _) → result ≡ Ok found → length found.1.now < length bytes.now }
+    ensures refuses { (failure : _) → result ≡ Err failure → specs.unicode bytes.now ≡ None }
+{
+    let (first, after) = match code_unit(bytes) {
+        Ok(found) => found,
+        Err(failure) => return Err(failure),
+    };
+    if first < 0xd800 || first >= 0xe000 {
+        return Ok((character_of(first), after));
+    }
+    if first >= 0xdc00 {
+        return Err((after, "lone surrogate"));
+    }
+    let [backslash, u, second_digits @ ..] = after else {
+        return Err((after, "lone surrogate"));
+    };
+    if *backslash != b'\\' || *u != b'u' {
+        return Err((after, "lone surrogate"));
+    }
+    let (second, after_pair) = match code_unit(second_digits) {
+        Ok(found) => found,
+        Err(failure) => return Err(failure),
+    };
+    if second < 0xdc00 || second >= 0xe000 {
+        return Err((after_pair, "lone surrogate"));
+    }
+    Ok((character_of(0x10000 + (first - 0xd800) * 0x400 + (second - 0xdc00)), after_pair))
+}
+
+#[total]
+fn character_of(code_point: u32) -> char
+    requires { specs.IsScalar code_point }
+    ensures { result ≡ code_point }
+{
+    char::from_u32(code_point).unwrap_or('\u{fffd}')
+}

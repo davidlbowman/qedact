@@ -116,6 +116,13 @@ fn parses_timeouts() {
 }
 
 #[test]
+fn survives_a_timeout_whose_unit_is_not_ascii() {
+    assert_eq!(parse_timeout("5é"), None);
+    let answered = call(request("/x.Echo/Echo", frame(b"abc"), &[("grpc-timeout", "5é")]));
+    assert_eq!(answered.trailer("grpc-status"), Some("0"));
+}
+
+#[test]
 fn percent_encodes_messages() {
     assert_eq!(percent_encode("plain text"), "plain text");
     assert_eq!(percent_encode("50% é\n"), "50%25 %C3%A9%0A");

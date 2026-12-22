@@ -1,0 +1,18 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.hex.crate.given use decode-given, encode-given
+use Rattle.hex.specs as specs
+from Rattle.hex.specs use prepend
+from RattleGenerated.Prelude use length, ◌*◌, ◌++◌, ◌+◌, ◌≡◌
+
+abbrev pub encode {𝓁} : encode-given {𝓁, _}
+encode = record { loop-byte = λ now. now.text ++ specs.encode now.byte-iterator ≡ specs.encode now.bytes.now; }
+
+abbrev pub decode {𝓁} : decode-given {𝓁, _}
+decode = record {
+  loop-rest = λ now.
+    (prepend now.bytes (specs.decode now.rest.now) ≡ specs.decode now.text.now)
+    × (length now.bytes * 2 + length now.rest.now ≡ length now.text.now);
+  loop-rest-measure = λ now. length now.rest;
+}

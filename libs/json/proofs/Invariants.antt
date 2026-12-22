@@ -1,0 +1,29 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.json.crate.given use
+    impl-Parser-a-skip_digits-given, impl-Parser-a-skip_whitespace-given,
+    strings-unescape-given, strings-write_string-given
+from RattleGenerated.Prelude use length, ℕ, ◌++◌, ◌∷◌, ◌≡◌, ◌≤◌
+use Rattle.json.specs as specs
+
+abbrev pub impl-Parser-a-skip_whitespace {𝓁} : impl-Parser-a-skip_whitespace-given {𝓁, _}
+impl-Parser-a-skip_whitespace = record { loop-self = λ now. now.self.old.at ≤ length now.self.old.bytes.now; }
+
+abbrev pub impl-Parser-a-skip_digits {𝓁} : impl-Parser-a-skip_digits-given {𝓁, _}
+impl-Parser-a-skip_digits = record {
+  loop-self = λ now. (now.start ≤ now.self.old.at) × (now.self.old.at ≤ length now.self.old.bytes.now);
+}
+
+abbrev pub strings-write_string {𝓁} : strings-write_string-given {𝓁, _}
+strings-write_string = record {
+  loop-character = λ now. now.output.old ++ specs.escape now.character-iterator
+    ≡ now.args.output.old ++ 34 ∷ specs.escape now.text.now;
+}
+
+abbrev pub strings-unescape {𝓁} : strings-unescape-given {𝓁, _}
+strings-unescape = record {
+  loop-rest = λ now. (fuel : ℕ) × (length now.rest.now ≤ fuel)
+    × (specs.unescape now.bytes.now ≡ specs.unescape_from fuel now.text now.rest.now);
+  loop-rest-measure = λ now. length now.rest;
+}

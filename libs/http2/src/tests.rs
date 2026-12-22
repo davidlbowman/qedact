@@ -126,7 +126,7 @@ fn reads_and_writes_frames() {
     let mut output = Vec::new();
     frame::write(&mut output, frame::DATA, frame::END_STREAM, 0x8000_0003, b"hi");
     assert_eq!(output, vec![0, 0, 2, 0, 1, 0, 0, 0, 3, b'h', b'i']);
-    let header = FrameHeader::parse(&[0x01, 0x00, 0x00, 1, 0x25, 0x80, 0, 0, 7]);
+    let header = FrameHeader::parse(&[0x01, 0x00, 0x00, 1, 0x25, 0x80, 0, 0, 7]).unwrap();
     assert_eq!(header, FrameHeader { length: 65536, kind: frame::HEADERS, flags: 0x25, stream: 7 });
     assert!(header.has_flag(frame::END_STREAM) && header.has_flag(frame::END_HEADERS) && header.has_flag(frame::PRIORITY_FLAG));
     let padded = FrameHeader { length: 5, kind: frame::DATA, flags: frame::PADDED, stream: 1 };
@@ -134,9 +134,9 @@ fn reads_and_writes_frames() {
     assert_eq!(frame::unpadded_range(&padded, &[5, b'a', b'b', 0, 0]), None);
     let mut output = Vec::new();
     frame::write_header_block(&mut output, 1, &[7u8; 20000], true, 16384);
-    let first = FrameHeader::parse(&output);
+    let first = FrameHeader::parse(&output).unwrap();
     assert_eq!((first.length, first.kind, first.flags), (16384, frame::HEADERS, frame::END_STREAM));
-    let second = FrameHeader::parse(&output[9 + 16384..]);
+    let second = FrameHeader::parse(&output[9 + 16384..]).unwrap();
     assert_eq!((second.length, second.kind, second.flags), (20000 - 16384, frame::CONTINUATION, frame::END_HEADERS));
 }
 
@@ -177,7 +177,7 @@ impl TestClient {
     fn next(&mut self) -> Option<(FrameHeader, Vec<u8>)> {
         loop {
             if self.received.len() >= frame::HEADER_LENGTH {
-                let header = FrameHeader::parse(&self.received);
+                let header = FrameHeader::parse(&self.received).unwrap();
                 if self.received.len() >= frame::HEADER_LENGTH + header.length {
                     let payload = self.received[frame::HEADER_LENGTH..frame::HEADER_LENGTH + header.length].to_vec();
                     self.received.drain(..frame::HEADER_LENGTH + header.length);
@@ -347,7 +347,7 @@ fn refuses_a_bad_preface() {
         let mut kinds = Vec::new();
         let mut at = 0;
         while at + 9 <= all.len() {
-            let header = FrameHeader::parse(&all[at..]);
+            let header = FrameHeader::parse(&all[at..]).unwrap();
             kinds.push(header.kind);
             at += frame::HEADER_LENGTH + header.length;
         }

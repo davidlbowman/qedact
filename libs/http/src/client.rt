@@ -1,4 +1,6 @@
-use std::io::{self, BufReader};
+#![dialect(Rust)]
+
+use std::io::{self, BufRead, BufReader};
 use std::net::TcpStream;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -23,6 +25,7 @@ pub struct Url {
 }
 
 impl Url {
+    #[never_panics]
     pub fn parse(text: &str) -> Result<Url, String> {
         let (rest, https) = if let Some(rest) = text.strip_prefix("http://") {
             (rest, false)
@@ -51,10 +54,12 @@ impl Url {
         Ok(Url { host, port, path: path.to_string(), https })
     }
 
+    #[never_panics]
     pub fn with_path(&self, path: &str) -> Url {
         Url { path: path.to_string(), ..self.clone() }
     }
 
+    #[never_panics]
     fn is_default_port(&self) -> bool {
         self.port == if self.https { HTTPS_PORT } else { HTTP_PORT }
     }
@@ -159,6 +164,7 @@ impl Client {
         Ok(Connection { reader: BufReader::new(stream) })
     }
 
+    #[never_panics]
     fn host_header(&self) -> String {
         let host = if self.url.host.contains(':') { format!("[{}]", self.url.host) } else { self.url.host.clone() };
         if self.tls.is_some() && self.url.is_default_port() {
@@ -235,11 +241,13 @@ struct ResponseHead {
     is_http_1_1: bool,
 }
 
+#[never_panics]
 fn has_no_body(method: &str, status: u16) -> bool {
     method == "HEAD" || status == 204 || status == 304
 }
 
-fn read_final_head(reader: &mut BufReader<Stream>) -> io::Result<ResponseHead> {
+#[never_panics]
+fn read_final_head<R: BufRead>(reader: &mut R) -> io::Result<ResponseHead> {
     loop {
         let mut remaining_head = DEFAULT_MAX_HEAD;
         let Some(status_line) = read_line(reader, &mut remaining_head)? else {

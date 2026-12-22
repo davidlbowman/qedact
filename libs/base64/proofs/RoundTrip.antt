@@ -1,0 +1,53 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, Err, List, None, Ok, Option, Result, Some, [], bit_and, bit_or, bit_xor, cond, drop, eqb, false,
+    inl, inr, leb, length, ltb, max, min, not, pos, refl, take, true, ℕ, ℤ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌*ℤ◌, ◌++◌,
+    ◌+◌, ◌+ℤ◌, ◌-◌, ◌-ℤ◌, ◌/◌, ◌<◌, ◌<ℤ◌, ◌>◌, ◌^◌, ◌||◌, ◌↔◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌≤ℤ◌, ◌≥◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use
+    at_back, at_bound, at_front, at_set, at_set_other, at_set_same, at_take, drop_next, has_some,
+    swap_permutes, take_next
+from native.List use
+    elements, get_elem?, get_elem?-eq-get_or, get_elem?-eq-none, get_or, lengths, replicate, set
+from std.List use Perm, append-nil, append_assoc, map, reverse
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.base64.specs use decode, encode, sextet, symbol, then, three
+
+pub sextet-symbol : (value : ℕ) → value < 64 → sextet (symbol value) ≡ Some value
+sextet-symbol value small =
+  let cases : (value < 26) ⊎ (26 ≤ value) = omega in
+  elim cases [
+    | inl upper ↦ grind_qf
+    | inr rest ↦
+        let cases : (value < 52) ⊎ (52 ≤ value) = omega in
+        elim cases [
+          | inl lower ↦ grind_qf
+          | inr rest ↦
+              let cases : (value < 62) ⊎ ((value ≡ 62) ⊎ (value ≡ 63)) = omega in
+              elim cases [
+                | inl numeral ↦ grind_qf
+                | inr last ↦ elim last [ inl plus ↦ rw plus refl | inr slash ↦ rw slash refl ]
+              ]
+        ]
+  ]
+
+pub symbol-is-not-padding : (value : ℕ) → value < 64 → eqb (symbol value) 61 ≡ false
+symbol-is-not-padding value small = grind
+
+abbrev pub AreBytes : List ℕ → Type 0
+AreBytes [] = ⊤
+AreBytes (byte ∷ rest) = (byte < 256) × AreBytes rest
+
+pub decode-encode : (bytes : List ℕ) → AreBytes bytes → decode (encode bytes) ≡ Some bytes
+decode-encode [] _ = refl
+decode-encode (first ∷ []) (small, _) =
+  rw (sextet-symbol (first / 4) omega, sextet-symbol (first % 4 * 16) omega)
+    (ap (λ value. Some [ value ]) omega)
+decode-encode (first ∷ second ∷ []) (small, (also_small, _)) =
+  rw (symbol-is-not-padding (second % 16 * 4) omega, sextet-symbol (first / 4) omega,
+      sextet-symbol (first % 4 * 16 + second / 16) omega, sextet-symbol (second % 16 * 4) omega)
+    (grind)
+decode-encode (first ∷ second ∷ third ∷ rest) (small, (also_small, (third_small, others))) =
+  rw (symbol-is-not-padding (third % 64) omega, sextet-symbol (first / 4) omega,
+      sextet-symbol (first % 4 * 16 + second / 16) omega, sextet-symbol (second % 16 * 4 + third / 64) omega,
+      sextet-symbol (third % 64) omega, decode-encode rest others)
+    (grind)

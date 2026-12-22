@@ -1,0 +1,18 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.base64.crate.given use decode-given, encode-given
+use Rattle.base64.specs as specs
+from RattleGenerated.Prelude use Some, length, ◌++◌, ◌≡◌
+
+abbrev pub encode {𝓁} : encode-given {𝓁, _}
+encode = record {
+  loop-rest = λ now. now.text ++ specs.encode now.rest.now ≡ specs.encode now.bytes.now;
+  loop-rest-measure = λ now. length now.rest;
+}
+
+abbrev pub decode {𝓁} : decode-given {𝓁, _}
+decode = record {
+  loop-rest = λ now. specs.then (Some now.bytes) (specs.decode now.rest.now) ≡ specs.decode now.text.now;
+  loop-rest-measure = λ now. length now.rest;
+}

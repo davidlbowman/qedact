@@ -1,3 +1,7 @@
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+#![never_panics]
+
 use codec::{deflate, inflate};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,7 +31,10 @@ pub fn decompress(stream: &[u8], limit: usize) -> Result<Vec<u8>, Error> {
     let mut rest = stream;
     loop {
         let consumed = decompress_member(rest, limit, &mut data)?;
-        rest = &rest[consumed..];
+        let Some(after_member) = rest.get(consumed..) else {
+            return Err(Error::Invalid);
+        };
+        rest = after_member;
         if rest.is_empty() {
             return Ok(data);
         }
@@ -40,25 +47,29 @@ fn has_gzip_magic(bytes: &[u8]) -> bool {
 
 fn decompress_member(stream: &[u8], limit: usize, data: &mut Vec<u8>) -> Result<usize, Error> {
     let deflate_start = parse_header(stream)?;
-    let compressed = &stream[deflate_start..];
-    let remaining_limit = limit - data.len().min(limit);
+    let Some(compressed) = stream.get(deflate_start..) else {
+        return Err(Error::Invalid);
+    };
+    let remaining_limit = limit.saturating_sub(data.len());
     let mut output_size = claimed_length(compressed).max(MINIMUM_OUTPUT_GUESS).min(remaining_limit);
     loop {
         let mut output = vec![0u8; output_size];
         match inflate(compressed, &mut output) {
             Ok((written, consumed)) => {
-                let trailer = &compressed[consumed..];
-                if trailer.len() < TRAILER_LENGTH {
+                let trailer = compressed.get(consumed..).unwrap_or(&[]);
+                let &[crc_0, crc_1, crc_2, crc_3, length_0, length_1, length_2, length_3, ..] = trailer else {
                     return Err(Error::Invalid);
-                }
-                let crc = read_u32_le(&trailer[0..4]);
-                let length = read_u32_le(&trailer[4..8]);
-                let produced = &output[..written];
+                };
+                let crc = u32::from_le_bytes([crc_0, crc_1, crc_2, crc_3]);
+                let length = u32::from_le_bytes([length_0, length_1, length_2, length_3]);
+                let Some(produced) = output.get(..written) else {
+                    return Err(Error::Invalid);
+                };
                 if crc != crc32(produced) || length != length_mod_2_32(written) {
                     return Err(Error::Invalid);
                 }
                 data.extend_from_slice(produced);
-                return Ok(deflate_start + consumed + TRAILER_LENGTH);
+                return Ok(deflate_start.saturating_add(consumed).saturating_add(TRAILER_LENGTH));
             }
             Err(codec::Error::TooSmall) => {
                 if output_size >= remaining_limit {
@@ -72,18 +83,17 @@ fn decompress_member(stream: &[u8], limit: usize, data: &mut Vec<u8>) -> Result<
 }
 
 fn claimed_length(compressed: &[u8]) -> usize {
-    match compressed.len().checked_sub(4) {
-        Some(start) => read_u32_le(&compressed[start..]) as usize,
-        None => 0,
+    match compressed {
+        &[.., first, second, third, fourth] => u32::from_le_bytes([first, second, third, fourth]) as usize,
+        _ => 0,
     }
 }
 
-fn read_u32_le(bytes: &[u8]) -> u32 {
-    u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])
-}
-
-fn read_u16_le(bytes: &[u8]) -> u16 {
-    u16::from_le_bytes([bytes[0], bytes[1]])
+fn split_u16_le(bytes: &[u8]) -> Option<(u16, &[u8])> {
+    match bytes {
+        &[low, high, ref rest @ ..] => Some((u16::from_le_bytes([low, high]), rest)),
+        _ => None,
+    }
 }
 
 fn length_mod_2_32(length: usize) -> u32 {
@@ -91,44 +101,53 @@ fn length_mod_2_32(length: usize) -> u32 {
 }
 
 fn parse_header(stream: &[u8]) -> Result<usize, Error> {
-    if stream.len() < HEADER_LENGTH || !has_gzip_magic(stream) || stream[2] != METHOD_DEFLATE {
+    let &[_, _, METHOD_DEFLATE, flags, _, _, _, _, _, _, ref after_fixed_header @ ..] = stream else {
+        return Err(Error::Invalid);
+    };
+    if !has_gzip_magic(stream) || flags & RESERVED_FLAGS != 0 {
         return Err(Error::Invalid);
     }
-    let flags = stream[3];
-    if flags & RESERVED_FLAGS != 0 {
-        return Err(Error::Invalid);
-    }
-    let mut at = HEADER_LENGTH;
+    let mut rest = after_fixed_header;
     if flags & FLAG_EXTRA != 0 {
-        if stream.len() - at < 2 {
+        let Some((extra_length, after_length)) = split_u16_le(rest) else {
             return Err(Error::Invalid);
-        }
-        let extra_length = read_u16_le(&stream[at..]) as usize;
-        at += 2;
-        if stream.len() - at < extra_length {
+        };
+        let Some(after_extra) = after_length.get(extra_length as usize..) else {
             return Err(Error::Invalid);
-        }
-        at += extra_length;
+        };
+        rest = after_extra;
     }
     for flag in [FLAG_NAME, FLAG_COMMENT] {
         if flags & flag != 0 {
-            let Some(terminator) = stream[at..].iter().position(|&byte| byte == 0) else {
+            let Some(after_text) = after_terminator(rest) else {
                 return Err(Error::Invalid);
             };
-            at += terminator + 1;
+            rest = after_text;
         }
     }
-    if flags & FLAG_HEADER_CRC != 0 {
-        if stream.len() - at < 2 {
-            return Err(Error::Invalid);
-        }
-        let expected = (crc32(&stream[..at]) & 0xffff) as u16;
-        if read_u16_le(&stream[at..]) != expected {
-            return Err(Error::Invalid);
-        }
-        at += 2;
+    let header_length = stream.len().saturating_sub(rest.len());
+    if flags & FLAG_HEADER_CRC == 0 {
+        return Ok(header_length);
     }
-    Ok(at)
+    let Some((expected, _)) = split_u16_le(rest) else {
+        return Err(Error::Invalid);
+    };
+    let header = stream.get(..header_length).unwrap_or(stream);
+    if expected != (crc32(header) & 0xffff) as u16 {
+        return Err(Error::Invalid);
+    }
+    Ok(header_length.saturating_add(2))
+}
+
+fn after_terminator(bytes: &[u8]) -> Option<&[u8]> {
+    let mut rest = bytes;
+    while let [byte, tail @ ..] = rest {
+        rest = tail;
+        if *byte == 0 {
+            return Some(rest);
+        }
+    }
+    None
 }
 
 pub fn compress(data: &[u8], level: u8) -> Vec<u8> {
@@ -184,12 +203,16 @@ mod tests {
     ];
 
     #[test]
-    fn reads_what_the_gzip_command_writes() {
+    fn reads_what_the_gzip_command_writes()
+        panics_only_if { ⊤ }
+    {
         assert_eq!(decompress(&HELLO_FROM_GZIP_CLI, 1000).unwrap(), b"hello, gzip\n".to_vec());
     }
 
     #[test]
-    fn checks_the_crc() {
+    fn checks_the_crc()
+        panics_only_if { ⊤ }
+    {
         assert_eq!(crc32(b"123456789"), 0xcbf43926);
         let mut corrupted = HELLO_FROM_GZIP_CLI;
         corrupted[24] ^= 1;
@@ -197,7 +220,9 @@ mod tests {
     }
 
     #[test]
-    fn stops_at_the_limit() {
+    fn stops_at_the_limit()
+        panics_only_if { ⊤ }
+    {
         let data = vec![b'a'; 100_000];
         let packed = compress(&data, 6);
         assert!(packed.len() < 1000);
@@ -206,7 +231,9 @@ mod tests {
     }
 
     #[test]
-    fn round_trips_at_every_level_and_across_members() {
+    fn round_trips_at_every_level_and_across_members()
+        panics_only_if { ⊤ }
+    {
         let mut data = Vec::new();
         for i in 0..50_000u32 {
             data.push((i * 7919 % 251) as u8);
@@ -220,7 +247,9 @@ mod tests {
     }
 
     #[test]
-    fn refuses_junk() {
+    fn refuses_junk()
+        panics_only_if { ⊤ }
+    {
         assert_eq!(decompress(b"", 10), Err(Error::Invalid));
         assert_eq!(decompress(b"\x1f\x8b\x08\x00garbage!!", 10), Err(Error::Invalid));
         assert_eq!(decompress(&HELLO_FROM_GZIP_CLI[..20], 1000), Err(Error::Invalid));
