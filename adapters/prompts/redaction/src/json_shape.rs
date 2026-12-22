@@ -88,6 +88,61 @@ pub fn decode_literal(interior: &str) -> String {
     }
 }
 
+#[derive(Clone, Debug, PartialEq)]
+struct Escape {
+    decoded: (usize, usize),
+    raw: (usize, usize),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct DecodedLiteral {
+    pub text: String,
+    escapes: Vec<Escape>,
+}
+
+fn escape_length(raw: &str) -> usize {
+    let is_unicode = raw.as_bytes().get(1) == Some(&b'u');
+    let is_pair = is_unicode && raw.get(6..8) == Some("\\u") && raw.get(2..3).is_some_and(|digit| digit.eq_ignore_ascii_case("d"));
+    match (is_unicode, is_pair) {
+        (_, true) if raw.len() >= 12 && decode_literal(&raw[..12]) != raw[..12] => 12,
+        (true, _) => 6,
+        _ => 2,
+    }
+}
+
+pub fn decode_with_escapes(raw: &str) -> DecodedLiteral {
+    let mut decoded = DecodedLiteral { text: String::with_capacity(raw.len()), escapes: Vec::new() };
+    let mut at = 0;
+    while let Some(plain) = raw[at..].find('\\') {
+        let start = at + plain;
+        let end = (start + escape_length(&raw[start..])).min(raw.len());
+        decoded.text.push_str(&raw[at..start]);
+        let decoded_start = decoded.text.len();
+        decoded.text.push_str(&decode_literal(&raw[start..end]));
+        decoded.escapes.push(Escape { decoded: (decoded_start, decoded.text.len()), raw: (start, end) });
+        at = end;
+    }
+    decoded.text.push_str(&raw[at..]);
+    decoded
+}
+
+impl DecodedLiteral {
+    pub fn to_raw(&self, start: usize, end: usize) -> (usize, usize) {
+        let after = |escape: &Escape, offset: usize| escape.raw.1 + offset - escape.decoded.1;
+        let raw_start = match self.escapes.iter().rev().find(|escape| escape.decoded.0 <= start) {
+            Some(escape) if start < escape.decoded.1 => escape.raw.0,
+            Some(escape) => after(escape, start),
+            None => start,
+        };
+        let raw_end = match self.escapes.iter().rev().find(|escape| escape.decoded.0 < end) {
+            Some(escape) if end < escape.decoded.1 => escape.raw.1,
+            Some(escape) => after(escape, end),
+            None => end,
+        };
+        (raw_start, raw_end)
+    }
+}
+
 pub fn escape_for_literal(text: &str) -> String {
     let mut quoted = String::new();
     json::write_string(&mut quoted, text);

@@ -152,9 +152,11 @@ pub trait Adapter: Sync {
 6. If `service.mode.redacts()`, write `engine::redact(text, hits)` in place of each text. This is the step that is proved to leave no detected byte. Don't cut texts up yourself.
 7. Forward the result. If the upstream is down, say so to the caller or queue it.
 
+If the input is JSON, `adapters/json/redaction` does steps 2, 3, 4 and 6 for you, and `service::incoming` reads gzip bodies and callers' names.
+
 To turn it on, add its settings to `AdapterSettings` and open it in `AdapterSettings::open`, both in `apps/qedact/adapters.rs`, and add the crate to `apps/qedact/BUILD.bazel`. Settings are read before the models load, so a wrong one stops qedact at once.
 
-A test needs a `Service` with an empty policy and no models, and a `TelemetrySink` that keeps what it's sent; `adapters/example/src/tests.rs` has both. Test that a planted value doesn't come out, that a finding was sent, that a malformed input is refused, and that a draining qedact takes nothing new.
+A test needs a `Service` without models and a `TelemetrySink` that keeps what it's sent; `core/service/testing` has both, and `adapters/example/src/tests.rs` uses them. Test that a planted value doesn't come out, that a finding was sent, that a malformed input is refused, and that a draining qedact takes nothing new.
 
 ## What makes an input safe
 

@@ -25,7 +25,7 @@ What isn't scanned is listed in `adapters/prompts/formats/openrouter/src/lib.rs`
 - `PAYLOAD_PATHS`: the payloads of images, audio, video and files, which can't be scanned and count as **attachments**, also when a `text` part carries one or an assistant message replays one. The rest of such a part, a `filename` for one, is scanned;
 - `HARMLESS_WORDS`: a text that is exactly one of these, such as `string` or `auto`, plus the names of members in the request's own tool and response schemas, so a schema's `required` list stays in step with its `properties`.
 
-A text that is itself JSON, as `tool_calls[].function.arguments` and most tool results are, is read as `key: value` lines, so each value is scanned with its key beside it, and values under sensitive keys (`[keys] redact` in the policy) are redacted whole, as for telemetry.
+A text that is itself JSON, as `tool_calls[].function.arguments` and most tool results are, is read as `key: value` lines, so each value is scanned with its key beside it and its escapes decoded, and values under sensitive keys (`[keys] redact` in the policy) are redacted whole, as for telemetry.
 
 Two things in a request aren't scanned: the names of its members, and numbers outside a JSON text. A request with nothing found is forwarded byte for byte.
 

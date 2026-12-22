@@ -14,6 +14,7 @@ apps/qedact          reads the settings, loads the policy and models, starts the
   ├── adapters/otlp      OTLP in (gRPC, HTTP protobuf or JSON), redacted OTLP out, queue and retries
   ├── adapters/prompts   a JSON request to an AI provider in, stand-ins out to it, the reply restored
   │     └── formats/openrouter   one API's description: chat completions
+  ├── adapters/json      any JSON or text in, the same redacted and its findings in the answer
   │
   └── core/
         service            the running service: mode, health, metrics, findings reports, policy reloads, draining
@@ -43,9 +44,12 @@ adapters/             one per kind of input
     request_texts/        the proved walk over a request's texts, and their rewriting
     stand_ins/            the proved naming of stand-ins and their restoring
     testing/              what a format's tests share
+  json/                 the JSON scan API
+    redaction/            any JSON document's texts, their redaction and its findings
   example/              a small adapter for plain-text notes, for the tests and the guide
 core/                 shared by every adapter
   service/              the running service: mode, health, metrics, findings reports, reloads, draining
+    testing/              what an adapter's tests share
   detection/            the policy and models in use, reloaded whole
   findings/             findings, their owners, and findings as OTLP logs
   telemetry/            qedact's own logs, metrics registry and identity

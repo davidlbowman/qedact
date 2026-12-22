@@ -100,5 +100,10 @@ The demo mounts `deploy/demo/CODEOWNERS`, which gives its three code folders to 
 | `QEDACT_PROMPT_THREADS` | 32 | chat connections served at once |
 | `QEDACT_PROMPT_TIMEOUT` | 300 | seconds to wait on each read from the provider |
 | `QEDACT_PROMPT_MAX_BODY_MIB` | 32 | the largest chat request |
+| `QEDACT_JSON_LISTEN` | `off` | the [JSON scan API](adapters/json.md)'s address, as `0.0.0.0:8792`; TLS as for OTLP/HTTP |
+| `QEDACT_JSON_TOKEN` | none | the bearer token its callers must send |
+| `QEDACT_JSON_KEY` | none | hex, 16 bytes or more: the key its stand-ins are derived from; unset, it makes none |
+| `QEDACT_JSON_THREADS` | 16 | its connections served at once |
+| `QEDACT_JSON_MAX_BODY_MIB` | 16 | its largest request, after decompression |
 
 Seconds may be fractional, as `0.5`.

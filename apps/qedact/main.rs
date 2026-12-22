@@ -15,10 +15,10 @@ use service::Service;
 use telemetry::log::{self, fail, Field};
 use telemetry::metrics::Metrics;
 
-use adapters::{prompt_formats, Adapters};
+use adapters::Adapters;
 use configuration::{policy_path, Configuration, DEFAULT_HEALTH_LISTEN};
 
-const USAGE: &str = "qedact: finds, redacts and reports PHI and PII in OTLP telemetry and in AI prompts.
+const USAGE: &str = "qedact: finds, redacts and reports PHI and PII in OTLP telemetry, AI prompts and JSON.
 
 Settings, from the environment:
   QEDACT_UPSTREAM            where redacted telemetry goes, as http(s)://host:4318 (required)
@@ -80,7 +80,7 @@ fn main() {
         return check::check(std::env::args().skip(2), policy_path());
     }
     if std::env::args().skip(1).any(|argument| argument == "-h" || argument == "--help") {
-        println!("{USAGE}\n\n{}\n\n{USAGE_OF_SIGNALS}", prompt_adapter::usage(&prompt_formats()));
+        println!("{USAGE}\n\n{}\n\n{USAGE_OF_SIGNALS}", adapters::usage());
         return;
     }
     if std::env::args().nth(1).as_deref() == Some("healthcheck") {
