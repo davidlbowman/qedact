@@ -100,6 +100,8 @@ QEDact is written in [Rattle](https://github.com/anthropics/rattle), a Rust dial
 - [Architecture](docs/architecture.md): the folders, core and adapters, what an adapter does, and what is proved.
 - [The OTLP adapter](docs/adapters/otlp.md): how a request is read, rewritten and forwarded, and what happens when the upstream is down.
 - [The OpenRouter adapter](docs/adapters/openrouter.md): a proxy in front of an AI provider: stand-ins, blocking, streamed replies restored.
+- [The JSON scan API](docs/adapters/json.md): send any program's JSON or text, get it back redacted with a list of findings.
+- [The ClickHouse adapter](docs/adapters/clickhouse.md): redact rows on their way into ClickHouse, and count what is already stored.
 - [Adding an input](docs/adding-an-input.md): another AI provider's API in one description, or a whole new adapter.
 - [Detection](docs/detection.md): the models, the recognizers, templates and slots, strict mode, and the telemetry model.
 - [Adding your own data types](docs/custom-data-types.md): a new kind of identifier in a few lines of the policy, tried with `qedact check`.

@@ -11,7 +11,7 @@ export NER_THREADS
 
 include tools/dev/dev.mk
 
-.PHONY: help demo build test check eval eval-quick eval-prompts eval-attributes eval-tools image up down leakcheck leakcheck-flag leakcheck-prompts leakcheck-prompts-flag bench-prompts verify compare models train
+.PHONY: help demo build test check eval eval-quick eval-prompts eval-attributes eval-tools image up down leakcheck leakcheck-flag leakcheck-prompts leakcheck-prompts-flag leakcheck-clickhouse leakcheck-clickhouse-flag bench-prompts verify compare models train
 
 help:
 	@echo "make demo         a local page to paste text into and see what gets redacted, at http://127.0.0.1:14880"
@@ -25,6 +25,7 @@ help:
 	@echo "make up / down    start or remove the demo stack"
 	@echo "make leakcheck    one demo run through qedact, then a search of the backend for its PHI"
 	@echo "make leakcheck-prompts  synthetic chat requests through the prompt adapter, then a search of mock-llm for their PHI"
+	@echo "make leakcheck-clickhouse  synthetic rows through the ClickHouse adapter into a throwaway ClickHouse, then a search of it for their PHI"
 	@echo "make bench-prompts      the latency the prompt adapter adds, by prompt size, against mock-llm on this machine"
 	@echo "make compare      run the other detectors on the same corpus (scripts/compare.sh)"
 	@echo "make models       fetch the models; make train fine-tunes the telemetry model"
@@ -85,10 +86,17 @@ leakcheck-prompts-flag:
 	@echo "flag mode failed the prompt leak check, as it should"
 	docker compose up -d --wait qedact >/dev/null
 
+leakcheck-clickhouse:
+	$(NICE) ./scripts/leakcheck-clickhouse.sh
+
+leakcheck-clickhouse-flag:
+	@if QEDACT_MODE=flag $(NICE) ./scripts/leakcheck-clickhouse.sh; then echo "flag mode passed the ClickHouse leak check, so the check can't see leaks"; exit 1; fi
+	@echo "flag mode failed the ClickHouse leak check, as it should"
+
 bench-prompts:
 	$(NICE) ./scripts/bench-prompts.sh
 
-verify: check eval eval-prompts eval-attributes eval-tools image leakcheck leakcheck-flag leakcheck-prompts leakcheck-prompts-flag
+verify: check eval eval-prompts eval-attributes eval-tools image leakcheck leakcheck-flag leakcheck-prompts leakcheck-prompts-flag leakcheck-clickhouse leakcheck-clickhouse-flag
 
 compare:
 	$(NICE) ./scripts/compare.sh

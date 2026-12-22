@@ -101,5 +101,18 @@ The demo mounts `deploy/demo/CODEOWNERS`, which gives its three code folders to 
 | `QEDACT_PROMPT_THREADS` | 32 | chat connections served at once |
 | `QEDACT_PROMPT_TIMEOUT` | 300 | seconds to wait on each read from the provider |
 | `QEDACT_PROMPT_MAX_BODY_MIB` | 32 | the largest chat request |
+| `QEDACT_JSON_LISTEN` | `off` | the [JSON scan API](adapters/json.md)'s address, as `0.0.0.0:8792`; TLS as for OTLP/HTTP |
+| `QEDACT_JSON_TOKEN` | none | the bearer token its callers must send |
+| `QEDACT_JSON_KEY` | none | hex, 16 bytes or more: the key its stand-ins are derived from; unset, it makes none |
+| `QEDACT_JSON_THREADS` | 16 | its connections served at once |
+| `QEDACT_JSON_MAX_BODY_MIB` | 16 | its largest request, after decompression |
+| `QEDACT_CLICKHOUSE_LISTEN` | `off` | the [ClickHouse adapter](adapters/clickhouse.md)'s address, as `0.0.0.0:8124`; TLS as for OTLP/HTTP |
+| `QEDACT_CLICKHOUSE_UPSTREAM` | required with it | ClickHouse's HTTP interface, as `http(s)://host:8123` |
+| `QEDACT_CLICKHOUSE_TYPED_COLUMNS` | `refuse` | for a value found where the column's type holds no label: `refuse` the INSERT, or store `null` |
+| `QEDACT_CLICKHOUSE_KEEP_COLUMNS` | none | columns of such types to forward as they are, as `visits.seen_at,created_on` |
+| `QEDACT_CLICKHOUSE_KEY` | random | hex, 16 bytes or more: the key deduplication tokens are derived from |
+| `QEDACT_CLICKHOUSE_THREADS` | 32 | its connections served at once |
+| `QEDACT_CLICKHOUSE_TIMEOUT` | 300 | seconds to wait for ClickHouse |
+| `QEDACT_CLICKHOUSE_MAX_BODY_MIB` | 64 | its largest INSERT, after decompression |
 
 Seconds may be fractional, as `0.5`.

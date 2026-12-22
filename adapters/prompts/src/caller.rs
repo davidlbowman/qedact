@@ -1,12 +1,6 @@
 use http::Headers;
 use prompt_format::CallerHeaders;
-
-const UNNAMED_APP: &str = "unnamed-app";
-const LONGEST_APP_NAME: usize = 100;
-
-fn printable(text: &str) -> String {
-    text.chars().filter(|character| !character.is_control()).take(LONGEST_APP_NAME).collect::<String>().trim().to_string()
-}
+use service::incoming::{named_app, printable_name};
 
 fn host_of(url: &str) -> &str {
     let without_scheme = url.split_once("://").map_or(url, |(_, rest)| rest);
@@ -14,9 +8,9 @@ fn host_of(url: &str) -> &str {
 }
 
 pub fn calling_app(format: &CallerHeaders, headers: &Headers) -> String {
-    let named = format.naming_the_app.iter().filter_map(|name| headers.get(name)).map(printable);
-    let hosts = format.forwarded_as_origin.iter().filter_map(|name| headers.get(name)).map(|url| printable(host_of(url)));
-    named.chain(hosts).find(|name| !name.is_empty()).unwrap_or_else(|| UNNAMED_APP.to_string())
+    let named = format.naming_the_app.iter().filter_map(|name| headers.get(name)).map(printable_name);
+    let hosts = format.forwarded_as_origin.iter().filter_map(|name| headers.get(name)).map(|url| printable_name(host_of(url)));
+    named_app(named.chain(hosts))
 }
 
 fn origin_of(url: &str) -> Option<String> {

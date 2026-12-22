@@ -16,6 +16,7 @@ services:
       QEDACT_MODE: ${QEDACT_MODE:-redact}
       QEDACT_QUEUE: ${QEDACT_QUEUE:-memory}
       QEDACT_CODEOWNERS: /etc/qedact/owners/CODEOWNERS
+      QEDACT_JSON_LISTEN: 0.0.0.0:8792
       QEDACT_PROMPT_LISTEN: 0.0.0.0:8790
       QEDACT_PROMPT_UPSTREAM: ${QEDACT_PROMPT_UPSTREAM:-http://mock-llm:8791/api/v1}
       QEDACT_PROMPT_KEY: ${QEDACT_PROMPT_KEY:-64656d6f2d6b65792d6e6f742d736563726574}
@@ -28,6 +29,7 @@ services:
       - "127.0.0.1:${QEDACT_PORT:-4318}:4318"
       - "127.0.0.1:${QEDACT_GRPC_PORT:-4317}:4317"
       - "127.0.0.1:${QEDACT_PROMPT_PORT:-14790}:8790"
+      - "127.0.0.1:${QEDACT_JSON_PORT:-14796}:8792"
     stop_grace_period: 15s
     cpus: 2
     healthcheck:

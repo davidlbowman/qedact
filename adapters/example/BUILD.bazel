@@ -3,10 +3,7 @@ load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 rattle_library(
     name = "example_adapter",
     const_eval = True,
-    test_deps = [
-        "//core/detection",
-        "//libs/otlp",
-    ],
+    test_deps = ["//core/service/testing:service_testing"],
     visibility = ["//visibility:private"],
     deps = [
         "//core/findings",

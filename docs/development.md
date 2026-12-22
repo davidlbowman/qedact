@@ -9,7 +9,8 @@ There are two tiers. Run the fast one on every change and the full one before a 
   1. `make check`;
   2. `make eval`: `tools/eval` on the held-out test set, every text read by the models, compared with `tools/eval/baseline-test.json`;
   3. `make image`, then `make leakcheck`, which must pass;
-  4. `make leakcheck-flag`, the same run in flag mode, which must fail: that shows the check can see a leak. It puts qedact back in redact mode after.
+  4. `make leakcheck-flag`, the same run in flag mode, which must fail: that shows the check can see a leak. It puts qedact back in redact mode after;
+  5. the same two for prompts (`make leakcheck-prompts`) and for ClickHouse (`make leakcheck-clickhouse`, which starts its own).
 
 While tuning detection, **`make eval-quick`** scores 200 texts of the dev set, the same ones every run (`eval --sample`), in seconds instead of minutes. It uses dev, not test, because detection is tuned on dev and test stays held out; `QUICK_SPLIT` and `QUICK_TEXTS` change that.
 

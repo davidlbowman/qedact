@@ -1,0 +1,26 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "clickhouse_adapter",
+    const_eval = True,
+    test_deps = [
+        "//core/service/testing:service_testing",
+        "//libs/gzip",
+    ],
+    visibility = ["//adapters:__subpackages__", "//apps/qedact:__pkg__"],
+    deps = [
+        "//adapters/json/redaction:json_redaction",
+        "//core/findings",
+        "//core/service",
+        "//core/telemetry",
+        "//detect/engine",
+        "//libs/crypto",
+        "//libs/hex",
+        "//libs/http",
+        "//libs/json",
+        "//libs/settings",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(name = "tests", crate = ":clickhouse_adapter")

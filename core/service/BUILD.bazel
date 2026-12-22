@@ -9,8 +9,10 @@ rattle_library(
         "//core/findings",
         "//core/telemetry",
         "//detect/engine",
+        "//libs/gzip",
         "//libs/http",
         "//libs/otlp",
+        "//libs/settings",
         "@rattle//library/std",
     ],
 )
