@@ -24,6 +24,71 @@ apps/qedact          reads the settings, loads the policy and models, starts the
 
 `detect/` does the detecting and the proved redaction, and knows nothing of protocols. `libs/` holds the protocols and formats any adapter can use.
 
+## Where things are
+
+Each top-level folder answers one question: what runs, what plugs in, what is shared, and what is tooling. Every folder with a `BUILD.bazel` is one Rattle crate.
+
+```
+apps/playground/      a local page to paste text into and see what gets redacted
+apps/qedact/          the service binary: settings, startup, and the adapters it runs
+  qedact.toml           the policy
+adapters/             one per kind of input
+  otlp/                 OTLP in and out: the handlers, the sending queue, retries, the upstream
+    redaction/            one request's texts, their redaction and its findings, shared with the tools
+  prompts/              an inline proxy in front of an AI provider, with stand-ins
+    format/               what the proxy has to be told about a provider's API
+    formats/openrouter/   that description for OpenRouter-style chat completions
+    formats/example/      a small made-up API, for the tests and the guide
+    redaction/            a request's texts, their stand-ins, and the reply put back
+    request_texts/        the proved walk over a request's texts, and their rewriting
+    stand_ins/            the proved naming of stand-ins and their restoring
+    testing/              what a format's tests share
+  example/              a small adapter for plain-text notes, for the tests and the guide
+core/                 shared by every adapter
+  service/              the running service: mode, health, metrics, findings reports, reloads, draining
+  detection/            the policy and models in use, reloaded whole
+  findings/             findings, their owners, and findings as OTLP logs
+  telemetry/            qedact's own logs, metrics registry and identity
+detect/               what finds PHI
+  engine/               detection as the service runs it: policy, recognizers, models, merge
+  patterns/             Presidio's recognizers, ported
+  ner/                  BERT inference for the models
+  regex/                the regex engine the patterns and the policy use
+  splice/               the proved merge and redaction step
+libs/                 protocols and formats
+  otlp/                 OTLP's schema, walked and rewritten on the wire; OTLP/JSON; builders
+  protobuf/             the proved protobuf wire format
+  http/                 HTTP/1.1 server and client, plain or TLS
+  http2/ grpc/          HTTP/2 (h2c or TLS) and unary gRPC, for OTLP/gRPC
+  tls/                  TLS 1.3 client and server, X.509; tls/frame is its proved framing
+  crypto/               SHA-2, HMAC/HKDF, AES-GCM, ChaCha20-Poly1305, X25519, Ed25519, P-256/384, RSA
+  gzip/ json/ toml/ hex/ base64/
+  settings/             environment settings, shared by the service and the tools
+tools/                everything that tests, measures or trains it
+  generator/            sends a clinic's telemetry with synthetic PHI
+  leakcheck/            searches the backend for anything that leaked
+  synth/                the synthetic patients both of those share, and OTLP value builders
+  eval/                 a labeled, held-out corpus and scorer: leak rate, false alarms
+  loadtest/             realistic traffic, against the engine or a running qedact
+  compare/              Presidio, Philter, scrubadub, GLiNER and the Collector on the same corpus
+  train/                fine-tuning the models: backpropagation, AdamW, checkpoints
+  trainset/             synthetic labeled telemetry to fine-tune on, disjoint from eval's
+  random/               the seeded SplitMix64 every tool draws from
+  cli/                  flag parsing, settings and failure for the tools
+deploy/               how it ships
+  Dockerfile            the image, FROM scratch
+  helm/                 the Helm chart, as a gateway or a sidecar
+  grafana/              the dashboard, and the alert routed by owning team
+  demo/                 the demo's CODEOWNERS
+docs/                 everything below this README
+scripts/              build, fetch and train the models, run the leak check and the comparison, build Rattle
+Makefile              one entry point for all of it
+compose.yaml          the demo stack
+third_party/rattle/   the Rattle compiler, a submodule
+```
+
+A crate's code is in `src/`; a binary's is at the top of its folder. Where a crate is proved, its specs are in `specs/` and its proofs in `proofs/`.
+
 ## What an adapter does
 
 An adapter turns its traffic into texts with their context, asks the core what to do with them, writes the redactions back, and forwards the result. The core gives it:
