@@ -11,10 +11,6 @@ fn whole(count: usize) -> Value {
     Value::Number(count.to_string())
 }
 
-fn object(members: Vec<(&str, Value)>) -> Value {
-    Value::Object(members.into_iter().map(|(key, value)| (key.to_string(), value)).collect())
-}
-
 fn counts_members(counts: &Counts) -> Vec<(&'static str, Value)> {
     vec![
         ("values", whole(counts.values)),
@@ -37,29 +33,29 @@ pub fn summarize(options: &Options, detections: &Detections, score: &Score) -> V
         ("negatives_with_hit_not_date", decimal(score.share_of_negatives(score.negatives_hit_not_date))),
         ("texts_per_second", detections.texts_per_second.map(decimal).unwrap_or(Value::Null)),
     ]);
-    let by_entity = score.by_entity.iter().map(|(entity, counts)| (entity.clone(), object(counts_members(counts)))).collect();
+    let by_entity = score.by_entity.iter().map(|(entity, counts)| (entity.clone(), json::object(counts_members(counts)))).collect();
     let mut by_category = Vec::new();
     for (category, texts) in &score.category_texts {
         let (counts, alarms) = score.category(category);
         let mut members = vec![("texts", whole(*texts))];
         members.extend(counts_members(&counts));
         members.push(("false_alarms_per_1000", decimal(per_thousand(alarms, *texts))));
-        by_category.push((category.clone(), object(members)));
+        by_category.push((category.clone(), json::object(members)));
     }
-    let by_name_origin = score.by_name_origin.iter().map(|(origin, counts)| (origin.clone(), object(counts_members(counts)))).collect();
+    let by_name_origin = score.by_name_origin.iter().map(|(origin, counts)| (origin.clone(), json::object(counts_members(counts)))).collect();
     let mut false_alarms = Vec::new();
     for (entity, hits) in &score.alarms_by_entity {
         let negatives_hit = score.negatives_hit_by_entity.get(entity).copied().unwrap_or(0);
         false_alarms.push((
             entity.clone(),
-            object(vec![
+            json::object(vec![
                 ("hits", whole(*hits)),
                 ("per_1000", decimal(score.per_thousand_texts(*hits))),
                 ("negatives_with", decimal(score.share_of_negatives(negatives_hit))),
             ]),
         ));
     }
-    object(vec![
+    json::object(vec![
         ("corpus", Value::String(options.corpus.clone())),
         ("policy", if options.spans.is_some() { Value::Null } else { Value::String(options.policy.clone()) }),
         ("models", Value::Array(detections.system.iter().cloned().map(Value::String).collect())),
@@ -68,7 +64,7 @@ pub fn summarize(options: &Options, detections: &Detections, score: &Score) -> V
         ("warmup", options.warmup.clone().map(Value::String).unwrap_or(Value::Null)),
         ("texts", whole(score.texts)),
         ("negatives", whole(score.negatives)),
-        ("overall", object(overall)),
+        ("overall", json::object(overall)),
         ("by_entity", Value::Object(by_entity)),
         ("by_category", Value::Object(by_category)),
         ("by_origin", Value::Object(by_name_origin)),

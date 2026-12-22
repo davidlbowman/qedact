@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use cli::{environment, environment_number, environment_or, fail, Flags};
 use http::{Client, Headers};
-use json::Value;
-use leaks::{client_for, collect_strings, exit_with, print_text_that_must_arrive_intact, quoted, LeakTally, EXIT_FAILED, EXIT_LEAKED, EXIT_PASSED};
+use json::{quoted, Value};
+use leaks::{client_for, collect_strings, exit_with, print_text_that_must_arrive_intact, LeakTally, EXIT_FAILED, EXIT_LEAKED, EXIT_PASSED};
 use synth::{random_run_id, Patient};
 
 const USAGE: &str = "promptcheck [--run-id HEX8] [--patients N] [--proxy URL] [--mock URL]

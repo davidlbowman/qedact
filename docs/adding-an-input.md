@@ -142,7 +142,7 @@ pub trait Adapter: Sync {
 - `serve` listens and works until the process ends. qedact runs it on a thread of its own.
 - `wait_until_sent` and `keeps_unsent_on_disk` are for an adapter with a queue: how much is still unsent at the deadline, and whether it survives a restart.
 
-`adapters/example` takes a plain-text note and answers with the redacted note, in 77 lines. For each request an adapter does this:
+`adapters/example` takes a plain-text note and answers with the redacted note, in 76 lines. For each request an adapter does this:
 
 1. Refuse if `service.lifecycle.is_draining()`; else hold `service.lifecycle.track_request()` until the request is done, so qedact waits for it when it stops.
 2. Read the input into texts, each with a `TextOrigin`: who sent it, and which field it was. If you can't read it, refuse it whole.
@@ -152,7 +152,7 @@ pub trait Adapter: Sync {
 6. If `service.mode.redacts()`, write `engine::redact(text, hits)` in place of each text. This is the step that is proved to leave no detected byte. Don't cut texts up yourself.
 7. Forward the result. If the upstream is down, say so to the caller or queue it.
 
-If the input is JSON, `adapters/json/redaction` does steps 2, 3, 4 and 6 for you, and `service::incoming` reads gzip bodies and callers' names.
+If the input is JSON, `adapters/json/redaction` does steps 2, 3, 4 and 6 for you, `service::incoming` reads gzip bodies and callers' names, and `service::listener::Listener` serves with TLS.
 
 To turn it on, add its settings to `AdapterSettings` and open it in `AdapterSettings::open`, both in `apps/qedact/adapters.rs`, and add the crate to `apps/qedact/BUILD.bazel`. Settings are read before the models load, so a wrong one stops qedact at once.
 

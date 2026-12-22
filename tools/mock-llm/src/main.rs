@@ -28,12 +28,6 @@ struct Mock {
     delay: Duration,
 }
 
-fn quoted(text: &str) -> String {
-    let mut out = String::new();
-    json::write_string(&mut out, text);
-    out
-}
-
 fn content_text(content: &Value) -> String {
     match content {
         Value::String(text) => text.clone(),
@@ -57,21 +51,21 @@ fn first_tool_name(request: &Value) -> Option<String> {
 }
 
 fn tool_arguments(echo: &str) -> String {
-    format!("{{\"echo\":{}}}", quoted(echo))
+    format!("{{\"echo\":{}}}", json::quoted(echo))
 }
 
 fn whole_reply(echo: &str, tool: Option<&str>) -> String {
     let tool_calls = match tool {
         Some(name) => format!(
             ",\"tool_calls\":[{{\"id\":\"call_mock\",\"type\":\"function\",\"function\":{{\"name\":{},\"arguments\":{}}}}}]",
-            quoted(name),
-            quoted(&tool_arguments(echo))
+            json::quoted(name),
+            json::quoted(&tool_arguments(echo))
         ),
         None => String::new(),
     };
     format!(
         "{{\"id\":\"gen-mock\",\"object\":\"chat.completion\",\"model\":\"mock/echo\",\"choices\":[{{\"index\":0,\"message\":{{\"role\":\"assistant\",\"content\":{}{tool_calls}}},\"finish_reason\":\"stop\"}}],\"usage\":{{\"prompt_tokens\":1,\"completion_tokens\":1,\"total_tokens\":2}}}}",
-        quoted(&format!("You said: {echo}"))
+        json::quoted(&format!("You said: {echo}"))
     )
 }
 
@@ -87,12 +81,12 @@ fn pieces(text: &str) -> Vec<String> {
 pub fn streamed_events(echo: &str, tool: Option<&str>) -> Vec<String> {
     let mut events = vec![": OPENROUTER PROCESSING\n\n".to_string()];
     for piece in pieces(&format!("You said: {echo}")) {
-        events.push(delta_event(&format!("{{\"content\":{}}}", quoted(&piece)), "null"));
+        events.push(delta_event(&format!("{{\"content\":{}}}", json::quoted(&piece)), "null"));
     }
     if let Some(name) = tool {
-        events.push(delta_event(&format!("{{\"tool_calls\":[{{\"index\":0,\"id\":\"call_mock\",\"type\":\"function\",\"function\":{{\"name\":{},\"arguments\":\"\"}}}}]}}", quoted(name)), "null"));
+        events.push(delta_event(&format!("{{\"tool_calls\":[{{\"index\":0,\"id\":\"call_mock\",\"type\":\"function\",\"function\":{{\"name\":{},\"arguments\":\"\"}}}}]}}", json::quoted(name)), "null"));
         for piece in pieces(&tool_arguments(echo)) {
-            events.push(delta_event(&format!("{{\"tool_calls\":[{{\"index\":0,\"function\":{{\"arguments\":{}}}}}]}}", quoted(&piece)), "null"));
+            events.push(delta_event(&format!("{{\"tool_calls\":[{{\"index\":0,\"function\":{{\"arguments\":{}}}}}]}}", json::quoted(&piece)), "null"));
         }
     }
     events.push(delta_event("{}", "\"stop\""));

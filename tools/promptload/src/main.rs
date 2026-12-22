@@ -2,7 +2,8 @@ use std::time::{Duration, Instant};
 
 use cli::{environment_or, fail, Flags};
 use http::{Client, Headers};
-use leaks::{client_for, quoted};
+use json::quoted;
+use leaks::client_for;
 use synth::Patient;
 
 const USAGE: &str = "promptload [--proxy URL] [--mock URL] [--scale PERCENT]

@@ -15,12 +15,6 @@ pub fn client_for(url: &str, timeout: Duration) -> Client {
     Client::new(&parsed, timeout)
 }
 
-pub fn quoted(text: &str) -> String {
-    let mut quoted = String::new();
-    json::write_string(&mut quoted, text);
-    quoted
-}
-
 pub fn collect_strings(value: &Value, into: &mut Vec<String>) {
     match value {
         Value::String(text) => {
@@ -132,7 +126,7 @@ mod tests {
     fn counts_what_leaked_even_inside_nested_json() {
         let patient = Patient::new(7, 0, 1);
         let mut strings = Vec::new();
-        collect_strings(&Value::String(format!("{{\"a\":[{}]}}", quoted(&patient.email))), &mut strings);
+        collect_strings(&Value::String(format!("{{\"a\":[{}]}}", json::quoted(&patient.email))), &mut strings);
         assert!(LeakTally::count(&[patient], &strings).any());
         assert!(!LeakTally::count(&[Patient::new(7, 0, 1)], &["nothing".to_string()]).any());
     }
