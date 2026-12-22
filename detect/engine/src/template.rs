@@ -20,6 +20,10 @@ fn is_uuid_at(bytes: &[u8], at: usize) -> bool {
     candidate.iter().enumerate().all(|(i, &byte)| if UUID_DASHES.contains(&i) { byte == b'-' } else { byte.is_ascii_hexdigit() })
 }
 
+pub fn is_uuid(text: &str) -> bool {
+    text.len() == UUID_LENGTH && is_uuid_at(text.as_bytes(), 0)
+}
+
 fn is_alphanumeric_at(text: &str, at: usize) -> bool {
     text.get(at..).and_then(|rest| rest.chars().next()).is_some_and(char::is_alphanumeric)
 }

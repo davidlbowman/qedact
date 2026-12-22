@@ -14,17 +14,17 @@ const EMAIL_LOCAL_CHAR: &str = r"[!#$%&'*+\-/=?^_`{|}~\w]";
 
 pub fn email_address() -> Recognizer {
     let local_part = format!(r"(({EMAIL_LOCAL_CHAR})|({EMAIL_LOCAL_CHAR}[!#$%&'*+\-/=?^_`{{|}}~\.\w]{{0,}}{EMAIL_LOCAL_CHAR}))");
-    Recognizer {
-        name: "EmailRecognizer",
-        entity: "EMAIL_ADDRESS",
-        patterns: vec![Pattern::new(
+    Recognizer::new(
+        "EmailRecognizer",
+        "EMAIL_ADDRESS",
+        vec![Pattern::new(
             &format!(r"\b({local_part}[@]\w+(?:-+\w+)*(?:\.\w+(?:-+\w+)*)+)\b"),
             0.5,
             Prerequisite::AnyByte(b"@"),
         )],
-        context_words: &["email"],
-        check: Check::ScoreOneIfRegisteredDomain,
-    }
+        &["email"],
+        Check::ScoreOneIfRegisteredDomain,
+    )
 }
 
 pub fn ip_address() -> Recognizer {
@@ -43,10 +43,10 @@ pub fn ip_address() -> Recognizer {
         format!(":(?::{HEXTET}){{1,6}}"),
     ]
     .join("|");
-    Recognizer {
-        name: "IpRecognizer",
-        entity: "IP_ADDRESS",
-        patterns: vec![
+    Recognizer::new(
+        "IpRecognizer",
+        "IP_ADDRESS",
+        vec![
             Pattern::new(&format!(r"(?<![\w:])::(?:ffff(?::0{{1,4}})?:)?{ipv4}{IPV6_PREFIX_LENGTH}\b"), 0.6, has_colon),
             Pattern::new(
                 &format!(r"(?<![\w:])(?:(?:{HEXTET}:){{1,5}}:(?:{HEXTET}:){{0,4}}|(?:{HEXTET}:){{6}}){ipv4}{IPV6_PREFIX_LENGTH}\b"),
@@ -65,26 +65,26 @@ pub fn ip_address() -> Recognizer {
             ),
             Pattern::new(&format!(r"(?<![\w:])::{IPV6_PREFIX_LENGTH}(?![\w:])"), 0.1, has_colon),
         ],
-        context_words: &["ip", "ipv4", "ipv6"],
-        check: Check::DropIfInvalid(ip_address::is_invalid),
-    }
+        &["ip", "ipv4", "ipv6"],
+        Check::DropIfInvalid(ip_address::is_invalid),
+    )
 }
 
 pub fn url() -> Recognizer {
     let host_and_path = include_str!("url_base.txt");
     let mentions_http = Prerequisite::AnyWord(&["http"]);
-    Recognizer {
-        name: "UrlRecognizer",
-        entity: "URL",
-        patterns: vec![
+    Recognizer::new(
+        "UrlRecognizer",
+        "URL",
+        vec![
             Pattern::new(&format!("(?i)(?:https?://){host_and_path}"), 0.6, mentions_http),
             Pattern::new(&format!("(?i){host_and_path}"), 0.5, Prerequisite::AnyByte(b".")),
             Pattern::new(&format!(r#"(?i)["'](https?://{host_and_path})["']"#), 0.6, mentions_http),
             Pattern::new(&format!(r#"(?i)["']({host_and_path})["']"#), 0.5, Prerequisite::AnyByte(b"\"'")),
         ],
-        context_words: &["url", "website", "link"],
-        check: Check::None,
-    }
+        &["url", "website", "link"],
+        Check::None,
+    )
 }
 
 pub fn date_time() -> Recognizer {
@@ -112,22 +112,22 @@ pub fn date_time() -> Recognizer {
         date(format!(r"{MONTH_NUMBER}/\d{{4}}"), 0.2),
         date(format!(r"{MONTH_NUMBER}/\d{{2}}"), 0.1),
     ];
-    Recognizer {
-        name: "DateRecognizer",
-        entity: "DATE_TIME",
+    Recognizer::new(
+        "DateRecognizer",
+        "DATE_TIME",
         patterns,
-        context_words: &["date", "birthday"],
-        check: Check::None,
-    }
+        &["date", "birthday"],
+        Check::None,
+    )
 }
 
 pub fn mac_address() -> Recognizer {
     let hex_pair = "[0-9A-Fa-f]{2}";
     let hex_quad = "[0-9A-Fa-f]{4}";
-    Recognizer {
-        name: "MacAddressRecognizer",
-        entity: "MAC_ADDRESS",
-        patterns: vec![
+    Recognizer::new(
+        "MacAddressRecognizer",
+        "MAC_ADDRESS",
+        vec![
             Pattern::new(
                 &format!(r"\b(?:{hex_pair}:(?:{hex_pair}:){{4}}|{hex_pair}-(?:{hex_pair}-){{4}}){hex_pair}\b"),
                 0.6,
@@ -135,46 +135,46 @@ pub fn mac_address() -> Recognizer {
             ),
             Pattern::new(&format!(r"\b{hex_quad}\.{hex_quad}\.{hex_quad}\b"), 0.6, Prerequisite::AnyByte(b".")),
         ],
-        context_words: &["mac", "mac address", "hardware address", "physical address", "ethernet"],
-        check: Check::DropIfInvalid(|text| checksums::is_invalid_mac_address(text.as_bytes())),
-    }
+        &["mac", "mac address", "hardware address", "physical address", "ethernet"],
+        Check::DropIfInvalid(|text| checksums::is_invalid_mac_address(text.as_bytes())),
+    )
 }
 
 pub fn uuid() -> Recognizer {
-    Recognizer {
-        name: "UuidRecognizer",
-        entity: "UUID",
-        patterns: vec![Pattern::new(
+    Recognizer::new(
+        "UuidRecognizer",
+        "UUID",
+        vec![Pattern::new(
             r"\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\b",
             0.5,
             Prerequisite::AnyByte(b"-"),
         )],
-        context_words: &["uuid", "guid", "unique identifier"],
-        check: Check::DropIfInvalid(|text| checksums::is_invalid_uuid(text.as_bytes())),
-    }
+        &["uuid", "guid", "unique identifier"],
+        Check::DropIfInvalid(|text| checksums::is_invalid_uuid(text.as_bytes())),
+    )
 }
 
 pub fn crypto_wallet() -> Recognizer {
-    Recognizer {
-        name: "CryptoRecognizer",
-        entity: "CRYPTO",
-        patterns: vec![Pattern::new(r"(bc1|[13])[a-zA-HJ-NP-Z0-9]{25,59}", 0.5, Prerequisite::AnyByte(b"13"))],
-        context_words: &["wallet", "btc", "bitcoin", "crypto"],
-        check: Check::ScoreOneIfValid(crate::bitcoin::is_valid_address),
-    }
+    Recognizer::new(
+        "CryptoRecognizer",
+        "CRYPTO",
+        vec![Pattern::new(r"(bc1|[13])[a-zA-HJ-NP-Z0-9]{25,59}", 0.5, Prerequisite::AnyByte(b"13"))],
+        &["wallet", "btc", "bitcoin", "crypto"],
+        Check::ScoreOneIfValid(crate::bitcoin::is_valid_address),
+    )
 }
 
 pub fn credit_card() -> Recognizer {
-    Recognizer {
-        name: "CreditCardRecognizer",
-        entity: "CREDIT_CARD",
-        patterns: vec![Pattern::new(
+    Recognizer::new(
+        "CreditCardRecognizer",
+        "CREDIT_CARD",
+        vec![Pattern::new(
             r"\b(?!1\d{12}(?!\d))((4\d{3})|(5[0-5]\d{2})|(6\d{3})|(1\d{3})|(3\d{3}))[- ]?(\d{3,4})[- ]?(\d{3,4})[- ]?(\d{3,5})\b",
             0.3,
             Prerequisite::AnyDigit,
         )],
-        context_words: &["credit", "card", "visa", "mastercard", "cc", "amex", "discover"],
-        check: Check::ScoreOneIfValid(|text| checksums::passes_luhn(text.as_bytes())),
-    }
+        &["credit", "card", "visa", "mastercard", "cc", "amex", "discover"],
+        Check::ScoreOneIfValid(|text| checksums::passes_luhn(text.as_bytes())),
+    )
 }
 

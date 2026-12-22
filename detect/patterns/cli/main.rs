@@ -45,7 +45,7 @@ fn read_json_string_lines() -> Vec<String> {
     texts
 }
 
-fn sort_key(hit: &Hit) -> (usize, usize, &'static str, f64) {
+fn sort_key<'a>(hit: &Hit<'a>) -> (usize, usize, &'a str, f64) {
     (hit.start, hit.end, hit.entity, hit.score)
 }
 

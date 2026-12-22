@@ -13,7 +13,7 @@
 | Of locations | 2.7% |
 | Of prescription, claim and referral numbers | 0% |
 | Of MRNs and member ids | 19% and 10%, most of them with no key beside them |
-| False alarms | 297 per 1,000 texts (296 before, 555 before keyed values), 37 of them dates |
+| False alarms | 207 per 1,000 texts (297 before machine names and UUIDs were told apart, 555 before keyed values), 36 of them dates |
 
 Those texts are scored one by one, so nothing learned from templates shows. Real telemetry repeats, so `make_corpus --stream` writes 10,000 texts of the held-out templates, shuffled, each template coming back with new values, and the detector runs over them in order:
 
@@ -23,7 +23,7 @@ Those texts are scored one by one, so nothing learned from templates shows. Real
 | with them, the default | **1.5%** | 314 |
 | strict mode | **0.2%**, all partly covered | 2,421 |
 
-Slots cut leaks of MRNs from 13.1% to 10.1%, of names from 0.8% to 0.6%, and of member ids from 9.2% to 7.9%. Strict mode lets almost nothing through, at the cost of most free text: on the same texts one by one, with nothing learned, it leaks 0.3% (the number of a PO box, which is a short integer) with 2,976 false alarms per 1,000 texts.
+Slots cut leaks of MRNs from 13.1% to 10.1%, of names from 0.8% to 0.6%, and of member ids from 9.2% to 7.9%. Strict mode lets almost nothing through, at the cost of most free text: on the same texts one by one, with nothing learned, it leaks 0.3% (the number of a PO box, which is a short integer) with 2,938 false alarms per 1,000 texts.
 
 The weak spots are:
 - identifiers with no key beside them and a shape the recognizers don't know, such as a bare `E1058347`;

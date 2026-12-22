@@ -1,13 +1,16 @@
-use regex::{Flags, Regex};
+use regex::{Error, Flags, Regex};
 
+use crate::iban::IbanFinder;
+use crate::phone::PhoneFinder;
 use crate::public_suffixes::PublicSuffixes;
 use crate::text_facts::TextFacts;
-use crate::Hit;
+use crate::word_list::WordList;
 
 pub const PRESIDIO_FLAGS: Flags = Flags { ignore_case: true, multi_line: true, dot_all: true };
 
 #[derive(Clone, Copy)]
 pub enum Prerequisite {
+    Nothing,
     AnyDigit,
     AnyByte(&'static [u8]),
     AnyWord(&'static [&'static str]),
@@ -16,6 +19,7 @@ pub enum Prerequisite {
 impl Prerequisite {
     fn is_met_by(self, facts: &TextFacts) -> bool {
         match self {
+            Prerequisite::Nothing => true,
             Prerequisite::AnyDigit => facts.has_digit,
             Prerequisite::AnyByte(bytes) => bytes.iter().any(|&byte| facts.has_byte(byte)),
             Prerequisite::AnyWord(words) => words.iter().any(|word| facts.contains_word(word)),
@@ -31,10 +35,11 @@ pub struct Pattern {
 
 impl Pattern {
     pub fn new(regex: &str, score: f64, prerequisite: Prerequisite) -> Pattern {
-        match Regex::with_flags(regex, PRESIDIO_FLAGS) {
-            Ok(compiled) => Pattern { regex: compiled, score, prerequisite },
-            Err(error) => panic!("pattern {:?} refused: {:?}", regex, error),
-        }
+        Pattern::with_flags(regex, PRESIDIO_FLAGS, score, prerequisite).unwrap_or_else(|error| panic!("pattern {regex:?} refused: {error:?}"))
+    }
+
+    pub fn with_flags(regex: &str, flags: Flags, score: f64, prerequisite: Prerequisite) -> Result<Pattern, Error> {
+        Ok(Pattern { regex: Regex::with_flags(regex, flags)?, score, prerequisite })
     }
 }
 
@@ -46,37 +51,10 @@ pub enum Check {
     ScoreOneIfRegisteredDomain,
 }
 
-pub struct Recognizer {
-    pub name: &'static str,
-    pub entity: &'static str,
-    pub patterns: Vec<Pattern>,
-    pub context_words: &'static [&'static str],
-    pub check: Check,
-}
-
-impl Recognizer {
-    pub fn analyze(&self, text: &str, facts: &TextFacts, public_suffixes: &PublicSuffixes, hits: &mut Vec<Hit>) {
-        let mut found = Vec::new();
-        for pattern in &self.patterns {
-            if !pattern.prerequisite.is_met_by(facts) {
-                continue;
-            }
-            for (start, end) in pattern.regex.find_all(text) {
-                if start == end {
-                    continue;
-                }
-                let score = self.checked_score(&text[start..end], pattern.score, public_suffixes);
-                if score > 0.0 {
-                    found.push(self.hit(start, end, score));
-                }
-            }
-        }
-        hits.extend(remove_duplicates(found));
-    }
-
-    fn checked_score(&self, matched: &str, pattern_score: f64, public_suffixes: &PublicSuffixes) -> f64 {
+impl Check {
+    fn score(self, matched: &str, pattern_score: f64, public_suffixes: &PublicSuffixes) -> f64 {
         let score_if = |passes: bool| if passes { 1.0 } else { 0.0 };
-        match self.check {
+        match self {
             Check::None => pattern_score,
             Check::ScoreOneIfValid(is_valid) => score_if(is_valid(matched)),
             Check::ScoreOneIfRegisteredDomain => score_if(public_suffixes.has_registered_domain(matched)),
@@ -85,33 +63,92 @@ impl Recognizer {
             }
         }
     }
+}
 
-    pub fn hit(&self, start: usize, end: usize, score: f64) -> Hit {
-        Hit { start, end, entity: self.entity, score, recognizer: self.name }
+pub struct Found {
+    pub start: usize,
+    pub end: usize,
+    pub score: f64,
+}
+
+pub enum Finder {
+    Patterns { patterns: Vec<Pattern>, check: Check },
+    Words { words: WordList, score: f64 },
+    Iban(IbanFinder),
+    Phone(PhoneFinder),
+}
+
+impl Finder {
+    fn find(&self, text: &str, facts: &TextFacts, public_suffixes: &PublicSuffixes) -> Vec<Found> {
+        match self {
+            Finder::Patterns { patterns, check } => find_patterns(patterns, *check, text, facts, public_suffixes),
+            Finder::Words { words, score } => words.find_all(text).into_iter().map(|(start, end)| Found { start, end, score: *score }).collect(),
+            Finder::Iban(iban) if facts.has_digit => iban.find(text),
+            Finder::Phone(phone) if facts.has_digit => phone.find(text),
+            Finder::Iban(_) | Finder::Phone(_) => Vec::new(),
+        }
     }
 }
 
-pub fn remove_duplicates(mut hits: Vec<Hit>) -> Vec<Hit> {
-    hits.sort_by(|left, right| {
-        left.entity
-            .cmp(right.entity)
-            .then(left.start.cmp(&right.start))
-            .then((right.end - right.start).cmp(&(left.end - left.start)))
-            .then(right.score.partial_cmp(&left.score).unwrap_or(std::cmp::Ordering::Equal))
+fn find_patterns(patterns: &[Pattern], check: Check, text: &str, facts: &TextFacts, public_suffixes: &PublicSuffixes) -> Vec<Found> {
+    let mut found = Vec::new();
+    for pattern in patterns.iter().filter(|pattern| pattern.prerequisite.is_met_by(facts)) {
+        for (start, end) in pattern.regex.find_all(text) {
+            if start < end {
+                found.push(Found { start, end, score: check.score(&text[start..end], pattern.score, public_suffixes) });
+            }
+        }
+    }
+    remove_duplicates(found)
+}
+
+pub struct Recognizer {
+    pub name: String,
+    pub entity: String,
+    pub context_words: Vec<String>,
+    pub fixed_score: Option<f64>,
+    finder: Finder,
+}
+
+impl Recognizer {
+    pub fn new(name: &str, entity: &str, patterns: Vec<Pattern>, context_words: &[&str], check: Check) -> Recognizer {
+        Recognizer::with_finder(name, entity, context_words, Finder::Patterns { patterns, check })
+    }
+
+    pub fn with_finder(name: &str, entity: &str, context_words: &[&str], finder: Finder) -> Recognizer {
+        Recognizer {
+            name: name.to_string(),
+            entity: entity.to_string(),
+            context_words: context_words.iter().map(|word| word.to_lowercase()).collect(),
+            fixed_score: None,
+            finder,
+        }
+    }
+
+    pub fn find(&self, text: &str, facts: &TextFacts, public_suffixes: &PublicSuffixes) -> Vec<Found> {
+        let mut found = self.finder.find(text, facts, public_suffixes);
+        if let Some(score) = self.fixed_score {
+            found.iter_mut().for_each(|found| found.score = score);
+        }
+        found
+    }
+}
+
+pub fn remove_duplicates(mut found: Vec<Found>) -> Vec<Found> {
+    found.sort_by(|left, right| {
+        left.start.cmp(&right.start).then((right.end - right.start).cmp(&(left.end - left.start))).then(right.score.total_cmp(&left.score))
     });
-    let mut kept: Vec<Hit> = Vec::new();
+    let mut kept: Vec<Found> = Vec::new();
     let mut still_open: Vec<usize> = Vec::new();
-    for hit in hits {
-        if hit.score <= 0.0 {
+    for candidate in found {
+        if candidate.score <= 0.0 {
             continue;
         }
-        still_open.retain(|&index| kept[index].entity == hit.entity && kept[index].end >= hit.start);
-        let contained_by_stronger = still_open
-            .iter()
-            .any(|&index| hit.end <= kept[index].end && hit.score <= kept[index].score);
+        still_open.retain(|&index| kept[index].end >= candidate.start);
+        let contained_by_stronger = still_open.iter().any(|&index| candidate.end <= kept[index].end && candidate.score <= kept[index].score);
         if !contained_by_stronger {
             still_open.push(kept.len());
-            kept.push(hit);
+            kept.push(candidate);
         }
     }
     kept

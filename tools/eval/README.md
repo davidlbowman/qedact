@@ -63,7 +63,7 @@ Some decisions behind the labels:
   - `14:30` in an appointment time.
 - **States** next to a city are optional too. HIPAA doesn't count a state as an identifier.
 - **Usernames and email local parts made from a name** are labeled `PERSON`, as in `jsmith` and `/home/maria_g/`. Labeled emails are `EMAIL_ADDRESS`, including the URL-encoded `maria.g%40example.org`.
-- **Internal ids are left unlabeled.** These are request UUIDs, numeric user ids, order numbers and pod IPs. Hits on them are false alarms; the UUID recognizer's show up as `UUID`.
+- **Internal ids are left unlabeled.** These are request UUIDs, numeric user ids, order numbers and pod IPs. Hits on them are false alarms; the UUID recognizer's show up as `UUID` if the policy turns that type on.
 - **Each text is scanned whole.** The service also splits JSON found in a string, and redacts values under sensitive keys whole (see `adapters/otlp/redaction`). This benchmark measures text detection only. So its `json` and `logfmt` numbers are worse than what the service would forward.
 
 ## The corpus
@@ -82,6 +82,10 @@ Offsets are bytes. A span may also have `"optional":true`. An item may also say 
 - The generator is `src/corpus.rs`, with templates in `src/templates.rs` and the lists in `src/names.rs`.
 - Labels come from filling slots, so they are exact by construction.
 - **Test holds out some templates and formats.** Every fourth template of each category, and every fourth format of each value, is used only in test. Examples of held-out formats are `07.03.84`, `+1 212 555 0147` and `MRN0048213`. So tuning on dev isn't tuning on test.
+
+Two more corpora hold what the ones above don't, 600 texts for dev and 1200 for test each, and every item names its field:
+- `attributes-*.jsonl`: OpenTelemetry attributes by key. Most are infrastructure (`db.system.name`, `http.route`, `k8s.pod.name`, `code.function.name`); the rest are attributes that hold PHI, including ones that usually hold code. `make eval-attributes` scores it.
+- `tools-*.jsonl`: what prompts carry besides messages: tool and parameter descriptions, JSON schema values, metadata, and machine-written tool results, some with PHI. `make eval-tools` scores it.
 
 | Category | Dev | Test | What it holds |
 |---|---:|---:|---|
@@ -162,13 +166,22 @@ These numbers are for the shipped policy and both models, Stanford's and the mul
 | partly covered | 0.4% | 0.3% |
 | character recall | 98.7% | 99.7% |
 | type accuracy | 88.1% | 87.5% |
-| false alarms per 1000 texts | 296.5 | 258.0 |
-| of them `DATE_TIME` | 36.5 | 23.0 |
-| negative texts with a hit | 40.0% | 42.4% |
-| the same, not counting `DATE_TIME` | 32.8% | 37.6% |
+| false alarms per 1000 texts | 206.5 | 185.0 |
+| of them `DATE_TIME` | 36.0 | 21.0 |
+| negative texts with a hit | 35.1% | 37.0% |
+| the same, not counting `DATE_TIME` | 27.9% | 32.2% |
 | throughput, `NER_THREADS=4` on four pinned cores | 54 texts/s | 57 texts/s |
 
 With `dslim/bert-base-NER` in place of the multilingual model, test leaked 5.0% with 296.0 false alarms per 1000 texts, and dev 3.1% with 264.0. Before keyed values, whole addresses, usernames and event timestamps, test leaked 11.9% with 550.5, and dev 12.7% with 544.0.
+
+The other test sets, before and after the rules that tell machine names from people (docs/detection.md) and the policy that leaves UUIDs alone:
+
+| Test set | Leak before | Leak after | False alarms per 1000 before | After |
+|---|---:|---:|---:|---:|
+| `test` | 1.9% | 1.9% | 296.5 | 206.5 |
+| `prompts-test` | 1.9% | 1.7% | 240.8 | 104.2 |
+| `attributes-test` | 1.4% | 1.4% | 403.3 | 74.2 |
+| `tools-test` | 5.1% | 5.1% | 356.7 | 160.8 |
 
 Leak rate on test, by entity:
 
@@ -177,7 +190,7 @@ Leak rate on test, by entity:
 | PERSON | 1092 | 0.5% | 0.1% |
 | DATE_TIME | 291 | 0.3% | 0.3% |
 | LOCATION | 221 | 2.7% | 1.4% |
-| MEDICAL_RECORD_NUMBER | 126 | 19.1% | 1.6% |
+| MEDICAL_RECORD_NUMBER | 126 | 19.0% | 1.6% |
 | PHONE_NUMBER | 123 | 0.8% | 0 |
 | EMAIL_ADDRESS | 108 | 0 | 0 |
 | US_ZIP_CODE | 93 | 1.1% | 0 |
@@ -195,21 +208,21 @@ Leak rate on test, by category:
 
 | Category | Leak | | Category | False alarms per 1000 texts |
 |---|---:|---|---|---:|
-| printf | 5.9% | | neg_bait | 794 |
-| url | 3.9% | | neg_infra | 617 |
+| printf | 5.9% | | neg_bait | 650 |
+| url | 3.9% | | neg_infra | 406 |
 | address | 3.2% | | neg_timestamp | 538 |
-| json | 2.0% | | username | 362 |
-| ids | 1.8% | | ids | 356 |
-| exception | 1.2% | | logfmt | 282 |
-| fragment | 1.0% | | exception | 256 |
-| clinical | 0.9% | | url | 238 |
-| name_forms | 0.8% | | sql | 212 |
-| sql | 0.7% | | json | 210 |
-| logfmt | 0.4% | | clinical | 200 |
-| script | 0 | | neg_service | 178 |
-| username | 0 | | header | 160 |
-| dates | 0 | | name_forms | 100 |
-| header | 0 | | address | 100 |
+| json | 2.0% | | username | 275 |
+| ids | 1.8% | | ids | 211 |
+| exception | 1.2% | | logfmt | 109 |
+| fragment | 1.0% | | exception | 22 |
+| clinical | 0.9% | | url | 138 |
+| name_forms | 0.8% | | sql | 175 |
+| sql | 0.7% | | json | 140 |
+| logfmt | 0.4% | | clinical | 150 |
+| script | 0 | | neg_service | 100 |
+| username | 0 | | header | 120 |
+| dates | 0 | | name_forms | 82 |
+| header | 0 | | address | 43 |
 
 For names, the leak rate by origin on test is:
 - names in a non-Latin script: 0 of 50 in every script (with dslim's model, 100% except Chinese at 88%);
@@ -225,8 +238,6 @@ For names, the leak rate by origin on test is:
 - **Usernames outside home folders and names in file names,** like `/var/uploads/⟦mfuentes⟧/` and `filename="Chikwanha_Akosua_labs_⟦20250507⟧.pdf"`.
 - **JSON as one text.** The Stanford model often tags a run like `LAN","birthDate":"1980-03-08"},"eligible":false` as one `DATE_TIME`. That leaves `HE, ` of the name `HE, LAN` exposed. The service splits JSON, which avoids most of this.
 - **False alarms the models make on code and bait:**
-  - Java package prefixes and tool names: `java.lang`, `urllib3`, `kube-proxy`, `kerberos`, `jackson` as `PERSON`;
-  - region and cluster names as `LOCATION`: `ap-southeast-2`, `us-west-oregon`;
-  - bait as `PERSON`: `Lincoln` Navigator, `Grace` hopper, `Bell`'s palsy, `Marshall` the payload;
-  - UUIDs, which the UUID recognizer flags: 29 per 1000 texts.
+  - tool names: `urllib3`, `kube-proxy`, `kerberos`, `jackson` as `PERSON`;
+  - bait as `PERSON`: `Lincoln` Navigator, `Grace` hopper, `Bell`'s palsy, `Marshall` the payload.
 - **Dates that aren't event times but aren't PHI either,** such as `certificate expires 2025-09-11` or `release notes for March 2026`, are still flagged. A full machine timestamp is left alone unless a personal date word comes before it on its line.

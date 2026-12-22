@@ -9,14 +9,16 @@
   - Nested keys are matched alone: in `patient = {mrn = ...}`, both `patient` and `mrn` match.
   - The shipped list covers keys with a word like `patient`, `mrn`, `ssn`, `dob`, `email`, `phone`, `zip` or `member_id` as a dotted, dashed or underscored part; a key that is just `address` (but not `server.address`, a host name); OpenTelemetry's `enduser.*`, `user.*`, `client.address` and peer addresses; and headers that carry credentials or identities.
 - `[keys] skip`: keys left as they are. Only identity the deployment sets, like `service.name`, never something the app writes, since an app can put PHI under any key it uses.
+- `[keys] machine_names`: keys whose values name code or infrastructure, such as `db.system.name`, `http.route`, `k8s.pod.name` and `code.function.name`. Their values are still scanned, and whatever a pattern finds is redacted, but a name model's guess at part of one word there doesn't count; [detection](detection.md) has the exact rule. If your code writes raw paths into `http.route`, or puts people's names in pod names, take that key out of the list. `code.location` stands for the source location that findings carry.
 - `[detect]`:
   - `score_threshold`, the lowest score that counts (0.4), and `min_length`, below which text isn't scanned (3).
   - `ignore_entities`: found but not redacted. By default `ORGANIZATION`, which isn't among HIPAA's identifiers and is the models' most common false positive (a clinic's own name, a vendor, a lab panel like `CMP`), and `MISC`, the general model's catch-all.
   - `template_cache` (default 100000): most telemetry repeats a few hundred log lines with different ids, so the models read each shape once. A text with its digit runs, hex ids and UUIDs masked is a template, and a text whose template was read reuses that reading, its hits moved to where its own runs fall. `0` makes the models read every text.
   - `gate = { known_after = 0, words = 200000 }`, off by default: when `known_after` is set, a text whose words all appeared in at least that many texts the models read, none of them inside an entity, skips the models. It remembers `words` words.
   - `mode`: `"standard"`, the default, or `"strict"` (see [strict mode](detection.md)).
+- `[[detect.types]]`: your own data types, and changes to the built-in ones; see [adding your own data types](custom-data-types.md).
 - `[detect.slots]`: what qedact learns from a template's slots (see [detection](detection.md)). `enabled` (true), `min_observations` (8 sightings before a slot or template counts), `min_share` (0.5 of sightings detected as one entity), `max_templates` (10000), and `half_life` (1000 sightings).
-- `[detect.strict]`: for strict mode. `allow_keys`, patterns for attribute keys whose values are safe (replacing the default list); `allow_uuids` and `allow_hex_ids` (both true), whether those shapes are safe.
+- `[detect.strict]`: for strict mode. `allow_keys`, patterns for attribute keys whose values are safe (replacing the default list), matched against the key in snake case, so `host.name` is `host_name`; `allow_uuids` and `allow_hex_ids` (both true), whether those shapes are safe.
 - `[detect.keyed_values]`: for each entity, patterns for the keys whose values in text are that entity (see [detection](detection.md)). Patterns are written in lower snake case, match the whole key, and any prefix is allowed. The shipped table covers names (`first_name`, `given`, `patient`, `username`, `login`), MRNs and patient ids, prescription, member, claim and referral numbers, driver's licenses, SSNs, dates of birth, death, admission, discharge and service, street lines, cities and ZIP codes.
 - `[detect.entity_thresholds]`: per-entity thresholds. `URL = 0.6`, because a dotted name like `clinic.lab_results` scores 0.5 as a URL, and a URL with a scheme 0.6.
 - `[detect.keys] entities`: attribute keys are scanned only for kinds with an unambiguous shape, like emails and SSNs. A name model's guess would rename the attribute, and keys rarely hold PHI.
@@ -28,7 +30,9 @@
 
 ## Changing the policy
 
-qedact reads the policy file again every `QEDACT_POLICY_RELOAD` seconds (10; `off` to stop), and at once on SIGHUP. A changed policy is checked in full before it's used: one that doesn't parse, or whose models don't load, is refused with a log line and `qedact_policy_reloads_total{outcome="refused"}`, and the running policy stays. A good one replaces it between requests, and cached detections are dropped so every text is read under the new rules.
+`qedact check --policy FILE` validates a policy without running the service, and shows what it finds in text on standard input.
+
+qedact reads the policy file again every `QEDACT_POLICY_RELOAD` seconds (10; `off` to stop), and at once on SIGHUP. A changed policy is checked in full before it's used: one that doesn't parse, whose types fail their examples, or whose models don't load, is refused with a log line and `qedact_policy_reloads_total{outcome="refused"}`, and the running policy stays. A good one replaces it between requests, and cached detections are dropped so every text is read under the new rules.
 
 Changing a model's path or settings, or `template_cache` or `gate`, loads the models again. For a few seconds both sets are in memory, so leave room for twice the models' size.
 

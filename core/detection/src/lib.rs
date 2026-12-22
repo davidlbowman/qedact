@@ -10,7 +10,7 @@ pub struct Detection {
     models_folder: String,
     cache_size: usize,
     live: RwLock<Live>,
-    policy_texts: Mutex<PolicyTexts>,
+    files: Mutex<SeenFiles>,
 }
 
 struct Live {
@@ -20,9 +20,17 @@ struct Live {
     prompt_rules: PromptRules,
 }
 
-struct PolicyTexts {
-    applied: String,
-    refused: Option<String>,
+#[derive(Clone, PartialEq)]
+struct Files {
+    policy_path: String,
+    policy: String,
+    codeowners: String,
+    word_files: Vec<(String, Result<String, String>)>,
+}
+
+struct SeenFiles {
+    applied: Files,
+    refused: Option<Files>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -44,37 +52,62 @@ pub struct Sources<'a> {
     pub cache_size: usize,
 }
 
-const TEXTS_SEPARATOR: char = '\0';
-
 struct ParsedPolicy {
     policy: Policy,
     owners: Owners,
     prompt_rules: PromptRules,
 }
 
-fn read_texts(policy_path: &str, codeowners_path: Option<&str>) -> Result<String, String> {
-    let read = |path: &str| std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"));
-    let mut text = read(policy_path)?;
-    if let Some(codeowners_path) = codeowners_path {
-        text.push(TEXTS_SEPARATOR);
-        text.push_str(&read(codeowners_path)?);
-    }
-    Ok(text)
+fn read_file(path: &str) -> Result<String, String> {
+    std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))
 }
 
-fn parse_texts(policy_path: &str, texts: &str) -> Result<ParsedPolicy, String> {
-    let (policy_text, codeowners_text) = texts.split_once(TEXTS_SEPARATOR).unwrap_or((texts, ""));
-    let in_policy = |error: String| format!("{policy_path}: {error}");
-    let policy = Policy::parse(policy_text).map_err(in_policy)?;
-    let owners = Owners::from_policy(policy_text).map_err(in_policy)?.with_codeowners(codeowners_text);
-    let prompt_rules = PromptRules::from_policy(policy_text).map_err(in_policy)?;
-    Ok(ParsedPolicy { policy, owners, prompt_rules })
+fn beside(policy_path: &str, path: &str) -> String {
+    match policy_path.rsplit_once('/') {
+        Some((folder, _)) if !path.starts_with('/') => format!("{folder}/{path}"),
+        _ => path.to_string(),
+    }
+}
+
+impl Files {
+    fn read(policy_path: &str, codeowners_path: Option<&str>) -> Result<Files, String> {
+        let policy = read_file(policy_path)?;
+        let codeowners = codeowners_path.map_or_else(|| Ok(String::new()), read_file)?;
+        let word_files = engine::word_files(&policy)
+            .into_iter()
+            .map(|path| {
+                let contents = read_file(&beside(policy_path, &path));
+                (path, contents)
+            })
+            .collect();
+        Ok(Files { policy_path: policy_path.to_string(), policy, codeowners, word_files })
+    }
+
+    fn word_file(&self, path: &str) -> Result<String, String> {
+        match self.word_files.iter().find(|(known, _)| known == path) {
+            Some((_, contents)) => contents.clone(),
+            None => Err(format!("{path}: not read")),
+        }
+    }
+
+    fn parse(&self) -> Result<ParsedPolicy, String> {
+        let in_policy = |error: String| format!("{}: {error}", self.policy_path);
+        let policy = Policy::parse_with_files(&self.policy, &|path| self.word_file(path)).map_err(in_policy)?;
+        let owners = Owners::from_policy(&self.policy).map_err(in_policy)?.with_codeowners(&self.codeowners);
+        let prompt_rules = PromptRules::from_policy(&self.policy).map_err(in_policy)?;
+        Ok(ParsedPolicy { policy, owners, prompt_rules })
+    }
+}
+
+pub fn read_policy(policy_path: &str) -> Result<Policy, String> {
+    let ParsedPolicy { policy, .. } = Files::read(policy_path, None)?.parse()?;
+    Ok(policy)
 }
 
 impl Detection {
     pub fn load(sources: Sources) -> Result<Detection, String> {
-        let texts = read_texts(sources.policy_path, sources.codeowners_path)?;
-        let ParsedPolicy { policy, owners, prompt_rules } = parse_texts(sources.policy_path, &texts)?;
+        let files = Files::read(sources.policy_path, sources.codeowners_path)?;
+        let ParsedPolicy { policy, owners, prompt_rules } = files.parse()?;
         let detector = Detector::new(&policy, sources.models_folder, sources.cache_size)?;
         Ok(Detection {
             policy_path: sources.policy_path.to_string(),
@@ -82,7 +115,7 @@ impl Detection {
             models_folder: sources.models_folder.to_string(),
             cache_size: sources.cache_size,
             live: RwLock::new(Live { policy, detector, owners, prompt_rules }),
-            policy_texts: Mutex::new(PolicyTexts { applied: texts, refused: None }),
+            files: Mutex::new(SeenFiles { applied: files, refused: None }),
         })
     }
 
@@ -105,33 +138,32 @@ impl Detection {
     }
 
     pub fn reload_if_changed(&self) -> Reload {
-        let mut texts = self.policy_texts.lock().unwrap();
-        let text = match read_texts(&self.policy_path, self.codeowners_path.as_deref()) {
-            Ok(text) => text,
+        let mut seen = self.files.lock().unwrap();
+        let files = match Files::read(&self.policy_path, self.codeowners_path.as_deref()) {
+            Ok(files) => files,
             Err(error) => return Reload::Refused(error),
         };
-        if text == texts.applied {
-            texts.refused = None;
+        if files == seen.applied {
+            seen.refused = None;
             return Reload::Unchanged;
         }
-        if texts.refused.as_deref() == Some(text.as_str()) {
+        if seen.refused.as_ref() == Some(&files) {
             return Reload::StillRefused;
         }
-        match self.apply(&text) {
+        match self.apply(&files) {
             Ok(models_reloaded) => {
-                texts.applied = text;
-                texts.refused = None;
+                *seen = SeenFiles { applied: files, refused: None };
                 Reload::Applied { models_reloaded }
             }
             Err(error) => {
-                texts.refused = Some(text);
+                seen.refused = Some(files);
                 Reload::Refused(error)
             }
         }
     }
 
-    fn apply(&self, text: &str) -> Result<bool, String> {
-        let ParsedPolicy { policy, owners, prompt_rules } = parse_texts(&self.policy_path, text)?;
+    fn apply(&self, files: &Files) -> Result<bool, String> {
+        let ParsedPolicy { policy, owners, prompt_rules } = files.parse()?;
         let models_change = needs_new_detector(&self.live.read().unwrap().policy, &policy);
         let new_detector = if models_change { Some(Detector::new(&policy, &self.models_folder, self.cache_size)?) } else { None };
         let mut live = self.live.write().unwrap();
@@ -150,10 +182,14 @@ impl Detection {
 mod tests {
     use super::*;
 
-    fn scratch_policy(name: &str, text: &str) -> String {
-        let path = format!("{}/{name}.toml", std::env::var("TEST_TMPDIR").unwrap_or_else(|_| "/tmp".to_string()));
+    fn scratch_file(name: &str, text: &str) -> String {
+        let path = format!("{}/{name}", std::env::var("TEST_TMPDIR").unwrap_or_else(|_| "/tmp".to_string()));
         std::fs::write(&path, text).unwrap();
         path
+    }
+
+    fn scratch_policy(name: &str, text: &str) -> String {
+        scratch_file(&format!("{name}.toml"), text)
     }
 
     fn scratch_sources<'a>(policy_path: &'a str, codeowners_path: Option<&'a str>) -> Sources<'a> {
@@ -190,6 +226,28 @@ mod tests {
         assert!(matches!(detection.reload_if_changed(), Reload::Refused(_)));
         assert_eq!(detection.reload_if_changed(), Reload::StillRefused);
         assert!(!found(&detection).contains(&"EMAIL_ADDRESS".to_string()));
+    }
+
+    #[test]
+    fn a_defined_type_and_its_word_file_are_reloaded_and_a_failed_example_keeps_the_old_policy() {
+        scratch_file("sites.txt", "Harbor House\n");
+        let defined = |settings: &str| format!("[[detect.types]]\nname = 'SITE'\nwords_file = 'sites.txt'\n{settings}");
+        let path = scratch_policy("types", &defined(""));
+        let detection = Detection::load(scratch_sources(&path, None)).unwrap();
+        let finds = |text: &str| {
+            detection.inspect(|policy, detector| detector.analyze(&[text.to_string()], policy).0.concat().iter().any(|hit| hit.entity == "SITE"))
+        };
+        assert!(finds("at Harbor House") && !finds("at Elm Annex"));
+        scratch_file("sites.txt", "Harbor House\nElm Annex\n");
+        assert_eq!(detection.reload_if_changed(), Reload::Applied { models_reloaded: false });
+        assert!(finds("at Elm Annex"));
+        std::fs::write(&path, defined("must_match = ['Oak Hall']\n")).unwrap();
+        assert!(matches!(detection.reload_if_changed(), Reload::Refused(reason) if reason.contains("SITE") && reason.contains("Oak Hall")));
+        assert_eq!(detection.reload_if_changed(), Reload::StillRefused);
+        assert!(finds("at Elm Annex"));
+        scratch_file("sites.txt", "Harbor House\nOak Hall\n");
+        assert_eq!(detection.reload_if_changed(), Reload::Applied { models_reloaded: false });
+        assert!(finds("at Oak Hall") && !finds("at Elm Annex"));
     }
 
     #[test]

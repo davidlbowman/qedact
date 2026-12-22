@@ -37,7 +37,7 @@ impl ContextEnhancer {
         ContextEnhancer { spacy_url, stop_words: STOP_WORDS.lines().collect() }
     }
 
-    pub fn enhance(&self, text: &str, hits: &mut [Hit], context_words_of_hits: &[&'static [&'static str]]) {
+    pub fn enhance(&self, text: &str, hits: &mut [Hit], context_words_of_hits: &[&[String]]) {
         if hits.is_empty() {
             return;
         }
@@ -56,14 +56,17 @@ impl ContextEnhancer {
             let before = tokens[..=hit_token].iter().rev().filter(is_keyword).take(KEYWORDS_BEFORE_HIT);
             let after = tokens[hit_token..].iter().filter(is_keyword).take(KEYWORDS_AFTER_HIT);
             let nearby_keywords: Vec<&str> = before.chain(after).map(|token| token.lemma.as_str()).collect();
-            let has_context_word = context_words.iter().any(|word| {
-                let word = word.to_lowercase();
-                nearby_keywords.iter().any(|keyword| keyword.contains(&word))
-            });
+            let has_context_word = context_words.iter().any(|word| nearby_keywords.iter().any(|keyword| keyword.contains(word.as_str())));
             if has_context_word {
                 hit.score = (hit.score + CONTEXT_SCORE_BOOST).max(MIN_SCORE_WITH_CONTEXT).min(1.0);
             }
         }
+    }
+
+    pub fn forms_to_match(&self, context_word: &str) -> Vec<String> {
+        let written = context_word.to_lowercase();
+        let lemma = self.lemma(context_word);
+        if lemma == written { vec![written] } else { vec![written, lemma] }
     }
 
     pub fn tokens(&self, text: &str) -> Vec<Token> {
@@ -372,15 +375,15 @@ mod tests {
         let hit = |start, end| Hit { start, end, entity: "X", score: 0.05, recognizer: "R" };
         let text = "patient ssn is 536-90-4399 today";
         let mut hits = vec![hit(15, 26)];
-        enhancer.enhance(text, &mut hits, &[&["ssn"]]);
+        enhancer.enhance(text, &mut hits, &[&["ssn".to_string()]]);
         assert_eq!(hits[0].score, 0.4);
         let text = "ssn one2 two2 three2 four2 five2 536-90-4399";
         let mut hits = vec![hit(34, 45)];
-        enhancer.enhance(text, &mut hits, &[&["ssn"]]);
+        enhancer.enhance(text, &mut hits, &[&["ssn".to_string()]]);
         assert_eq!(hits[0].score, 0.05);
         let text = "ssn:536-90-4399";
         let mut hits = vec![hit(4, 15)];
-        enhancer.enhance(text, &mut hits, &[&["ssn"]]);
+        enhancer.enhance(text, &mut hits, &[&["ssn".to_string()]]);
         assert_eq!(hits[0].score, 0.05);
     }
 }

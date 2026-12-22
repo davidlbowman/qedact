@@ -139,6 +139,54 @@ fn flag_mode_records_and_changes_nothing() {
     assert_eq!(findings.len(), 2);
 }
 
+fn guessed_name(text: &str, name: &str) -> Vec<Hit> {
+    let guess = |start: usize| Hit { start, end: start + name.len(), entity: "PERSON".to_string(), score: 0.9, detector: "stanford-deidentifier-base".to_string() };
+    text.find(name).map(guess).into_iter().collect()
+}
+
+#[test]
+fn names_of_code_stay_whole_in_their_attribute_and_in_the_source_location_of_findings() {
+    let mut record = LogRecord::new(0);
+    record
+        .body("no coverage for eligibility")
+        .string_attribute("code.file.path", "clinic/billing/eligibility.py")
+        .int_attribute("code.line.number", 203)
+        .string_attribute("code.function.name", "check_eligibility");
+    let request = log_request(record, &Resource::new());
+    let (redacted, findings) = redact_with_hits(&request, &|text| guessed_name(text, "eligibility"), Mode::Redact);
+    assert!(redacted.contains("check_eligibility") && redacted.contains("clinic/billing/eligibility.py"), "{redacted}");
+    assert!(redacted.contains("no coverage for <PERSON>"), "{redacted}");
+    let locations: Vec<&str> = findings.keys().map(|key| key.redacted_code_location.as_str()).collect();
+    assert_eq!(locations, vec!["clinic/billing/eligibility.py:203 (check_eligibility)"]);
+}
+
+#[test]
+fn people_and_identifiers_written_where_names_of_code_go_are_still_redacted() {
+    let mut record = LogRecord::new(0);
+    record.string_attribute("code.file.path", "/home/aokafor/labs.py").string_attribute("code.function.name", "Ada Okafor").string_attribute("db.namespace", "ada.okafor@example.org");
+    let request = log_request(record, &Resource::new());
+    let policy = shipped_policy();
+    let detector = Detector::patterns_only(0);
+    let hits_for = |text: &str| {
+        let mut hits = detector.analyze(&[text.to_string()], &policy).0.remove(0);
+        hits.extend(guessed_name(text, "Ada Okafor"));
+        hits
+    };
+    let (redacted, _) = redact_with_hits(&request, &hits_for, Mode::Redact);
+    assert!(!redacted.contains("kafor"), "{redacted}");
+}
+
+#[test]
+fn a_random_uuid_is_left_alone_unless_its_key_says_whose_it_is() {
+    let policy = shipped_policy();
+    let detector = Detector::patterns_only(0);
+    let uuid = "0d8f4796-8ed6-46c0-a928-e8cd2ca960ae";
+    let entities = |text: String| detector.analyze(&[text], &policy).0.remove(0).into_iter().map(|hit| hit.entity).collect::<Vec<_>>();
+    assert!(entities(format!("request {uuid} done")).is_empty());
+    assert_eq!(entities(format!("patient_id={uuid} loaded")), vec!["MEDICAL_RECORD_NUMBER".to_string()]);
+    assert!(policy.redacts_key("patient.id"));
+}
+
 #[test]
 fn finding_summaries_name_the_entity_field_service_and_code() {
     let key = FindingKey {

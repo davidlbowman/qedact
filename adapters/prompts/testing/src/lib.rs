@@ -18,8 +18,12 @@ pub fn stand_in_key() -> StandInKey {
 }
 
 pub fn redact_with(format: &Format, body: &str, rules: &PromptRules, mode: Mode) -> Result<PromptRedaction, RequestError> {
+    redact_under("[keys]\nredact = ['patient']\n", format, body, rules, mode)
+}
+
+pub fn redact_under(policy: &str, format: &Format, body: &str, rules: &PromptRules, mode: Mode) -> Result<PromptRedaction, RequestError> {
     let detector = Detector::patterns_only(100);
-    let policy = Policy::parse("[keys]\nredact = ['patient']\n").unwrap();
+    let policy = Policy::parse(policy).unwrap();
     let key = stand_in_key();
     let caller = Caller { app: APP, instance: "qedact-0" };
     let inspection = Inspection { format: &format.request, policy: &policy, detector: &detector, rules, mode, key: &key, caller };

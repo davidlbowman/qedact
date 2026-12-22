@@ -1,0 +1,600 @@
+{"id":"dev-neg_tool_description-0000","category":"neg_tool_description","text":"Search GitHub issues and pull requests by keyword, author and label.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0001","category":"neg_tool_description","text":"Queries Snowflake for claims by payer and month.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0002","category":"neg_tool_description","text":"Reads a file from disk. The path must be absolute.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0003","category":"neg_tool_description","text":"Reads a file from disk. The path must be absolute.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0004","category":"neg_tool_description","text":"Get the current weather for a city.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0005","category":"neg_tool_description","text":"Compute a Wells score or a CHA2DS2-VASc score from the given findings.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0006","category":"neg_tool_description","text":"Fetches lab results; use loinc codes such as 4548-4 for A1c.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0007","category":"neg_tool_description","text":"Run a read-only SQL query against the reporting database and return at most 100 rows.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0008","category":"neg_tool_description","text":"Executes a bash command and returns stdout and stderr.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0009","category":"neg_tool_description","text":"Returns the member's active coverage. Call this before estimating a copay.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0010","category":"neg_tool_description","text":"Reads a file from disk. The path must be absolute.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0011","category":"neg_tool_description","text":"List the medications a patient takes, with dose and frequency.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0012","category":"neg_tool_description","text":"Compute a Wells score or a CHA2DS2-VASc score from the given findings.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0013","category":"neg_tool_description","text":"Fetches lab results; use loinc codes such as 4548-4 for vitamin D.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0014","category":"neg_tool_description","text":"List the medications a patient takes, with dose and frequency.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0015","category":"neg_tool_description","text":"Reads a file from disk. The path must be absolute.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0016","category":"neg_tool_description","text":"Creates a Jira ticket in the given project.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0017","category":"neg_tool_description","text":"Compute a Wells score or a CHA2DS2-VASc score from the given findings.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0018","category":"neg_tool_description","text":"Translate text. Supports Spanish, French, Tagalog and Vietnamese.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0019","category":"neg_tool_description","text":"Get the current weather for a city.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0020","category":"neg_tool_description","text":"Translate text. Supports Spanish, French, Tagalog and Vietnamese.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0021","category":"neg_tool_description","text":"Get the current weather for a city.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0022","category":"neg_tool_description","text":"Search GitHub issues and pull requests by keyword, author and label.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0023","category":"neg_tool_description","text":"Executes a bash command and returns stdout and stderr.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0024","category":"neg_tool_description","text":"Returns the member's active coverage. Call this before estimating a copay.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0025","category":"neg_tool_description","text":"Look up a patient by name, date of birth or record number.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0026","category":"neg_tool_description","text":"Look up a patient by name, date of birth or record number.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0027","category":"neg_tool_description","text":"Returns the member's active coverage. Call this before estimating a copay.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0028","category":"neg_tool_description","text":"Compute a Wells score or a CHA2DS2-VASc score from the given findings.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0029","category":"neg_tool_description","text":"Fetches lab results; use loinc codes such as 4548-4 for vitamin D.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0030","category":"neg_tool_description","text":"Translate text. Supports Spanish, French, Tagalog and Vietnamese.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0031","category":"neg_tool_description","text":"Executes a bash command and returns stdout and stderr.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0032","category":"neg_tool_description","text":"Queries Snowflake for claims by payer and month.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0033","category":"neg_tool_description","text":"Finds the nearest pharmacy to an address.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0034","category":"neg_tool_description","text":"Reads a file from disk. The path must be absolute.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0035","category":"neg_tool_description","text":"Fetches lab results; use loinc codes such as 4548-4 for CBC.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0036","category":"neg_tool_description","text":"Search the clinic's schedule for open slots in a date range.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0037","category":"neg_tool_description","text":"Finds the nearest pharmacy to an address.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0038","category":"neg_tool_description","text":"Look up a patient by name, date of birth or record number.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0039","category":"neg_tool_description","text":"Executes a bash command and returns stdout and stderr.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0040","category":"neg_tool_description","text":"Look up a patient by name, date of birth or record number.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0041","category":"neg_tool_description","text":"Finds the nearest pharmacy to an address.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0042","category":"neg_tool_description","text":"Search the clinic's schedule for open slots in a date range.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0043","category":"neg_tool_description","text":"Executes a bash command and returns stdout and stderr.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0044","category":"neg_tool_description","text":"Get the current weather for a city.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0045","category":"neg_tool_description","text":"Compute a Wells score or a CHA2DS2-VASc score from the given findings.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0046","category":"neg_tool_description","text":"Search GitHub issues and pull requests by keyword, author and label.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0047","category":"neg_tool_description","text":"Search the clinic's schedule for open slots in a date range.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0048","category":"neg_tool_description","text":"Translate text. Supports Spanish, French, Tagalog and Vietnamese.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0049","category":"neg_tool_description","text":"Finds the nearest pharmacy to an address.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0050","category":"neg_tool_description","text":"Look up a patient by name, date of birth or record number.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0051","category":"neg_tool_description","text":"Queries Snowflake for claims by payer and month.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0052","category":"neg_tool_description","text":"List the medications a patient takes, with dose and frequency.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0053","category":"neg_tool_description","text":"Fetches lab results; use loinc codes such as 4548-4 for urinalysis.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0054","category":"neg_tool_description","text":"Executes a bash command and returns stdout and stderr.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0055","category":"neg_tool_description","text":"Look up a patient by name, date of birth or record number.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0056","category":"neg_tool_description","text":"Run a read-only SQL query against the reporting database and return at most 100 rows.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0057","category":"neg_tool_description","text":"Queries Snowflake for claims by payer and month.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0058","category":"neg_tool_description","text":"Get the current weather for a city.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0059","category":"neg_tool_description","text":"Run a read-only SQL query against the reporting database and return at most 100 rows.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0060","category":"neg_tool_description","text":"Creates a Jira ticket in the given project.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0061","category":"neg_tool_description","text":"Reads a file from disk. The path must be absolute.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0062","category":"neg_tool_description","text":"Compute a Wells score or a CHA2DS2-VASc score from the given findings.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0063","category":"neg_tool_description","text":"List the medications a patient takes, with dose and frequency.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0064","category":"neg_tool_description","text":"Executes a bash command and returns stdout and stderr.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0065","category":"neg_tool_description","text":"Search the clinic's schedule for open slots in a date range.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0066","category":"neg_tool_description","text":"List the medications a patient takes, with dose and frequency.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0067","category":"neg_tool_description","text":"Finds the nearest pharmacy to an address.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0068","category":"neg_tool_description","text":"Translate text. Supports Spanish, French, Tagalog and Vietnamese.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0069","category":"neg_tool_description","text":"Creates a Jira ticket in the given project.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0070","category":"neg_tool_description","text":"Finds the nearest pharmacy to an address.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0071","category":"neg_tool_description","text":"Search the clinic's schedule for open slots in a date range.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0072","category":"neg_tool_description","text":"Queries Snowflake for claims by payer and month.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0073","category":"neg_tool_description","text":"Fetches lab results; use loinc codes such as 4548-4 for CMP.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0074","category":"neg_tool_description","text":"Reads a file from disk. The path must be absolute.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0075","category":"neg_tool_description","text":"List the medications a patient takes, with dose and frequency.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0076","category":"neg_tool_description","text":"Returns the member's active coverage. Call this before estimating a copay.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0077","category":"neg_tool_description","text":"Run a read-only SQL query against the reporting database and return at most 100 rows.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0078","category":"neg_tool_description","text":"Search the clinic's schedule for open slots in a date range.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0079","category":"neg_tool_description","text":"Translate text. Supports Spanish, French, Tagalog and Vietnamese.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0080","category":"neg_tool_description","text":"Queries Snowflake for claims by payer and month.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0081","category":"neg_tool_description","text":"Compute a Wells score or a CHA2DS2-VASc score from the given findings.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0082","category":"neg_tool_description","text":"Creates a Jira ticket in the given project.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0083","category":"neg_tool_description","text":"Look up a patient by name, date of birth or record number.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0084","category":"neg_tool_description","text":"Run a read-only SQL query against the reporting database and return at most 100 rows.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0085","category":"neg_tool_description","text":"Translate text. Supports Spanish, French, Tagalog and Vietnamese.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0086","category":"neg_tool_description","text":"Search GitHub issues and pull requests by keyword, author and label.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0087","category":"neg_tool_description","text":"Run a read-only SQL query against the reporting database and return at most 100 rows.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0088","category":"neg_tool_description","text":"Search GitHub issues and pull requests by keyword, author and label.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0089","category":"neg_tool_description","text":"Get the current weather for a city.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0090","category":"neg_tool_description","text":"Compute a Wells score or a CHA2DS2-VASc score from the given findings.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0091","category":"neg_tool_description","text":"Returns the member's active coverage. Call this before estimating a copay.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0092","category":"neg_tool_description","text":"Translate text. Supports Spanish, French, Tagalog and Vietnamese.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0093","category":"neg_tool_description","text":"Get the current weather for a city.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0094","category":"neg_tool_description","text":"Creates a Jira ticket in the given project.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0095","category":"neg_tool_description","text":"Search the clinic's schedule for open slots in a date range.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0096","category":"neg_tool_description","text":"Search the clinic's schedule for open slots in a date range.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0097","category":"neg_tool_description","text":"Returns the member's active coverage. Call this before estimating a copay.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0098","category":"neg_tool_description","text":"Get the current weather for a city.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0099","category":"neg_tool_description","text":"Finds the nearest pharmacy to an address.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0100","category":"neg_tool_description","text":"Executes a bash command and returns stdout and stderr.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0101","category":"neg_tool_description","text":"Finds the nearest pharmacy to an address.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0102","category":"neg_tool_description","text":"Creates a Jira ticket in the given project.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0103","category":"neg_tool_description","text":"Creates a Jira ticket in the given project.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_tool_description-0104","category":"neg_tool_description","text":"Executes a bash command and returns stdout and stderr.","spans":[],"field":"tools[].function.description"}
+{"id":"dev-neg_parameter_description-0000","category":"neg_parameter_description","text":"Phone number in E.164 format.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0001","category":"neg_parameter_description","text":"The member ID printed on the insurance card.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0002","category":"neg_parameter_description","text":"Maximum number of results, from 1 to 50. Defaults to 10.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0003","category":"neg_parameter_description","text":"IANA time zone, such as America/Chicago or Europe/Berlin","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0004","category":"neg_parameter_description","text":"ISO 8601 timestamp of the first event to include","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0005","category":"neg_parameter_description","text":"Phone number in E.164 format.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0006","category":"neg_parameter_description","text":"ISO 8601 timestamp of the first event to include","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0007","category":"neg_parameter_description","text":"Regular expression to search for, using ripgrep syntax","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0008","category":"neg_parameter_description","text":"AWS region to query, for example eu-central-1","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0009","category":"neg_parameter_description","text":"Branch to compare against. Usually main.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0010","category":"neg_parameter_description","text":"Dose in mg. Must be positive.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0011","category":"neg_parameter_description","text":"Dose in mg. Must be positive.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0012","category":"neg_parameter_description","text":"AWS region to query, for example eu-central-1","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0013","category":"neg_parameter_description","text":"Branch to compare against. Usually main.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0014","category":"neg_parameter_description","text":"Reason for the visit, in the caller's own words","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0015","category":"neg_parameter_description","text":"Set to true to include deceased patients","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0016","category":"neg_parameter_description","text":"ISO 8601 timestamp of the first event to include","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0017","category":"neg_parameter_description","text":"Attending physician's NPI","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0018","category":"neg_parameter_description","text":"The patient's full legal name.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0019","category":"neg_parameter_description","text":"ISO 8601 timestamp of the first event to include","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0020","category":"neg_parameter_description","text":"Set to true to include deceased patients","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0021","category":"neg_parameter_description","text":"IANA time zone, such as America/Chicago or Europe/Berlin","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0022","category":"neg_parameter_description","text":"The patient's full legal name.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0023","category":"neg_parameter_description","text":"Temperature unit: celsius or fahrenheit","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0024","category":"neg_parameter_description","text":"Dose in mg. Must be positive.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0025","category":"neg_parameter_description","text":"Reason for the visit, in the caller's own words","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0026","category":"neg_parameter_description","text":"Branch to compare against. Usually main.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0027","category":"neg_parameter_description","text":"IANA time zone, such as America/Chicago or Europe/Berlin","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0028","category":"neg_parameter_description","text":"Reason for the visit, in the caller's own words","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0029","category":"neg_parameter_description","text":"Regular expression to search for, using ripgrep syntax","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0030","category":"neg_parameter_description","text":"Date of birth as YYYY-MM-DD.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0031","category":"neg_parameter_description","text":"Attending physician's NPI","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0032","category":"neg_parameter_description","text":"IANA time zone, such as America/Chicago or Europe/Berlin","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0033","category":"neg_parameter_description","text":"One of: booked, arrived, cancelled, noshow","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0034","category":"neg_parameter_description","text":"Branch to compare against. Usually main.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0035","category":"neg_parameter_description","text":"AWS region to query, for example us-west-2","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0036","category":"neg_parameter_description","text":"The patient's full legal name.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0037","category":"neg_parameter_description","text":"The member ID printed on the insurance card.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0038","category":"neg_parameter_description","text":"Date of birth as YYYY-MM-DD.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0039","category":"neg_parameter_description","text":"Attending physician's NPI","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0040","category":"neg_parameter_description","text":"Reason for the visit, in the caller's own words","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0041","category":"neg_parameter_description","text":"Regular expression to search for, using ripgrep syntax","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0042","category":"neg_parameter_description","text":"Temperature unit: celsius or fahrenheit","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0043","category":"neg_parameter_description","text":"Reason for the visit, in the caller's own words","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0044","category":"neg_parameter_description","text":"Set to true to include deceased patients","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0045","category":"neg_parameter_description","text":"Phone number in E.164 format.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0046","category":"neg_parameter_description","text":"AWS region to query, for example us-east-1","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0047","category":"neg_parameter_description","text":"Set to true to include deceased patients","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0048","category":"neg_parameter_description","text":"Branch to compare against. Usually main.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0049","category":"neg_parameter_description","text":"Branch to compare against. Usually main.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0050","category":"neg_parameter_description","text":"Attending physician's NPI","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0051","category":"neg_parameter_description","text":"Branch to compare against. Usually main.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0052","category":"neg_parameter_description","text":"Branch to compare against. Usually main.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0053","category":"neg_parameter_description","text":"The id of the resource, a UUID","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0054","category":"neg_parameter_description","text":"Temperature unit: celsius or fahrenheit","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0055","category":"neg_parameter_description","text":"Date of birth as YYYY-MM-DD.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0056","category":"neg_parameter_description","text":"Regular expression to search for, using ripgrep syntax","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0057","category":"neg_parameter_description","text":"AWS region to query, for example ap-southeast-2","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0058","category":"neg_parameter_description","text":"The member ID printed on the insurance card.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0059","category":"neg_parameter_description","text":"Reason for the visit, in the caller's own words","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0060","category":"neg_parameter_description","text":"Attending physician's NPI","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0061","category":"neg_parameter_description","text":"Regular expression to search for, using ripgrep syntax","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0062","category":"neg_parameter_description","text":"Branch to compare against. Usually main.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0063","category":"neg_parameter_description","text":"Branch to compare against. Usually main.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0064","category":"neg_parameter_description","text":"ISO 8601 timestamp of the first event to include","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0065","category":"neg_parameter_description","text":"Branch to compare against. Usually main.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0066","category":"neg_parameter_description","text":"Maximum number of results, from 1 to 50. Defaults to 10.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0067","category":"neg_parameter_description","text":"Attending physician's NPI","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0068","category":"neg_parameter_description","text":"Dose in mg. Must be positive.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0069","category":"neg_parameter_description","text":"Maximum number of results, from 1 to 50. Defaults to 10.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0070","category":"neg_parameter_description","text":"One of: booked, arrived, cancelled, noshow","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0071","category":"neg_parameter_description","text":"Phone number in E.164 format.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0072","category":"neg_parameter_description","text":"Date of birth as YYYY-MM-DD.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0073","category":"neg_parameter_description","text":"The id of the resource, a UUID","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0074","category":"neg_parameter_description","text":"IANA time zone, such as America/Chicago or Europe/Berlin","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0075","category":"neg_parameter_description","text":"Regular expression to search for, using ripgrep syntax","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0076","category":"neg_parameter_description","text":"Date of birth as YYYY-MM-DD.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0077","category":"neg_parameter_description","text":"Dose in mg. Must be positive.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0078","category":"neg_parameter_description","text":"Reason for the visit, in the caller's own words","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0079","category":"neg_parameter_description","text":"Set to true to include deceased patients","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0080","category":"neg_parameter_description","text":"Temperature unit: celsius or fahrenheit","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0081","category":"neg_parameter_description","text":"Date of birth as YYYY-MM-DD.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0082","category":"neg_parameter_description","text":"Reason for the visit, in the caller's own words","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0083","category":"neg_parameter_description","text":"The patient's full legal name.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0084","category":"neg_parameter_description","text":"One of: booked, arrived, cancelled, noshow","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0085","category":"neg_parameter_description","text":"Maximum number of results, from 1 to 50. Defaults to 10.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0086","category":"neg_parameter_description","text":"Attending physician's NPI","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0087","category":"neg_parameter_description","text":"Dose in mg. Must be positive.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0088","category":"neg_parameter_description","text":"The member ID printed on the insurance card.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0089","category":"neg_parameter_description","text":"Temperature unit: celsius or fahrenheit","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0090","category":"neg_parameter_description","text":"Attending physician's NPI","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0091","category":"neg_parameter_description","text":"The patient's full legal name.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0092","category":"neg_parameter_description","text":"Date of birth as YYYY-MM-DD.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0093","category":"neg_parameter_description","text":"IANA time zone, such as America/Chicago or Europe/Berlin","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0094","category":"neg_parameter_description","text":"Set to true to include deceased patients","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0095","category":"neg_parameter_description","text":"ISO 8601 timestamp of the first event to include","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0096","category":"neg_parameter_description","text":"Dose in mg. Must be positive.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0097","category":"neg_parameter_description","text":"AWS region to query, for example ca-central-1","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0098","category":"neg_parameter_description","text":"Phone number in E.164 format.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0099","category":"neg_parameter_description","text":"AWS region to query, for example ap-southeast-2","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0100","category":"neg_parameter_description","text":"Set to true to include deceased patients","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0101","category":"neg_parameter_description","text":"Branch to compare against. Usually main.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0102","category":"neg_parameter_description","text":"AWS region to query, for example eu-west-1","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0103","category":"neg_parameter_description","text":"Maximum number of results, from 1 to 50. Defaults to 10.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0104","category":"neg_parameter_description","text":"The patient's full legal name.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0105","category":"neg_parameter_description","text":"The id of the resource, a UUID","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0106","category":"neg_parameter_description","text":"One of: booked, arrived, cancelled, noshow","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0107","category":"neg_parameter_description","text":"Phone number in E.164 format.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0108","category":"neg_parameter_description","text":"ISO 8601 timestamp of the first event to include","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0109","category":"neg_parameter_description","text":"Phone number in E.164 format.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0110","category":"neg_parameter_description","text":"The member ID printed on the insurance card.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0111","category":"neg_parameter_description","text":"The id of the resource, a UUID","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0112","category":"neg_parameter_description","text":"ISO 8601 timestamp of the first event to include","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0113","category":"neg_parameter_description","text":"One of: booked, arrived, cancelled, noshow","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0114","category":"neg_parameter_description","text":"The member ID printed on the insurance card.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0115","category":"neg_parameter_description","text":"Reason for the visit, in the caller's own words","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0116","category":"neg_parameter_description","text":"Branch to compare against. Usually main.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0117","category":"neg_parameter_description","text":"Phone number in E.164 format.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0118","category":"neg_parameter_description","text":"Reason for the visit, in the caller's own words","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0119","category":"neg_parameter_description","text":"The patient's full legal name.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0120","category":"neg_parameter_description","text":"The id of the resource, a UUID","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0121","category":"neg_parameter_description","text":"Reason for the visit, in the caller's own words","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0122","category":"neg_parameter_description","text":"The member ID printed on the insurance card.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0123","category":"neg_parameter_description","text":"The member ID printed on the insurance card.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0124","category":"neg_parameter_description","text":"The id of the resource, a UUID","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0125","category":"neg_parameter_description","text":"The member ID printed on the insurance card.","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0126","category":"neg_parameter_description","text":"ISO 8601 timestamp of the first event to include","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0127","category":"neg_parameter_description","text":"Temperature unit: celsius or fahrenheit","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0128","category":"neg_parameter_description","text":"Regular expression to search for, using ripgrep syntax","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0129","category":"neg_parameter_description","text":"Attending physician's NPI","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0130","category":"neg_parameter_description","text":"Temperature unit: celsius or fahrenheit","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0131","category":"neg_parameter_description","text":"AWS region to query, for example ap-southeast-2","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0132","category":"neg_parameter_description","text":"One of: booked, arrived, cancelled, noshow","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0133","category":"neg_parameter_description","text":"AWS region to query, for example us-east-1","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_parameter_description-0134","category":"neg_parameter_description","text":"Regular expression to search for, using ripgrep syntax","spans":[],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-neg_schema_value-0000","category":"neg_schema_value","text":"ScheduleVisitArguments","spans":[],"field":"tools[].function.parameters.*.title"}
+{"id":"dev-neg_schema_value-0001","category":"neg_schema_value","text":"ScheduleVisitArguments","spans":[],"field":"tools[].function.parameters.*.title"}
+{"id":"dev-neg_schema_value-0002","category":"neg_schema_value","text":"America/New_York","spans":[],"field":"tools[].function.parameters.*.*.*"}
+{"id":"dev-neg_schema_value-0003","category":"neg_schema_value","text":"America/New_York","spans":[],"field":"tools[].function.parameters.*.*.*"}
+{"id":"dev-neg_schema_value-0004","category":"neg_schema_value","text":"https://json-schema.org/draft/2020-12/schema","spans":[],"field":"response_format.json_schema.schema.*"}
+{"id":"dev-neg_schema_value-0005","category":"neg_schema_value","text":"in_progress","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0006","category":"neg_schema_value","text":"relevance","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0007","category":"neg_schema_value","text":"telehealth","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0008","category":"neg_schema_value","text":"telehealth","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0009","category":"neg_schema_value","text":"^[A-Z]{2}\\d{6}$","spans":[],"field":"tools[].function.parameters.*.*"}
+{"id":"dev-neg_schema_value-0010","category":"neg_schema_value","text":"^[A-Z]{2}\\d{6}$","spans":[],"field":"tools[].function.parameters.*.*"}
+{"id":"dev-neg_schema_value-0011","category":"neg_schema_value","text":"telehealth","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0012","category":"neg_schema_value","text":"^[A-Z]{2}\\d{6}$","spans":[],"field":"tools[].function.parameters.*.*"}
+{"id":"dev-neg_schema_value-0013","category":"neg_schema_value","text":"https://json-schema.org/draft/2020-12/schema","spans":[],"field":"response_format.json_schema.schema.*"}
+{"id":"dev-neg_schema_value-0014","category":"neg_schema_value","text":"eu-west-1","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0015","category":"neg_schema_value","text":"cardiology","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0016","category":"neg_schema_value","text":"date-time","spans":[],"field":"tools[].function.parameters.*.*.*"}
+{"id":"dev-neg_schema_value-0017","category":"neg_schema_value","text":"TriageDecision","spans":[],"field":"response_format.json_schema.schema.title"}
+{"id":"dev-neg_schema_value-0018","category":"neg_schema_value","text":"^[A-Z]{2}\\d{6}$","spans":[],"field":"tools[].function.parameters.*.*"}
+{"id":"dev-neg_schema_value-0019","category":"neg_schema_value","text":"^[A-Z]{2}\\d{6}$","spans":[],"field":"tools[].function.parameters.*.*"}
+{"id":"dev-neg_schema_value-0020","category":"neg_schema_value","text":"ScheduleVisitArguments","spans":[],"field":"tools[].function.parameters.*.title"}
+{"id":"dev-neg_schema_value-0021","category":"neg_schema_value","text":"in_progress","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0022","category":"neg_schema_value","text":"America/New_York","spans":[],"field":"tools[].function.parameters.*.*.*"}
+{"id":"dev-neg_schema_value-0023","category":"neg_schema_value","text":"https://json-schema.org/draft/2020-12/schema","spans":[],"field":"response_format.json_schema.schema.*"}
+{"id":"dev-neg_schema_value-0024","category":"neg_schema_value","text":"application/fhir+json","spans":[],"field":"tools[].function.parameters.*.*.*"}
+{"id":"dev-neg_schema_value-0025","category":"neg_schema_value","text":"https://json-schema.org/draft/2020-12/schema","spans":[],"field":"response_format.json_schema.schema.*"}
+{"id":"dev-neg_schema_value-0026","category":"neg_schema_value","text":"TriageDecision","spans":[],"field":"response_format.json_schema.schema.title"}
+{"id":"dev-neg_schema_value-0027","category":"neg_schema_value","text":"us-east-1","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0028","category":"neg_schema_value","text":"relevance","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0029","category":"neg_schema_value","text":"relevance","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0030","category":"neg_schema_value","text":"telehealth","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0031","category":"neg_schema_value","text":"telehealth","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0032","category":"neg_schema_value","text":"^[A-Z]{2}\\d{6}$","spans":[],"field":"tools[].function.parameters.*.*"}
+{"id":"dev-neg_schema_value-0033","category":"neg_schema_value","text":"application/fhir+json","spans":[],"field":"tools[].function.parameters.*.*.*"}
+{"id":"dev-neg_schema_value-0034","category":"neg_schema_value","text":"https://json-schema.org/draft/2020-12/schema","spans":[],"field":"response_format.json_schema.schema.*"}
+{"id":"dev-neg_schema_value-0035","category":"neg_schema_value","text":"relevance","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0036","category":"neg_schema_value","text":"America/New_York","spans":[],"field":"tools[].function.parameters.*.*.*"}
+{"id":"dev-neg_schema_value-0037","category":"neg_schema_value","text":"in_progress","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0038","category":"neg_schema_value","text":"relevance","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0039","category":"neg_schema_value","text":"https://json-schema.org/draft/2020-12/schema","spans":[],"field":"response_format.json_schema.schema.*"}
+{"id":"dev-neg_schema_value-0040","category":"neg_schema_value","text":"date-time","spans":[],"field":"tools[].function.parameters.*.*.*"}
+{"id":"dev-neg_schema_value-0041","category":"neg_schema_value","text":"https://json-schema.org/draft/2020-12/schema","spans":[],"field":"response_format.json_schema.schema.*"}
+{"id":"dev-neg_schema_value-0042","category":"neg_schema_value","text":"TriageDecision","spans":[],"field":"response_format.json_schema.schema.title"}
+{"id":"dev-neg_schema_value-0043","category":"neg_schema_value","text":"application/fhir+json","spans":[],"field":"tools[].function.parameters.*.*.*"}
+{"id":"dev-neg_schema_value-0044","category":"neg_schema_value","text":"TriageDecision","spans":[],"field":"response_format.json_schema.schema.title"}
+{"id":"dev-neg_schema_value-0045","category":"neg_schema_value","text":"date-time","spans":[],"field":"tools[].function.parameters.*.*.*"}
+{"id":"dev-neg_schema_value-0046","category":"neg_schema_value","text":"date-time","spans":[],"field":"tools[].function.parameters.*.*.*"}
+{"id":"dev-neg_schema_value-0047","category":"neg_schema_value","text":"cardiology","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0048","category":"neg_schema_value","text":"us-east-1","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0049","category":"neg_schema_value","text":"America/New_York","spans":[],"field":"tools[].function.parameters.*.*.*"}
+{"id":"dev-neg_schema_value-0050","category":"neg_schema_value","text":"cardiology","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0051","category":"neg_schema_value","text":"cardiology","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0052","category":"neg_schema_value","text":"^[A-Z]{2}\\d{6}$","spans":[],"field":"tools[].function.parameters.*.*"}
+{"id":"dev-neg_schema_value-0053","category":"neg_schema_value","text":"America/New_York","spans":[],"field":"tools[].function.parameters.*.*.*"}
+{"id":"dev-neg_schema_value-0054","category":"neg_schema_value","text":"TriageDecision","spans":[],"field":"response_format.json_schema.schema.title"}
+{"id":"dev-neg_schema_value-0055","category":"neg_schema_value","text":"eu-west-1","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0056","category":"neg_schema_value","text":"https://json-schema.org/draft/2020-12/schema","spans":[],"field":"response_format.json_schema.schema.*"}
+{"id":"dev-neg_schema_value-0057","category":"neg_schema_value","text":"in_progress","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0058","category":"neg_schema_value","text":"^[A-Z]{2}\\d{6}$","spans":[],"field":"tools[].function.parameters.*.*"}
+{"id":"dev-neg_schema_value-0059","category":"neg_schema_value","text":"TriageDecision","spans":[],"field":"response_format.json_schema.schema.title"}
+{"id":"dev-neg_schema_value-0060","category":"neg_schema_value","text":"cardiology","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0061","category":"neg_schema_value","text":"America/New_York","spans":[],"field":"tools[].function.parameters.*.*.*"}
+{"id":"dev-neg_schema_value-0062","category":"neg_schema_value","text":"^[A-Z]{2}\\d{6}$","spans":[],"field":"tools[].function.parameters.*.*"}
+{"id":"dev-neg_schema_value-0063","category":"neg_schema_value","text":"^[A-Z]{2}\\d{6}$","spans":[],"field":"tools[].function.parameters.*.*"}
+{"id":"dev-neg_schema_value-0064","category":"neg_schema_value","text":"application/fhir+json","spans":[],"field":"tools[].function.parameters.*.*.*"}
+{"id":"dev-neg_schema_value-0065","category":"neg_schema_value","text":"https://json-schema.org/draft/2020-12/schema","spans":[],"field":"response_format.json_schema.schema.*"}
+{"id":"dev-neg_schema_value-0066","category":"neg_schema_value","text":"application/fhir+json","spans":[],"field":"tools[].function.parameters.*.*.*"}
+{"id":"dev-neg_schema_value-0067","category":"neg_schema_value","text":"America/New_York","spans":[],"field":"tools[].function.parameters.*.*.*"}
+{"id":"dev-neg_schema_value-0068","category":"neg_schema_value","text":"https://json-schema.org/draft/2020-12/schema","spans":[],"field":"response_format.json_schema.schema.*"}
+{"id":"dev-neg_schema_value-0069","category":"neg_schema_value","text":"cardiology","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0070","category":"neg_schema_value","text":"application/fhir+json","spans":[],"field":"tools[].function.parameters.*.*.*"}
+{"id":"dev-neg_schema_value-0071","category":"neg_schema_value","text":"^[A-Z]{2}\\d{6}$","spans":[],"field":"tools[].function.parameters.*.*"}
+{"id":"dev-neg_schema_value-0072","category":"neg_schema_value","text":"relevance","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0073","category":"neg_schema_value","text":"us-east-1","spans":[],"field":"tools[].function.parameters.*.*.*[]"}
+{"id":"dev-neg_schema_value-0074","category":"neg_schema_value","text":"application/fhir+json","spans":[],"field":"tools[].function.parameters.*.*.*"}
+{"id":"dev-neg_metadata-0000","category":"neg_metadata","text":"production","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0001","category":"neg_metadata","text":"billing-gateway","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0002","category":"neg_metadata","text":"production","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0003","category":"neg_metadata","text":"01e4a3d6-9819-4a4d-92c3-6966e3e45c43","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0004","category":"neg_metadata","text":"chatcmpl-8c4f75986a757e5a","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0005","category":"neg_metadata","text":"experiment-b","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0006","category":"neg_metadata","text":"us-east-1","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0007","category":"neg_metadata","text":"us-east-1","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0008","category":"neg_metadata","text":"b65217e4-f4b1-4b20-a80b-f56ec6af76e6","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0009","category":"neg_metadata","text":"cursor","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0010","category":"neg_metadata","text":"langchain","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0011","category":"neg_metadata","text":"chatcmpl-fac00daca3dff2fb","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0012","category":"neg_metadata","text":"production","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0013","category":"neg_metadata","text":"langchain","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0014","category":"neg_metadata","text":"triage-assistant","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0015","category":"neg_metadata","text":"experiment-b","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0016","category":"neg_metadata","text":"cursor","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0017","category":"neg_metadata","text":"ap-southeast-2","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0018","category":"neg_metadata","text":"production","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0019","category":"neg_metadata","text":"chatcmpl-924dfe291b9144c0","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0020","category":"neg_metadata","text":"production","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0021","category":"neg_metadata","text":"experiment-b","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0022","category":"neg_metadata","text":"eligibility-worker","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0023","category":"neg_metadata","text":"experiment-b","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0024","category":"neg_metadata","text":"ca-central-1","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0025","category":"neg_metadata","text":"chatcmpl-b00da9148f9395ac","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0026","category":"neg_metadata","text":"langchain","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0027","category":"neg_metadata","text":"triage-assistant","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0028","category":"neg_metadata","text":"langchain","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0029","category":"neg_metadata","text":"production","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0030","category":"neg_metadata","text":"feature/new-intake","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0031","category":"neg_metadata","text":"cursor","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0032","category":"neg_metadata","text":"feature/new-intake","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0033","category":"neg_metadata","text":"2025-11-26T07:17:06.474660+00:00","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0034","category":"neg_metadata","text":"claims-processor","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0035","category":"neg_metadata","text":"audit-writer","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0036","category":"neg_metadata","text":"feature/new-intake","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0037","category":"neg_metadata","text":"cursor","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0038","category":"neg_metadata","text":"chatcmpl-99fcdb50ff86e6df","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0039","category":"neg_metadata","text":"audit-writer","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0040","category":"neg_metadata","text":"eu-central-1","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0041","category":"neg_metadata","text":"chatcmpl-c6fe1d15c9d09971","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0042","category":"neg_metadata","text":"feature/new-intake","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0043","category":"neg_metadata","text":"production","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0044","category":"neg_metadata","text":"reminder-cron","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0045","category":"neg_metadata","text":"chatcmpl-5dc39a8d5f8ce369","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0046","category":"neg_metadata","text":"langchain","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0047","category":"neg_metadata","text":"cursor","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0048","category":"neg_metadata","text":"40a08768-e0d0-48c8-bbdb-08e5a7726a2e","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0049","category":"neg_metadata","text":"cursor","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0050","category":"neg_metadata","text":"chatcmpl-761de3ef6b54c9bc","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0051","category":"neg_metadata","text":"langchain","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0052","category":"neg_metadata","text":"fb1596a","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0053","category":"neg_metadata","text":"feature/new-intake","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0054","category":"neg_metadata","text":"3b2e76a","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0055","category":"neg_metadata","text":"feature/new-intake","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0056","category":"neg_metadata","text":"feature/new-intake","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0057","category":"neg_metadata","text":"production","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0058","category":"neg_metadata","text":"cursor","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0059","category":"neg_metadata","text":"ba394f5","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0060","category":"neg_metadata","text":"2026-09-23T23:12:37Z","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0061","category":"neg_metadata","text":"cursor","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0062","category":"neg_metadata","text":"eu-central-1","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0063","category":"neg_metadata","text":"21ad4fa","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0064","category":"neg_metadata","text":"experiment-b","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0065","category":"neg_metadata","text":"production","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0066","category":"neg_metadata","text":"chatcmpl-5fb5b31db12a88ea","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0067","category":"neg_metadata","text":"fd37bbd1-36a3-4fba-963b-74946e4c4ea2","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0068","category":"neg_metadata","text":"feature/new-intake","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0069","category":"neg_metadata","text":"chatcmpl-2344834cfabb86de","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0070","category":"neg_metadata","text":"us-east-1","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0071","category":"neg_metadata","text":"feature/new-intake","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0072","category":"neg_metadata","text":"chatcmpl-b2ef8faed1e540bc","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0073","category":"neg_metadata","text":"experiment-b","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_metadata-0074","category":"neg_metadata","text":"feature/new-intake","spans":[],"field":"metadata.*"}
+{"id":"dev-neg_tool_result_machine-0000","category":"neg_tool_result_machine","text":"On branch main\nYour branch is up to date with 'origin/main'.\n\nnothing to commit, working tree clean","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0001","category":"neg_tool_result_machine","text":"{\"slots\":[{\"id\":\"a675bd2e-aaab-4043-a3c4-6d7e4c6c88d2\",\"starts_at\":\"2026-09-20T05:15:28.177265+00:00\",\"minutes\":30}],\"total\":21}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0002","category":"neg_tool_result_machine","text":"{\"error\":{\"code\":\"rate_limited\",\"message\":\"Too many requests, retry in 880 seconds\",\"request_id\":\"c8791f2e-718a-4821-a1a8-5c8b5da214ae\"}}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0003","category":"neg_tool_result_machine","text":"{\"files\":[\"src/main.rs\",\"src/routes/visits.rs\",\"Cargo.toml\"],\"truncated\":false}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0004","category":"neg_tool_result_machine","text":"{\"city\":\"\",\"temperature\":45,\"unit\":\"fahrenheit\",\"conditions\":\"partly cloudy\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0005","category":"neg_tool_result_machine","text":"Error: ENOENT: no such file or directory, open '/workspace/config/settings.json'","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0006","category":"neg_tool_result_machine","text":"On branch main\nYour branch is up to date with 'origin/main'.\n\nnothing to commit, working tree clean","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0007","category":"neg_tool_result_machine","text":"Error: ENOENT: no such file or directory, open '/workspace/config/settings.json'","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0008","category":"neg_tool_result_machine","text":"On branch main\nYour branch is up to date with 'origin/main'.\n\nnothing to commit, working tree clean","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0009","category":"neg_tool_result_machine","text":"total 501\ndrwxr-xr-x 4 root root 4096 Mar  3 09:12 src\n-rw-r--r-- 1 root root 6593 Mar  3 09:12 package.json","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0010","category":"neg_tool_result_machine","text":"{\"city\":\"\",\"temperature\":88,\"unit\":\"fahrenheit\",\"conditions\":\"partly cloudy\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0011","category":"neg_tool_result_machine","text":"On branch main\nYour branch is up to date with 'origin/main'.\n\nnothing to commit, working tree clean","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0012","category":"neg_tool_result_machine","text":"{\"city\":\"\",\"temperature\":64,\"unit\":\"fahrenheit\",\"conditions\":\"partly cloudy\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0013","category":"neg_tool_result_machine","text":"{\"files\":[\"src/main.rs\",\"src/routes/visits.rs\",\"Cargo.toml\"],\"truncated\":false}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0014","category":"neg_tool_result_machine","text":"{\"id\":\"f7925319-3a22-4d3f-a2c9-a46f57612670\",\"status\":\"ok\",\"created_at\":\"2025-11-06T10:55:02.761Z\",\"region\":\"us-east-1\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0015","category":"neg_tool_result_machine","text":"On branch main\nYour branch is up to date with 'origin/main'.\n\nnothing to commit, working tree clean","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0016","category":"neg_tool_result_machine","text":"total 870\ndrwxr-xr-x 4 root root 4096 Mar  3 09:12 src\n-rw-r--r-- 1 root root 1851 Mar  3 09:12 package.json","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0017","category":"neg_tool_result_machine","text":"{\"error\":{\"code\":\"rate_limited\",\"message\":\"Too many requests, retry in 932 seconds\",\"request_id\":\"0d8f4796-8ed6-46c0-a928-e8cd2ca960ae\"}}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0018","category":"neg_tool_result_machine","text":"{\"city\":\"\",\"temperature\":77,\"unit\":\"fahrenheit\",\"conditions\":\"partly cloudy\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0019","category":"neg_tool_result_machine","text":"{\"rows\":[{\"month\":\"2026-03\",\"claims\":9847},{\"month\":\"2026-04\",\"claims\":3023}]}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0020","category":"neg_tool_result_machine","text":"{\"deployment\":\"pharmacy-bridge\",\"image\":\"registry.example.com/clinic/pharmacy-bridge:31668fe\",\"replicas\":3}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0021","category":"neg_tool_result_machine","text":"{\"id\":\"44ffe6aa-3df2-4aef-84c4-1720b68e0725\",\"status\":\"ok\",\"created_at\":\"2026-05-09T00:30:31.857286+00:00\",\"region\":\"eu-west-1\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0022","category":"neg_tool_result_machine","text":"total 154\ndrwxr-xr-x 4 root root 4096 Mar  3 09:12 src\n-rw-r--r-- 1 root root 6503 Mar  3 09:12 package.json","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0023","category":"neg_tool_result_machine","text":"{\"slots\":[{\"id\":\"c7554198-43b7-481e-8e9e-fcdcdb2d3207\",\"starts_at\":\"2025-09-11T19:18:21Z\",\"minutes\":30}],\"total\":778}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0024","category":"neg_tool_result_machine","text":"{\"id\":\"7cfb57a9-15a6-4b0b-8232-58e958e55e00\",\"status\":\"ok\",\"created_at\":\"2025-06-12T17:41:09Z\",\"region\":\"us-east-1\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0025","category":"neg_tool_result_machine","text":"{\"id\":\"f8db3bbc-5938-4450-ab45-554e979aff7a\",\"status\":\"ok\",\"created_at\":\"2025-11-09T15:43:28Z\",\"region\":\"us-west-2\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0026","category":"neg_tool_result_machine","text":"{\"interactions\":[{\"drug\":\"omeprazole 20 mg\",\"severity\":\"moderate\"}],\"source\":\"RxNorm\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0027","category":"neg_tool_result_machine","text":"{\"files\":[\"src/main.rs\",\"src/routes/visits.rs\",\"Cargo.toml\"],\"truncated\":false}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0028","category":"neg_tool_result_machine","text":"{\"slots\":[{\"id\":\"4a88a6b0-dc3d-404a-8087-fc8b0b736509\",\"starts_at\":\"2025-12-10T14:37:37.323027+00:00\",\"minutes\":30}],\"total\":399}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0029","category":"neg_tool_result_machine","text":"{\"files\":[\"src/main.rs\",\"src/routes/visits.rs\",\"Cargo.toml\"],\"truncated\":false}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0030","category":"neg_tool_result_machine","text":"Error: ENOENT: no such file or directory, open '/workspace/config/settings.json'","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0031","category":"neg_tool_result_machine","text":"{\"interactions\":[{\"drug\":\"albuterol inhaler\",\"severity\":\"moderate\"}],\"source\":\"RxNorm\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0032","category":"neg_tool_result_machine","text":"total 575\ndrwxr-xr-x 4 root root 4096 Mar  3 09:12 src\n-rw-r--r-- 1 root root 7153 Mar  3 09:12 package.json","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0033","category":"neg_tool_result_machine","text":"{\"interactions\":[{\"drug\":\"albuterol inhaler\",\"severity\":\"moderate\"}],\"source\":\"RxNorm\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0034","category":"neg_tool_result_machine","text":"Error: ENOENT: no such file or directory, open '/workspace/config/settings.json'","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0035","category":"neg_tool_result_machine","text":"{\"rows\":[{\"month\":\"2026-03\",\"claims\":4805},{\"month\":\"2026-04\",\"claims\":2112}]}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0036","category":"neg_tool_result_machine","text":"On branch main\nYour branch is up to date with 'origin/main'.\n\nnothing to commit, working tree clean","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0037","category":"neg_tool_result_machine","text":"On branch main\nYour branch is up to date with 'origin/main'.\n\nnothing to commit, working tree clean","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0038","category":"neg_tool_result_machine","text":"Error: ENOENT: no such file or directory, open '/workspace/config/settings.json'","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0039","category":"neg_tool_result_machine","text":"{\"slots\":[{\"id\":\"7d4b3fc1-9304-4e0c-82a7-c56a90ffc619\",\"starts_at\":\"2025-07-17T12:54:29.651672+00:00\",\"minutes\":30}],\"total\":530}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0040","category":"neg_tool_result_machine","text":"{\"files\":[\"src/main.rs\",\"src/routes/visits.rs\",\"Cargo.toml\"],\"truncated\":false}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0041","category":"neg_tool_result_machine","text":"total 727\ndrwxr-xr-x 4 root root 4096 Mar  3 09:12 src\n-rw-r--r-- 1 root root 2540 Mar  3 09:12 package.json","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0042","category":"neg_tool_result_machine","text":"{\"error\":{\"code\":\"rate_limited\",\"message\":\"Too many requests, retry in 829 seconds\",\"request_id\":\"451652a9-5e63-4047-bb90-75917c225446\"}}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0043","category":"neg_tool_result_machine","text":"total 670\ndrwxr-xr-x 4 root root 4096 Mar  3 09:12 src\n-rw-r--r-- 1 root root 5520 Mar  3 09:12 package.json","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0044","category":"neg_tool_result_machine","text":"{\"interactions\":[{\"drug\":\"apixaban 5 mg\",\"severity\":\"moderate\"}],\"source\":\"RxNorm\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0045","category":"neg_tool_result_machine","text":"{\"city\":\"\",\"temperature\":62,\"unit\":\"fahrenheit\",\"conditions\":\"partly cloudy\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0046","category":"neg_tool_result_machine","text":"{\"city\":\"\",\"temperature\":41,\"unit\":\"fahrenheit\",\"conditions\":\"partly cloudy\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0047","category":"neg_tool_result_machine","text":"{\"rows\":[{\"month\":\"2026-03\",\"claims\":6076},{\"month\":\"2026-04\",\"claims\":5554}]}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0048","category":"neg_tool_result_machine","text":"total 850\ndrwxr-xr-x 4 root root 4096 Mar  3 09:12 src\n-rw-r--r-- 1 root root 9493 Mar  3 09:12 package.json","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0049","category":"neg_tool_result_machine","text":"Error: ENOENT: no such file or directory, open '/workspace/config/settings.json'","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0050","category":"neg_tool_result_machine","text":"{\"files\":[\"src/main.rs\",\"src/routes/visits.rs\",\"Cargo.toml\"],\"truncated\":false}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0051","category":"neg_tool_result_machine","text":"{\"deployment\":\"billing-gateway\",\"image\":\"registry.example.com/clinic/portal-web:db34701\",\"replicas\":5}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0052","category":"neg_tool_result_machine","text":"{\"slots\":[{\"id\":\"587b0a18-fade-4b9a-95a6-452c92d0128b\",\"starts_at\":\"2026-12-10T23:02:46.852Z\",\"minutes\":30}],\"total\":97}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0053","category":"neg_tool_result_machine","text":"{\"city\":\"\",\"temperature\":50,\"unit\":\"fahrenheit\",\"conditions\":\"partly cloudy\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0054","category":"neg_tool_result_machine","text":"{\"city\":\"\",\"temperature\":83,\"unit\":\"fahrenheit\",\"conditions\":\"partly cloudy\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0055","category":"neg_tool_result_machine","text":"On branch main\nYour branch is up to date with 'origin/main'.\n\nnothing to commit, working tree clean","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0056","category":"neg_tool_result_machine","text":"{\"files\":[\"src/main.rs\",\"src/routes/visits.rs\",\"Cargo.toml\"],\"truncated\":false}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0057","category":"neg_tool_result_machine","text":"{\"id\":\"890b202b-33a9-421e-97e8-9ff72b9cbfb5\",\"status\":\"ok\",\"created_at\":\"2026-03-18T10:44:17.316600+00:00\",\"region\":\"eu-central-1\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0058","category":"neg_tool_result_machine","text":"{\"deployment\":\"scheduling-api\",\"image\":\"registry.example.com/clinic/intake-svc:ce7d379\",\"replicas\":7}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0059","category":"neg_tool_result_machine","text":"{\"slots\":[{\"id\":\"feb39620-dd37-439c-9509-3818f454890c\",\"starts_at\":\"2025-08-28T16:46:45.507228+00:00\",\"minutes\":30}],\"total\":973}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0060","category":"neg_tool_result_machine","text":"{\"rows\":[{\"month\":\"2026-03\",\"claims\":3907},{\"month\":\"2026-04\",\"claims\":6037}]}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0061","category":"neg_tool_result_machine","text":"{\"city\":\"\",\"temperature\":80,\"unit\":\"fahrenheit\",\"conditions\":\"partly cloudy\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0062","category":"neg_tool_result_machine","text":"{\"interactions\":[{\"drug\":\"omeprazole 20 mg\",\"severity\":\"moderate\"}],\"source\":\"RxNorm\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0063","category":"neg_tool_result_machine","text":"{\"rows\":[{\"month\":\"2026-03\",\"claims\":9495},{\"month\":\"2026-04\",\"claims\":2751}]}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0064","category":"neg_tool_result_machine","text":"{\"interactions\":[{\"drug\":\"omeprazole 20 mg\",\"severity\":\"moderate\"}],\"source\":\"RxNorm\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0065","category":"neg_tool_result_machine","text":"{\"interactions\":[{\"drug\":\"apixaban 5 mg\",\"severity\":\"moderate\"}],\"source\":\"RxNorm\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0066","category":"neg_tool_result_machine","text":"On branch main\nYour branch is up to date with 'origin/main'.\n\nnothing to commit, working tree clean","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0067","category":"neg_tool_result_machine","text":"{\"interactions\":[{\"drug\":\"omeprazole 20 mg\",\"severity\":\"moderate\"}],\"source\":\"RxNorm\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0068","category":"neg_tool_result_machine","text":"{\"rows\":[{\"month\":\"2026-03\",\"claims\":6057},{\"month\":\"2026-04\",\"claims\":8370}]}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0069","category":"neg_tool_result_machine","text":"{\"files\":[\"src/main.rs\",\"src/routes/visits.rs\",\"Cargo.toml\"],\"truncated\":false}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0070","category":"neg_tool_result_machine","text":"{\"id\":\"b4433042-b7aa-4941-89a4-963c9e4f377b\",\"status\":\"ok\",\"created_at\":\"2025-05-14T19:36:01.454505+00:00\",\"region\":\"us-west-2\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0071","category":"neg_tool_result_machine","text":"{\"rows\":[{\"month\":\"2026-03\",\"claims\":7409},{\"month\":\"2026-04\",\"claims\":6089}]}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0072","category":"neg_tool_result_machine","text":"{\"rows\":[{\"month\":\"2026-03\",\"claims\":1298},{\"month\":\"2026-04\",\"claims\":3990}]}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0073","category":"neg_tool_result_machine","text":"Error: ENOENT: no such file or directory, open '/workspace/config/settings.json'","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0074","category":"neg_tool_result_machine","text":"{\"rows\":[{\"month\":\"2026-03\",\"claims\":1248},{\"month\":\"2026-04\",\"claims\":3362}]}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0075","category":"neg_tool_result_machine","text":"{\"city\":\"\",\"temperature\":75,\"unit\":\"fahrenheit\",\"conditions\":\"partly cloudy\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0076","category":"neg_tool_result_machine","text":"total 126\ndrwxr-xr-x 4 root root 4096 Mar  3 09:12 src\n-rw-r--r-- 1 root root 8770 Mar  3 09:12 package.json","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0077","category":"neg_tool_result_machine","text":"{\"error\":{\"code\":\"rate_limited\",\"message\":\"Too many requests, retry in 329 seconds\",\"request_id\":\"ef74171d-a716-44b9-a8d1-990e5b3870cb\"}}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0078","category":"neg_tool_result_machine","text":"{\"id\":\"175297c7-2b39-4db3-99cf-23597bf70845\",\"status\":\"ok\",\"created_at\":\"2025-04-23T21:31:40.742699+00:00\",\"region\":\"eu-west-1\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0079","category":"neg_tool_result_machine","text":"{\"rows\":[{\"month\":\"2026-03\",\"claims\":1993},{\"month\":\"2026-04\",\"claims\":8001}]}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0080","category":"neg_tool_result_machine","text":"{\"slots\":[{\"id\":\"ac92b763-5c5b-424c-88f7-b41756907f48\",\"starts_at\":\"2025-10-06T11:18:02.947375+00:00\",\"minutes\":30}],\"total\":186}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0081","category":"neg_tool_result_machine","text":"{\"deployment\":\"intake-svc\",\"image\":\"registry.example.com/clinic/notify-dispatcher:2b7cf1b\",\"replicas\":5}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0082","category":"neg_tool_result_machine","text":"{\"slots\":[{\"id\":\"12837f77-49f5-4141-8da9-15d19824590c\",\"starts_at\":\"2025-04-19T19:36:08.934Z\",\"minutes\":30}],\"total\":123}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0083","category":"neg_tool_result_machine","text":"{\"id\":\"b5360b06-062b-417f-973f-38df269b3320\",\"status\":\"ok\",\"created_at\":\"2025-03-17T05:40:20.832713+00:00\",\"region\":\"us-west-2\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0084","category":"neg_tool_result_machine","text":"{\"id\":\"b249ce54-b586-4b5e-9019-6917bcfe8676\",\"status\":\"ok\",\"created_at\":\"2025-06-05T09:10:02.524Z\",\"region\":\"ap-southeast-2\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0085","category":"neg_tool_result_machine","text":"{\"slots\":[{\"id\":\"6f87e5fa-9300-4465-9078-cbf1f0ae676d\",\"starts_at\":\"2025-09-27T15:28:47.392227+00:00\",\"minutes\":30}],\"total\":59}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0086","category":"neg_tool_result_machine","text":"{\"interactions\":[{\"drug\":\"metformin 500 mg BID\",\"severity\":\"moderate\"}],\"source\":\"RxNorm\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0087","category":"neg_tool_result_machine","text":"{\"id\":\"cce4fba1-591e-44b9-8dd0-b6219c3b6ccd\",\"status\":\"ok\",\"created_at\":\"2026-01-02T11:25:54.464Z\",\"region\":\"eu-central-1\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0088","category":"neg_tool_result_machine","text":"{\"rows\":[{\"month\":\"2026-03\",\"claims\":9393},{\"month\":\"2026-04\",\"claims\":8990}]}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-neg_tool_result_machine-0089","category":"neg_tool_result_machine","text":"{\"id\":\"5885f0a1-8322-4701-9e0b-e3fe74a59cf2\",\"status\":\"ok\",\"created_at\":\"2026-02-02T19:26:35.636566+00:00\",\"region\":\"eu-central-1\"}","spans":[],"field":"messages[tool].content"}
+{"id":"dev-metadata_phi-0000","category":"metadata_phi","text":"Wade Gibbs","spans":[{"start":0,"end":10,"entity":"PERSON","origin":"anglo"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0001","category":"metadata_phi","text":"Schröder, Sigrid","spans":[{"start":0,"end":17,"entity":"PERSON","origin":"other"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0002","category":"metadata_phi","text":"requested by Natalia Bondarenko","spans":[{"start":13,"end":31,"entity":"PERSON","origin":"slavic"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0003","category":"metadata_phi","text":"Takahashi, Takumi","spans":[{"start":0,"end":17,"entity":"PERSON","origin":"japanese"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0004","category":"metadata_phi","text":"chart 44291788 for Dulce Salazar","spans":[{"start":6,"end":14,"entity":"MEDICAL_RECORD_NUMBER"},{"start":19,"end":32,"entity":"PERSON","origin":"hispanic"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0005","category":"metadata_phi","text":"Daiki Matsumoto","spans":[{"start":0,"end":15,"entity":"PERSON","origin":"japanese"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0006","category":"metadata_phi","text":"lukasz-dvorak@patients.example.org","spans":[{"start":0,"end":34,"entity":"EMAIL_ADDRESS"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0007","category":"metadata_phi","text":"visit with Wade Holloway on 2026-01-22 00:00:00","spans":[{"start":11,"end":24,"entity":"PERSON","origin":"anglo"},{"start":28,"end":38,"entity":"DATE_TIME"},{"start":39,"end":47,"entity":"DATE_TIME","optional":true}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0008","category":"metadata_phi","text":"chart PT5742604 for Ishaan Shrestha","spans":[{"start":6,"end":15,"entity":"MEDICAL_RECORD_NUMBER"},{"start":20,"end":35,"entity":"PERSON","origin":"south_asian"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0009","category":"metadata_phi","text":"Svoboda, Dmitri","spans":[{"start":0,"end":15,"entity":"PERSON","origin":"slavic"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0010","category":"metadata_phi","text":"Guerrero, Marisela","spans":[{"start":0,"end":18,"entity":"PERSON","origin":"hispanic"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0011","category":"metadata_phi","text":"Xin Hu","spans":[{"start":0,"end":6,"entity":"PERSON","origin":"chinese"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0012","category":"metadata_phi","text":"Eleni Şahin","spans":[{"start":0,"end":12,"entity":"PERSON","origin":"other"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0013","category":"metadata_phi","text":"requested by Snežana Horák","spans":[{"start":13,"end":28,"entity":"PERSON","origin":"slavic"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0014","category":"metadata_phi","text":"Darwish, Noor","spans":[{"start":0,"end":13,"entity":"PERSON","origin":"arabic"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0015","category":"metadata_phi","text":"mehmet.kahananui25@mail.example.com","spans":[{"start":0,"end":35,"entity":"EMAIL_ADDRESS"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0016","category":"metadata_phi","text":"bao_huynh@example.net","spans":[{"start":0,"end":21,"entity":"EMAIL_ADDRESS"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0017","category":"metadata_phi","text":"Tamimi, Walid","spans":[{"start":0,"end":13,"entity":"PERSON","origin":"arabic"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0018","category":"metadata_phi","text":"Fatima Othman","spans":[{"start":0,"end":13,"entity":"PERSON","origin":"arabic"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0019","category":"metadata_phi","text":"chart H94844102 for Lakshmi Choudhury","spans":[{"start":6,"end":15,"entity":"MEDICAL_RECORD_NUMBER"},{"start":20,"end":37,"entity":"PERSON","origin":"south_asian"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0020","category":"metadata_phi","text":"Park, Jiho","spans":[{"start":0,"end":10,"entity":"PERSON","origin":"korean"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0021","category":"metadata_phi","text":"Halabi, Reem","spans":[{"start":0,"end":12,"entity":"PERSON","origin":"arabic"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0022","category":"metadata_phi","text":"chart 97363876 for Dawn Caldwell","spans":[{"start":6,"end":14,"entity":"MEDICAL_RECORD_NUMBER"},{"start":19,"end":32,"entity":"PERSON","origin":"anglo"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0023","category":"metadata_phi","text":"visit with Youssef Halabi on Sep 22, 2023","spans":[{"start":11,"end":25,"entity":"PERSON","origin":"arabic"},{"start":29,"end":41,"entity":"DATE_TIME"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0024","category":"metadata_phi","text":"Kavanagh, Zoë","spans":[{"start":0,"end":14,"entity":"PERSON","origin":"other"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0025","category":"metadata_phi","text":"Caldwell, Kyle","spans":[{"start":0,"end":14,"entity":"PERSON","origin":"anglo"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0026","category":"metadata_phi","text":"chart PT2190726 for Bongani Chikwanha","spans":[{"start":6,"end":15,"entity":"MEDICAL_RECORD_NUMBER"},{"start":20,"end":37,"entity":"PERSON","origin":"african"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0027","category":"metadata_phi","text":"requested by Itzel Ramírez","spans":[{"start":13,"end":27,"entity":"PERSON","origin":"hispanic"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0028","category":"metadata_phi","text":"Kuznetsova, Natalia","spans":[{"start":0,"end":19,"entity":"PERSON","origin":"slavic"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0029","category":"metadata_phi","text":"lalrashid@mail.example.com","spans":[{"start":0,"end":26,"entity":"EMAIL_ADDRESS"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0030","category":"metadata_phi","text":"visit with Aisha Suleiman on September 24, 2023","spans":[{"start":11,"end":25,"entity":"PERSON","origin":"arabic"},{"start":29,"end":47,"entity":"DATE_TIME"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0031","category":"metadata_phi","text":"kelsayed@clinic.example.net","spans":[{"start":0,"end":27,"entity":"EMAIL_ADDRESS"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0032","category":"metadata_phi","text":"Kariuki, Fatoumata","spans":[{"start":0,"end":18,"entity":"PERSON","origin":"african"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0033","category":"metadata_phi","text":"visit with Mariam Ghanem on 22.09.2024","spans":[{"start":11,"end":24,"entity":"PERSON","origin":"arabic"},{"start":28,"end":38,"entity":"DATE_TIME"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0034","category":"metadata_phi","text":"Mansour, Faisal","spans":[{"start":0,"end":15,"entity":"PERSON","origin":"arabic"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0035","category":"metadata_phi","text":"visit with Ludmila Shevchenko on 02/23/2023","spans":[{"start":11,"end":29,"entity":"PERSON","origin":"slavic"},{"start":33,"end":43,"entity":"DATE_TIME"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0036","category":"metadata_phi","text":"visit with Yuto Shimizu on 3/27/2026","spans":[{"start":11,"end":23,"entity":"PERSON","origin":"japanese"},{"start":27,"end":36,"entity":"DATE_TIME"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0037","category":"metadata_phi","text":"Rafael Guerrero","spans":[{"start":0,"end":15,"entity":"PERSON","origin":"hispanic"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0038","category":"metadata_phi","text":"chart 9153043 for Ashley Mercer","spans":[{"start":6,"end":13,"entity":"MEDICAL_RECORD_NUMBER"},{"start":18,"end":31,"entity":"PERSON","origin":"anglo"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0039","category":"metadata_phi","text":"chart J46-79226 for Eleni Kaya","spans":[{"start":6,"end":15,"entity":"MEDICAL_RECORD_NUMBER"},{"start":20,"end":30,"entity":"PERSON","origin":"other"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0040","category":"metadata_phi","text":"Arjun Siddiqui","spans":[{"start":0,"end":14,"entity":"PERSON","origin":"south_asian"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0041","category":"metadata_phi","text":"Arellano, Rocío","spans":[{"start":0,"end":16,"entity":"PERSON","origin":"hispanic"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0042","category":"metadata_phi","text":"visit with Łukasz Wiśniewski on Oct 13, 2025","spans":[{"start":11,"end":30,"entity":"PERSON","origin":"slavic"},{"start":34,"end":46,"entity":"DATE_TIME"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0043","category":"metadata_phi","text":"hyunwoos@example.org","spans":[{"start":0,"end":20,"entity":"EMAIL_ADDRESS"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0044","category":"metadata_phi","text":"requested by Yasmin Al-Masri","spans":[{"start":13,"end":28,"entity":"PERSON","origin":"arabic"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0045","category":"metadata_phi","text":"requested by Aisha El-Sayed","spans":[{"start":13,"end":27,"entity":"PERSON","origin":"arabic"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0046","category":"metadata_phi","text":"veronica.ortiz@example.com","spans":[{"start":0,"end":26,"entity":"EMAIL_ADDRESS"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0047","category":"metadata_phi","text":"visit with Hamza Shalabi-Abboud on 06-Feb-2026","spans":[{"start":11,"end":31,"entity":"PERSON","origin":"arabic"},{"start":35,"end":46,"entity":"DATE_TIME"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0048","category":"metadata_phi","text":"requested by Fatima El-Amin","spans":[{"start":13,"end":27,"entity":"PERSON","origin":"arabic"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0049","category":"metadata_phi","text":"requested by Darlene Fowler","spans":[{"start":13,"end":27,"entity":"PERSON","origin":"anglo"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0050","category":"metadata_phi","text":"requested by Zuzana Petrović","spans":[{"start":13,"end":29,"entity":"PERSON","origin":"slavic"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0051","category":"metadata_phi","text":"zubair.bhattacharya17@example.net","spans":[{"start":0,"end":33,"entity":"EMAIL_ADDRESS"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0052","category":"metadata_phi","text":"chart PT1060073 for Minh Ngo","spans":[{"start":6,"end":15,"entity":"MEDICAL_RECORD_NUMBER"},{"start":20,"end":28,"entity":"PERSON","origin":"vietnamese"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0053","category":"metadata_phi","text":"Zubair Joshi","spans":[{"start":0,"end":12,"entity":"PERSON","origin":"south_asian"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0054","category":"metadata_phi","text":"visit with Sanjay Krishnan on 2024/07/21","spans":[{"start":11,"end":26,"entity":"PERSON","origin":"south_asian"},{"start":30,"end":40,"entity":"DATE_TIME"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0055","category":"metadata_phi","text":"Sandhu, Venkatesh","spans":[{"start":0,"end":17,"entity":"PERSON","origin":"south_asian"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0056","category":"metadata_phi","text":"Raghav Bose","spans":[{"start":0,"end":11,"entity":"PERSON","origin":"south_asian"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0057","category":"metadata_phi","text":"Cook, Hunter","spans":[{"start":0,"end":12,"entity":"PERSON","origin":"anglo"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0058","category":"metadata_phi","text":"r.qasim@example.net","spans":[{"start":0,"end":19,"entity":"EMAIL_ADDRESS"}],"field":"metadata.*"}
+{"id":"dev-metadata_phi-0059","category":"metadata_phi","text":"Fernando Flores","spans":[{"start":0,"end":15,"entity":"PERSON","origin":"hispanic"}],"field":"metadata.*"}
+{"id":"dev-tool_phi-0000","category":"tool_phi","text":"Look up a patient, for example Bui Quang, born Jul 1 1965.","spans":[{"start":31,"end":40,"entity":"PERSON","origin":"vietnamese"},{"start":47,"end":57,"entity":"DATE_TIME"}],"field":"tools[].function.description"}
+{"id":"dev-tool_phi-0001","category":"tool_phi","text":"Drafts a letter from Dr. Dubois to Astrid Hosseini.","spans":[{"start":25,"end":31,"entity":"PERSON","origin":"other"},{"start":35,"end":50,"entity":"PERSON","origin":"other"}],"field":"tools[].function.description"}
+{"id":"dev-tool_phi-0002","category":"tool_phi","text":"{\"commits\":[{\"sha\":\"afc21b6\",\"author\":\"Cody Whitaker <codywhitaker92@example.net>\",\"message\":\"fix flaky test\"}]}","spans":[{"start":39,"end":52,"entity":"PERSON","origin":"anglo"},{"start":54,"end":80,"entity":"EMAIL_ADDRESS"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0003","category":"tool_phi","text":"Drafts a letter from Dr. Al-Masri to Esteban de la Cruz.","spans":[{"start":25,"end":33,"entity":"PERSON","origin":"arabic"},{"start":37,"end":55,"entity":"PERSON","origin":"hispanic"}],"field":"tools[].function.description"}
+{"id":"dev-tool_phi-0004","category":"tool_phi","text":"The caller's number, like (214)555-0153","spans":[{"start":26,"end":39,"entity":"PHONE_NUMBER"}],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-tool_phi-0005","category":"tool_phi","text":"{\"commits\":[{\"sha\":\"ec50f95\",\"author\":\"Kalani Esposito <kalani.esposito@example.com>\",\"message\":\"fix flaky test\"}]}","spans":[{"start":39,"end":54,"entity":"PERSON","origin":"other"},{"start":56,"end":83,"entity":"EMAIL_ADDRESS"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0006","category":"tool_phi","text":"The caller's number, like 720-555-0123","spans":[{"start":26,"end":38,"entity":"PHONE_NUMBER"}],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-tool_phi-0007","category":"tool_phi","text":"Drafts a letter from Dr. Jiménez to Lloyd Cook.","spans":[{"start":25,"end":33,"entity":"PERSON","origin":"hispanic"},{"start":37,"end":47,"entity":"PERSON","origin":"anglo"}],"field":"tools[].function.description"}
+{"id":"dev-tool_phi-0008","category":"tool_phi","text":"Default recipient: aarav.choudhury89@example.org","spans":[{"start":19,"end":48,"entity":"EMAIL_ADDRESS"}],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-tool_phi-0009","category":"tool_phi","text":"Default recipient: amiran@example.org","spans":[{"start":19,"end":37,"entity":"EMAIL_ADDRESS"}],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-tool_phi-0010","category":"tool_phi","text":"{\"commits\":[{\"sha\":\"355f502\",\"author\":\"Brandon Caldwell <bcaldwell@mail.example.com>\",\"message\":\"fix flaky test\"}]}","spans":[{"start":39,"end":55,"entity":"PERSON","origin":"anglo"},{"start":57,"end":83,"entity":"EMAIL_ADDRESS"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0011","category":"tool_phi","text":"Drafts a letter from Dr. Sharma to Wendy Underwood.","spans":[{"start":25,"end":31,"entity":"PERSON","origin":"south_asian"},{"start":35,"end":50,"entity":"PERSON","origin":"anglo"}],"field":"tools[].function.description"}
+{"id":"dev-tool_phi-0012","category":"tool_phi","text":"{\"commits\":[{\"sha\":\"6328404\",\"author\":\"Hiroshi Watanabe <hiroshi.watanabe16@example.org>\",\"message\":\"fix flaky test\"}]}","spans":[{"start":39,"end":55,"entity":"PERSON","origin":"japanese"},{"start":57,"end":87,"entity":"EMAIL_ADDRESS"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0013","category":"tool_phi","text":"{\"commits\":[{\"sha\":\"0493a13\",\"author\":\"María José Flores Alvarado <mfloresalvarado@example.org>\",\"message\":\"fix flaky test\"}]}","spans":[{"start":39,"end":67,"entity":"PERSON","origin":"hispanic"},{"start":69,"end":96,"entity":"EMAIL_ADDRESS"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0014","category":"tool_phi","text":"Drafts a letter from Dr. Trujillo to Yoon Yejin.","spans":[{"start":25,"end":33,"entity":"PERSON","origin":"hispanic"},{"start":37,"end":47,"entity":"PERSON","origin":"korean"}],"field":"tools[].function.description"}
+{"id":"dev-tool_phi-0015","category":"tool_phi","text":"Default recipient: fernando.orozco2@example.com","spans":[{"start":19,"end":47,"entity":"EMAIL_ADDRESS"}],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-tool_phi-0016","category":"tool_phi","text":"{\"rows\":[{\"visit\":\"01c9ce44-379b-4417-8fdc-7fee42692792\",\"contact\":\"+14155550112\",\"city\":\"Pueblo\"}]}","spans":[{"start":68,"end":80,"entity":"PHONE_NUMBER"},{"start":90,"end":96,"entity":"LOCATION"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0017","category":"tool_phi","text":"Drafts a letter from Dr. Hayashi to Katarzyna Bondarenko.","spans":[{"start":25,"end":32,"entity":"PERSON","origin":"japanese"},{"start":36,"end":56,"entity":"PERSON","origin":"slavic"}],"field":"tools[].function.description"}
+{"id":"dev-tool_phi-0018","category":"tool_phi","text":"Look up a patient, for example Russell Little, born 2016/11/19.","spans":[{"start":31,"end":45,"entity":"PERSON","origin":"anglo"},{"start":52,"end":62,"entity":"DATE_TIME"}],"field":"tools[].function.description"}
+{"id":"dev-tool_phi-0019","category":"tool_phi","text":"Look up a patient, for example Will Whitaker, born July 15, 1932.","spans":[{"start":31,"end":44,"entity":"PERSON","origin":"anglo"},{"start":51,"end":64,"entity":"DATE_TIME"}],"field":"tools[].function.description"}
+{"id":"dev-tool_phi-0020","category":"tool_phi","text":"The caller's number, like (503)555-0136","spans":[{"start":26,"end":39,"entity":"PHONE_NUMBER"}],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-tool_phi-0021","category":"tool_phi","text":"{\"commits\":[{\"sha\":\"59b7f7e\",\"author\":\"Rafael López <r.lopez@patients.example.org>\",\"message\":\"fix flaky test\"}]}","spans":[{"start":39,"end":52,"entity":"PERSON","origin":"hispanic"},{"start":54,"end":82,"entity":"EMAIL_ADDRESS"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0022","category":"tool_phi","text":"Drafts a letter from Dr. Bustamante Orozco to Clint Cook.","spans":[{"start":25,"end":42,"entity":"PERSON","origin":"hispanic"},{"start":46,"end":56,"entity":"PERSON","origin":"anglo"}],"field":"tools[].function.description"}
+{"id":"dev-tool_phi-0023","category":"tool_phi","text":"The caller's number, like +44 20 7946 0515","spans":[{"start":26,"end":42,"entity":"PHONE_NUMBER"}],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-tool_phi-0024","category":"tool_phi","text":"{\"rows\":[{\"visit\":\"de350178-0fa4-4c32-922c-a70698d3d0f4\",\"contact\":\"+44 20 7946 0128\",\"city\":\"Las Cruces\"}]}","spans":[{"start":68,"end":84,"entity":"PHONE_NUMBER"},{"start":94,"end":104,"entity":"LOCATION"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0025","category":"tool_phi","text":"{\"rows\":[{\"visit\":\"0f8ec4db-28f7-4000-ad5b-3ab136a5a783\",\"contact\":\"312 555 0122\",\"city\":\"Sioux Falls\"}]}","spans":[{"start":68,"end":80,"entity":"PHONE_NUMBER"},{"start":90,"end":101,"entity":"LOCATION"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0026","category":"tool_phi","text":"{\"commits\":[{\"sha\":\"10d8562\",\"author\":\"Ellen Yates <ellen_yates@example.com>\",\"message\":\"fix flaky test\"}]}","spans":[{"start":39,"end":50,"entity":"PERSON","origin":"anglo"},{"start":52,"end":75,"entity":"EMAIL_ADDRESS"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0027","category":"tool_phi","text":"Look up a patient, for example Brooke Fairbanks, born 21-Apr-1944.","spans":[{"start":31,"end":47,"entity":"PERSON","origin":"anglo"},{"start":54,"end":65,"entity":"DATE_TIME"}],"field":"tools[].function.description"}
+{"id":"dev-tool_phi-0028","category":"tool_phi","text":"The caller's number, like (404) 555-0154","spans":[{"start":26,"end":40,"entity":"PHONE_NUMBER"}],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-tool_phi-0029","category":"tool_phi","text":"The caller's number, like 2055550155","spans":[{"start":26,"end":36,"entity":"PHONE_NUMBER"}],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-tool_phi-0030","category":"tool_phi","text":"Drafts a letter from Dr. Lee to Daiki Inoue.","spans":[{"start":25,"end":28,"entity":"PERSON","origin":"korean"},{"start":32,"end":43,"entity":"PERSON","origin":"japanese"}],"field":"tools[].function.description"}
+{"id":"dev-tool_phi-0031","category":"tool_phi","text":"Look up a patient, for example Pooja Qureshi, born 13-Mar-2006.","spans":[{"start":31,"end":44,"entity":"PERSON","origin":"south_asian"},{"start":51,"end":62,"entity":"DATE_TIME"}],"field":"tools[].function.description"}
+{"id":"dev-tool_phi-0032","category":"tool_phi","text":"The caller's number, like 503.555.0101","spans":[{"start":26,"end":38,"entity":"PHONE_NUMBER"}],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-tool_phi-0033","category":"tool_phi","text":"Default recipient: tunde.diop@mail.example.com","spans":[{"start":19,"end":46,"entity":"EMAIL_ADDRESS"}],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-tool_phi-0034","category":"tool_phi","text":"Look up a patient, for example Faisal Aziz, born 10.11.1995.","spans":[{"start":31,"end":42,"entity":"PERSON","origin":"arabic"},{"start":49,"end":59,"entity":"DATE_TIME"}],"field":"tools[].function.description"}
+{"id":"dev-tool_phi-0035","category":"tool_phi","text":"Default recipient: a.fifita@example.net","spans":[{"start":19,"end":39,"entity":"EMAIL_ADDRESS"}],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-tool_phi-0036","category":"tool_phi","text":"Look up a patient, for example Kaveh Berg, born 06.07.2001.","spans":[{"start":31,"end":41,"entity":"PERSON","origin":"other"},{"start":48,"end":58,"entity":"DATE_TIME"}],"field":"tools[].function.description"}
+{"id":"dev-tool_phi-0037","category":"tool_phi","text":"{\"commits\":[{\"sha\":\"ea99ac9\",\"author\":\"Gerardo Martínez <gerardo_martinez@example.com>\",\"message\":\"fix flaky test\"}]}","spans":[{"start":39,"end":56,"entity":"PERSON","origin":"hispanic"},{"start":58,"end":86,"entity":"EMAIL_ADDRESS"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0038","category":"tool_phi","text":"{\"commits\":[{\"sha\":\"b782f77\",\"author\":\"Jiří Petrović <jiri-petrovic@patients.example.org>\",\"message\":\"fix flaky test\"}]}","spans":[{"start":39,"end":55,"entity":"PERSON","origin":"slavic"},{"start":57,"end":91,"entity":"EMAIL_ADDRESS"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0039","category":"tool_phi","text":"Look up a patient, for example Adrián Ramírez, born Jan 16 1933.","spans":[{"start":31,"end":47,"entity":"PERSON","origin":"hispanic"},{"start":54,"end":65,"entity":"DATE_TIME"}],"field":"tools[].function.description"}
+{"id":"dev-tool_phi-0040","category":"tool_phi","text":"{\"commits\":[{\"sha\":\"483a053\",\"author\":\"Ama Chikwanha <ama.chikwanha26@clinic.example.net>\",\"message\":\"fix flaky test\"}]}","spans":[{"start":39,"end":52,"entity":"PERSON","origin":"african"},{"start":54,"end":88,"entity":"EMAIL_ADDRESS"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0041","category":"tool_phi","text":"Drafts a letter from Dr. Gupta to Juan Carlos Jiménez.","spans":[{"start":25,"end":30,"entity":"PERSON","origin":"south_asian"},{"start":34,"end":54,"entity":"PERSON","origin":"hispanic"}],"field":"tools[].function.description"}
+{"id":"dev-tool_phi-0042","category":"tool_phi","text":"The caller's number, like 201-555-0115","spans":[{"start":26,"end":38,"entity":"PHONE_NUMBER"}],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-tool_phi-0043","category":"tool_phi","text":"Default recipient: y.mwangi+portal@example.com","spans":[{"start":19,"end":46,"entity":"EMAIL_ADDRESS"}],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-tool_phi-0044","category":"tool_phi","text":"Default recipient: radek.szymanska@clinic.example.net","spans":[{"start":19,"end":53,"entity":"EMAIL_ADDRESS"}],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-tool_phi-0045","category":"tool_phi","text":"{\"rows\":[{\"visit\":\"e897c312-892f-4868-9b0c-6f288d1d4058\",\"contact\":\"(713)555-0143\",\"city\":\"Santa Fe\"}]}","spans":[{"start":68,"end":81,"entity":"PHONE_NUMBER"},{"start":91,"end":99,"entity":"LOCATION"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0046","category":"tool_phi","text":"{\"rows\":[{\"visit\":\"688acb24-ce9e-4b31-a0b6-03d2a7f6c9f0\",\"contact\":\"(305)555-0116\",\"city\":\"Bend\"}]}","spans":[{"start":68,"end":81,"entity":"PHONE_NUMBER"},{"start":91,"end":95,"entity":"LOCATION"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0047","category":"tool_phi","text":"{\"rows\":[{\"visit\":\"54d11342-4164-48dd-b7da-0091cf338f9a\",\"contact\":\"919-555-0138\",\"city\":\"Chattanooga\"}]}","spans":[{"start":68,"end":80,"entity":"PHONE_NUMBER"},{"start":90,"end":101,"entity":"LOCATION"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0048","category":"tool_phi","text":"{\"rows\":[{\"visit\":\"a77af15b-893a-45f5-ba42-ef9cf4c019cf\",\"contact\":\"+19375550170\",\"city\":\"Yakima\"}]}","spans":[{"start":68,"end":80,"entity":"PHONE_NUMBER"},{"start":90,"end":96,"entity":"LOCATION"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0049","category":"tool_phi","text":"{\"rows\":[{\"visit\":\"cf489103-fa1c-47b5-b751-a2de4c58ea73\",\"contact\":\"+13125550177\",\"city\":\"Anchorage\"}]}","spans":[{"start":68,"end":80,"entity":"PHONE_NUMBER"},{"start":90,"end":99,"entity":"LOCATION"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0050","category":"tool_phi","text":"{\"rows\":[{\"visit\":\"ae65709f-1ce6-44c3-ae16-6682ddf1a62b\",\"contact\":\"602 555 0164\",\"city\":\"St. Petersburg\"}]}","spans":[{"start":68,"end":80,"entity":"PHONE_NUMBER"},{"start":90,"end":104,"entity":"LOCATION"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0051","category":"tool_phi","text":"{\"commits\":[{\"sha\":\"2e0246d\",\"author\":\"Nikhil Reddy <nikhil.reddy14+portal@example.com>\",\"message\":\"fix flaky test\"}]}","spans":[{"start":39,"end":51,"entity":"PERSON","origin":"south_asian"},{"start":53,"end":86,"entity":"EMAIL_ADDRESS"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0052","category":"tool_phi","text":"{\"commits\":[{\"sha\":\"9c7c6b6\",\"author\":\"Dalia Darwish <dalia.darwish44@clinic.example.net>\",\"message\":\"fix flaky test\"}]}","spans":[{"start":39,"end":52,"entity":"PERSON","origin":"arabic"},{"start":54,"end":88,"entity":"EMAIL_ADDRESS"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0053","category":"tool_phi","text":"{\"commits\":[{\"sha\":\"02aa05d\",\"author\":\"Huang Xin <xin-huang@example.net>\",\"message\":\"fix flaky test\"}]}","spans":[{"start":39,"end":48,"entity":"PERSON","origin":"chinese"},{"start":50,"end":71,"entity":"EMAIL_ADDRESS"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0054","category":"tool_phi","text":"Default recipient: faisalnajjar47@patients.example.org","spans":[{"start":19,"end":54,"entity":"EMAIL_ADDRESS"}],"field":"tools[].function.parameters.*.*.description"}
+{"id":"dev-tool_phi-0055","category":"tool_phi","text":"{\"rows\":[{\"visit\":\"67cd9dc0-4ec7-4b27-b7b4-fd99fa808fae\",\"contact\":\"(425) 555-0183\",\"city\":\"Albany\"}]}","spans":[{"start":68,"end":82,"entity":"PHONE_NUMBER"},{"start":92,"end":98,"entity":"LOCATION"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0056","category":"tool_phi","text":"{\"commits\":[{\"sha\":\"329a152\",\"author\":\"Ousmane Owusu <ousmaneowusu58@clinic.example.net>\",\"message\":\"fix flaky test\"}]}","spans":[{"start":39,"end":52,"entity":"PERSON","origin":"african"},{"start":54,"end":87,"entity":"EMAIL_ADDRESS"}],"field":"messages[tool].content"}
+{"id":"dev-tool_phi-0057","category":"tool_phi","text":"Look up a patient, for example Anjali Mukherjee, born 1955-10-13 00:00:00.","spans":[{"start":31,"end":47,"entity":"PERSON","origin":"south_asian"},{"start":54,"end":64,"entity":"DATE_TIME"},{"start":65,"end":73,"entity":"DATE_TIME","optional":true}],"field":"tools[].function.description"}
+{"id":"dev-tool_phi-0058","category":"tool_phi","text":"Look up a patient, for example Harold O'Connor, born 1987-09-13.","spans":[{"start":31,"end":46,"entity":"PERSON","origin":"anglo"},{"start":53,"end":63,"entity":"DATE_TIME"}],"field":"tools[].function.description"}
+{"id":"dev-tool_phi-0059","category":"tool_phi","text":"{\"commits\":[{\"sha\":\"89a47bd\",\"author\":\"Ahmad Nasser <ahmad-nasser@example.net>\",\"message\":\"fix flaky test\"}]}","spans":[{"start":39,"end":51,"entity":"PERSON","origin":"arabic"},{"start":53,"end":77,"entity":"EMAIL_ADDRESS"}],"field":"messages[tool].content"}

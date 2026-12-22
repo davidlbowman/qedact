@@ -270,6 +270,18 @@ fn restores_every_text_of_a_streamed_delta_and_a_mid_stream_error() {
 }
 
 #[test]
+fn a_type_the_policy_defines_gets_stand_ins_and_can_be_blocked_like_any_other() {
+    let policy = "[[detect.types]]\nname = 'BADGE'\npatterns = ['\\bB-\\d{4}\\b']\nkeys = ['badge_id']\n";
+    let body = r#"{"model":"x","messages":[{"role":"user","content":"who has B-1234?"},{"role":"tool","tool_call_id":"c","content":"{\"badgeId\": 4417}"}]}"#;
+    let inspect = |rules: &PromptRules| prompt_testing::redact_under(policy, &format(), body, rules, Mode::Redact).unwrap();
+    let redaction = inspect(&PromptRules::default());
+    let forwarded = String::from_utf8(redaction.body).unwrap();
+    assert!(forwarded.contains("who has [BADGE_") && forwarded.contains(r#"{\"badgeId\": \"[BADGE_"#) && !forwarded.contains("4417"), "{forwarded}");
+    let blocking = PromptRules { block: vec!["BADGE".to_string()], ..PromptRules::default() };
+    assert_eq!(inspect(&blocking).blocked, vec!["BADGE".to_string()]);
+}
+
+#[test]
 fn text_held_when_a_choice_finishes_goes_in_the_finishing_event_and_the_rest_before_the_end() {
     let redaction = redact(&chat_request());
     let choice = |index: u64, delta: &str, finish: &str| format!("data: {{\"id\":\"gen-1\",\"model\":\"m\",\"choices\":[{{\"index\":{index},\"delta\":{delta},\"finish_reason\":{finish}}}]}}\n\n");

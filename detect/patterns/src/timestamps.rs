@@ -63,13 +63,13 @@ fn follows_personal_date_word(before: &str) -> bool {
 }
 
 pub fn iso_date_times() -> Recognizer {
-    Recognizer {
-        name: "IsoDateTimeRecognizer",
-        entity: "DATE_TIME",
-        patterns: vec![Pattern::new(&format!(r"(?<![\w.:/-]){ISO_DATE_TIME}(?![\w:])"), 0.6, Prerequisite::AnyByte(b"-"))],
-        context_words: &[],
-        check: Check::None,
-    }
+    Recognizer::new(
+        "IsoDateTimeRecognizer",
+        "DATE_TIME",
+        vec![Pattern::new(&format!(r"(?<![\w.:/-]){ISO_DATE_TIME}(?![\w:])"), 0.6, Prerequisite::AnyByte(b"-"))],
+        &[],
+        Check::None,
+    )
 }
 
 #[cfg(test)]
