@@ -12,6 +12,10 @@ pub fn text_or(name: &str, default: &str) -> String {
     text(name).unwrap_or_else(|| default.to_string())
 }
 
+pub fn text_or_off(name: &str) -> Option<String> {
+    text(name).filter(|value| value != OFF)
+}
+
 pub fn switch(name: &str) -> bool {
     text(name).map_or(false, |value| !FALSE_WORDS.contains(&value.trim().to_ascii_lowercase().as_str()))
 }
@@ -21,6 +25,10 @@ pub fn number<T: FromStr>(name: &str, default: T) -> Result<T, String> {
         None => Ok(default),
         Some(value) => value.trim().parse().map_err(|_| format!("{name} must be a number, not {value}")),
     }
+}
+
+pub fn mebibytes(name: &str, default: usize) -> Result<usize, String> {
+    number(name, default).map(|mebibytes| mebibytes << 20)
 }
 
 pub fn seconds_or_off(name: &str, default: Option<Duration>) -> Result<Option<Duration>, String> {
@@ -70,7 +78,9 @@ mod tests {
         let unset = "SETTINGS_TEST_NEVER_SET";
         assert_eq!(text(unset), None);
         assert_eq!(text_or(unset, "fallback"), "fallback");
+        assert_eq!(text_or_off(unset), None);
         assert!(!switch(unset));
+        assert_eq!(mebibytes(unset, 2), Ok(2 << 20));
         assert_eq!(number(unset, 7usize), Ok(7));
         assert_eq!(seconds(unset, Duration::from_secs(3)), Ok(Duration::from_secs(3)));
         assert_eq!(seconds_or_off(unset, None), Ok(None));

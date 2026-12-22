@@ -12,6 +12,15 @@ pub fn write_string(output: &mut String, text: &str)
 }
 
 #[total]
+pub fn quoted(text: &str) -> String
+    ensures { result ≡ specs.quoted text.now }
+{
+    let mut output = String::new();
+    write_string(&mut output, text);
+    output
+}
+
+#[total]
 #[inline(always)]
 fn write_character(output: &mut String, character: char)
     ensures { output.new ≡ output.old ++ specs.written character }

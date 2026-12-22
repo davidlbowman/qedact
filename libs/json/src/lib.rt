@@ -4,7 +4,7 @@
 
 mod strings;
 
-pub use strings::write_string;
+pub use strings::{quoted, write_string};
 
 pub const MAX_DEPTH: usize = 128;
 
@@ -287,6 +287,10 @@ pub fn write(output: &mut String, value: &Value) {
             output.push('}');
         }
     }
+}
+
+pub fn object(members: Vec<(&str, Value)>) -> Value {
+    Value::Object(members.into_iter().map(|(name, member)| (name.to_string(), member)).collect())
 }
 
 pub fn to_string(value: &Value) -> String {

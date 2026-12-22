@@ -8,7 +8,7 @@ mod server;
 mod stream;
 
 pub use client::{BodyStream, Client, StreamedResponse, TlsSettings, Url, DEFAULT_CA_FILE};
-pub use message::{Headers, Limits, Request, Response};
+pub use message::{is_success, Headers, Limits, Request, Response};
 pub use query::{query_pairs, query_string};
 pub use server::{serve, serve_streaming, serve_with, Responder};
 pub use tls::{CertifiedKey, ClientConfig, RootStore, ServerConfig};

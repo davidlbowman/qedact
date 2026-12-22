@@ -29,9 +29,19 @@ impl Headers {
     }
 
     #[never_panics]
+    pub fn selected(&self, names: &[&str]) -> Headers {
+        Headers(names.iter().filter_map(|name| self.get(name).map(|value| (name.to_string(), value.to_string()))).collect())
+    }
+
+    #[never_panics]
     pub fn has_token(&self, name: &str, token: &str) -> bool {
         self.0.iter().filter(|(field, _)| field.eq_ignore_ascii_case(name)).any(|(_, value)| value.split(',').any(|part| part.trim().eq_ignore_ascii_case(token)))
     }
+}
+
+#[never_panics]
+pub fn is_success(status: u16) -> bool {
+    (200..300).contains(&status)
 }
 
 #[derive(Clone, Debug, PartialEq)]
