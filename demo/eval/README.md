@@ -75,6 +75,8 @@ Some decisions behind the labels:
 Offsets are bytes. A span may also have `"optional":true`. An item may also say which `"field"` of the telemetry it came from, and `"reviewed":false` marks labels that no one has checked yet. Eval leaves those items out.
 
 `bazel run //demo/eval:make_corpus` writes both files from fixed seeds. `--check` verifies that the committed files are what the seeds give.
+
+`make_corpus --stream dev|test --texts N --out FILE` writes a stream instead: N texts of one split's templates from their own seed, shuffled, so each template comes back many times with new values, as telemetry does. Run `eval` on it without `--read-all` to measure what the detector learns from repetition. Score with the shipped policy, then with `[detect.slots] enabled = false` added to a copy of it, to see what template slots add. On the test stream, slots take the leak rate from 4.9% to 4.0% and false alarms from 300 to 304 per 1000 texts; strict mode leaks 0.2%.
 - The generator is `src/corpus.rs`, with templates in `src/templates.rs` and the lists in `src/names.rs`.
 - Labels come from filling slots, so they are exact by construction.
 - **Test holds out some templates and formats.** Every fourth template of each category, and every fourth format of each value, is used only in test. Examples of held-out formats are `07.03.84`, `+1 212 555 0147` and `MRN0048213`. So tuning on dev isn't tuning on test.
@@ -153,15 +155,15 @@ These numbers are for the shipped policy and both models, with `--read-all`, as 
 
 | | test | dev |
 |---|---:|---:|
-| **leak rate** | **5.1%** (119 of 2341) | 3.1% (36 of 1165) |
+| **leak rate** | **5.0%** (118 of 2341) | 3.1% (36 of 1165) |
 | missed outright | 3.3% | 2.0% |
 | partly covered | 1.8% | 1.1% |
 | character recall | 95.5% | 97.2% |
 | type accuracy | 87.2% | 86.6% |
-| false alarms per 1000 texts | 295.5 | 264.0 |
+| false alarms per 1000 texts | 296.0 | 264.0 |
 | of them `DATE_TIME` | 36.5 | 23.0 |
-| negative texts with a hit | 41.8% | 41.8% |
-| the same, not counting `DATE_TIME` | 34.6% | 37.0% |
+| negative texts with a hit | 41.9% | 41.8% |
+| the same, not counting `DATE_TIME` | 34.8% | 37.0% |
 | throughput, `NER_THREADS=8` | 79 texts/s | 80 texts/s |
 
 Before keyed values, whole addresses, usernames and event timestamps, test leaked 11.9% with 550.5 false alarms per 1000 texts, and dev 12.7% with 544.0.
@@ -173,7 +175,7 @@ Leak rate on test, by entity:
 | PERSON | 1092 | 6.9% | 3.0% |
 | DATE_TIME | 291 | 0.7% | 0.7% |
 | LOCATION | 221 | 2.7% | 1.4% |
-| MEDICAL_RECORD_NUMBER | 126 | 22.2% | 1.6% |
+| MEDICAL_RECORD_NUMBER | 126 | 21.4% | 1.6% |
 | PHONE_NUMBER | 123 | 0.8% | 0 |
 | EMAIL_ADDRESS | 108 | 0 | 0 |
 | US_ZIP_CODE | 93 | 1.1% | 0 |

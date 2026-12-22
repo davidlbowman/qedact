@@ -81,9 +81,24 @@ It **fails closed**. A request it can't read gets a 400, or INVALID_ARGUMENT ove
 - A key matches in any spelling (`patientId`, `patient_id` and `patient.id` are one key) and with any prefix (`patient_mrn` is an `mrn`). In a dotted key, the last part counts alone too, so `patient.first` is a `first`.
 - Placeholders (`null`, `none`, `***`, `<REDACTED>`) and shared accounts are left alone. A key of three letters or fewer, like `rx` or `ref`, needs a digit in its value. A label followed only by a space, as in `MRN 9124-7449`, needs a value of five characters or more with a digit in it.
 
-**Event timestamps aren't PHI.** A full machine timestamp, whether ISO 8601, an HTTP date, a web-server log stamp, a syslog stamp or epoch seconds or milliseconds since 2017, is the time something happened. qedact drops any hit inside one, and inside the timestamp, level and syslog source that open a log line. It doesn't drop them when a word like admit, birth, DOB, death, discharge, visit, appointment, surgery, scheduled or service comes earlier on the same line: then the timestamp dates the person's care, and it stays redacted. A date without a time is never treated as an event time.
+**Event timestamps aren't PHI.** A full machine timestamp, whether ISO 8601, an HTTP date, a web-server log stamp, a syslog stamp or epoch seconds or milliseconds since 2017, is the time something happened. qedact drops any hit inside one, and inside the timestamp, level and syslog source that open a log line. It doesn't drop them when a word like admit, birth, DOB, death, discharge, visit, appointment, surgery, scheduled or service comes earlier on the same line: then the timestamp dates the person's care, and it stays redacted. A date without a time is never treated as an event time, and neither is a date-time at exactly midnight, such as `1940-11-02T00:00:00Z`: that is a date serialized as a date-time.
 
 **A phone number needs seven digits.** The models' "phone numbers" with fewer, such as ports, process ids and amounts, are dropped.
+
+**What a template's slots hold.** Telemetry repeats a few thousand log lines with different values, so qedact learns them as it goes. Lines of one service and field with the same number of tokens, half of their words the same, are one template. The words that never change are its static part, and the runs between them are its slots: `audit: ‹user› viewed record ‹id› at ‹time›`. For each slot it keeps how often each entity was detected there and whether the values held digits, never the values themselves.
+- **A slot the detectors mostly find is redacted where they miss.** Once a slot has been seen eight times and one entity was detected in at least half of them, a value the detectors missed there is redacted as that entity, if its shape (with or without digits) is one the entity had. This catches the names a model finds in nine lines of ten, and names in scripts the models half read.
+- **An identifier slot after a sensitive word is redacted.** A slot whose values hold digits and never repeat, right after a word the policy's `keyed_values` name as a key (`fetch /api/patients/‹id›/documents`), is redacted as that key's entity.
+- It holds at most `max_templates` templates and forgets the least recently seen half when full; evidence halves every `half_life` sightings, so a slot whose values change kind stops being inferred.
+- The cost is about one hash per word. A cached answer is dropped only when its own template learns something new.
+
+**Strict mode** (`[detect] mode = "strict"`) is for teams that need every value caught and can afford to lose words. It redacts every token that nothing shows safe, as `UNVERIFIED_VALUE` from the detector `StrictMode`, on top of what the detectors find:
+- a token in a template's static part, once the template has been seen `min_observations` times;
+- a slot whose values come from a small closed set seen many times, such as a status;
+- a safe shape: punctuation, an integer of up to four digits, a decimal, a measurement (`31ms`, `4.5MB`, `16Fr`), a protocol word (`GET`, `INFO`, `true`), a lowercase English stop word, an upper-case SQL keyword, and, unless turned off, UUIDs and hex hashes of 16 or more characters;
+- an event timestamp, and a key in `key=value` text;
+- a value under an allowed key (`[detect.strict] allow_keys`; by default OTel's infrastructure attributes such as `k8s.*`, `host.name`, `http.request.method`, `http.response.status_code` and `db.system`, plus durations, sizes, counts, levels and trace ids).
+
+Free text in a slot, a word in a template not seen often enough yet, and anything over 256 bytes that has no template are redacted. Findings name `StrictMode`, so the dashboard shows why.
 
 Context words raise scores, as Presidio's enhancer does. The port was compared with Presidio on 26,000 synthetic lines:
 - All 85,313 hits match Presidio's spans and entities.
@@ -104,6 +119,9 @@ Context words raise scores, as Presidio's enhancer does. The port was compared w
   - `ignore_entities`: found but not redacted. By default `ORGANIZATION`, which isn't among HIPAA's identifiers and is the models' most common false positive (a clinic's own name, a vendor, a lab panel like `CMP`), and `MISC`, the general model's catch-all.
   - `template_cache` (default 100000): most telemetry repeats a few hundred log lines with different ids, so the models read each shape once. A text with its digit runs, hex ids and UUIDs masked is a template, and a text whose template was read reuses that reading, its hits moved to where its own runs fall. `0` makes the models read every text.
   - `gate = { known_after = 0, words = 200000 }`, off by default: when `known_after` is set, a text whose words all appeared in at least that many texts the models read, none of them inside an entity, skips the models. It remembers `words` words.
+  - `mode`: `"standard"`, the default, or `"strict"` (see [strict mode](#detection)).
+- `[detect.slots]`: what qedact learns from a template's slots (see [detection](#detection)). `enabled` (true), `min_observations` (8 sightings before a slot or template counts), `min_share` (0.5 of sightings detected as one entity), `max_templates` (10000), and `half_life` (1000 sightings).
+- `[detect.strict]`: for strict mode. `allow_keys`, patterns for attribute keys whose values are safe (replacing the default list); `allow_uuids` and `allow_hex_ids` (both true), whether those shapes are safe.
 - `[detect.keyed_values]`: for each entity, patterns for the keys whose values in text are that entity (see [detection](#detection)). Patterns are written in lower snake case, match the whole key, and any prefix is allowed. The shipped table covers names (`first_name`, `given`, `patient`, `username`, `login`), MRNs and patient ids, prescription, member, claim and referral numbers, driver's licenses, SSNs, dates of birth, death, admission, discharge and service, street lines, cities and ZIP codes.
 - `[detect.entity_thresholds]`: per-entity thresholds. `URL = 0.6`, because a dotted name like `clinic.lab_results` scores 0.5 as a URL, and a URL with a scheme 0.6.
 - `[detect.keys] entities`: attribute keys are scanned only for kinds with an unambiguous shape, like emails and SSNs. A name model's guess would rename the attribute, and keys rarely hold PHI.
@@ -118,13 +136,23 @@ Context words raise scores, as Presidio's enhancer does. The port was compared w
 
 | | |
 |---|---|
-| Labeled values that leak (not wholly redacted) | **5.1%**: 3.3% missed, 1.8% partly covered (11.9% before keyed values, addresses and usernames) |
+| Labeled values that leak (not wholly redacted) | **5.0%**: 3.3% missed, 1.8% partly covered (11.9% before keyed values, addresses and usernames) |
 | Of names | 6.9% |
 | Of phone numbers, emails, SSNs, IPs, ZIP codes, cards, dates | under 1.2% |
 | Of locations | 2.7% |
 | Of prescription, claim and referral numbers | 0% |
-| Of MRNs and member ids | 22% and 10%, most of them with no key beside them |
+| Of MRNs and member ids | 21% and 10%, most of them with no key beside them |
 | False alarms | 296 per 1,000 texts (555 before), 37 of them dates |
+
+Those texts are scored one by one, so nothing learned from templates shows. Real telemetry repeats, so `make_corpus --stream` writes 10,000 texts of the held-out templates, shuffled, each template coming back with new values, and the detector runs over them in order:
+
+| On the held-out stream | Leak | False alarms per 1,000 texts |
+|---|---:|---:|
+| without template slots | 4.9% | 300 |
+| with them, the default | **4.0%** | 304 |
+| strict mode | **0.2%**, all partly covered | 2,416 |
+
+Slots cut leaks of MRNs from 13.8% to 10.5%, of names from 7.1% to 5.9%, and of member ids from 9.2% to 7.9%. Strict mode lets almost nothing through, at the cost of most free text: on the same texts one by one, with nothing learned, it leaks 0.3% (the number of a PO box, which is a short integer) with 2,974 false alarms per 1,000 texts.
 
 The weak spots are:
 - names in non-Latin scripts: nearly all of them leak;
@@ -195,6 +223,7 @@ docker compose up -d              # Grafana at http://localhost:3000
 ./scripts/leakcheck.sh            # one run through qedact, then a search for its PHI
 HOSTILE=1 ./scripts/leakcheck.sh  # also send hand-made protobuf that hides PHI
 QEDACT_MODE=flag ./scripts/leakcheck.sh   # flag mode: everything is reported, nothing redacted
+STRICT=1 ./scripts/leakcheck.sh   # strict mode, with the shipped policy's mode set to strict
 ```
 
 If ports 3000, 4318 or 4317 are taken, set `GRAFANA_PORT`, `QEDACT_PORT` and `QEDACT_GRPC_PORT`. Then open the qedact dashboard in Grafana.
@@ -281,6 +310,8 @@ qedact sends upstream the way the OTel Collector's exporters do by default.
 | `qedact.redactions` | `qedact_redactions_total` | values replaced; none in flag mode |
 | `qedact.detection.duration` | `qedact_detection_duration_seconds` | detection time per request, a histogram |
 | `qedact.detector.texts`, `.cache.hits`, `.model.reads`, `.template.reuses`, `.gate.skips` | `qedact_detector_*_total` | texts given to the detector, and how each was answered |
+| `qedact.slot.inferred` | `qedact_slot_inferred_total` | values redacted because of what their template's slot holds |
+| `qedact.strict.redacted` | `qedact_strict_redacted_total` | values strict mode redacted that no detector found |
 | `qedact.upstream.duration` | `qedact_upstream_duration_seconds` | time per send upstream, a histogram |
 | `qedact.upstream.errors` | `qedact_upstream_errors_total` | failed sends, by `status`: an HTTP status or `connection` |
 | `qedact.exports.sent`, `.retried`, `.dropped` | `qedact_exports_*_total` | sends delivered, retried, and given up on, by `reason` |
@@ -384,8 +415,9 @@ Seconds may be fractional, as `0.5`.
 
 ## What it doesn't do
 
-- **It misses PHI.** On the evaluation's held-out set, 5.1% of labeled values aren't wholly redacted; see [how much it catches](#how-much-it-catches). NER models miss some names, especially in non-Latin scripts, lone surnames and lowercase fragments. Patterns miss identifiers with unexpected shapes when no key names them. Measure it on your own data: label samples of your telemetry the way `demo/eval` does.
-- **It can redact things that aren't PHI.** Examples are a product named after a person, or a number that looks like an MRN. Flag mode exists to find these before enforcing.
+- **It misses PHI.** On the evaluation's held-out set, 5.0% of labeled values aren't wholly redacted; see [how much it catches](#how-much-it-catches). NER models miss some names, especially in non-Latin scripts, lone surnames and lowercase fragments. Patterns miss identifiers with unexpected shapes when no key names them. Measure it on your own data: label samples of your telemetry the way `demo/eval` does.
+- **It can redact things that aren't PHI.** Examples are a product named after a person, or a number that looks like an MRN. Flag mode exists to find these before enforcing. Strict mode redacts far more: most free text. It also lets short integers through as safe, so a four-digit PO box or house number can leak.
+- **What it learns from templates can be fooled by repetition.** A value that never changes within a template, such as one patient's name in a heartbeat logged every minute, becomes part of the template's static part. The detectors still read it, but strict mode no longer redacts it as unverified, and slot evidence can't see it.
 - **Its queue is in memory.** What it holds when qedact crashes or is killed is lost; see [when the upstream is down](#when-the-upstream-is-down).
 - **It doesn't scan everything.**
   - Numbers aren't scanned. An MRN logged as an integer is caught only by key rules.

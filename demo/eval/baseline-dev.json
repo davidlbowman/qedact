@@ -7,7 +7,7 @@
   "warmup": null,
   "texts": 1000,
   "negatives": 335,
-  "overall": {"values":1165,"leak_rate":0.0309,"missed_rate":0.0197,"partial_rate":0.0112,"char_recall":0.9725,"type_accuracy":0.8663,"false_alarms_per_1000":264.0000,"false_alarms_per_1000_not_date":241.0000,"date_false_alarms_per_1000":23.0000,"negatives_with_hit":0.4179,"negatives_with_hit_not_date":0.3701,"texts_per_second":79.8954},
+  "overall": {"values":1165,"leak_rate":0.0309,"missed_rate":0.0197,"partial_rate":0.0112,"char_recall":0.9725,"type_accuracy":0.8663,"false_alarms_per_1000":264.0000,"false_alarms_per_1000_not_date":241.0000,"date_false_alarms_per_1000":23.0000,"negatives_with_hit":0.4179,"negatives_with_hit_not_date":0.3701,"texts_per_second":55.5375},
   "by_entity": {
     "CREDIT_CARD": {"values":16,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
     "DATE_TIME": {"values":152,"leak_rate":0.0066,"missed_rate":0.0066,"partial_rate":0.0000,"char_recall":0.9935,"type_accuracy":0.8278},

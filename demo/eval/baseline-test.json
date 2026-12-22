@@ -7,7 +7,7 @@
   "warmup": null,
   "texts": 2000,
   "negatives": 670,
-  "overall": {"values":2341,"leak_rate":0.0508,"missed_rate":0.0333,"partial_rate":0.0175,"char_recall":0.9549,"type_accuracy":0.8722,"false_alarms_per_1000":295.5000,"false_alarms_per_1000_not_date":259.0000,"date_false_alarms_per_1000":36.5000,"negatives_with_hit":0.4179,"negatives_with_hit_not_date":0.3463,"texts_per_second":55.1923},
+  "overall": {"values":2341,"leak_rate":0.0504,"missed_rate":0.0329,"partial_rate":0.0175,"char_recall":0.9552,"type_accuracy":0.8718,"false_alarms_per_1000":296.0000,"false_alarms_per_1000_not_date":259.5000,"date_false_alarms_per_1000":36.5000,"negatives_with_hit":0.4194,"negatives_with_hit_not_date":0.3478,"texts_per_second":55.6388},
   "by_entity": {
     "CREDIT_CARD": {"values":36,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
     "DATE_TIME": {"values":291,"leak_rate":0.0069,"missed_rate":0.0000,"partial_rate":0.0069,"char_recall":0.9959,"type_accuracy":0.8235},
@@ -15,7 +15,7 @@
     "IBAN_CODE": {"values":6,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
     "IP_ADDRESS": {"values":61,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9016},
     "LOCATION": {"values":221,"leak_rate":0.0271,"missed_rate":0.0136,"partial_rate":0.0136,"char_recall":0.9858,"type_accuracy":0.8000},
-    "MEDICAL_RECORD_NUMBER": {"values":126,"leak_rate":0.2222,"missed_rate":0.2063,"partial_rate":0.0159,"char_recall":0.7856,"type_accuracy":0.6429},
+    "MEDICAL_RECORD_NUMBER": {"values":126,"leak_rate":0.2143,"missed_rate":0.1984,"partial_rate":0.0159,"char_recall":0.7923,"type_accuracy":0.6364},
     "PERSON": {"values":1092,"leak_rate":0.0687,"missed_rate":0.0385,"partial_rate":0.0302,"char_recall":0.9301,"type_accuracy":0.9351},
     "PHONE_NUMBER": {"values":123,"leak_rate":0.0081,"missed_rate":0.0081,"partial_rate":0.0000,"char_recall":0.9945,"type_accuracy":0.9098},
     "US_CLAIM_NUMBER": {"values":19,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.8947},
@@ -35,14 +35,14 @@
     "clinical": {"texts":120,"values":222,"leak_rate":0.0180,"missed_rate":0.0090,"partial_rate":0.0090,"char_recall":0.9943,"type_accuracy":0.9908,"false_alarms_per_1000":291.6667},
     "dates": {"texts":70,"values":96,"leak_rate":0.0104,"missed_rate":0.0000,"partial_rate":0.0104,"char_recall":0.9965,"type_accuracy":0.9895,"false_alarms_per_1000":14.2857},
     "exception": {"texts":90,"values":167,"leak_rate":0.0359,"missed_rate":0.0299,"partial_rate":0.0060,"char_recall":0.9755,"type_accuracy":0.9565,"false_alarms_per_1000":111.1111},
-    "fragment": {"texts":100,"values":103,"leak_rate":0.0485,"missed_rate":0.0485,"partial_rate":0.0000,"char_recall":0.9648,"type_accuracy":1.0000,"false_alarms_per_1000":0.0000},
+    "fragment": {"texts":100,"values":103,"leak_rate":0.0388,"missed_rate":0.0388,"partial_rate":0.0000,"char_recall":0.9720,"type_accuracy":0.9899,"false_alarms_per_1000":0.0000},
     "header": {"texts":50,"values":74,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.8243,"false_alarms_per_1000":160.0000},
     "ids": {"texts":90,"values":109,"leak_rate":0.0183,"missed_rate":0.0183,"partial_rate":0.0000,"char_recall":0.9871,"type_accuracy":0.9533,"false_alarms_per_1000":266.6667},
     "json": {"texts":100,"values":300,"leak_rate":0.0600,"missed_rate":0.0233,"partial_rate":0.0367,"char_recall":0.9643,"type_accuracy":0.6312,"false_alarms_per_1000":190.0000},
     "logfmt": {"texts":110,"values":236,"leak_rate":0.0085,"missed_rate":0.0042,"partial_rate":0.0042,"char_recall":0.9914,"type_accuracy":0.9829,"false_alarms_per_1000":263.6364},
     "name_forms": {"texts":110,"values":130,"leak_rate":0.0154,"missed_rate":0.0000,"partial_rate":0.0154,"char_recall":0.9931,"type_accuracy":0.9844,"false_alarms_per_1000":118.1818},
     "neg_bait": {"texts":180,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":905.5556},
-    "neg_infra": {"texts":180,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":605.5556},
+    "neg_infra": {"texts":180,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":611.1111},
     "neg_service": {"texts":180,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":194.4444},
     "neg_timestamp": {"texts":130,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":538.4615},
     "printf": {"texts":130,"values":290,"leak_rate":0.0655,"missed_rate":0.0552,"partial_rate":0.0103,"char_recall":0.9546,"type_accuracy":0.8893,"false_alarms_per_1000":100.0000},
@@ -82,6 +82,7 @@
     "PERSON": {"hits":303,"per_1000":151.5000,"negatives_with":0.2269},
     "PHONE_NUMBER": {"hits":28,"per_1000":14.0000,"negatives_with":0.0284},
     "URL": {"hits":4,"per_1000":2.0000,"negatives_with":0.0060},
+    "US_SSN": {"hits":1,"per_1000":0.5000,"negatives_with":0.0015},
     "UUID": {"hits":57,"per_1000":28.5000,"negatives_with":0.0313}
   }
 }
