@@ -84,7 +84,6 @@ tools/                everything that tests, measures or trains it
   trainset/             synthetic labeled telemetry to fine-tune on, disjoint from eval's
   random/               the seeded SplitMix64 every tool draws from
   cli/                  flag parsing, settings and failure for the tools
-  editors/              Rattle support for Neovim (scripts/install-nvim.sh)
 deploy/               how it ships
   Dockerfile            the image, FROM scratch
   helm/                 the Helm chart, as a gateway or a sidecar

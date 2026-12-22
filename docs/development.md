@@ -26,6 +26,3 @@ make compare                      # the other detectors on the same corpus, see 
 make down                         # remove the demo stack
 ```
 
-## Editors
-
-For Neovim with LazyVim, `scripts/install-nvim.sh` builds tree-sitter parsers for Rattle and AnTT into Neovim's site folder, links `antt` for its language server once the Rattle build has made it, and links `tools/editors/nvim/rattle.lua` into the LazyVim plugins. It needs `tree-sitter` 0.25 or later, Node and a C compiler; run it again to update. AnTT's language server reads the nearest `antt-project.json`, so a crate's `proofs/` resolve their imports only where one is present.

@@ -7,7 +7,6 @@
 
 .env
 
-/tools/editors/tree-sitter-rattle/src/
 /models/
 user.bazelrc
 /tools/compare/work/
