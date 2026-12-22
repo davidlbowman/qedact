@@ -9,3 +9,4 @@
 
 /editors/tree-sitter-rattle/src/
 /models/
+user.bazelrc
