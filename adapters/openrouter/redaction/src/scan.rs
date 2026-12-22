@@ -1,0 +1,149 @@
+use engine::{Detector, Hit, Policy, Stats, TextOrigin};
+
+use crate::json_shape::{shape_of, JsonShape, ScalarKind};
+
+pub const SENSITIVE_KEY_ENTITY: &str = "SENSITIVE_KEY";
+pub const SENSITIVE_KEY_DETECTOR: &str = "policy.keys.redact";
+const LONGEST_PIECE: usize = 1536;
+
+#[derive(Clone, Debug)]
+pub struct ScannedText {
+    pub hits: Vec<Hit>,
+    pub shape: Option<JsonShape>,
+}
+
+struct Piece {
+    text: usize,
+    start: usize,
+    end: usize,
+}
+
+fn char_boundary_at_or_before(text: &str, at: usize) -> usize {
+    let mut boundary = at.min(text.len());
+    while !text.is_char_boundary(boundary) {
+        boundary -= 1;
+    }
+    boundary
+}
+
+fn last_break_before(text: &str, start: usize, limit: usize) -> usize {
+    let limit = char_boundary_at_or_before(text, limit);
+    match text[start..limit].rfind(char::is_whitespace) {
+        Some(space) if space > 0 => char_boundary_at_or_before(text, start + space + 1).max(start + 1),
+        _ if limit > start => limit,
+        _ => start + text[start..].chars().next().map_or(1, char::len_utf8),
+    }
+}
+
+pub fn piece_spans(text: &str) -> Vec<(usize, usize)> {
+    if text.len() <= LONGEST_PIECE {
+        return vec![(0, text.len())];
+    }
+    let mut spans = Vec::new();
+    let mut piece_start = 0;
+    let mut line_start = 0;
+    for line in text.split_inclusive('\n') {
+        let line_end = line_start + line.len();
+        if line_end - piece_start > LONGEST_PIECE && line_start > piece_start {
+            spans.push((piece_start, line_start));
+            piece_start = line_start;
+        }
+        while line_end - piece_start > LONGEST_PIECE {
+            let end = last_break_before(text, piece_start, piece_start + LONGEST_PIECE);
+            spans.push((piece_start, end));
+            piece_start = end;
+        }
+        line_start = line_end;
+    }
+    if piece_start < text.len() {
+        spans.push((piece_start, text.len()));
+    }
+    spans
+}
+
+fn sensitive_key_hits(shape: &JsonShape) -> Vec<Hit> {
+    shape
+        .scalars
+        .iter()
+        .filter(|scalar| scalar.under_sensitive_key && scalar.kind != ScalarKind::Key && scalar.start < scalar.end)
+        .map(|scalar| Hit {
+            start: scalar.start,
+            end: scalar.end,
+            entity: SENSITIVE_KEY_ENTITY.to_string(),
+            score: 1.0,
+            detector: SENSITIVE_KEY_DETECTOR.to_string(),
+        })
+        .collect()
+}
+
+fn fit_to_shape(hits: Vec<Hit>, shape: &JsonShape) -> Vec<Hit> {
+    let mut fitted = sensitive_key_hits(shape);
+    for hit in hits {
+        for (start, end) in shape.clamp(hit.start, hit.end) {
+            fitted.push(Hit { start, end, ..hit.clone() });
+        }
+    }
+    engine::merge(fitted)
+}
+
+pub fn analyze(policy: &Policy, detector: &Detector, texts: &[String], origins: &[TextOrigin]) -> (Vec<ScannedText>, Stats) {
+    let mut pieces = Vec::new();
+    for (index, text) in texts.iter().enumerate() {
+        for (start, end) in piece_spans(text) {
+            pieces.push(Piece { text: index, start, end });
+        }
+    }
+    let piece_texts: Vec<String> = pieces.iter().map(|piece| texts[piece.text][piece.start..piece.end].to_string()).collect();
+    let piece_origins: Vec<TextOrigin> = pieces.iter().map(|piece| origins.get(piece.text).cloned().unwrap_or_default()).collect();
+    let (piece_hits, stats) = detector.analyze_from(&piece_texts, &piece_origins, policy);
+    let mut hits_by_text: Vec<Vec<Hit>> = vec![Vec::new(); texts.len()];
+    for (piece, hits) in pieces.iter().zip(piece_hits) {
+        hits_by_text[piece.text].extend(hits.into_iter().map(|hit| Hit { start: hit.start + piece.start, end: hit.end + piece.start, ..hit }));
+    }
+    let scanned = texts
+        .iter()
+        .zip(hits_by_text)
+        .map(|(text, hits)| {
+            let shape = shape_of(text, &|key| policy.redacts_key(key));
+            let hits = match &shape {
+                Some(shape) => fit_to_shape(hits, shape),
+                None => engine::merge(hits),
+            };
+            ScannedText { hits, shape }
+        })
+        .collect();
+    (scanned, stats)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splits_long_texts_at_lines_and_spaces_and_covers_every_byte() {
+        let line = "word ".repeat(100) + "\n";
+        let text = line.repeat(10) + &"x".repeat(4000);
+        let spans = piece_spans(&text);
+        assert!(spans.iter().all(|&(start, end)| start < end && end - start <= LONGEST_PIECE));
+        assert_eq!(spans.first().unwrap().0, 0);
+        assert_eq!(spans.last().unwrap().1, text.len());
+        assert!(spans.windows(2).all(|pair| pair[0].1 == pair[1].0));
+        assert!(spans.iter().take(3).all(|&(_, end)| text[..end].ends_with('\n') || text[..end].ends_with(' ')));
+        assert_eq!(piece_spans("short"), vec![(0, 5)]);
+    }
+
+    #[test]
+    fn finds_values_in_json_and_redacts_whole_values_under_sensitive_keys() {
+        let detector = Detector::patterns_only(100);
+        let policy = Policy::parse("[keys]\nredact = ['patient']\n").unwrap();
+        let texts = vec![
+            r#"{"patient": {"id": 48213977, "note": "fine"}, "contact": "ada.okafor@example.org", "status": "ok"}"#.to_string(),
+            "mail ada.okafor@example.org today".to_string(),
+        ];
+        let (scanned, _) = analyze(&policy, &detector, &texts, &[]);
+        let found = |index: usize| scanned[index].hits.iter().map(|hit| (&texts[index][hit.start..hit.end], hit.entity.as_str())).collect::<Vec<_>>();
+        assert_eq!(found(0), vec![("48213977", SENSITIVE_KEY_ENTITY), ("fine", SENSITIVE_KEY_ENTITY), ("ada.okafor@example.org", "EMAIL_ADDRESS")]);
+        assert!(scanned[0].shape.is_some() && scanned[1].shape.is_none());
+        assert_eq!(found(1), vec![("ada.okafor@example.org", "EMAIL_ADDRESS")]);
+    }
+}

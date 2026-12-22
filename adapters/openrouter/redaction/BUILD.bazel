@@ -1,0 +1,17 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "prompt_redaction",
+    visibility = ["//adapters/openrouter:__pkg__", "//apps/qedact:__pkg__", "//tools/eval:__pkg__", "//tools/loadtest:__pkg__"],
+    deps = [
+        "//core/findings",
+        "//detect/engine",
+        "//detect/splice",
+        "//libs/crypto",
+        "//libs/hex",
+        "//libs/json",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(name = "tests", crate = ":prompt_redaction")
