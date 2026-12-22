@@ -4,6 +4,8 @@ mod context;
 mod encode;
 pub mod field;
 pub mod json;
+#[cfg(test)]
+mod recorder;
 mod response;
 mod schema;
 mod walk;
@@ -84,26 +86,6 @@ mod tests {
         assert!(text.contains("<REDACTED>") && !text.contains("123-45-6789"));
     }
 
-    struct CodeLocationRecorder {
-        seen: Vec<String>,
-    }
-
-    impl Visitor for CodeLocationRecorder {
-        fn key_rule(&self, _: &str) -> KeyRule {
-            KeyRule::Scan
-        }
-        fn visit_text(&mut self, context: &Context, field: &str, _: &str) -> Option<String> {
-            self.seen.push(format!("{field} @ {}", context.code_location));
-            None
-        }
-        fn visit_key(&mut self, _: &Context, _: &str, _: &str) -> Option<String> {
-            None
-        }
-        fn redaction(&mut self, _: &Context, _: &str) -> Option<String> {
-            None
-        }
-    }
-
     #[test]
     fn reads_where_in_the_code_a_record_came_from_by_current_and_old_attribute_names() {
         let mut body = Message::new();
@@ -124,9 +106,7 @@ mod tests {
         resource_logs.message(1, &resource("api")).message(2, &scope_logs);
         let mut request = Message::new();
         request.message(1, &resource_logs);
-        let mut recorder = CodeLocationRecorder { seen: Vec::new() };
-        rewrite(Signal::Logs, &request.into_bytes(), &mut recorder).unwrap();
-        let seen = recorder.seen;
+        let (_, seen) = recorder::rewrite_and_describe(Signal::Logs, &request.into_bytes(), |context, field, _| format!("{field} @ {}", context.code_location));
         assert!(seen.contains(&"log.body @ billing/claims.py:214 (submit_claim)".to_string()), "{seen:?}");
         assert!(seen.contains(&"log.body @ com.clinic.Mailer.send".to_string()), "{seen:?}");
         assert!(seen.contains(&"log.body @ ".to_string()), "{seen:?}");

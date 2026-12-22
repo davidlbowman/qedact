@@ -314,34 +314,11 @@ fn export_request_of<'a>(resource: &Resource, scope: &Scope, items: impl Iterato
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::context::Context;
-    use crate::walk::{rewrite, KeyRule, Visitor};
+    use crate::recorder::rewrite_and_describe;
     use crate::Signal;
 
-    struct FieldRecorder {
-        seen: Vec<String>,
-    }
-
-    impl Visitor for FieldRecorder {
-        fn key_rule(&self, _: &str) -> KeyRule {
-            KeyRule::Scan
-        }
-        fn visit_text(&mut self, context: &Context, field: &str, text: &str) -> Option<String> {
-            self.seen.push(format!("{}|{}|{field}|{text}", context.service, context.span_id));
-            None
-        }
-        fn visit_key(&mut self, _: &Context, _: &str, _: &str) -> Option<String> {
-            None
-        }
-        fn redaction(&mut self, _: &Context, _: &str) -> Option<String> {
-            None
-        }
-    }
-
     fn fields_seen(signal: Signal, request: &[u8]) -> Vec<String> {
-        let mut recorder = FieldRecorder { seen: Vec::new() };
-        rewrite(signal, request, &mut recorder).unwrap();
-        recorder.seen
+        rewrite_and_describe(signal, request, |context, field, text| format!("{}|{}|{field}|{text}", context.service, context.span_id)).1
     }
 
     fn resource() -> Resource {

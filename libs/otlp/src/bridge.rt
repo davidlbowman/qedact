@@ -5,6 +5,8 @@ use otlp_walk::{KeyRule, MessageType, Place, Record, Slot, TextField};
 use crate::context::{message_context, Context};
 use crate::walk::Visitor;
 
+const BODY: &str = "log.body";
+
 pub struct Bridge<'v> {
     visitor: &'v mut dyn Visitor,
     context: Context,
@@ -15,10 +17,6 @@ pub struct Bridge<'v> {
 impl<'v> Bridge<'v> {
     pub fn new(visitor: &'v mut dyn Visitor, context: Context) -> Bridge<'v> {
         Bridge { visitor, context, outer_contexts: Vec::new(), field_names: Vec::new() }
-    }
-
-    fn field_name(&self) -> &str {
-        self.field_names.last().map(String::as_str).unwrap_or_default()
     }
 
     fn ask_for_text(&mut self, field: TextField, text: &str) -> Option<String> {
@@ -44,8 +42,8 @@ impl<'v> otlp_walk::Visitor for Bridge<'v> {
             }
             Place::InAttribute(parent) => self.field_names.push(attributes_field_name(parent).to_string()),
             Place::InAnyValue => self.field_names.push(BODY.to_string()),
-            Place::InValueOf(key) => self.field_names.push(format!("{}[{key}]", self.field_name())),
-            Place::InElement => self.field_names.push(format!("{}[]", self.field_name())),
+            Place::InValueOf(key) => self.field_names.push(format!("{}[{key}]", innermost(&self.field_names))),
+            Place::InElement => self.field_names.push(format!("{}[]", innermost(&self.field_names))),
         }
     }
 
@@ -70,16 +68,18 @@ impl<'v> otlp_walk::Visitor for Bridge<'v> {
         match slot {
             Slot::Named(field) => self.ask_for_text(field, text),
             Slot::Key => {
-                let field = format!("{}.key", self.field_name());
+                let field = format!("{}.key", innermost(&self.field_names));
                 self.visitor.visit_key(&self.context, &field, text)
             }
-            Slot::Value => self.visitor.visit_text(&self.context, self.field_names.last().map(String::as_str).unwrap_or_default(), text),
-            Slot::Redaction => self.visitor.redaction(&self.context, self.field_names.last().map(String::as_str).unwrap_or_default()),
+            Slot::Value => self.visitor.visit_text(&self.context, innermost(&self.field_names), text),
+            Slot::Redaction => self.visitor.redaction(&self.context, innermost(&self.field_names)),
         }
     }
 }
 
-const BODY: &str = "log.body";
+fn innermost(field_names: &[String]) -> &str {
+    field_names.last().map(String::as_str).unwrap_or_default()
+}
 
 fn is_identifier(field: TextField) -> bool {
     match field {

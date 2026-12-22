@@ -4,7 +4,7 @@ rattle_library(
     name = "http",
     const_eval = True,
     visibility = ["//visibility:public"],
-    deps = ["//libs/tls", "@rattle//library/std"],
+    deps = ["//libs/hex", "//libs/tls", "@rattle//library/std"],
 )
 
 rattle_test(name = "tests", crate = ":http")

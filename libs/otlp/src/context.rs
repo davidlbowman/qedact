@@ -24,6 +24,7 @@ impl Context {
             code_location: String::new(),
         }
     }
+
     fn enter_record(&mut self, input: &[u8], records: &[Record], trace_id_field: u64, span_id_field: u64, attributes_field: u64) {
         self.trace_id = last_id(input, records, trace_id_field);
         self.span_id = last_id(input, records, span_id_field);
@@ -35,14 +36,14 @@ fn payload<'a>(input: &'a [u8], record: &Record) -> &'a [u8] {
     &input[record.payload_start..record.end]
 }
 
-fn is_length_delimited(record: &Record) -> bool {
-    record.wire == wire_type::LENGTH_DELIMITED
+fn payloads_of<'a>(input: &'a [u8], records: &'a [Record], number: u64) -> impl Iterator<Item = &'a [u8]> {
+    records.iter().filter(move |record| record.number == number && record.wire == wire_type::LENGTH_DELIMITED).map(move |record| payload(input, record))
 }
 
 fn merged_payloads(input: &[u8], records: &[Record], number: u64) -> Vec<u8> {
     let mut merged = Vec::new();
-    for record in records.iter().filter(|record| record.number == number && is_length_delimited(record)) {
-        merged.extend_from_slice(payload(input, record));
+    for payload in payloads_of(input, records, number) {
+        merged.extend_from_slice(payload);
     }
     merged
 }
@@ -63,13 +64,11 @@ fn scalar_text(any: &[u8]) -> Option<String> {
 
 fn last_attribute_value(input: &[u8], fields: &[Record], attributes_field: u64, name: &str) -> Option<String> {
     let mut found = None;
-    for field in fields.iter().filter(|field| field.number == attributes_field && is_length_delimited(field)) {
-        let key_value = payload(input, field);
+    for key_value in payloads_of(input, fields, attributes_field) {
         let Some(parts) = read_records(key_value) else {
             continue;
         };
-        let key = parts.iter().filter(|part| part.number == key_value::KEY && is_length_delimited(part)).last().map(|part| payload(key_value, part));
-        if key != Some(name.as_bytes()) {
+        if payloads_of(key_value, &parts, key_value::KEY).last() != Some(name.as_bytes()) {
             continue;
         }
         found = scalar_text(&merged_payloads(key_value, &parts, key_value::VALUE));
@@ -82,7 +81,7 @@ fn resource_attribute(resource: &[u8], name: &str) -> Option<String> {
 }
 
 fn last_id(input: &[u8], fields: &[Record], number: u64) -> String {
-    fields.iter().filter(|field| field.number == number && is_length_delimited(field)).last().map(|field| hex::encode(payload(input, field))).unwrap_or_default()
+    payloads_of(input, fields, number).last().map(hex::encode).unwrap_or_default()
 }
 
 fn code_location(input: &[u8], fields: &[Record], attributes_field: u64) -> String {

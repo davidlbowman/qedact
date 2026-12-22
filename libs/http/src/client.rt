@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use crate::message::{
-    body_framing, invalid, parse_decimal, read_body, read_headers, read_line, read_piece, write_message, BodyFraming, Headers, Response, DEFAULT_MAX_BODY, DEFAULT_MAX_HEAD,
+    body_framing, body_too_large, invalid, parse_decimal, read_body, read_headers, read_line, read_piece, write_message, BodyFraming, Headers, Response, DEFAULT_MAX_BODY, DEFAULT_MAX_HEAD,
 };
 use crate::stream::Stream;
 use tls::{CertifiedKey, ClientConfig, RootStore, TlsStream};
@@ -233,7 +233,7 @@ impl BodyStream {
         let mut body = Vec::new();
         while let Some(piece) = self.next_piece()? {
             if body.len() + piece.len() > max_body {
-                return Err(io::Error::new(io::ErrorKind::OutOfMemory, "body too large".to_string()));
+                return Err(body_too_large());
             }
             body.extend_from_slice(&piece);
         }

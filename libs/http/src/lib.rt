@@ -36,6 +36,16 @@ mod tests {
         assert!(Url::parse("http://x:0").is_err());
     }
 
+    fn once_listening<T>(attempt: impl Fn() -> std::io::Result<T>) -> T {
+        for _ in 0..50 {
+            match attempt() {
+                Ok(reached) => return reached,
+                Err(_) => std::thread::sleep(Duration::from_millis(50)),
+            }
+        }
+        panic!("the server never listened")
+    }
+
     fn client_for_test_pki(url: &Url, server_name: &str) -> Client {
         let mut roots = RootStore::new();
         roots.add_pem(include_str!("testdata/root.pem")).unwrap();
@@ -54,17 +64,7 @@ mod tests {
         });
         let url = Url::parse("https://127.0.0.1:19281/x").unwrap();
         let client = client_for_test_pki(&url, "localhost");
-        let mut first = None;
-        for _ in 0..50 {
-            match client.send("POST", "/v1/traces", &Headers::new(), b"abc") {
-                Ok(response) => {
-                    first = Some(response);
-                    break;
-                }
-                Err(_) => std::thread::sleep(Duration::from_millis(50)),
-            }
-        }
-        let first = first.expect("no response from the TLS server");
+        let first = once_listening(|| client.send("POST", "/v1/traces", &Headers::new(), b"abc"));
         assert_eq!((first.status, first.body), (200, b"POST /v1/traces 3".to_vec()));
         let on_kept_connection = client.send("GET", "/again", &Headers::new(), b"").unwrap();
         assert_eq!(on_kept_connection.body, b"GET /again 0".to_vec());
@@ -121,17 +121,7 @@ mod tests {
                 response
             })
         });
-        let mut connection = None;
-        for _ in 0..50 {
-            match std::net::TcpStream::connect("127.0.0.1:19282") {
-                Ok(stream) => {
-                    connection = Some(stream);
-                    break;
-                }
-                Err(_) => std::thread::sleep(Duration::from_millis(50)),
-            }
-        }
-        let mut connection = connection.expect("the server never listened");
+        let mut connection = once_listening(|| std::net::TcpStream::connect("127.0.0.1:19282"));
         connection.write_all(b"GET /a HTTP/1.1\r\nHost: x\r\n\r\nGET /b HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
         let mut answered = String::new();
         connection.read_to_string(&mut answered).unwrap();
@@ -156,17 +146,7 @@ mod tests {
             })
         });
         let client = Client::new(&Url::parse("http://127.0.0.1:19283").unwrap(), Duration::from_secs(5));
-        let mut opened = None;
-        for _ in 0..50 {
-            match client.open("GET", "/events", &Headers::new(), b"") {
-                Ok(response) => {
-                    opened = Some(response);
-                    break;
-                }
-                Err(_) => std::thread::sleep(Duration::from_millis(50)),
-            }
-        }
-        let mut response = opened.expect("the server never listened");
+        let mut response = once_listening(|| client.open("GET", "/events", &Headers::new(), b""));
         assert_eq!((response.status, response.headers.get("Transfer-Encoding")), (200, Some("chunked")));
         let mut pieces = Vec::new();
         while let Some(piece) = response.body.next_piece().unwrap() {

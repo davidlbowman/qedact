@@ -383,39 +383,21 @@ fn enum_value(enum_type: EnumType, name: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::context::Context;
-    use crate::walk::{rewrite, KeyRule, Visitor};
+    use crate::recorder::rewrite_and_describe;
 
     const OPENTELEMETRY_PROTO_TRACE_EXAMPLE: &str = include_str!("testdata/trace.json");
     const OPENTELEMETRY_PROTO_LOGS_EXAMPLE: &str = include_str!("testdata/logs.json");
     const OPENTELEMETRY_PROTO_METRICS_EXAMPLE: &str = include_str!("testdata/metrics.json");
 
-    struct Recorder {
-        seen: Vec<String>,
-    }
-
-    impl Visitor for Recorder {
-        fn key_rule(&self, _: &str) -> KeyRule {
-            KeyRule::Scan
-        }
-        fn visit_text(&mut self, context: &Context, field: &str, text: &str) -> Option<String> {
-            self.seen.push(format!("{}|{}|{}|{}|{}", context.service, context.trace_id, context.span_id, field, text));
-            None
-        }
-        fn visit_key(&mut self, _: &Context, _: &str, _: &str) -> Option<String> {
-            None
-        }
-        fn redaction(&mut self, _: &Context, _: &str) -> Option<String> {
-            None
-        }
+    fn rewrite_and_record(signal: Signal, bytes: &[u8]) -> (Vec<u8>, Vec<String>) {
+        rewrite_and_describe(signal, bytes, |context, field, text| format!("{}|{}|{}|{field}|{text}", context.service, context.trace_id, context.span_id))
     }
 
     fn decode_and_check_canonical(signal: Signal, json: &str) -> (Vec<u8>, Vec<String>) {
         let bytes = decode(signal, json.as_bytes()).unwrap();
-        let mut recorder = Recorder { seen: Vec::new() };
-        let rewritten = rewrite(signal, &bytes, &mut recorder).unwrap();
+        let (rewritten, seen) = rewrite_and_record(signal, &bytes);
         assert_eq!(rewritten, bytes, "the decoded request isn't canonical");
-        (bytes, recorder.seen)
+        (bytes, seen)
     }
 
     fn contains(haystack: &[u8], needle: &[u8]) -> bool {
@@ -526,8 +508,7 @@ mod tests {
             let protobuf_lines: Vec<&str> = protobuf_lines.lines().filter(|line| !line.is_empty()).collect();
             assert!(!json_lines.is_empty() && json_lines.len() == protobuf_lines.len(), "{}", signal.name());
             for (json_line, protobuf_line) in json_lines.iter().zip(&protobuf_lines) {
-                let mut recorder = Recorder { seen: Vec::new() };
-                let canonical = rewrite(signal, &hex::decode(protobuf_line).unwrap(), &mut recorder).unwrap();
+                let (canonical, _) = rewrite_and_record(signal, &hex::decode(protobuf_line).unwrap());
                 let (decoded, _) = decode_and_check_canonical(signal, &with_empty_parent_span_ids_on_root_spans(json_line));
                 assert_eq!(decoded, canonical, "{}: {json_line}", signal.name());
             }

@@ -30,12 +30,6 @@ fn percent_encode(text: &str) -> String {
 }
 
 #[never_panics]
-fn hex_value(digit: Option<&u8>) -> Option<u8> {
-    let value = (*digit? as char).to_digit(16)?;
-    Some(value as u8)
-}
-
-#[never_panics]
 fn percent_decode(text: &str) -> Option<String> {
     let mut decoded = Vec::new();
     let mut bytes = text.as_bytes();
@@ -44,7 +38,7 @@ fn percent_decode(text: &str) -> Option<String> {
         if byte == b'+' {
             decoded.push(b' ');
         } else if byte == b'%' {
-            let (high, low) = (hex_value(rest.get(0))?, hex_value(rest.get(1))?);
+            let (high, low) = (hex::nibble(*rest.get(0)?)?, hex::nibble(*rest.get(1)?)?);
             decoded.push(high.wrapping_mul(16).wrapping_add(low));
             bytes = rest.get(2..)?;
         } else {

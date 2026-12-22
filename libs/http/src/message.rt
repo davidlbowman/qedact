@@ -5,7 +5,7 @@ use std::io::{self, BufRead, Read, Write};
 pub(crate) const DEFAULT_MAX_HEAD: usize = 64 * 1024;
 pub(crate) const DEFAULT_MAX_BODY: usize = 64 * 1024 * 1024;
 const MAX_CHUNK_SIZE_LINE: usize = 4096;
-const READ_TO_END_BUFFER: usize = 8192;
+const READ_BUFFER: usize = 8192;
 const MAX_DECIMAL_DIGITS: usize = 18;
 const MAX_HEX_DIGITS: usize = 15;
 
@@ -159,28 +159,24 @@ pub(crate) fn read_headers<R: BufRead>(input: &mut R, remaining_head: &mut usize
 
 #[never_panics]
 pub(crate) fn read_body<R: BufRead>(input: &mut R, headers: &Headers, max_body: usize, unframed_runs_to_end: bool) -> io::Result<Vec<u8>> {
-    if let Some(coding) = headers.get("Transfer-Encoding") {
-        if !coding.trim().eq_ignore_ascii_case("chunked") {
-            return Err(invalid("unsupported transfer coding"));
+    match body_framing(headers, false)? {
+        BodyFraming::Finished => Ok(Vec::new()),
+        BodyFraming::Length(length) if length > max_body => Err(body_too_large()),
+        BodyFraming::Length(length) => {
+            let mut body = vec![0u8; length];
+            input.read_exact(&mut body)?;
+            Ok(body)
         }
-        return read_chunked(input, max_body);
+        BodyFraming::Chunked { .. } => read_chunked(input, max_body),
+        BodyFraming::ToEnd if unframed_runs_to_end => read_to_end(input, max_body),
+        BodyFraming::ToEnd => Ok(Vec::new()),
     }
-    if let Some(length) = headers.get("Content-Length") {
-        let Some(length) = parse_decimal(length.trim()) else {
-            return Err(invalid("bad Content-Length"));
-        };
-        if length > max_body {
-            return Err(body_too_large());
-        }
-        let mut body = vec![0u8; length];
-        input.read_exact(&mut body)?;
-        return Ok(body);
-    }
-    if !unframed_runs_to_end {
-        return Ok(Vec::new());
-    }
+}
+
+#[never_panics]
+fn read_to_end<R: BufRead>(input: &mut R, max_body: usize) -> io::Result<Vec<u8>> {
     let mut body = Vec::new();
-    let mut buffer = [0u8; READ_TO_END_BUFFER];
+    let mut buffer = [0u8; READ_BUFFER];
     loop {
         let read = input.read(&mut buffer)?;
         if read == 0 {
@@ -199,20 +195,38 @@ fn received(buffer: &[u8], read: usize) -> &[u8] {
 }
 
 #[never_panics]
+fn read_chunk_size<R: BufRead>(input: &mut R) -> io::Result<usize> {
+    let mut remaining_line = MAX_CHUNK_SIZE_LINE;
+    let Some(line) = read_line(input, &mut remaining_line)? else {
+        return Err(invalid("stream ended inside a chunked body"));
+    };
+    let size_without_extensions = line.split(';').next().unwrap_or("");
+    let Some(size) = parse_hex(size_without_extensions.trim()) else {
+        return Err(invalid("bad chunk size"));
+    };
+    if size == 0 {
+        let mut remaining_trailer = DEFAULT_MAX_HEAD;
+        read_headers(input, &mut remaining_trailer)?;
+    }
+    Ok(size)
+}
+
+#[never_panics]
+fn read_chunk_end<R: BufRead>(input: &mut R) -> io::Result<()> {
+    let mut line_end = [0u8; 2];
+    input.read_exact(&mut line_end)?;
+    if &line_end != b"\r\n" {
+        return Err(invalid("chunk without CRLF"));
+    }
+    Ok(())
+}
+
+#[never_panics]
 fn read_chunked<R: BufRead>(input: &mut R, max_body: usize) -> io::Result<Vec<u8>> {
     let mut body = Vec::new();
     loop {
-        let mut remaining_line = MAX_CHUNK_SIZE_LINE;
-        let Some(line) = read_line(input, &mut remaining_line)? else {
-            return Err(invalid("stream ended inside a chunked body"));
-        };
-        let size_without_extensions = line.split(';').next().unwrap_or("");
-        let Some(size) = parse_hex(size_without_extensions.trim()) else {
-            return Err(invalid("bad chunk size"));
-        };
+        let size = read_chunk_size(input)?;
         if size == 0 {
-            let mut remaining_trailer = DEFAULT_MAX_HEAD;
-            read_headers(input, &mut remaining_trailer)?;
             return Ok(body);
         }
         if size > max_body.saturating_sub(body.len()) {
@@ -221,11 +235,7 @@ fn read_chunked<R: BufRead>(input: &mut R, max_body: usize) -> io::Result<Vec<u8
         let start = body.len();
         body.resize(start + size, 0);
         input.read_exact(&mut body[start..])?;
-        let mut line_end = [0u8; 2];
-        input.read_exact(&mut line_end)?;
-        if &line_end != b"\r\n" {
-            return Err(invalid("chunk without CRLF"));
-        }
+        read_chunk_end(input)?;
     }
 }
 
@@ -334,7 +344,7 @@ pub(crate) fn body_framing(headers: &Headers, has_no_body: bool) -> io::Result<B
 
 #[never_panics]
 pub(crate) fn read_piece<R: BufRead>(input: &mut R, framing: &mut BodyFraming) -> io::Result<Option<Vec<u8>>> {
-    let mut buffer = [0u8; READ_TO_END_BUFFER];
+    let mut buffer = [0u8; READ_BUFFER];
     loop {
         match framing {
             BodyFraming::Finished => return Ok(None),
@@ -360,17 +370,8 @@ pub(crate) fn read_piece<R: BufRead>(input: &mut R, framing: &mut BodyFraming) -
                 return Ok(Some(received(&buffer, read).to_vec()));
             }
             BodyFraming::Chunked { left_in_chunk: 0 } => {
-                let mut remaining_line = MAX_CHUNK_SIZE_LINE;
-                let Some(line) = read_line(input, &mut remaining_line)? else {
-                    return Err(invalid("stream ended inside a chunked body"));
-                };
-                let size_without_extensions = line.split(';').next().unwrap_or("");
-                let Some(size) = parse_hex(size_without_extensions.trim()) else {
-                    return Err(invalid("bad chunk size"));
-                };
+                let size = read_chunk_size(input)?;
                 if size == 0 {
-                    let mut remaining_trailer = DEFAULT_MAX_HEAD;
-                    read_headers(input, &mut remaining_trailer)?;
                     *framing = BodyFraming::Finished;
                     return Ok(None);
                 }
@@ -384,11 +385,7 @@ pub(crate) fn read_piece<R: BufRead>(input: &mut R, framing: &mut BodyFraming) -
                 }
                 *left_in_chunk = left_in_chunk.saturating_sub(read);
                 if *left_in_chunk == 0 {
-                    let mut line_end = [0u8; 2];
-                    input.read_exact(&mut line_end)?;
-                    if &line_end != b"\r\n" {
-                        return Err(invalid("chunk without CRLF"));
-                    }
+                    read_chunk_end(input)?;
                 }
                 return Ok(Some(received(&buffer, read).to_vec()));
             }
