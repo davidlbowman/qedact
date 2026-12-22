@@ -15,14 +15,14 @@ struct HostileTrace {
 }
 
 impl HostileTrace {
-    fn span(&self, trick: HostileTrick, attributes: &[Message], whole_fields_appended: &[u8]) -> Span {
+    fn span(&self, trick: HostileTrick, attributes: &[Message], fields_appended: &Message) -> Span {
         let position = HostileTrick::ALL.iter().position(|each| *each == trick).unwrap_or(0) as u8;
         let mut hostile = Span::new(&self.trace_id, &[0x11, 0x22, 0x33, 0x44, 0x55, 0x66, self.batch as u8, position + 1]);
         hostile.name("GET /patients/{id}/labs").kind(SpanKind::Server).start(self.now - 50_000_000).end(self.now);
         for attribute in attributes {
             hostile.as_message_mut().message(field::span::ATTRIBUTES, attribute);
         }
-        hostile.as_message_mut().raw(whole_fields_appended);
+        hostile.as_message_mut().append(fields_appended);
         hostile
     }
 }
@@ -40,30 +40,30 @@ pub fn resource_spans(run: u32, batch: u64) -> Vec<u8> {
 
     let mut unknown_field = Message::new();
     unknown_field.string(FIELD_NUMBER_OTLP_SPANS_DO_NOT_DEFINE, &patient(HostileTrick::UnknownField).full_name());
-    spans.push(trace.span(HostileTrick::UnknownField, &[allowed_method()], &unknown_field.into_bytes()));
+    spans.push(trace.span(HostileTrick::UnknownField, &[allowed_method()], &unknown_field));
 
     let mut value_twice = Message::new();
     value_twice
         .string(field::key_value::KEY, "http.request.method")
         .message(field::key_value::VALUE, Value::string("GET").as_message())
         .message(field::key_value::VALUE, Value::string(&patient(HostileTrick::DuplicateValue).social_security_number).as_message());
-    spans.push(trace.span(HostileTrick::DuplicateValue, &[value_twice], &[]));
+    spans.push(trace.span(HostileTrick::DuplicateValue, &[value_twice], &Message::new()));
 
     let mut key_twice = Message::new();
     key_twice
         .string(field::key_value::KEY, "http.request.method")
         .string(field::key_value::KEY, "patient.mrn")
         .message(field::key_value::VALUE, Value::string(&patient(HostileTrick::DuplicateKey).medical_record_number).as_message());
-    spans.push(trace.span(HostileTrick::DuplicateKey, &[key_twice], &[]));
+    spans.push(trace.span(HostileTrick::DuplicateKey, &[key_twice], &Message::new()));
 
     let mut deeply_nested = Value::string(&patient(HostileTrick::DeeplyNested).full_name());
     for _ in 0..NESTING_DEPTH_FOR_THE_NESTED_TRICK {
         deeply_nested = Value::map(&[("mrn", deeply_nested)]);
     }
-    spans.push(trace.span(HostileTrick::DeeplyNested, &[key_value("lab.panel", &deeply_nested)], &[]));
+    spans.push(trace.span(HostileTrick::DeeplyNested, &[key_value("lab.panel", &deeply_nested)], &Message::new()));
 
     let route = format!("/patients/{}/labs", patient(HostileTrick::InAllowedValue).medical_record_number);
-    spans.push(trace.span(HostileTrick::InAllowedValue, &[key_value("http.route", &Value::string(&route))], &[]));
+    spans.push(trace.span(HostileTrick::InAllowedValue, &[key_value("http.route", &Value::string(&route))], &Message::new()));
 
     traces_request(&resource(&format!("{run:08x}")), &Scope::unnamed(), &spans)
 }

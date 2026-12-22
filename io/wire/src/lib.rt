@@ -42,7 +42,7 @@ pub fn read_field(input: &[u8]) -> Option<(u64, u8, u64, usize, usize)>
     ensures { result ≡ specs.field input.now }
     ensures within {
         (number wire value start end : ℕ) → result ≡ Some (number, wire, value, start, end)
-        → (start ≤ end) × (end ≤ length input.now)
+        → (1 ≤ start) × (start ≤ end) × (end ≤ length input.now)
     }
 {
     let Some((key, key_length)) = read_varint(input) else {
@@ -111,7 +111,88 @@ pub fn write_bytes_field(out: &mut Vec<u8>, number: u64, payload: &[u8])
 fn append(out: &mut Vec<u8>, bytes: &[u8])
     ensures { out.new ≡ out.old ++ bytes.now }
 {
-    for &b in bytes {
-        out.push(b);
+    out.extend_from_slice(bytes);
+}
+
+pub fn is_message(bytes: &[u8]) -> bool
+    ensures { result ≡ specs.is_message bytes.now }
+{
+    let mut at: usize = 0;
+    while at < bytes.len() {
+        let Some((_, _, _, _, end)) = read_field(&bytes[at..]) else {
+            return false;
+        };
+        at += end;
+    }
+    true
+}
+
+pub fn is_field_number(number: u64) -> bool
+    ensures { result ≡ true → (1 ≤ number) × (number ≤ types.MAX_FIELD) }
+{
+    number >= 1 && number <= MAX_FIELD
+}
+
+#[derive(Drop)]
+pub struct Encoded {
+    bytes: Vec<u8>,
+    ghost well_formed: { specs.is_message bytes ≡ true },
+}
+
+impl Encoded {
+    pub fn new() -> Encoded {
+        Encoded { bytes: Vec::new() }
+    }
+
+    pub fn as_bytes(&self) -> &[u8]
+        ensures { result.now ≡ self.now.bytes }
+        ensures well_formed { specs.is_message result.now ≡ true }
+    {
+        &self.bytes
+    }
+
+    pub fn into_bytes(self) -> Vec<u8>
+        ensures { result ≡ self.bytes }
+        ensures well_formed { specs.is_message result ≡ true }
+    {
+        self.bytes
+    }
+
+    pub fn push_varint_field(&mut self, number: u64, value: u64)
+        requires { 1 ≤ number × number ≤ types.MAX_FIELD }
+        ensures { self.new.bytes ≡ self.old.bytes ++ specs.varint_field number value }
+    {
+        write_varint_field(&mut self.bytes, number, value);
+    }
+
+    pub fn push_bytes_field(&mut self, number: u64, payload: &[u8])
+        requires { 1 ≤ number × number ≤ types.MAX_FIELD }
+        ensures { self.new.bytes ≡ self.old.bytes ++ specs.bytes_field number payload.now }
+    {
+        write_bytes_field(&mut self.bytes, number, payload);
+    }
+
+    pub fn push_message(&mut self, number: u64, inner: &Encoded)
+        requires { 1 ≤ number × number ≤ types.MAX_FIELD }
+        ensures { self.new.bytes ≡ self.old.bytes ++ specs.bytes_field number inner.now.bytes }
+    {
+        write_bytes_field(&mut self.bytes, number, &inner.bytes);
+    }
+
+    pub fn push_encoded(&mut self, other: &Encoded)
+        ensures { self.new.bytes ≡ self.old.bytes ++ other.now.bytes }
+    {
+        append(&mut self.bytes, &other.bytes);
+    }
+
+    pub fn push_fields(&mut self, fields: &[u8]) -> bool
+        ensures { result ≡ specs.is_message fields.now }
+        ensures appended { self.new.bytes ≡ cond result (self.old.bytes ++ fields.now) self.old.bytes }
+    {
+        if !is_message(fields) {
+            return false;
+        }
+        append(&mut self.bytes, fields);
+        true
     }
 }

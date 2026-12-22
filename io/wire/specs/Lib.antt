@@ -57,3 +57,14 @@ varint_field number value = encode_varint (number * 8) ++ encode_varint value
 
 abbrev pub bytes_field : ℕ → List ℕ → List ℕ
 bytes_field number bytes = encode_varint (number * 8 + 2) ++ encode_varint (length bytes) ++ bytes
+
+abbrev pub tiles : ℕ → List ℕ → Bool
+tiles fuel [] = true
+tiles zero (byte ∷ rest) = false
+tiles (suc fuel) (byte ∷ rest) = elim (field (byte ∷ rest)) [
+  | None ↦ false
+  | Some found ↦ tiles fuel (drop found.4 (byte ∷ rest))
+]
+
+abbrev pub is_message : List ℕ → Bool
+is_message bytes = tiles (length bytes) bytes

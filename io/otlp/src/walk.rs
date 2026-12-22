@@ -48,6 +48,7 @@ pub enum Error {
 }
 
 const WRONG_WIRE_TYPE: Error = Error::Malformed("field of the wrong wire type");
+const NOT_ONE_WHOLE_FIELD: Error = Error::Malformed("a copied field is not one whole field");
 
 pub fn rewrite(signal: Signal, input: &[u8], visitor: &mut dyn Visitor) -> Result<Vec<u8>, Error> {
     let mut context = Context::new(signal);
@@ -76,6 +77,14 @@ impl RawField {
 
     fn is_length_delimited(&self) -> bool {
         self.wire_type == wire_type::LENGTH_DELIMITED
+    }
+
+    fn copy_into(&self, input: &[u8], output: &mut Message) -> Result<(), Error> {
+        if output.whole_fields(self.whole(input)) {
+            Ok(())
+        } else {
+            Err(NOT_ONE_WHOLE_FIELD)
+        }
     }
 }
 
@@ -239,19 +248,19 @@ impl<'v> Walker<'v> {
     fn occurrence(&mut self, parent: MessageType, kind: Kind, input: &[u8], raw: &RawField, context: &mut Context, output: &mut Message) -> Result<(), Error> {
         let payload = raw.payload(input);
         match kind {
-            Kind::Number(_) | Kind::Bytes => {
-                output.raw(raw.whole(input));
-            }
+            Kind::Number(_) | Kind::Bytes => raw.copy_into(input, output)?,
             Kind::UnscannedName => {
                 utf8(payload)?;
-                output.raw(raw.whole(input));
+                raw.copy_into(input, output)?;
             }
             Kind::ScannedText(name) => {
                 let text = utf8(payload)?;
                 match self.visitor.visit_text(context, name, text) {
-                    Some(replacement) => output.string(raw.number, &replacement),
-                    None => output.raw(raw.whole(input)),
-                };
+                    Some(replacement) => {
+                        output.string(raw.number, &replacement);
+                    }
+                    None => raw.copy_into(input, output)?,
+                }
             }
             Kind::Message(MessageType::KeyValue) => {
                 let written = self.key_value(payload, parent.attributes_field_name(), true, context, 0)?;
@@ -333,9 +342,11 @@ impl<'v> Walker<'v> {
                 let text = utf8(payload)?;
                 let replacement = if scan { self.visitor.visit_text(context, field_name, text) } else { None };
                 match replacement {
-                    Some(replacement) => output.string(any_value::STRING, &replacement),
-                    None => output.raw(raw.whole(input)),
-                };
+                    Some(replacement) => {
+                        output.string(any_value::STRING, &replacement);
+                    }
+                    None => raw.copy_into(input, &mut output)?,
+                }
             }
             any_value::BYTES => {
                 let replacement = match core::str::from_utf8(payload) {
@@ -343,9 +354,11 @@ impl<'v> Walker<'v> {
                     _ => None,
                 };
                 match replacement {
-                    Some(replacement) => output.bytes(any_value::BYTES, replacement.as_bytes()),
-                    None => output.raw(raw.whole(input)),
-                };
+                    Some(replacement) => {
+                        output.bytes(any_value::BYTES, replacement.as_bytes());
+                    }
+                    None => raw.copy_into(input, &mut output)?,
+                }
             }
             any_value::ARRAY | any_value::KEY_VALUE_LIST => {
                 let merged = merged_payloads(input, &fields[winner_run_start..], raw.number);
@@ -367,9 +380,7 @@ impl<'v> Walker<'v> {
                 }
                 output.message(raw.number, &list);
             }
-            _ => {
-                output.raw(raw.whole(input));
-            }
+            _ => raw.copy_into(input, &mut output)?,
         }
         Ok(output)
     }
