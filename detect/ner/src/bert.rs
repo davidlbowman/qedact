@@ -349,24 +349,36 @@ impl LayerNorm {
 const NUMERICAL_RECIPES_ERFC_COEFFICIENTS: [f32; 10] =
     [-1.26551223, 1.00002368, 0.37409196, 0.09678418, -0.18628806, 0.27886807, -1.13520398, 1.48851587, -0.82215223, 0.17087277];
 
-fn gelu(values: &mut [f32]) {
+pub fn gelu(values: &mut [f32]) {
+    map_lanes(values, gelu_lanes);
+}
+
+pub fn normal_cdf(values: &mut [f32]) {
+    map_lanes(values, normal_cdf_lanes);
+}
+
+fn map_lanes(values: &mut [f32], function: fn(f32x8) -> f32x8) {
     let whole_lanes = values.len() / LANES * LANES;
     let mut i = 0;
     while i < whole_lanes {
-        gelu_lanes(f32x8::from_slice(&values[i..i + LANES])).copy_to_slice(&mut values[i..i + LANES]);
+        function(f32x8::from_slice(&values[i..i + LANES])).copy_to_slice(&mut values[i..i + LANES]);
         i += LANES;
     }
     if whole_lanes < values.len() {
         let remaining = values.len() - whole_lanes;
         let mut rest = [0.0f32; LANES];
         rest[..remaining].copy_from_slice(&values[whole_lanes..]);
-        let mut activated = [0.0f32; LANES];
-        gelu_lanes(f32x8::from_array(rest)).copy_to_slice(&mut activated);
-        values[whole_lanes..].copy_from_slice(&activated[..remaining]);
+        let mut mapped = [0.0f32; LANES];
+        function(f32x8::from_array(rest)).copy_to_slice(&mut mapped);
+        values[whole_lanes..].copy_from_slice(&mapped[..remaining]);
     }
 }
 
 fn gelu_lanes(x: f32x8) -> f32x8 {
+    x * normal_cdf_lanes(x)
+}
+
+fn normal_cdf_lanes(x: f32x8) -> f32x8 {
     let z = x.abs() * f32x8::splat(std::f32::consts::FRAC_1_SQRT_2);
     let one = f32x8::splat(1.0);
     let t = one / (one + f32x8::splat(0.5) * z);
@@ -377,8 +389,7 @@ fn gelu_lanes(x: f32x8) -> f32x8 {
     }
     let erfc_of_z = t * (polynomial - z * z).exp();
     let half_erfc = f32x8::splat(0.5) * erfc_of_z;
-    let normal_cdf = x.simd_ge(f32x8::splat(0.0)).select(one - half_erfc, half_erfc);
-    x * normal_cdf
+    x.simd_ge(f32x8::splat(0.0)).select(one - half_erfc, half_erfc)
 }
 
 #[cfg(test)]

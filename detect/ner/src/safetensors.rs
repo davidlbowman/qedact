@@ -64,6 +64,39 @@ impl Tensors {
     }
 }
 
+pub fn write_safetensors(path: &str, tensors: &[(&str, Vec<usize>, &[f32])]) -> Result<(), String> {
+    use std::io::Write;
+    let mut header = String::from("{\"__metadata__\":{\"format\":\"pt\"}");
+    let mut offset = 0;
+    for (name, shape, values) in tensors {
+        if shape.iter().product::<usize>() != values.len() {
+            return Err(format!("{name} has {} values for shape {shape:?}", values.len()));
+        }
+        header.push(',');
+        json::write_string(&mut header, name);
+        let sizes: Vec<String> = shape.iter().map(usize::to_string).collect();
+        let end = offset + values.len() * F32_BYTES;
+        header.push_str(&format!(":{{\"dtype\":\"F32\",\"shape\":[{}],\"data_offsets\":[{offset},{end}]}}", sizes.join(",")));
+        offset = end;
+    }
+    header.push('}');
+    while (HEADER_LENGTH_BYTES + header.len()) % HEADER_LENGTH_BYTES != 0 {
+        header.push(' ');
+    }
+    let partial = format!("{path}.partial");
+    let failed = |error: std::io::Error| format!("{partial}: {error}");
+    let mut file = std::io::BufWriter::new(std::fs::File::create(&partial).map_err(failed)?);
+    file.write_all(&(header.len() as u64).to_le_bytes()).map_err(failed)?;
+    file.write_all(header.as_bytes()).map_err(failed)?;
+    for (_, _, values) in tensors {
+        for value in values.iter() {
+            file.write_all(&value.to_le_bytes()).map_err(failed)?;
+        }
+    }
+    file.into_inner().map_err(|error| failed(error.into_error()))?.sync_all().map_err(failed)?;
+    std::fs::rename(&partial, path).map_err(|error| format!("{path}: {error}"))
+}
+
 fn tensor_entry(value: &json::Value, data_length: usize) -> Result<TensorEntry, String> {
     let dtype = value.get("dtype").and_then(json::Value::as_str).ok_or("no dtype")?.to_string();
     let mut shape = Vec::new();
@@ -102,6 +135,17 @@ mod tests {
         assert_eq!(tensors.floats("w", &[2]).unwrap(), vec![1.5, -2.0]);
         assert!(tensors.floats("w", &[1, 2]).is_err());
         assert!(tensors.floats("v", &[2]).is_err());
+    }
+
+    #[test]
+    fn reads_back_what_it_writes() {
+        let path = std::env::temp_dir().join(format!("ner-safetensors-{}", std::process::id())).to_string_lossy().to_string();
+        write_safetensors(&path, &[("a.weight", vec![2, 1], &[1.0, -0.5]), ("b", vec![1], &[3.25])]).unwrap();
+        let tensors = Tensors::read(&path).unwrap();
+        assert_eq!(tensors.floats("a.weight", &[2, 1]).unwrap(), vec![1.0, -0.5]);
+        assert_eq!(tensors.floats("b", &[1]).unwrap(), vec![3.25]);
+        std::fs::remove_file(&path).unwrap();
+        assert!(write_safetensors(&path, &[("c", vec![3], &[1.0])]).is_err());
     }
 
     #[test]

@@ -3,7 +3,7 @@ use std::net::Ipv6Addr;
 
 use random::SplitMix64;
 
-const FIRST_NAMES: [&str; 24] = [
+pub const FIRST_NAMES: [&str; 24] = [
     "Avery",
     "Jordan",
     "Riley",
@@ -29,7 +29,7 @@ const FIRST_NAMES: [&str; 24] = [
     "Beatriz",
     "Callum",
 ];
-const LAST_NAMES: [&str; 24] = [
+pub const LAST_NAMES: [&str; 24] = [
     "Okafor",
     "Lindqvist",
     "Tanaka",

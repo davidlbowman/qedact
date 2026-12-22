@@ -7,9 +7,11 @@ mod spacy;
 mod tables;
 mod tokenizer;
 
-use bert::{Bert, Config};
+use bert::Bert;
+pub use bert::{gelu, normal_cdf, softmax, Config};
 pub use linear::Precision;
-use tokenizer::{Piece, Tokenizer};
+pub use safetensors::{write_safetensors, Tensors};
+pub use tokenizer::{Piece, Tokenizer};
 
 const WINDOW_OVERLAP: usize = 128;
 const CLS_AND_SEP: usize = 2;
