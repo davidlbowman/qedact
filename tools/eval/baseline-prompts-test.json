@@ -7,13 +7,13 @@
   "warmup": null,
   "texts": 1200,
   "negatives": 350,
-  "overall": {"values":2465,"leak_rate":0.0174,"missed_rate":0.0122,"partial_rate":0.0053,"char_recall":0.9900,"type_accuracy":0.9265,"false_alarms_per_1000":104.1667,"false_alarms_per_1000_not_date":99.1667,"date_false_alarms_per_1000":5.0000,"negatives_with_hit":0.1686,"negatives_with_hit_not_date":0.1686,"texts_per_second":30.4645},
+  "overall": {"values":2465,"leak_rate":0.0101,"missed_rate":0.0073,"partial_rate":0.0028,"char_recall":0.9940,"type_accuracy":0.9246,"false_alarms_per_1000":105.0000,"false_alarms_per_1000_not_date":100.0000,"date_false_alarms_per_1000":5.0000,"negatives_with_hit":0.1686,"negatives_with_hit_not_date":0.1686,"texts_per_second":11.8558},
   "by_entity": {
     "DATE_TIME": {"values":432,"leak_rate":0.0370,"missed_rate":0.0370,"partial_rate":0.0000,"char_recall":0.9649,"type_accuracy":1.0000},
     "EMAIL_ADDRESS": {"values":130,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
     "IP_ADDRESS": {"values":17,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
     "LOCATION": {"values":168,"leak_rate":0.0119,"missed_rate":0.0000,"partial_rate":0.0119,"char_recall":0.9986,"type_accuracy":0.8554},
-    "MEDICAL_RECORD_NUMBER": {"values":114,"leak_rate":0.1754,"missed_rate":0.1228,"partial_rate":0.0526,"char_recall":0.8715,"type_accuracy":0.8511},
+    "MEDICAL_RECORD_NUMBER": {"values":114,"leak_rate":0.0175,"missed_rate":0.0175,"partial_rate":0.0000,"char_recall":0.9850,"type_accuracy":0.8214},
     "PERSON": {"values":1077,"leak_rate":0.0019,"missed_rate":0.0000,"partial_rate":0.0019,"char_recall":0.9994,"type_accuracy":0.9535},
     "PHONE_NUMBER": {"values":224,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9911},
     "US_CLAIM_NUMBER": {"values":60,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9833},
@@ -24,10 +24,10 @@
   },
   "by_category": {
     "prompt_clean": {"texts":350,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":188.5714},
-    "prompt_note": {"texts":200,"values":757,"leak_rate":0.0436,"missed_rate":0.0277,"partial_rate":0.0159,"char_recall":0.9773,"type_accuracy":0.9434,"false_alarms_per_1000":65.0000},
-    "prompt_pasted_code": {"texts":150,"values":371,"leak_rate":0.0270,"missed_rate":0.0243,"partial_rate":0.0027,"char_recall":0.9820,"type_accuracy":0.7784,"false_alarms_per_1000":53.3333},
+    "prompt_note": {"texts":200,"values":757,"leak_rate":0.0304,"missed_rate":0.0225,"partial_rate":0.0079,"char_recall":0.9821,"type_accuracy":0.9360,"false_alarms_per_1000":65.0000},
+    "prompt_pasted_code": {"texts":150,"values":371,"leak_rate":0.0054,"missed_rate":0.0027,"partial_rate":0.0027,"char_recall":0.9976,"type_accuracy":0.7832,"false_alarms_per_1000":53.3333},
     "prompt_question": {"texts":300,"values":675,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9511,"false_alarms_per_1000":43.3333},
-    "prompt_tool_result": {"texts":200,"values":662,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9637,"false_alarms_per_1000":125.0000}
+    "prompt_tool_result": {"texts":200,"values":662,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9637,"false_alarms_per_1000":130.0000}
   },
   "by_origin": {
     "african": {"values":112,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9375},
@@ -45,7 +45,7 @@
   "false_alarms": {
     "DATE_TIME": {"hits":6,"per_1000":5.0000,"negatives_with":0.0000},
     "LOCATION": {"hits":5,"per_1000":4.1667,"negatives_with":0.0057},
-    "MEDICAL_RECORD_NUMBER": {"hits":1,"per_1000":0.8333,"negatives_with":0.0000},
+    "MEDICAL_RECORD_NUMBER": {"hits":2,"per_1000":1.6667,"negatives_with":0.0000},
     "PERSON": {"hits":113,"per_1000":94.1667,"negatives_with":0.1629}
   }
 }

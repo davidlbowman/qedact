@@ -10,6 +10,7 @@ use crate::log_templates::{Gap, TemplateMatch, TemplateMiner};
 use crate::machine_names::{is_titlecase, with_whole_numbers, MachineShapes};
 use crate::policy::{Model, Policy};
 use crate::recency::RecentCache;
+use crate::record_numbers::{numbers_after_names, with_prefix_letters};
 use crate::slot_evidence::SlotEvidence;
 use crate::template::{self, Boundary, Template};
 use crate::unverified::UnverifiedTokens;
@@ -173,16 +174,21 @@ impl Detector {
                 let model_hits = self.model_hits(&unanswered_texts, policy, &mut stats);
                 for ((scan, text), guesses) in found.iter_mut().zip(&unanswered_texts).zip(model_hits) {
                     let is_explained = |guess: &Hit| self.machine_shapes.explain(text, guess) || is_a_label(text, guess, policy);
-                    scan.hits.extend(guesses.into_iter().filter(|guess| !is_explained(guess)).map(|guess| with_whole_numbers(text, guess)));
+                    scan.hits.extend(guesses.into_iter().filter(|guess| !is_explained(guess)).map(|guess| with_prefix_letters(text, with_whole_numbers(text, guess))));
                 }
             }
             let mut cache = self.cache.lock().unwrap();
             let mut learning = self.learning.lock().unwrap();
             for (&i, scan) in unanswered.iter().zip(found) {
                 let is_event_time = |hit: &Hit| hit.detector != patterns::POLICY_RECOGNIZER && scan.event_times.iter().any(|&span| lies_within_event_time(&texts[i], hit, span));
-                let accepted = merge(
+                let mut accepted = merge(
                     scan.hits.into_iter().filter(|hit| policy.accepts(&hit.entity, hit.score) && is_plausible(&texts[i], hit) && !is_event_time(hit)).collect(),
                 );
+                let after_names: Vec<Hit> = numbers_after_names(&texts[i], &accepted).into_iter().filter(|hit| policy.accepts(&hit.entity, hit.score)).collect();
+                if !after_names.is_empty() {
+                    accepted.extend(after_names);
+                    accepted = merge(accepted);
+                }
                 let learned = if policy.slots.enabled || policy.is_strict() {
                     let lesson = Lesson { text: &texts[i], origin: origins.get(i), strict_safe_spans: &scan.strict_safe_spans, policy };
                     learning.apply(lesson, accepted, &mut stats)
@@ -511,10 +517,10 @@ mod tests {
         let detector = Detector::patterns_only(0);
         let policy = Policy::parse("[detect.keyed_values]\nPERSON = ['patient']").unwrap();
         let line = |id: &str| format!("fetch /api/patients/{id}/documents -> 200");
-        let unseen = "R9520221";
+        let unseen = "R9520221K";
         assert!(values_found(&detector, &line(unseen), &policy).is_empty());
         for number in 0..9 {
-            values_found(&detector, &line(&format!("E{}", 4_000_017 * (number + 3))), &policy);
+            values_found(&detector, &line(&format!("E{}K", 4_000_017 * (number + 3))), &policy);
         }
         assert_eq!(values_found(&detector, &line(unseen), &policy), vec![(unseen.to_string(), "PERSON".to_string())]);
     }

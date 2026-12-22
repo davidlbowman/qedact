@@ -51,6 +51,7 @@ impl Recognizers {
             usernames::usernames(),
             usernames::directory_common_names(),
             timestamps::iso_date_times(),
+            records::lettered_or_hyphenated_record_number(),
         ]);
         built_in
     }

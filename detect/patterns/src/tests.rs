@@ -246,3 +246,17 @@ fn a_definition_with_a_bad_pattern_or_checksum_is_refused_with_the_reason() {
     let bad_checksum = TypeDefinition { patterns: vec![pattern("a", None)], checksum: Some("crc".to_string()), ..definition("X") };
     assert!(recognizers.define(&bad_checksum).unwrap_err().contains("npi"));
 }
+
+#[test]
+fn record_numbers_with_letters_or_hyphens_need_a_telling_word_nearby() {
+    let recognizers = Recognizers::new();
+    let found = |text: &str| -> Vec<String> {
+        recognizers.scan(text).iter().filter(|hit| hit.entity == "MEDICAL_RECORD_NUMBER" && hit.score >= 0.4).map(|hit| text[hit.start..hit.end].to_string()).collect()
+    };
+    assert_eq!(found("GET /api/v1/patients/PT6128333 HTTP/1.1"), ["PT6128333"]);
+    assert_eq!(found("GET /api/v1/patients/5302-9055 HTTP/1.1"), ["5302-9055"]);
+    assert_eq!(found("Merged duplicate records A61-76039 today"), ["A61-76039"]);
+    for text in ["error E1000234 raised", "patients seen 2025-2026", "chart for 2026-12-22", "patient on ward W12"] {
+        assert!(found(text).is_empty(), "{text}: {:?}", found(text));
+    }
+}

@@ -28,7 +28,7 @@ The page works after any step from the second on. It says at the top which model
 |---|---:|---:|
 | Pattern rules only | not measured; most names and places in sentences are missed | not measured |
 | With the models from `make models` | 3.1% | 282 |
-| With the tuned model, the default | 1.9% | 207 |
+| With the tuned model, the default | 1.1% | 207 |
 
 Only the playground settles for less than the full set. `qedact` itself won't start if a model in its policy is missing.
 
