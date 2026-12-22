@@ -26,7 +26,7 @@ Flags:
   --seed N          the traffic's seed (1)
   --log-phi P       the share of log messages with PHI in them (0.03)
   --span-phi P      the share of traces with PHI in them (0.01)
-  --policy FILE     the policy, for engine and dump (qedact/qedact.toml)
+  --policy FILE     the policy, for engine and dump (apps/qedact/qedact.toml)
   --models DIR      the models, for engine (models)
   --patterns-only   engine: no models
   --cache N         engine: texts the detector caches (100000)
@@ -65,7 +65,7 @@ fn parse_options() -> Options {
         concurrency: None,
         seed: 1,
         phi_rates: DEFAULT_PHI_RATES,
-        policy: "qedact/qedact.toml".to_string(),
+        policy: "apps/qedact/qedact.toml".to_string(),
         models: "models".to_string(),
         patterns_only: false,
         cache: 100_000,
@@ -115,7 +115,7 @@ fn generate_requests(options: &Options, count: usize) -> Vec<(Signal, Vec<u8>)> 
 }
 
 fn texts_of(policy: &Policy, signal: Signal, body: &[u8]) -> Vec<String> {
-    redaction::collect_texts(policy, signal, body).unwrap_or_else(|error| fail(&format!("{error:?}")))
+    otlp_redaction::collect_texts(policy, signal, body).unwrap_or_else(|error| fail(&format!("{error:?}")))
 }
 
 fn load_average() -> String {
@@ -263,7 +263,7 @@ fn run_http(options: &Options) {
     let requests = generate_requests(options, options.warmup + measured);
     let policy = load_policy(options);
     let (warmup_requests, measured_requests) = requests.split_at(options.warmup.min(requests.len()));
-    let texts: usize = measured_requests.iter().map(|(signal, body)| redaction::collect_texts(&policy, *signal, body).map_or(0, |texts| texts.len())).sum();
+    let texts: usize = measured_requests.iter().map(|(signal, body)| otlp_redaction::collect_texts(&policy, *signal, body).map_or(0, |texts| texts.len())).sum();
     let concurrency = options.concurrency.unwrap_or(8);
     let base_path = url.path.trim_end_matches('/').to_string();
     println!(

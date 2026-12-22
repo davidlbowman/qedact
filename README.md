@@ -107,7 +107,7 @@ Context words raise scores, as Presidio's enhancer does. The port was compared w
 
 **The regex engine**, `detect/regex`, is linear-time. A lazy DFA finds where a match can start, and a Pike VM finds its bounds. A pattern like `(a+)+$` can't stall it.
 
-**The policy**, `qedact/qedact.toml`, decides what is scanned and what counts. Every string in every trace, log and metric is scanned unless the policy says otherwise.
+**The policy**, `apps/qedact/qedact.toml`, decides what is scanned and what counts. Every string in every trace, log and metric is scanned unless the policy says otherwise.
 
 - `[keys] redact`: patterns for attribute keys whose whole value is replaced with `<REDACTED>`, whatever it holds. Their names say they carry identifiers, so qedact doesn't rely on detection for them.
   - Each pattern must match the whole key.
@@ -447,7 +447,7 @@ The chart passes `helm lint`, and `helm template` renders for the gateway, sidec
 ```sh
 helm install qedact deploy/helm/qedact \
   --set upstream.endpoint=http://otel-collector.observability:4318 \
-  --set-file policy.content=qedact/qedact.toml \
+  --set-file policy.content=apps/qedact/qedact.toml \
   --set models.source=persistentVolumeClaim --set models.persistentVolumeClaim.claimName=qedact-models
 ```
 
@@ -625,7 +625,7 @@ For Neovim with LazyVim, `scripts/install-nvim.sh` builds tree-sitter parsers fo
 
 ```sh
 bazel test //...                  # every crate's tests; building them checks the proofs
-bazel build //qedact              # the service, at O3
+bazel build //apps/qedact         # the service, at O3
 bazel test //detect/ner:tests --test_env=NER_MODELS=$PWD/models   # also against the real models
 ./scripts/build.sh && docker compose up -d qedact                 # rebuild and restart the service
 ```

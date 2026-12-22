@@ -1,14 +1,17 @@
 load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 
 rattle_library(
-    name = "redaction",
-    visibility = ["//tools/eval:__pkg__", "//tools/loadtest:__pkg__", "//qedact:__pkg__"],
+    name = "findings",
+    visibility = ["//visibility:public"],
     deps = [
+        "//core/telemetry",
         "//detect/engine",
+        "//libs/hex",
         "//libs/json",
         "//libs/otlp",
+        "//libs/toml",
         "@rattle//library/std",
     ],
 )
 
-rattle_test(name = "tests", crate = ":redaction")
+rattle_test(name = "tests", crate = ":findings")

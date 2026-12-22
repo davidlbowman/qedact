@@ -39,7 +39,7 @@ struct Options {
 
 fn parse_options() -> Options {
     let mut options = Options {
-        policy: "qedact/qedact.toml".to_string(),
+        policy: "apps/qedact/qedact.toml".to_string(),
         models: "models".to_string(),
         corpus: "tools/eval/corpus/test.jsonl".to_string(),
         json: None,

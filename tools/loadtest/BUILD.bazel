@@ -12,7 +12,7 @@ rattle_binary(
         "//libs/http",
         "//libs/json",
         "//libs/otlp",
-        "//qedact/redaction",
+        "//adapters/otlp/redaction:otlp_redaction",
         "@rattle//library/std",
     ],
 )

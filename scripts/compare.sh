@@ -26,7 +26,7 @@ python_image=python:3.11-slim@sha256:d53230baf257e695b3d3096b8bfe47bb24ebde171eb
 mkdir -p "$work" "$results" "$recorded"
 chmod a+rwx "$work"
 strict_policy=$work/qedact-strict.toml
-sed 's/^\[detect\]$/[detect]\nmode = "strict"/' qedact/qedact.toml > "$strict_policy"
+sed 's/^\[detect\]$/[detect]\nmode = "strict"/' apps/qedact/qedact.toml > "$strict_policy"
 
 wait_for_quiet_machine() {
     while true; do
@@ -70,7 +70,7 @@ in_container() {
         --cpus="$core_count" --cpuset-cpus="$cores" --cpu-shares=256 \
         -e OMP_NUM_THREADS="$core_count" -e MKL_NUM_THREADS="$core_count" -e OPENBLAS_NUM_THREADS="$core_count" \
         -v "$PWD/$compare/runners:/runners:ro" -v "$PWD/$work:/work" -v "$PWD/tools/eval/corpus:/corpus:ro" \
-        -v "$PWD/qedact/qedact.toml:/policy/qedact.toml:ro" -w /runners "$@" "$image" python "${runner[@]}"
+        -v "$PWD/apps/qedact/qedact.toml:/policy/qedact.toml:ro" -w /runners "$@" "$image" python "${runner[@]}"
 }
 
 container_path() {
@@ -111,8 +111,8 @@ detect_and_score() {
     wait_for_quiet_machine
     echo "== $system on $split (load $(cut -d' ' -f1 /proc/loadavg))"
     case $system in
-        qedact) run_qedact qedact/qedact.toml "$corpus" "$results/$system-$split.json" "${qedact_mode[@]}"; return ;;
-        qedact-one-at-a-time) run_qedact qedact/qedact.toml "$corpus" "$results/$system-$split.json" "${qedact_mode[@]}" --batch 1; return ;;
+        qedact) run_qedact apps/qedact/qedact.toml "$corpus" "$results/$system-$split.json" "${qedact_mode[@]}"; return ;;
+        qedact-one-at-a-time) run_qedact apps/qedact/qedact.toml "$corpus" "$results/$system-$split.json" "${qedact_mode[@]}" --batch 1; return ;;
         qedact-strict) run_qedact "$strict_policy" "$corpus" "$results/$system-$split.json" "${qedact_mode[@]}"; return ;;
         presidio-*) presidio_on "$system" "$corpus" "$detections" ;;
         otel-collector-redaction) run_collector redaction "$corpus" "$detections" ;;

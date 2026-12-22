@@ -4,4 +4,4 @@
 !dist/leakcheck
 !dist/ca-certificates.crt
 !dist/state
-!qedact/qedact.toml
+!apps/qedact/qedact.toml

@@ -2,8 +2,9 @@ use std::time::{Duration, Instant};
 
 use http::{Client, Headers, Response, Url};
 use otlp::Signal;
+use telemetry::metrics::Metrics;
 
-use crate::metrics::{Metrics, UPSTREAM_DURATION, UPSTREAM_ERRORS};
+use crate::metrics::{UPSTREAM_DURATION, UPSTREAM_ERRORS};
 
 const RETRYABLE_STATUSES: [u16; 4] = [429, 502, 503, 504];
 

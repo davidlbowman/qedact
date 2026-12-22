@@ -7,7 +7,7 @@ case ${STRICT:-} in
 "" | 0 | false | no) ;;
 *)
     mkdir -p dist
-    sed '/^\[detect\]$/a mode = "strict"' qedact/qedact.toml >dist/qedact-strict.toml
+    sed '/^\[detect\]$/a mode = "strict"' apps/qedact/qedact.toml >dist/qedact-strict.toml
     export QEDACT_POLICY_FILE=./dist/qedact-strict.toml
     ;;
 esac

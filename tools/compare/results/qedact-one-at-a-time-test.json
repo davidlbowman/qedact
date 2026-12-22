@@ -1,6 +1,6 @@
 {
   "corpus": "tools/eval/corpus/test.jsonl",
-  "policy": "qedact/qedact.toml",
+  "policy": "apps/qedact/qedact.toml",
   "models": ["stanford-deidentifier-base","multilingual-bert-ner-telemetry"],
   "category": null,
   "read_all": true,

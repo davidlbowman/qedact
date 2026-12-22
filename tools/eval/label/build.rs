@@ -25,7 +25,7 @@ struct Options {
 fn parse_options(mut flags: Flags) -> Options {
     let mut options = Options {
         out: String::new(),
-        policy: "qedact/qedact.toml".to_string(),
+        policy: "apps/qedact/qedact.toml".to_string(),
         models: "models".to_string(),
         patterns_only: false,
         per_group: 3,
@@ -64,7 +64,7 @@ pub fn run(flags: Flags) {
     let mut request_count = 0;
     for file in files_in(&options.inputs).unwrap_or_else(|error| fail(&error)) {
         for request in read_requests(&file).unwrap_or_else(|error| fail(&error)) {
-            let texts = redaction::collect_texts_with_origins(&policy, request.signal, &request.protobuf)
+            let texts = otlp_redaction::collect_texts_with_origins(&policy, request.signal, &request.protobuf)
                 .unwrap_or_else(|error| fail(&format!("{file}: not OTLP {}: {error:?}", request.signal.name())));
             for (text, origin) in texts {
                 sampler.offer(text, origin);

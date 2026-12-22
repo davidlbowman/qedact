@@ -3,17 +3,12 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 pub use engine::TextOrigin;
 
 use engine::{Detector, Hit, Policy, Stats, REDACTED};
+use findings::{FindingKey, Findings, Mode, Trace};
 use json::Value;
 use otlp::{Context, KeyRule, Signal, Visitor};
 
 const SENSITIVE_KEY_ENTITY: &str = "SENSITIVE_KEY";
 const SENSITIVE_KEY_DETECTOR: &str = "policy.keys.redact";
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Mode {
-    Redact,
-    Flag,
-}
 
 pub fn split_embedded_json(text: &str) -> Option<(&str, Value)> {
     let start = text.find(['{', '['])?;
@@ -120,27 +115,6 @@ pub fn collect_texts_with_origins(policy: &Policy, signal: Signal, body: &[u8]) 
     Ok(collector.texts.into_iter().zip(collector.origins.unwrap_or_default()).collect())
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct FindingKey {
-    pub signal: &'static str,
-    pub service: String,
-    pub instance: String,
-    pub field: String,
-    pub redacted_code_location: String,
-    pub entity: String,
-    pub detector: String,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Finding {
-    pub count: u64,
-    pub highest_score: f64,
-    pub first_trace_id: String,
-    pub first_span_id: String,
-}
-
-pub type Findings = BTreeMap<FindingKey, Finding>;
-
 pub struct Redactor<'a> {
     policy: &'a Policy,
     hits_by_text: HashMap<String, Vec<Hit>>,
@@ -158,7 +132,7 @@ impl<'a> Redactor<'a> {
     }
 
     fn redacts(&self) -> bool {
-        self.mode == Mode::Redact
+        self.mode.redacts()
     }
 
     fn record(&mut self, context: &Context, field: &str, entity: &str, detector: &str, count: u64, score: f64) {
@@ -171,14 +145,7 @@ impl<'a> Redactor<'a> {
             entity: entity.to_string(),
             detector: detector.to_string(),
         };
-        let finding = self.findings.entry(key).or_insert_with(|| Finding {
-            count: 0,
-            highest_score: 0.0,
-            first_trace_id: context.trace_id.clone(),
-            first_span_id: context.span_id.clone(),
-        });
-        finding.count += count;
-        finding.highest_score = finding.highest_score.max(score);
+        findings::add(&mut self.findings, key, &Trace { trace_id: &context.trace_id, span_id: &context.span_id }, count, score);
     }
 
     fn record_sensitive_key(&mut self, context: &Context, field: &str) {
@@ -198,14 +165,8 @@ impl<'a> Redactor<'a> {
         if hits.is_empty() {
             return None;
         }
-        let mut tally: BTreeMap<(String, String), (u64, f64)> = BTreeMap::new();
-        for hit in &hits {
-            let (count, highest_score) = tally.entry((hit.entity.clone(), hit.detector.clone())).or_insert((0, 0.0));
-            *count += 1;
-            *highest_score = highest_score.max(hit.score);
-        }
-        for ((entity, detector), (count, highest_score)) in tally {
-            self.record(context, field, &entity, &detector, count, highest_score);
+        for tally in findings::tally(&hits) {
+            self.record(context, field, &tally.entity, &tally.detector, tally.count, tally.highest_score);
         }
         if self.redacts() {
             Some(engine::redact(text, &hits))

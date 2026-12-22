@@ -44,3 +44,8 @@ pub fn warn(message: &str, fields: &[(&str, Field)]) {
 pub fn error(message: &str, fields: &[(&str, Field)]) {
     write_line("error", message, fields)
 }
+
+pub fn fail(message: &str) -> ! {
+    error(message, &[]);
+    std::process::exit(2)
+}

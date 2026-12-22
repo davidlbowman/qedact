@@ -1,0 +1,15 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "otlp_redaction",
+    visibility = ["//adapters/otlp:__pkg__", "//apps/qedact:__pkg__", "//tools/eval:__pkg__", "//tools/loadtest:__pkg__"],
+    deps = [
+        "//core/findings",
+        "//detect/engine",
+        "//libs/json",
+        "//libs/otlp",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(name = "tests", crate = ":otlp_redaction")

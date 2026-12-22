@@ -1,0 +1,24 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "otlp_adapter",
+    visibility = ["//visibility:public"],
+    const_eval = True,
+    deps = [
+        "//adapters/otlp/redaction:otlp_redaction",
+        "//core/findings",
+        "//core/service",
+        "//core/telemetry",
+        "//libs/crypto",
+        "//libs/grpc",
+        "//libs/gzip",
+        "//libs/http",
+        "//libs/http2",
+        "//libs/otlp",
+        "//libs/settings",
+        "//libs/tls",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(name = "tests", crate = ":otlp_adapter")

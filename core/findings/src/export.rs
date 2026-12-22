@@ -1,8 +1,8 @@
 use otlp::build::{logs_request, Attributes, LogRecord, Severity};
-use redaction::{Finding, FindingKey, Findings, Mode};
+use telemetry::identity;
 
-use crate::identity;
 use crate::owners::Owner;
+use crate::{Finding, FindingKey, Findings, Mode};
 
 pub fn summary(key: &FindingKey, finding: &Finding, mode: Mode) -> String {
     let verb = match mode {

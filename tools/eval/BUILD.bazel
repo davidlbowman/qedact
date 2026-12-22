@@ -50,7 +50,7 @@ rattle_binary(
         "//libs/gzip",
         "//libs/http",
         "//libs/otlp",
-        "//qedact/redaction",
+        "//adapters/otlp/redaction:otlp_redaction",
         "@rattle//library/std",
     ],
 )

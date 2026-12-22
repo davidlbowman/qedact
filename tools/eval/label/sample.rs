@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::hash::{Hash, Hasher};
 
 use random::SplitMix64;
-use redaction::TextOrigin;
+use otlp_redaction::TextOrigin;
 
 const NUMBER_MARK: &str = "#";
 const TITLE_CASE_WORD_MARK: &str = "A";

@@ -18,7 +18,7 @@ All of it is synthetic:
 ```sh
 bazel build //tools/eval:eval
 NER_THREADS=8 ./bazel-bin/tools/eval/eval --read-all \
-    --policy qedact/qedact.toml --models models --corpus tools/eval/corpus/test.jsonl \
+    --policy apps/qedact/qedact.toml --models models --corpus tools/eval/corpus/test.jsonl \
     --compare tools/eval/baseline-test.json
 ```
 
@@ -63,7 +63,7 @@ Some decisions behind the labels:
 - **States** next to a city are optional too. HIPAA doesn't count a state as an identifier.
 - **Usernames and email local parts made from a name** are labeled `PERSON`, as in `jsmith` and `/home/maria_g/`. Labeled emails are `EMAIL_ADDRESS`, including the URL-encoded `maria.g%40example.org`.
 - **Internal ids are left unlabeled.** These are request UUIDs, numeric user ids, order numbers and pod IPs. Hits on them are false alarms; the UUID recognizer's show up as `UUID`.
-- **Each text is scanned whole.** The service also splits JSON found in a string, and redacts values under sensitive keys whole (see `qedact/redaction`). This benchmark measures text detection only. So its `json` and `logfmt` numbers are worse than what the service would forward.
+- **Each text is scanned whole.** The service also splits JSON found in a string, and redacts values under sensitive keys whole (see `adapters/otlp/redaction`). This benchmark measures text detection only. So its `json` and `logfmt` numbers are worse than what the service would forward.
 
 ## The corpus
 
@@ -125,7 +125,7 @@ bazel build //tools/eval:label //tools/eval:eval
 ./bazel-bin/tools/eval/label capture --out ~/qedact-capture --requests 500
 ./bazel-bin/tools/eval/label build --out ~/mine.jsonl ~/qedact-capture
 ./bazel-bin/tools/eval/label review ~/mine.jsonl
-./bazel-bin/tools/eval/eval --policy qedact/qedact.toml --models models --corpus ~/mine.jsonl
+./bazel-bin/tools/eval/eval --policy apps/qedact/qedact.toml --models models --corpus ~/mine.jsonl
 ```
 
 1. **Get some telemetry.** Either way works:

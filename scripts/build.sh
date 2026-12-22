@@ -2,9 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-bazel build //qedact //tools/generator //tools/leakcheck
+bazel build //apps/qedact //tools/generator //tools/leakcheck
 mkdir -p dist/state/queue
-for binary in qedact/qedact tools/generator/generator tools/leakcheck/leakcheck; do
+for binary in apps/qedact/qedact tools/generator/generator tools/leakcheck/leakcheck; do
     install -m 0755 "bazel-bin/$binary" "dist/$(basename "$binary")"
 done
 host_ca_bundle=${CA_BUNDLE:-/etc/ssl/certs/ca-certificates.crt}

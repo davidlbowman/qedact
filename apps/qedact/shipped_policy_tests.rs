@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
 use engine::{Detector, Hit, Policy};
+use findings::{FindingKey, Findings, Mode};
 use otlp::build::{logs_request, Attributes, LogRecord, Resource, Scope};
 use otlp::Signal;
-use redaction::{collect_texts, FindingKey, Findings, Mode, Redactor};
+use otlp_redaction::{collect_texts, Redactor};
 
 const SHIPPED_POLICY: &str = include_str!("qedact.toml");
 
@@ -149,14 +150,14 @@ fn finding_summaries_name_the_entity_field_service_and_code() {
         entity: "PERSON".to_string(),
         detector: "test".to_string(),
     };
-    let finding = redaction::Finding { count: 2, highest_score: 0.9, first_trace_id: String::new(), first_span_id: String::new() };
-    assert_eq!(crate::findings::summary(&key, &finding, Mode::Redact), "redacted 2 PERSON in log.body of clinic-api, logged at labs.py:42");
+    let finding = findings::Finding { count: 2, highest_score: 0.9, first_trace_id: String::new(), first_span_id: String::new() };
+    assert_eq!(findings::export::summary(&key, &finding, Mode::Redact), "redacted 2 PERSON in log.body of clinic-api, logged at labs.py:42");
     let mut findings = BTreeMap::new();
     findings.insert(key, finding);
-    let unowned = crate::findings::export_request(&findings, &|_| None, "qedact-0", 1, Mode::Flag);
+    let unowned = findings::export::export_request(&findings, &|_| None, "qedact-0", 1, Mode::Flag);
     assert!(!contains(&unowned, b"qedact.owner.team"));
-    let labs = crate::owners::Owner { team: "labs".to_string(), contact: "#labs-oncall".to_string() };
-    let owned = crate::findings::export_request(&findings, &|key| (key.service == "clinic-api").then(|| labs.clone()), "qedact-0", 1, Mode::Flag);
+    let labs = findings::owners::Owner { team: "labs".to_string(), contact: "#labs-oncall".to_string() };
+    let owned = findings::export::export_request(&findings, &|key| (key.service == "clinic-api").then(|| labs.clone()), "qedact-0", 1, Mode::Flag);
     assert!(contains(&owned, b"qedact.owner.team") && contains(&owned, b"labs") && contains(&owned, b"#labs-oncall"));
 }
 

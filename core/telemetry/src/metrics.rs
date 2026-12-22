@@ -20,145 +20,6 @@ pub struct Metric {
     pub kind: Kind,
 }
 
-pub static REQUESTS: Metric = Metric {
-    name: "qedact.requests",
-    unit: "{request}",
-    description: "OTLP export requests received, by signal, protocol and outcome.",
-    kind: Kind::Counter,
-};
-pub static REQUEST_SIZE: Metric = Metric {
-    name: "qedact.request.size",
-    unit: "By",
-    description: "Bytes of OTLP protobuf received, after decompression, by signal and protocol.",
-    kind: Kind::Counter,
-};
-pub static FINDINGS: Metric = Metric {
-    name: "qedact.findings",
-    unit: "{value}",
-    description: "Values of PHI or PII found, by entity, the service that sent them, and the team that owns the code.",
-    kind: Kind::Counter,
-};
-pub static REDACTIONS: Metric = Metric {
-    name: "qedact.redactions",
-    unit: "{value}",
-    description: "Values replaced before forwarding; none in flag mode.",
-    kind: Kind::Counter,
-};
-pub static DETECTION_DURATION: Metric = Metric {
-    name: "qedact.detection.duration",
-    unit: "s",
-    description: "Time spent detecting in one request, by signal.",
-    kind: Kind::Histogram,
-};
-pub static DETECTOR_TEXTS: Metric = Metric {
-    name: "qedact.detector.texts",
-    unit: "{text}",
-    description: "Distinct texts given to the detector.",
-    kind: Kind::Counter,
-};
-pub static DETECTOR_CACHE_HITS: Metric = Metric {
-    name: "qedact.detector.cache.hits",
-    unit: "{text}",
-    description: "Texts answered from the detector's cache.",
-    kind: Kind::Counter,
-};
-pub static DETECTOR_MODEL_READS: Metric = Metric {
-    name: "qedact.detector.model.reads",
-    unit: "{text}",
-    description: "Texts the name models read.",
-    kind: Kind::Counter,
-};
-pub static DETECTOR_TEMPLATE_REUSES: Metric = Metric {
-    name: "qedact.detector.template.reuses",
-    unit: "{text}",
-    description: "Texts answered from the models' answer for the same template.",
-    kind: Kind::Counter,
-};
-pub static DETECTOR_GATE_SKIPS: Metric = Metric {
-    name: "qedact.detector.gate.skips",
-    unit: "{text}",
-    description: "Texts the word gate kept from the models.",
-    kind: Kind::Counter,
-};
-pub static SLOT_INFERRED: Metric = Metric {
-    name: "qedact.slot.inferred",
-    unit: "{value}",
-    description: "Values redacted because their slot in a log template is mostly detected as an entity.",
-    kind: Kind::Counter,
-};
-pub static STRICT_REDACTED: Metric = Metric {
-    name: "qedact.strict.redacted",
-    unit: "{value}",
-    description: "Values strict mode redacted because nothing showed them safe.",
-    kind: Kind::Counter,
-};
-pub static UPSTREAM_DURATION: Metric = Metric {
-    name: "qedact.upstream.duration",
-    unit: "s",
-    description: "Time for one send to the upstream, by signal.",
-    kind: Kind::Histogram,
-};
-pub static UPSTREAM_ERRORS: Metric = Metric {
-    name: "qedact.upstream.errors",
-    unit: "{error}",
-    description: "Sends the upstream failed, by signal and HTTP status, or connection.",
-    kind: Kind::Counter,
-};
-pub static EXPORTS_SENT: Metric = Metric {
-    name: "qedact.exports.sent",
-    unit: "{request}",
-    description: "Requests the upstream accepted, by signal.",
-    kind: Kind::Counter,
-};
-pub static EXPORTS_RETRIED: Metric = Metric {
-    name: "qedact.exports.retried",
-    unit: "{retry}",
-    description: "Sends tried again after a failure that may pass, by signal.",
-    kind: Kind::Counter,
-};
-pub static EXPORTS_DROPPED: Metric = Metric {
-    name: "qedact.exports.dropped",
-    unit: "{request}",
-    description: "Requests given up on, by signal and reason.",
-    kind: Kind::Counter,
-};
-pub static QUEUE_SIZE: Metric = Metric {
-    name: "qedact.queue.size",
-    unit: "{request}",
-    description: "Requests waiting in the sending queue or being sent.",
-    kind: Kind::Gauge,
-};
-pub static QUEUE_CAPACITY: Metric = Metric {
-    name: "qedact.queue.capacity",
-    unit: "{request}",
-    description: "Requests the sending queue holds at most.",
-    kind: Kind::Gauge,
-};
-pub static QUEUE_BYTES: Metric = Metric {
-    name: "qedact.queue.stored",
-    unit: "By",
-    description: "Bytes of gzipped requests in the sending queue.",
-    kind: Kind::Gauge,
-};
-pub static QUEUE_RECOVERED: Metric = Metric {
-    name: "qedact.queue.recovered",
-    unit: "{request}",
-    description: "Requests found in the queue folder at start, to be sent.",
-    kind: Kind::Counter,
-};
-pub static QUEUE_DISCARDED: Metric = Metric {
-    name: "qedact.queue.discarded",
-    unit: "{request}",
-    description: "Records in the queue folder found damaged and dropped, by reason: torn by a crash mid-write, or corrupt.",
-    kind: Kind::Counter,
-};
-pub static POLICY_RELOADS: Metric = Metric {
-    name: "qedact.policy.reloads",
-    unit: "{reload}",
-    description: "Policy changes read, by outcome.",
-    kind: Kind::Counter,
-};
-
 const DURATION_BUCKET_BOUNDS: [f64; 14] = [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0];
 
 type Labels = Vec<(&'static str, String)>;
@@ -373,6 +234,14 @@ fn push_escaped_label_value(text: &mut String, value: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    static REQUESTS: Metric = Metric { name: "qedact.requests", unit: "{request}", description: "Requests.", kind: Kind::Counter };
+    static REQUEST_SIZE: Metric = Metric { name: "qedact.request.size", unit: "By", description: "Bytes.", kind: Kind::Counter };
+    static DETECTION_DURATION: Metric = Metric { name: "qedact.detection.duration", unit: "s", description: "Time.", kind: Kind::Histogram };
+    static QUEUE_SIZE: Metric = Metric { name: "qedact.queue.size", unit: "{request}", description: "Waiting.", kind: Kind::Gauge };
+    static QUEUE_CAPACITY: Metric = Metric { name: "qedact.queue.capacity", unit: "{request}", description: "Room.", kind: Kind::Gauge };
+    static UPSTREAM_DURATION: Metric = Metric { name: "qedact.upstream.duration", unit: "s", description: "Time.", kind: Kind::Histogram };
+    static FINDINGS: Metric = Metric { name: "qedact.findings", unit: "{value}", description: "Values.", kind: Kind::Counter };
 
     #[test]
     fn names_follow_the_prometheus_translation_of_otel_names() {

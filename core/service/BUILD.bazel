@@ -1,0 +1,18 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "service",
+    visibility = ["//visibility:public"],
+    const_eval = True,
+    deps = [
+        "//core/detection",
+        "//core/findings",
+        "//core/telemetry",
+        "//detect/engine",
+        "//libs/http",
+        "//libs/otlp",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(name = "tests", crate = ":service")
