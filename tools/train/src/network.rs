@@ -1,5 +1,6 @@
 use crate::matrix::{for_each_row_block, multiply, transpose, PackedColumns};
 use crate::weights::{Dense, Norm, Weights};
+use std::collections::HashMap;
 use std::ops::Range;
 use std::simd::{f32x8, num::SimdFloat, StdFloat};
 
@@ -7,6 +8,7 @@ const LANES: usize = 8;
 
 pub const IGNORED_LABEL: i32 = -1;
 
+#[derive(Clone)]
 pub struct Sequence {
     pub ids: Vec<u32>,
     pub labels: Vec<i32>,
@@ -74,14 +76,45 @@ impl Forward {
     }
 }
 
+pub struct PackedWeights {
+    by_weight_start: HashMap<usize, PackedDense>,
+}
+
+struct PackedDense {
+    forward: PackedColumns,
+    backward: PackedColumns,
+}
+
+impl PackedWeights {
+    pub fn new(weights: &Weights, threads: usize) -> PackedWeights {
+        let layout = &weights.layout;
+        let layer_denses = layout.layers.iter().flat_map(|layer| [&layer.query, &layer.key, &layer.value, &layer.attention_output, &layer.intermediate, &layer.output]);
+        let by_weight_start = layer_denses
+            .chain([&layout.classifier])
+            .map(|dense| {
+                let weight = &weights.parameters[dense.weight.clone()];
+                let forward = PackedColumns::from_transposed(weight, dense.outputs, dense.inputs, threads);
+                let backward = PackedColumns::from_row_major(weight, dense.outputs, dense.inputs, threads);
+                (dense.weight.start, PackedDense { forward, backward })
+            })
+            .collect();
+        PackedWeights { by_weight_start }
+    }
+
+    fn of(&self, dense: &Dense) -> &PackedDense {
+        &self.by_weight_start[&dense.weight.start]
+    }
+}
+
 pub struct Network<'a> {
     weights: &'a Weights,
+    packed: &'a PackedWeights,
     threads: usize,
 }
 
 impl<'a> Network<'a> {
-    pub fn new(weights: &'a Weights, threads: usize) -> Network<'a> {
-        Network { weights, threads: threads.max(1) }
+    pub fn new(weights: &'a Weights, packed: &'a PackedWeights, threads: usize) -> Network<'a> {
+        Network { weights, packed, threads: threads.max(1) }
     }
 
     fn parameters(&self, range: &Range<usize>) -> &'a [f32] {
@@ -168,8 +201,7 @@ impl<'a> Network<'a> {
 
     fn dense(&self, input: &[f32], rows: usize, dense: &Dense) -> Vec<f32> {
         let mut output = vec![0.0f32; rows * dense.outputs];
-        let weights = PackedColumns::from_transposed(self.parameters(&dense.weight), dense.outputs, dense.inputs, self.threads);
-        multiply(input, rows, &weights, &mut output, false, self.threads);
+        multiply(input, rows, &self.packed.of(dense).forward, &mut output, false, self.threads);
         let bias = self.parameters(&dense.bias);
         for_each_row_block(&mut output, dense.outputs, self.threads, |_, block| {
             for row in block.chunks_mut(bias.len()) {
@@ -187,8 +219,7 @@ impl<'a> Network<'a> {
             add_in_place(bias_gradient, row);
         }
         let mut input_gradient = vec![0.0f32; rows * dense.inputs];
-        let weights = PackedColumns::from_row_major(self.parameters(&dense.weight), dense.outputs, dense.inputs, self.threads);
-        multiply(output_gradient, rows, &weights, &mut input_gradient, false, self.threads);
+        multiply(output_gradient, rows, &self.packed.of(dense).backward, &mut input_gradient, false, self.threads);
         input_gradient
     }
 
@@ -341,19 +372,18 @@ impl<'a> Network<'a> {
     }
 
     fn run_tasks<T: Send, F: Fn(T) + Sync>(&self, tasks: Vec<T>, work: &F) {
-        let per_thread = tasks.len().div_ceil(self.threads).max(1);
-        let mut groups: Vec<Vec<T>> = Vec::new();
-        for task in tasks {
-            if groups.last().map_or(true, |group| group.len() == per_thread) {
-                groups.push(Vec::with_capacity(per_thread));
-            }
-            if let Some(group) = groups.last_mut() {
-                group.push(task);
-            }
-        }
+        let workers = self.threads.min(tasks.len()).max(1);
+        let remaining = std::sync::Mutex::new(tasks.into_iter());
+        let remaining = &remaining;
         std::thread::scope(|scope| {
-            for group in groups {
-                scope.spawn(move || group.into_iter().for_each(work));
+            for _ in 0..workers {
+                scope.spawn(move || loop {
+                    let next = remaining.lock().unwrap().next();
+                    match next {
+                        Some(task) => work(task),
+                        None => return,
+                    }
+                });
             }
         });
     }

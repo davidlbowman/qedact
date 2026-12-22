@@ -1,3 +1,4 @@
+use crate::PackedWeights;
 use crate::network::{Network, Sequence};
 use crate::weights::{Layout, Weights};
 use ner::Config;
@@ -47,14 +48,14 @@ fn tiny_sequences() -> Vec<Sequence> {
 
 fn loss(weights: &Weights) -> f64 {
     let mut ignored = vec![0.0f32; weights.layout.parameter_count];
-    Network::new(weights, 1).accumulate_gradients(&tiny_sequences(), 1.0, &mut ignored).loss
+    Network::new(weights, &PackedWeights::new(weights, 1), 1).accumulate_gradients(&tiny_sequences(), 1.0, &mut ignored).loss
 }
 
 #[test]
 fn gradients_match_finite_differences_in_every_tensor() {
     let mut weights = tiny_weights();
     let mut gradients = vec![0.0f32; weights.layout.parameter_count];
-    Network::new(&weights, 3).accumulate_gradients(&tiny_sequences(), 1.0, &mut gradients);
+    Network::new(&weights, &PackedWeights::new(&weights, 1), 3).accumulate_gradients(&tiny_sequences(), 1.0, &mut gradients);
     let step = 1e-2f32;
     let entries: Vec<(String, std::ops::Range<usize>)> = weights.layout.entries.iter().map(|entry| (entry.name.clone(), entry.range.clone())).collect();
     let mut checked = 0;
@@ -82,7 +83,7 @@ fn gradients_match_finite_differences_in_every_tensor() {
 fn position_and_token_type_gradients_only_touch_rows_that_were_used() {
     let weights = tiny_weights();
     let mut gradients = vec![0.0f32; weights.layout.parameter_count];
-    Network::new(&weights, 2).accumulate_gradients(&tiny_sequences(), 1.0, &mut gradients);
+    Network::new(&weights, &PackedWeights::new(&weights, 1), 2).accumulate_gradients(&tiny_sequences(), 1.0, &mut gradients);
     let hidden = weights.layout.hidden_size;
     let positions = weights.layout.position_embeddings.clone();
     assert!(gradients[positions.start + 6 * hidden..positions.start + 7 * hidden].iter().any(|gradient| *gradient != 0.0));
@@ -107,7 +108,7 @@ fn the_forward_pass_gives_what_ner_infers_when_ner_models_is_set() {
     ids.extend(tokenizer.tokenize(text).iter().map(|piece| piece.id));
     ids.push(tokenizer.sep);
     let labels = vec![-1; ids.len()];
-    let logits = Network::new(&weights, 4).logits(&[Sequence { ids, labels }]).remove(0);
+    let logits = Network::new(&weights, &PackedWeights::new(&weights, 1), 4).logits(&[Sequence { ids, labels }]).remove(0);
     let label_count = config.labels.len();
     for (row, token) in model.tokens(text).iter().enumerate() {
         let trained = &logits[(row + 1) * label_count..(row + 2) * label_count];
@@ -121,11 +122,11 @@ fn the_forward_pass_gives_what_ner_infers_when_ner_models_is_set() {
 fn frozen_layers_get_no_gradient_and_the_rest_get_the_same_one() {
     let full_weights = tiny_weights();
     let mut full = vec![0.0f32; full_weights.layout.parameter_count];
-    Network::new(&full_weights, 2).accumulate_gradients(&tiny_sequences(), 1.0, &mut full);
+    Network::new(&full_weights, &PackedWeights::new(&full_weights, 1), 2).accumulate_gradients(&tiny_sequences(), 1.0, &mut full);
     let mut frozen_weights = tiny_weights();
     frozen_weights.layout.freeze_layers_below(1);
     let mut partial = vec![0.0f32; frozen_weights.layout.parameter_count];
-    Network::new(&frozen_weights, 2).accumulate_gradients(&tiny_sequences(), 1.0, &mut partial);
+    Network::new(&frozen_weights, &PackedWeights::new(&frozen_weights, 1), 2).accumulate_gradients(&tiny_sequences(), 1.0, &mut partial);
     for entry in &frozen_weights.layout.entries {
         let range = entry.range.clone();
         if entry.trainable {

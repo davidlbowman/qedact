@@ -1,7 +1,7 @@
 use cli::{fail, read_file, workspace_path, Flags};
 use random::SplitMix64;
 use std::time::Instant;
-use train::{parse_example, AdamW, Labeler, Network, Sequence, Settings, Tally, Weights, STANFORD_LABELS_BY_ENTITY};
+use train::{parse_example, AdamW, Labeler, Network, PackedWeights, Sequence, Settings, ShardGradients, Tally, Weights, STANFORD_LABELS_BY_ENTITY};
 
 const USAGE: &str = "trainer: fine-tunes a BERT token classifier on labeled text, on the CPU.
 
@@ -143,13 +143,14 @@ fn labeled_tokens(sequences: &[Sequence]) -> usize {
 }
 
 fn validate(weights: &Weights, sequences: &[Sequence], threads: usize, tokens_per_step: usize) -> Tally {
-    let network = Network::new(weights, threads);
+    let packed = PackedWeights::new(weights, threads);
+    let network = Network::new(weights, &packed, threads);
     let mut tally = Tally::default();
     let mut batch: Vec<Sequence> = Vec::new();
     let mut batch_tokens = 0;
     for sequence in sequences {
         batch_tokens += sequence.ids.len();
-        batch.push(Sequence { ids: sequence.ids.clone(), labels: sequence.labels.clone() });
+        batch.push(sequence.clone());
         if batch_tokens >= tokens_per_step {
             tally.add(network.tally(&batch));
             batch.clear();
@@ -266,6 +267,7 @@ fn main() {
         started.elapsed().as_secs_f64()
     );
     let mut gradients = vec![0.0f32; weights.layout.parameter_count];
+    let mut shard_gradients = ShardGradients::new(weights.layout.parameter_count);
     let mut order = shuffled_order(examples.len(), options.seed, position.epoch);
     let mut window = Tally::default();
     let mut window_tokens = 0usize;
@@ -277,9 +279,9 @@ fn main() {
             break;
         }
         let batch_tokens: usize = batch.iter().map(|index| examples[*index].ids.len()).sum();
-        let owned: Vec<Sequence> = batch.iter().map(|index| Sequence { ids: examples[*index].ids.clone(), labels: examples[*index].labels.clone() }).collect();
+        let owned: Vec<Sequence> = batch.iter().map(|index| examples[*index].clone()).collect();
         let token_weight = 1.0 / labeled_tokens(&owned).max(1) as f32;
-        let tally = Network::new(&weights, options.threads).accumulate_gradients(&owned, token_weight, &mut gradients);
+        let tally = shard_gradients.accumulate(&weights, &owned, token_weight, &mut gradients, options.threads);
         let update = optimizer.step(&weights.layout, &mut weights.parameters, &mut gradients, options.threads);
         window.add(tally);
         window_tokens += batch_tokens;
