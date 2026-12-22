@@ -7,7 +7,7 @@
   "warmup": null,
   "texts": 1000,
   "negatives": 335,
-  "overall": {"values":1165,"leak_rate":0.0026,"missed_rate":0.0026,"partial_rate":0.0000,"char_recall":0.9979,"type_accuracy":0.8718,"false_alarms_per_1000":185.0000,"false_alarms_per_1000_not_date":164.0000,"date_false_alarms_per_1000":21.0000,"negatives_with_hit":0.3701,"negatives_with_hit_not_date":0.3224,"texts_per_second":20.1656},
+  "overall": {"values":1165,"leak_rate":0.0017,"missed_rate":0.0017,"partial_rate":0.0000,"char_recall":0.9988,"type_accuracy":0.8719,"false_alarms_per_1000":184.0000,"false_alarms_per_1000_not_date":163.0000,"date_false_alarms_per_1000":21.0000,"negatives_with_hit":0.3701,"negatives_with_hit_not_date":0.3224,"texts_per_second":40.8600},
   "by_entity": {
     "CREDIT_CARD": {"values":16,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
     "DATE_TIME": {"values":152,"leak_rate":0.0066,"missed_rate":0.0066,"partial_rate":0.0000,"char_recall":0.9935,"type_accuracy":0.8278},
@@ -20,7 +20,7 @@
     "PHONE_NUMBER": {"values":55,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.8545},
     "US_CLAIM_NUMBER": {"values":13,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.8462},
     "US_DRIVER_LICENSE": {"values":3,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
-    "US_HEALTH_INSURANCE_MEMBER_ID": {"values":35,"leak_rate":0.0286,"missed_rate":0.0286,"partial_rate":0.0000,"char_recall":0.9686,"type_accuracy":0.8824},
+    "US_HEALTH_INSURANCE_MEMBER_ID": {"values":35,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.8857},
     "US_ITIN": {"values":1,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.0000},
     "US_MBI": {"values":6,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
     "US_PASSPORT": {"values":3,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
@@ -45,7 +45,7 @@
     "neg_infra": {"texts":90,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":555.5556},
     "neg_service": {"texts":90,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":77.7778},
     "neg_timestamp": {"texts":65,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":338.4615},
-    "printf": {"texts":65,"values":147,"leak_rate":0.0068,"missed_rate":0.0068,"partial_rate":0.0000,"char_recall":0.9924,"type_accuracy":0.8836,"false_alarms_per_1000":46.1538},
+    "printf": {"texts":65,"values":147,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.8844,"false_alarms_per_1000":30.7692},
     "script": {"texts":25,"values":32,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000,"false_alarms_per_1000":0.0000},
     "sql": {"texts":40,"values":85,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9647,"false_alarms_per_1000":50.0000},
     "url": {"texts":40,"values":66,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.6515,"false_alarms_per_1000":0.0000},
@@ -78,7 +78,7 @@
   "false_alarms": {
     "DATE_TIME": {"hits":21,"per_1000":21.0000,"negatives_with":0.0507},
     "LOCATION": {"hits":44,"per_1000":44.0000,"negatives_with":0.0925},
-    "PERSON": {"hits":119,"per_1000":119.0000,"negatives_with":0.2358},
+    "PERSON": {"hits":118,"per_1000":118.0000,"negatives_with":0.2358},
     "PHONE_NUMBER": {"hits":1,"per_1000":1.0000,"negatives_with":0.0030}
   }
 }

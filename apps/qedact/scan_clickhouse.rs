@@ -1,14 +1,14 @@
 use std::collections::BTreeMap;
-use std::time::Duration;
 
 use clickhouse_adapter::quoted_name;
 use detection::read_policy;
 use engine::{Detector, Policy};
-use http::{Client, Headers, Url};
 use json::Value;
 use json_redaction::{Part, Step};
 use service::incoming::printable_name;
 use telemetry::log::fail;
+
+use crate::clickhouse_tables::{exit_with_usage_error, ClickHouse, Column, Selection, Table};
 
 const USAGE: &str = "qedact scan-clickhouse --url URL [--database NAME] [--table NAME] [--rows N] [--policy FILE] [--models DIR]
 
@@ -24,115 +24,40 @@ Exits 0 when it could read every table, whatever it found, and 1 if it couldn't.
                    words and keys are tried, and most names are missed
 QEDACT_CLICKHOUSE_USER and QEDACT_CLICKHOUSE_PASSWORD hold the user and password, if it needs any.";
 
-const TIMEOUT: Duration = Duration::from_secs(120);
 const CACHED_TEXTS: usize = 100_000;
 const APP: &str = "scan-clickhouse";
-const COLUMNS_QUERY: &str = "SELECT database, table, name, type, default_kind FROM system.columns \
-     WHERE database NOT IN ('system', 'information_schema', 'INFORMATION_SCHEMA') ORDER BY database, table, position FORMAT JSONEachRow";
-const TABLES_QUERY: &str = "SELECT database, name AS table, engine FROM system.tables \
-     WHERE database NOT IN ('system', 'information_schema', 'INFORMATION_SCHEMA') ORDER BY database, table FORMAT JSONEachRow";
 const STORING_ENGINES: [&str; 4] = ["Memory", "Log", "TinyLog", "StripeLog"];
 
 struct Options {
-    url: Url,
-    database: Option<String>,
-    table: Option<String>,
+    selection: Selection,
     rows: u64,
-    policy_path: String,
     models_folder: Option<String>,
 }
 
-fn parse_options(mut arguments: impl Iterator<Item = String>, default_policy_path: String) -> Result<Options, String> {
-    let mut url = None;
-    let (mut database, mut table, mut rows, mut policy_path, mut models_folder) = (None, None, 1000, default_policy_path, None);
-    while let Some(argument) = arguments.next() {
-        let mut value = || arguments.next().ok_or_else(|| format!("{argument} needs a value"));
-        match argument.as_str() {
-            "--url" => url = Some(Url::parse(&value()?)?),
-            "--database" => database = Some(value()?),
-            "--table" => table = Some(value()?),
+fn parse_options(arguments: impl Iterator<Item = String>, default_policy_path: String) -> Result<Options, String> {
+    let (mut rows, mut models_folder) = (1000, None);
+    let selection = Selection::parse(arguments, default_policy_path, USAGE, &mut |argument, value| {
+        match argument {
             "--rows" => rows = value()?.parse().map_err(|_| "--rows needs a number".to_string())?,
-            "--policy" => policy_path = value()?,
             "--models" => models_folder = Some(value()?),
-            "-h" | "--help" => {
-                println!("{USAGE}");
-                std::process::exit(0);
-            }
-            _ => return Err(format!("unknown argument {argument}\n\n{USAGE}")),
+            _ => return Ok(false),
         }
-    }
-    let url = url.ok_or_else(|| format!("--url is needed\n\n{USAGE}"))?;
-    Ok(Options { url, database, table, rows, policy_path, models_folder })
+        Ok(true)
+    })?;
+    Ok(Options { selection, rows, models_folder })
 }
 
-struct ClickHouse {
-    client: Client,
-    headers: Headers,
+fn stores_rows(table: &Table) -> bool {
+    table.engine.ends_with("MergeTree") || STORING_ENGINES.contains(&table.engine.as_str())
 }
 
-impl ClickHouse {
-    fn open(url: &Url) -> Result<ClickHouse, String> {
-        let mut headers = Headers::new();
-        for (header, variable) in [("X-ClickHouse-User", "QEDACT_CLICKHOUSE_USER"), ("X-ClickHouse-Key", "QEDACT_CLICKHOUSE_PASSWORD")] {
-            if let Some(value) = settings::text(variable) {
-                headers.add(header, &value);
-            }
-        }
-        Ok(ClickHouse { client: service::outgoing::client(url, TIMEOUT, None, "--url")?, headers })
-    }
-
-    fn rows(&self, query: &str) -> Result<Vec<Value>, String> {
-        let response = self.client.send("POST", "/?readonly=1", &self.headers, query.as_bytes()).map_err(|error| error.to_string())?;
-        if response.status != 200 {
-            let code = response.headers.get("X-ClickHouse-Exception-Code").unwrap_or("unknown");
-            return Err(format!("ClickHouse answered {}, with its error code {code}", response.status));
-        }
-        let text = String::from_utf8(response.body).map_err(|_| "it holds text that isn't UTF-8".to_string())?;
-        let lines = text.lines().filter(|line| !line.is_empty());
-        lines.map(|line| json::parse(line).map_err(|_| "ClickHouse stopped with an error while reading it".to_string())).collect()
-    }
+fn is_readable(column: &Column) -> bool {
+    !column.data_type.contains("AggregateFunction(") && !matches!(column.default_kind.as_str(), "ALIAS" | "EPHEMERAL")
 }
 
-struct Table {
-    database: String,
-    name: String,
-    engine: String,
-    columns: Vec<String>,
-}
-
-fn text_of(row: &Value, name: &str) -> String {
-    row.get(name).and_then(Value::as_str).unwrap_or("").to_string()
-}
-
-fn is_readable(column: &Value) -> bool {
-    !text_of(column, "type").contains("AggregateFunction(") && !matches!(text_of(column, "default_kind").as_str(), "ALIAS" | "EPHEMERAL")
-}
-
-fn tables(options: &Options, tables: &[Value], columns: &[Value]) -> Vec<Table> {
-    let mut found: Vec<Table> = tables
-        .iter()
-        .map(|table| Table { database: text_of(table, "database"), name: text_of(table, "table"), engine: text_of(table, "engine"), columns: Vec::new() })
-        .filter(|table| options.database.as_ref().map_or(true, |database| *database == table.database))
-        .filter(|table| options.table.as_ref().map_or(true, |name| *name == table.name))
-        .collect();
-    for column in columns.iter().filter(|column| is_readable(column)) {
-        let (database, name) = (text_of(column, "database"), text_of(column, "table"));
-        if let Some(table) = found.iter_mut().find(|table| table.database == database && table.name == name) {
-            table.columns.push(text_of(column, "name"));
-        }
-    }
-    found
-}
-
-impl Table {
-    fn stores_rows(&self) -> bool {
-        self.engine.ends_with("MergeTree") || STORING_ENGINES.contains(&self.engine.as_str())
-    }
-
-    fn sample_query(&self, rows: u64) -> String {
-        let columns: Vec<String> = self.columns.iter().map(|column| quoted_name(column)).collect();
-        format!("SELECT {} FROM {}.{} LIMIT {rows} FORMAT JSONEachRow", columns.join(", "), quoted_name(&self.database), quoted_name(&self.name))
-    }
+fn sample_query(table: &Table, rows: u64) -> Option<String> {
+    let columns: Vec<String> = table.columns.iter().filter(|column| is_readable(column)).map(|column| quoted_name(&column.name)).collect();
+    (!columns.is_empty()).then(|| format!("SELECT {} FROM {}.{} LIMIT {rows} FORMAT JSONEachRow", columns.join(", "), quoted_name(&table.database), quoted_name(&table.name)))
 }
 
 fn label_length(text: &str) -> Option<usize> {
@@ -197,7 +122,7 @@ fn counts(policy: &Policy, detector: &Detector, rows: Vec<Value>) -> Result<Coun
 }
 
 fn described(table: &Table, rows: usize, counts: &Counts) -> String {
-    let mut report = format!("{}.{}: {rows} rows read", printable_name(&table.database), printable_name(&table.name));
+    let mut report = format!("{}: {rows} rows read", table.shown());
     report.push_str(if counts.is_empty() { ", nothing found\n" } else { "\n" });
     for ((column, entity), count) in counts {
         report.push_str(&format!("    {column:<32} {entity:<32} {} in {} rows\n", count.values, count.rows));
@@ -206,11 +131,8 @@ fn described(table: &Table, rows: usize, counts: &Counts) -> String {
 }
 
 pub fn scan(arguments: impl Iterator<Item = String>, default_policy_path: String) {
-    let options = parse_options(arguments, default_policy_path).unwrap_or_else(|error| {
-        eprintln!("{error}");
-        std::process::exit(2);
-    });
-    let policy = read_policy(&options.policy_path).unwrap_or_else(|error| fail(&error));
+    let options = parse_options(arguments, default_policy_path).unwrap_or_else(|error| exit_with_usage_error(&error));
+    let policy = read_policy(&options.selection.policy_path).unwrap_or_else(|error| fail(&error));
     let detector = match &options.models_folder {
         Some(folder) => Detector::new(&policy, folder, CACHED_TEXTS).unwrap_or_else(|error| fail(&error)),
         None => {
@@ -218,25 +140,20 @@ pub fn scan(arguments: impl Iterator<Item = String>, default_policy_path: String
             Detector::patterns_only(CACHED_TEXTS)
         }
     };
-    let clickhouse = ClickHouse::open(&options.url).unwrap_or_else(|error| fail(&error));
-    let listed = |query: &str| clickhouse.rows(query).unwrap_or_else(|error| fail(&format!("listing the tables: {error}")));
-    let tables = tables(&options, &listed(TABLES_QUERY), &listed(COLUMNS_QUERY));
-    if tables.is_empty() {
-        fail("this user can see no such table");
-    }
+    let clickhouse = ClickHouse::open(&options.selection.url).unwrap_or_else(|error| fail(&error));
+    let tables = clickhouse.tables(&options.selection).unwrap_or_else(|error| fail(&error));
     let mut unread = 0;
     for table in &tables {
-        if !table.stores_rows() || table.columns.is_empty() {
-            println!("{}.{}: not read, its engine is {}", printable_name(&table.database), printable_name(&table.name), table.engine);
+        let Some(query) = sample_query(table, options.rows).filter(|_| stores_rows(table)) else {
+            println!("{}: not read, its engine is {}", table.shown(), table.engine);
             continue;
-        }
-        let read = clickhouse.rows(&table.sample_query(options.rows));
-        let counted = read.and_then(|rows| Ok((rows.len(), counts(&policy, &detector, rows)?)));
+        };
+        let counted = clickhouse.rows(&query).and_then(|rows| Ok((rows.len(), counts(&policy, &detector, rows)?)));
         match counted {
             Ok((rows, counts)) => print!("{}", described(table, rows, &counts)),
             Err(error) => {
                 unread += 1;
-                println!("{}.{}: couldn't be read: {error}", printable_name(&table.database), printable_name(&table.name));
+                println!("{}: couldn't be read: {error}", table.shown());
             }
         }
     }
@@ -259,14 +176,16 @@ mod tests {
 
     #[test]
     fn a_sample_quotes_every_name_and_leaves_out_what_is_computed() {
-        let listed = rows("{\"database\":\"d`; DROP\",\"table\":\"t\\\\\",\"engine\":\"ReplicatedMergeTree\"}\n{\"database\":\"other\",\"table\":\"q\",\"engine\":\"Kafka\"}");
-        let column = |name: &str, kind: &str, data_type: &str| rows(&format!("{{\"database\":\"d`; DROP\",\"table\":\"t\\\\\",\"name\":\"{name}\",\"type\":\"{data_type}\",\"default_kind\":\"{kind}\"}}")).remove(0);
-        let columns = [column("a`b", "", "String"), column("c", "ALIAS", "String"), column("d", "", "AggregateFunction(sum, UInt8)"), column("e", "MATERIALIZED", "Date")];
-        let all = tables(&options(&["--url", "http://127.0.0.1:8123"]).unwrap(), &listed, &columns);
-        assert_eq!(all[0].sample_query(5), "SELECT `a\\`b`, `e` FROM `d\\`; DROP`.`t\\\\` LIMIT 5 FORMAT JSONEachRow");
-        assert!(all[0].stores_rows() && !all[1].stores_rows());
-        assert_eq!(tables(&options(&["--url", "http://127.0.0.1:8123", "--database", "other"]).unwrap(), &listed, &columns).len(), 1);
+        let column = |name: &str, default_kind: &str, data_type: &str| Column { name: name.to_string(), data_type: data_type.to_string(), default_kind: default_kind.to_string() };
+        let table = |engine: &str, columns: Vec<Column>| Table { database: "d`; DROP".to_string(), name: "t\\".to_string(), engine: engine.to_string(), columns };
+        let columns = vec![column("a`b", "", "String"), column("c", "ALIAS", "String"), column("d", "", "AggregateFunction(sum, UInt8)"), column("e", "MATERIALIZED", "Date")];
+        let stored = table("ReplicatedMergeTree", columns);
+        assert_eq!(sample_query(&stored, 5).unwrap(), "SELECT `a\\`b`, `e` FROM `d\\`; DROP`.`t\\\\` LIMIT 5 FORMAT JSONEachRow");
+        assert!(stores_rows(&stored) && !stores_rows(&table("Kafka", Vec::new())));
+        assert!(sample_query(&table("Memory", Vec::new()), 5).is_none());
         assert!(options(&[]).is_err() && options(&["--url"]).is_err() && options(&["--rows", "many"]).is_err());
+        let parsed = options(&["--rows", "7", "--url", "http://127.0.0.1:8123", "--table", "visits"]).unwrap();
+        assert_eq!((parsed.rows, parsed.selection.table.as_deref()), (7, Some("visits")));
     }
 
     #[test]

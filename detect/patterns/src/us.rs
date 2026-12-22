@@ -121,6 +121,15 @@ pub fn health_insurance_member_id() -> Recognizer {
     )
 }
 
+pub fn member_id_near_coverage() -> Recognizer {
+    unchecked(
+        "MemberIdNearCoverageRecognizer",
+        "US_HEALTH_INSURANCE_MEMBER_ID",
+        vec![Pattern::new(r"\b(?-i:[A-Z]{1,4})-?\d{8,11}(?:-\d\d)?\b", 0.1, Prerequisite::AnyDigit)],
+        &["coverage", "coverages", "eligibility", "payer", "beneficiary", "copay", "deductible"],
+    )
+}
+
 pub fn prior_authorization_number() -> Recognizer {
     unchecked(
         "UsPriorAuthorizationNumberRecognizer",

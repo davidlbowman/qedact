@@ -36,7 +36,7 @@ fn typed_refusal(inspected: &Inspected, row: usize, found: &Found, columns: &Col
     let outer_type = data_type.split('(').next().unwrap_or("");
     invalid(format!(
         "row {} has {} in column {shown}, whose type, {outer_type}, can't hold a label in its place, so nothing was inserted. If this column may hold it, \
-         add it to QEDACT_CLICKHOUSE_KEEP_COLUMNS; to store null instead, set QEDACT_CLICKHOUSE_TYPED_COLUMNS=null",
+         add it to QEDACT_CLICKHOUSE_KEEP_COLUMNS; to store null instead, set QEDACT_CLICKHOUSE_TYPED_COLUMNS=null. qedact setup-clickhouse suggests which date columns to keep",
         row + 1,
         found.hit.entity
     ))

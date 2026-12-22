@@ -14,6 +14,7 @@ mod types;
 mod unverified;
 
 pub use detect::{key_of_field, Detector, Stats, TextOrigin, SLOT_DETECTOR};
+pub use keyed::key_spellings;
 pub use hits::{merge, redact, Hit, REDACTED};
 pub use policy::{DetectionMode, Gate, Model, Policy};
 pub use slot_evidence::SlotSettings;

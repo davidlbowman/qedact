@@ -103,7 +103,7 @@ fn rows_of(patient: &Patient) -> Vec<String> {
         format!("{{\"id\":1,\"note\":{},\"patient\":{},\"kind\":\"letter\",\"extra\":{{\"address\":{},{}:\"email\"}}}}", quoted(&letter), quoted(&name), quoted(&address), quoted(&patient.email)),
         format!("{{\"id\":2,\"note\":{},\"kind\":\"log\",\"visits.note\":[{}],\"visits.took\":[31]}}", quoted(&log), quoted(&letter)),
         format!("{{\"id\":3,\"note\":{},\"tags\":[{},\"callback\"],\"raw\":{nested},\"contact\":{{\"name\":{},\"age\":41}}}}", quoted(&nested), quoted(&patient.phone), quoted(&name)),
-        format!("{{\"id\":4,\"note\":{},\"patient\":null}}", quoted(&format!("{}, member {}, {}", patient.street, patient.member_id, patient.birth_date_long()))),
+        format!("{{\"id\":4,\"note\":{},\"patient\":null}}", quoted(&format!("{}, {}, {}", patient.street, patient.member_id, patient.birth_date_long()))),
     ]
 }
 

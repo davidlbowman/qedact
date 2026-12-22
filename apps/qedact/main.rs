@@ -1,7 +1,9 @@
 mod adapters;
 mod check;
+mod clickhouse_tables;
 mod configuration;
 mod scan_clickhouse;
+mod setup_clickhouse;
 #[cfg(test)]
 mod shipped_policy_tests;
 
@@ -60,7 +62,8 @@ const USAGE_OF_SIGNALS: &str = "SIGHUP reloads the policy. SIGTERM and SIGINT st
 qedact healthcheck exits 0 if the qedact on this host is ready.
 qedact check validates a policy and shows what it finds in text on standard input; see
 qedact check --help.
-qedact scan-clickhouse counts what tables already hold; see qedact scan-clickhouse --help.";
+qedact scan-clickhouse counts what tables already hold; see qedact scan-clickhouse --help.
+qedact setup-clickhouse suggests which date columns to keep; see qedact setup-clickhouse --help.";
 
 const HEALTH_LISTENER_THREADS: usize = 2;
 const SUBSCRIBED_SIGNALS: [Signal; 3] = [Signal::Terminate, Signal::Interrupt, Signal::Hangup];
@@ -83,6 +86,9 @@ fn main() {
     }
     if std::env::args().nth(1).as_deref() == Some("scan-clickhouse") {
         return scan_clickhouse::scan(std::env::args().skip(2), policy_path());
+    }
+    if std::env::args().nth(1).as_deref() == Some("setup-clickhouse") {
+        return setup_clickhouse::setup(std::env::args().skip(2), policy_path());
     }
     if std::env::args().skip(1).any(|argument| argument == "-h" || argument == "--help") {
         println!("{USAGE}\n\n{}\n\n{USAGE_OF_SIGNALS}", adapters::usage());

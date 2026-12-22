@@ -6,14 +6,14 @@
 
 | | |
 |---|---|
-| Labeled values that leak (not wholly redacted) | **1.1%**: 0.7% missed, 0.4% partly covered (1.9% before record numbers with letters or hyphens, 5.0% with the English model shipped before, 11.9% before keyed values, addresses and usernames) |
+| Labeled values that leak (not wholly redacted) | **0.9%**: 0.6% missed, 0.3% partly covered (1.1% before member ids with no label, 1.9% before record numbers with letters or hyphens, 5.0% with the English model shipped before, 11.9% before keyed values, addresses and usernames) |
 | Of names | 0.5% (6.9% before) |
 | Of names in non-Latin scripts | 0 of 67 (65.7% before) |
 | Of phone numbers, emails, SSNs, IPs, ZIP codes, cards, dates | under 1.2% |
 | Of locations | 2.7% |
 | Of prescription, claim and referral numbers | 0% |
-| Of MRNs and member ids | 4.8% and 8.3% (19% and 10% before), most of them with no key beside them |
-| False alarms | 207 per 1,000 texts (297 before machine names and UUIDs were told apart, 555 before keyed values), 36 of them dates |
+| Of MRNs and member ids | 4.8% and 1.7% (19% and 10% before), most of them with no key beside them |
+| False alarms | 205 per 1,000 texts (297 before machine names and UUIDs were told apart, 555 before keyed values), 36 of them dates |
 
 Those texts are scored one by one, so nothing learned from templates shows. Real telemetry repeats, so `make_corpus --stream` writes 10,000 texts of the held-out templates, shuffled, each template coming back with new values, and the detector runs over them in order:
 
