@@ -533,3 +533,36 @@ pub const TOOL_NAMES: &[&str] = &[
 ];
 pub const SPECIALTIES: &[&str] = &["radiology", "dermatology", "oncology", "urgent-care", "walk-in", "video-visit", "home-health", "phlebotomy", "outpatient"];
 pub const SHORT_CONDITIONS: &[&str] = &["CAD", "OA", "RA", "UTI", "DVT", "BPH", "hypothyroid", "anemia", "gout", "PCOS", "IBS", "CKD", "ADHD", "PTSD", "eczema"];
+
+pub const VOCABULARY_TEXT: &[&str] = &[
+    "What is ‹word›, and how does it relate to ‹word›?",
+    "Compare ‹Word› with ‹Word› for a beginner.",
+    "Why is my ‹word› ‹word› so slow after the ‹word› update?",
+    "Walk me through ‹Word› ‹word› step by step.",
+    "The ‹Word› ‹word› is described in chapter ‹small›.",
+    "PMH: ‹word›, ‹Word› ‹word›, ‹word›",
+    "PMH ‹Word› disease, ‹WORD›; takes ‹medication› ‹dose› mg",
+    "dx ‹Word›'s ‹word›, stable on ‹medication›",
+    "A: ‹word› ‹word›. P: ‹word›, ‹word› in ‹small› weeks.",
+    "c/o ‹word› and ‹word› for ‹small› days, no ‹word›",
+    "{\"diagnosis\":\"‹Word› ‹word›\",\"reason\":\"‹word›\"}",
+    "{\"kind\":\"‹word›\",\"state\":\"‹WORD›\",\"attempts\":‹small›}",
+    "‹word›: started ‹word› on ‹host›",
+    "‹word›-‹word›-‹small› ‹word› ok in ‹number›ms",
+    "‹level› ‹Word›‹Word› ‹word› failed: ‹word› not ‹word›",
+    "GET /‹word›/‹word› ‹http_status› ‹number›ms",
+    "‹Word› ‹word› ‹word› ‹word› the ‹word›.",
+    "‹word› = ‹word›(‹word›, ‹number›)",
+    "enum ‹Word› { ‹WORD›, ‹WORD›, ‹WORD› }",
+    "‹WORD› ‹WORD› ‹word› ‹WORD› ‹number›",
+    "vendor ‹Word› ‹Word› shipped ‹small› ‹word› units",
+    "font ‹Word› missing, trying ‹Word›",
+    "‹word›",
+    "‹Word›",
+    "Returns the ‹word› of a ‹word›, or null if the ‹word› has none.",
+    "import { ‹word›, ‹Word› } from \"‹word›\"",
+    "Is the ‹Word› method better than ‹Word› here?",
+    "‹word› ‹word› released, see the ‹Word› notes",
+    "‹Word› test positive, ‹Word› sign negative",
+    "Our ‹word› writes this line, is the ‹WORD› right? ‹word›=‹word›",
+];

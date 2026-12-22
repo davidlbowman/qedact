@@ -71,15 +71,7 @@ fn no_decoy_term_appears_in_an_evaluation_template() {
 
 #[test]
 fn no_decoy_name_appears_in_text_the_evaluation_generates() {
-    use evaluation::corpus::{generate, generate_attributes, generate_prompts, generate_tool_definitions, Split};
-    let mut words = std::collections::HashSet::new();
-    for split in [Split::Dev, Split::Test] {
-        for make in [generate, generate_prompts, generate_attributes, generate_tool_definitions] {
-            for item in make(split, 1, 3000) {
-                words.extend(item.text.to_lowercase().split(|character: char| !character.is_alphanumeric()).map(String::from));
-            }
-        }
-    }
+    let words = evaluation_words();
     let shared: Vec<&str> = BAIT
         .iter()
         .chain(ALGORITHMS)
@@ -92,6 +84,13 @@ fn no_decoy_name_appears_in_text_the_evaluation_generates() {
         .filter(|term| term.to_lowercase().split(|character: char| !character.is_alphanumeric()).next().is_some_and(|name| words.contains(name)))
         .collect();
     assert!(shared.is_empty(), "{shared:?}");
+}
+
+#[test]
+fn vocabulary_text_uses_no_word_the_evaluation_uses() {
+    let examples = generate_from_vocabulary("hodgkin\nzymurgy\n##ing\nab\n", 1, 300, "check");
+    assert!(examples.iter().any(|example| example.text.to_lowercase().contains("zymurgy")));
+    assert!(examples.iter().all(|example| !example.text.to_lowercase().contains("hodgkin") && !example.text.contains(SLOT_OPEN)));
 }
 
 #[test]

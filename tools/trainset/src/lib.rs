@@ -18,6 +18,9 @@ pub const RECORD_NUMBER: &str = "MEDICAL_RECORD_NUMBER";
 
 const JOINED_PERCENT_OF_EXAMPLES: u64 = 8;
 const MOST_JOINED_PARTS: u64 = 14;
+const EVALUATION_SEED: u64 = 1;
+const EVALUATION_TEXTS: usize = 3000;
+const SHORTEST_VOCABULARY_WORD: usize = 3;
 
 const NATIVE_PERCENT_OF_PEOPLE: u64 = 20;
 const MONTH_NAMES: &[&str] = &["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -522,6 +525,53 @@ pub fn generate(seed: u64, count: usize, id_prefix: &str) -> Vec<Example> {
     examples
 }
 
+pub fn evaluation_words() -> HashSet<String> {
+    use evaluation::corpus::{generate, generate_attributes, generate_prompts, generate_tool_definitions, Split};
+    let mut words = HashSet::new();
+    for split in [Split::Dev, Split::Test] {
+        for make in [generate, generate_prompts, generate_attributes, generate_tool_definitions] {
+            for item in make(split, EVALUATION_SEED, EVALUATION_TEXTS) {
+                words.extend(item.text.to_lowercase().split(|character: char| !character.is_alphanumeric()).map(String::from));
+            }
+        }
+    }
+    words
+}
+
+fn capitalized(word: &str) -> String {
+    format!("{}{}", word[..1].to_uppercase(), &word[1..])
+}
+
+pub fn generate_from_vocabulary(vocabulary: &str, seed: u64, count: usize, id_prefix: &str) -> Vec<Example> {
+    let used_by_evaluation = evaluation_words();
+    let words: Vec<&str> = vocabulary
+        .lines()
+        .filter(|word| word.len() >= SHORTEST_VOCABULARY_WORD && word.bytes().all(|byte| byte.is_ascii_lowercase()) && !used_by_evaluation.contains(*word))
+        .collect();
+    let mut random = SplitMix64::new(seed);
+    (0..count)
+        .map(|index| {
+            let mut text = String::new();
+            let mut rest = *random.pick(VOCABULARY_TEXT);
+            while let Some(open) = rest.find(SLOT_OPEN) {
+                text.push_str(&rest[..open]);
+                let after = &rest[open + SLOT_OPEN.len_utf8()..];
+                let close = after.find(SLOT_CLOSE).unwrap_or(after.len());
+                let value = match &after[..close] {
+                    "word" => random.pick(&words).to_string(),
+                    "Word" => capitalized(random.pick(&words)),
+                    "WORD" => random.pick(&words).to_uppercase(),
+                    slot => noise(slot, &mut random),
+                };
+                text.push_str(&value);
+                rest = after.get(close + SLOT_CLOSE.len_utf8()..).unwrap_or("");
+            }
+            text.push_str(rest);
+            Example { id: format!("{id_prefix}-{index:06}"), family: FAMILIES.len(), text, spans: Vec::new() }
+        })
+        .collect()
+}
+
 pub fn to_json_line(example: &Example) -> String {
     let mut line = String::from("{\"id\":");
     json::write_string(&mut line, &example.id);
@@ -539,7 +589,7 @@ pub fn to_json_line(example: &Example) -> String {
 }
 
 pub fn template_texts() -> Vec<&'static str> {
-    FAMILIES.iter().flat_map(|family| family.templates.iter().copied()).chain(HEADERS.iter().copied()).collect()
+    FAMILIES.iter().flat_map(|family| family.templates.iter().copied()).chain(HEADERS.iter().copied()).chain(VOCABULARY_TEXT.iter().copied()).collect()
 }
 
 pub fn decoy_terms() -> Vec<&'static str> {

@@ -23,3 +23,11 @@ rattle_binary(
     root = "cli/make_student.rs",
     deps = [":train", "//tools/cli", "//detect/ner", "@rattle//library/std"],
 )
+
+rattle_binary(
+    name = "label_with_teachers",
+    srcs = ["cli/label_with_teachers.rs"],
+    o3 = True,
+    root = "cli/label_with_teachers.rs",
+    deps = [":train", "//tools/cli", "//detect/ner", "//libs/json", "@rattle//library/std"],
+)
