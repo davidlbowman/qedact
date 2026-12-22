@@ -252,25 +252,18 @@ pike-add_thread-loop-pending-preserved known =
 pub pike-next_possible_start-returns-in_err-size-clause-skips {𝓁} : pike-next_possible_start-returns-in_err-size-clause-skips-goal {𝓁}
 pike-next_possible_start-returns-in_err-size-clause-skips known possible scans flagged =
   let away = unflagged known.args.first_bytes.now known.args.text.now known.loop-at.at possible known.element-text.value
-        known.element-text.is (elim known.not-then-byte-len.branch [
-          | inl way ↦ inl (grind only (way.if-byte-len.is, known.len-2.ensures.value))
-          | inr way ↦ inr (way.element-first_bytes.is ∙ ap (λ it. Some it) way.if-first_bytes.is)
-        ]) flagged in
+        known.element-text.is (known.can_start_a_match.ensures.value known.if-can_start_a_match.is) flagged in
   elim (scans-further known.args.text.now possible known.loop-at.at (known.loop-at.invariant.1 possible scans flagged)) [
     | inl same ↦ absurd (away same)
     | inr more ↦ absurd (grind only (more.2, known.char_at-size.ensures.decodes, known.in_err-size.is))
   ]
-
 
 pub pike-next_possible_start-loop-at-preserved {𝓁} : pike-next_possible_start-loop-at-preserved-goal {𝓁}
 pike-next_possible_start-loop-at-preserved known =
   let at = known.loop-at.at in
   let text = known.args.text.now in
   let away : (possible : ℕ) → MayStartWith known.args.first_bytes.now text possible → possible ≢ at = λ possible flagged. unflagged known.args.first_bytes.now text at possible known.element-text.value
-        known.element-text.is (elim known.not-then-byte-len.branch [
-          | inl way ↦ inl (grind only (way.if-byte-len.is, known.len-2.ensures.value))
-          | inr way ↦ inr (way.element-first_bytes.is ∙ ap (λ it. Some it) way.if-first_bytes.is)
-        ]) flagged in
+        known.element-text.is (known.can_start_a_match.ensures.value known.if-can_start_a_match.is) flagged in
   let moves : (character : ℕ) × (size : ℕ) × (character_at text at ≡ Some (character, size)) × (known.if-byte-lt128.at ≡ at + size) =
     elim known.if-byte-lt128.branch [
       | inl way ↦ (known.element-text.value, 1, ascii-at text at known.element-text.value known.element-text.is way.if-byte-lt128.is, grind only (way.at-is, way.at.is))

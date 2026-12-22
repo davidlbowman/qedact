@@ -65,6 +65,7 @@ detect/               what finds PHI
   strict/               the proved search for what strict mode hides
   hits/                 detections, merged and redacted: proved from the hits to the bytes
   splice/               the proved replacing of ranges that hits/ rests on
+  json_lines/           the texts a detector command reads, one JSON string a line
 libs/                 protocols and formats
   otlp/                 OTLP: OTLP/JSON, builders, and in otlp/walk the proved walk over a request
   protobuf/             the proved protobuf wire format

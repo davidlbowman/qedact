@@ -154,6 +154,14 @@ impl Search {
 }
 
 #[inline]
+fn can_start_a_match(first_bytes: &[bool], byte: u8) -> bool
+    ensures { result ≡ false → (length first_bytes.now ≤ byte) ⊎ (get_elem? first_bytes.now byte ≡ Some false) }
+{
+    let byte = byte as usize;
+    byte < first_bytes.len() && first_bytes[byte]
+}
+
+#[inline]
 fn next_possible_start(first_bytes: &[bool], text: &[u8], start: usize) -> Option<usize>
     ensures skips {
         (possible : ℕ) → specs.Scans text.now possible start → specs.MayStartWith first_bytes.now text.now possible →
@@ -164,7 +172,7 @@ fn next_possible_start(first_bytes: &[bool], text: &[u8], start: usize) -> Optio
     let mut at = start;
     while at < text.len() {
         let byte = text[at];
-        if (byte as usize) < first_bytes.len() && first_bytes[byte as usize] {
+        if can_start_a_match(first_bytes, byte) {
             return Some(at);
         }
         if byte < 0x80 {
