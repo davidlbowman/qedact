@@ -1,8 +1,8 @@
 use crate::people::Pools;
 use crate::templates::*;
 use random::SplitMix64;
+use synth::MONTHS;
 
-const MONTH_NAMES: &[&str] = &["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 pub fn record_number(random: &mut SplitMix64) -> String {
     match random.below(8) {
@@ -52,7 +52,7 @@ pub fn compact_date(random: &mut SplitMix64) -> String {
 
 pub fn personal_date(random: &mut SplitMix64, first_year: u64, last_year: u64) -> String {
     let (year, month, day) = date_between(random, first_year, last_year);
-    let month_name = MONTH_NAMES[month as usize - 1];
+    let month_name = MONTHS[month as usize - 1];
     match random.below(10) {
         0 | 7 => format!("{year}-{month:02}-{day:02}"),
         1 => format!("{month:02}/{day:02}/{year}"),
@@ -127,7 +127,7 @@ fn words_of(slot: &str) -> Option<&'static [&'static str]> {
         "tool_name" => TOOL_NAMES,
         "specialty" => SPECIALTIES,
         "short_condition" => SHORT_CONDITIONS,
-        "month_name" => MONTH_NAMES,
+        "month_name" => &MONTHS,
         "sex" => &["M", "F", "man", "woman", "male", "female"],
         "state_code" => STATE_CODES,
         "domain" => RESERVED_DOMAINS,
@@ -163,7 +163,7 @@ pub fn noise(slot: &str, random: &mut SplitMix64) -> String {
         "digits2" => random.digits(2),
         "amount" => format!("{}.{}", random.between(1, 4000), random.digits(2)),
         "hex8" => random.hex_digits(8),
-        "month_short" => random.pick(MONTH_NAMES)[..3].to_string(),
+        "month_short" => random.pick(&MONTHS)[..3].to_string(),
         "event_year" => random.between(2022, 2031).to_string(),
         "event_month" => format!("{}-{:02}", random.between(2022, 2031), random.between(1, 12)),
         "big_number" => random.between(1_000_000, 99_999_999).to_string(),

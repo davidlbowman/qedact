@@ -24,5 +24,5 @@ pub use patterns::POLICY_RECOGNIZER;
 pub use policy::{DetectionMode, Gate, Model, Policy};
 pub use rewritten::Rewritten;
 pub use slot_evidence::SlotSettings;
-pub use types::word_files;
+pub use types::{word_files, SENSITIVE_KEY_ENTITY};
 pub use unverified::{STRICT_DETECTOR, UNVERIFIED_ENTITY};

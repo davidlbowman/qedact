@@ -1,4 +1,4 @@
-use cli::{fail, read_file, workspace_path, Flags};
+use cli::{fail, parse_file, workspace_path, Flags};
 use engine::{merge, Detector, Hit, Policy};
 use evaluation::item::{to_json_lines, Item};
 use evaluation::labeled_text::Span;
@@ -60,7 +60,7 @@ fn parse_options(mut flags: Flags) -> Options {
 
 pub fn run(flags: Flags) {
     let options = parse_options(flags);
-    let policy = Policy::parse(&read_file(&options.policy)).unwrap_or_else(|error| fail(&format!("{}: {error}", options.policy)));
+    let policy = parse_file(&options.policy, Policy::parse);
     let mut sampler = Sampler::new(options.per_group, options.seed);
     let mut request_count = 0;
     for file in files_in(&options.inputs).unwrap_or_else(|error| fail(&error)) {
@@ -75,11 +75,8 @@ pub fn run(flags: Flags) {
     }
     println!("read {request_count} requests: {} distinct texts in {} groups", sampler.distinct_texts(), sampler.groups());
     let sampled = sampler.take(options.max_texts);
-    let detector = if options.patterns_only {
-        Detector::patterns_only(DETECTOR_CACHE)
-    } else {
-        Detector::new(&policy, &workspace_path(&options.models), DETECTOR_CACHE).unwrap_or_else(|error| fail(&error))
-    };
+    let models_folder = (!options.patterns_only).then(|| workspace_path(&options.models));
+    let detector = Detector::load(&policy, models_folder.as_deref(), DETECTOR_CACHE).unwrap_or_else(|error| fail(&error));
     let items = pre_labeled(&detector, &policy, &sampled);
     private_file::write_new(&workspace_path(&options.out), to_json_lines(&items).as_bytes(), options.overwrite).unwrap_or_else(|error| fail(&error));
     eprintln!("{PRIVACY_WARNING}");

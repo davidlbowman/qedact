@@ -40,6 +40,10 @@ pub fn read_file(path: &str) -> String {
     std::fs::read_to_string(workspace_path(path)).unwrap_or_else(|error| fail(&format!("{path}: {error}")))
 }
 
+pub fn parse_file<Parsed>(path: &str, parse: impl Fn(&str) -> Result<Parsed, String>) -> Parsed {
+    parse(&read_file(path)).unwrap_or_else(|error| fail(&format!("{path}: {error}")))
+}
+
 pub struct Flags {
     arguments: std::iter::Skip<std::env::Args>,
     usage: &'static str,

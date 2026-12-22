@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use cli::{fail, read_file, Flags};
+use cli::{fail, parse_file, Flags};
 use engine::{Detector, Policy, Stats};
 use http::{Client, Headers, Limits, Response, Url};
 use otlp::Signal;
@@ -105,10 +105,6 @@ fn main() {
     }
 }
 
-fn load_policy(options: &Options) -> Policy {
-    Policy::parse(&read_file(&options.policy)).unwrap_or_else(|error| fail(&format!("{}: {error}", options.policy)))
-}
-
 fn generate_requests(options: &Options, count: usize) -> Vec<(Signal, Vec<u8>)> {
     let mut traffic = Traffic::new(options.seed, options.phi_rates);
     (0..count).map(|_| traffic.request(options.items)).collect()
@@ -180,7 +176,7 @@ fn run_concurrently<Item: Sync, Outcome: Default + Send, Worker: Sync + Fn() -> 
 }
 
 fn run_dump(options: &Options) {
-    let policy = load_policy(options);
+    let policy = parse_file(&options.policy, Policy::parse);
     for (signal, body) in generate_requests(options, options.measured_requests(100)) {
         for text in texts_of(&policy, signal, &body) {
             let mut line = String::new();
@@ -207,13 +203,10 @@ fn describe_stats(stats: &Stats) -> String {
 }
 
 fn run_engine(options: &Options) {
-    let policy = load_policy(options);
+    let policy = parse_file(&options.policy, Policy::parse);
     let loading = Instant::now();
-    let detector = if options.patterns_only {
-        Detector::patterns_only(options.cache)
-    } else {
-        Detector::new(&policy, &cli::workspace_path(&options.models), options.cache).unwrap_or_else(|error| fail(&error))
-    };
+    let models_folder = (!options.patterns_only).then(|| cli::workspace_path(&options.models));
+    let detector = Detector::load(&policy, models_folder.as_deref(), options.cache).unwrap_or_else(|error| fail(&error));
     let load_time = loading.elapsed();
     let measured = options.measured_requests(300);
     let requests = generate_requests(options, options.warmup + measured);
@@ -261,7 +254,7 @@ fn run_http(options: &Options) {
     let url = Url::parse(&options.url).unwrap_or_else(|error| fail(&error));
     let measured = options.measured_requests(300);
     let requests = generate_requests(options, options.warmup + measured);
-    let policy = load_policy(options);
+    let policy = parse_file(&options.policy, Policy::parse);
     let (warmup_requests, measured_requests) = requests.split_at(options.warmup.min(requests.len()));
     let texts: usize = measured_requests.iter().map(|(signal, body)| otlp_redaction::collect_texts(&policy, *signal, body).map_or(0, |texts| texts.len())).sum();
     let concurrency = options.concurrency.unwrap_or(8);

@@ -123,6 +123,10 @@ impl Detector {
         Ok(Detector::with_models(models, cache, policy.template_cache, policy.gate.words))
     }
 
+    pub fn load(policy: &Policy, models_folder: Option<&str>, cache: usize) -> Result<Detector, String> {
+        models_folder.map_or_else(|| Ok(Detector::patterns_only(cache)), |folder| Detector::new(policy, folder, cache))
+    }
+
     pub fn patterns_only(cache: usize) -> Detector {
         Detector::with_models(Vec::new(), cache, 0, 0)
     }

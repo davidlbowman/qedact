@@ -7,7 +7,7 @@ use crate::unverified::UNVERIFIED_ENTITY;
 const SETTINGS: &[&str] = &[
     "name", "enabled", "patterns", "words", "words_file", "case_sensitive", "checksum", "context", "score", "keys", "replace_built_in", "must_match", "must_not_match",
 ];
-const SENSITIVE_KEY_ENTITY: &str = "SENSITIVE_KEY";
+pub const SENSITIVE_KEY_ENTITY: &str = "SENSITIVE_KEY";
 const LONGEST_NAME: usize = 64;
 
 pub struct DefinedType {

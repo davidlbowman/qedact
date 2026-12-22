@@ -76,7 +76,7 @@ impl Inspector {
         let strict = policy_that_remembers_nothing(policy_text, DetectionMode::Strict)?;
         standard.models = present_models(&standard.models, models_folder);
         let coverage = describe(&standard.models);
-        let detector = if standard.models.is_empty() { Detector::patterns_only(0) } else { Detector::new(&standard, models_folder, 0)? };
+        let detector = Detector::load(&standard, (!standard.models.is_empty()).then_some(models_folder), 0)?;
         Ok(Inspector { detector, standard, strict, key: StandInKey::generate(), coverage })
     }
 

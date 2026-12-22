@@ -5,9 +5,9 @@ pub mod prompt_rules;
 
 use std::collections::BTreeMap;
 
+pub use engine::SENSITIVE_KEY_ENTITY;
 use engine::Hit;
 
-pub const SENSITIVE_KEY_ENTITY: &str = "SENSITIVE_KEY";
 pub const SENSITIVE_KEY_DETECTOR: &str = "policy.keys.redact";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
