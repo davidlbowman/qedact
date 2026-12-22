@@ -32,8 +32,8 @@ impl Proxy {
         let settings = Settings {
             format,
             listen: format!("127.0.0.1:{port}"),
-            client: Client::new(&upstream, TIMEOUT),
-            upstream,
+            upstream: Client::new(&upstream, TIMEOUT),
+            upstream_base_path: upstream.path.trim_end_matches('/').to_string(),
             threads: 4,
             max_body: 1 << 20,
             stand_in_key: stand_in_key(),

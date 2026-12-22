@@ -1,11 +1,12 @@
 use findings::{Action, Findings};
 use json::Value;
 use json_redaction::{Change, Found, Inspected, Part, Replacement, Reporting, Step};
+use service::incoming::Refusal;
 use service::{Service, TelemetrySink};
 
 use crate::columns::Columns;
 use crate::configuration::{Settings, TypedColumns};
-use crate::insert::{invalid, Insert, Refusal};
+use crate::insert::{invalid, Insert};
 use crate::proxy::SIGNAL;
 use crate::rows;
 
@@ -15,7 +16,7 @@ pub fn inspect(service: &Service, app: &str, insert: &Insert) -> Result<Inspecte
     service
         .detection
         .inspect(|policy, detector| json_redaction::inspect(policy, detector, app, documents))
-        .map_err(|error| Refusal { status: 413, outcome: "too_large", reason: format!("the rows can't be read: {}", error.reason()) })
+        .map_err(|error| Refusal::new(413, "too_large", format!("the rows can't be read: {}", error.reason())))
 }
 
 fn change_for(settings: &Settings, insert: &Insert, columns: &Columns, found: &Found) -> Change {
@@ -101,9 +102,7 @@ pub fn report(service: &Service, sink: &dyn TelemetrySink, app: &str, insert: &I
         }
     }
     service.record_detection(SIGNAL, &findings, &inspected.stats);
-    if !findings.is_empty() {
-        service.report(&findings, sink);
-    }
+    service.report(&findings, sink);
 }
 
 pub fn needs_columns(inspected: &Inspected) -> bool {

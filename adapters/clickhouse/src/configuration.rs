@@ -1,8 +1,8 @@
 use std::time::Duration;
 
-use http::{Client, Url};
+use http::Client;
+use service::outgoing;
 
-const OFF: &str = "off";
 const SMALLEST_KEY: usize = 16;
 
 pub const USAGE: &str = "The ClickHouse adapter, a proxy for INSERTs over HTTP (off unless listening):
@@ -53,12 +53,9 @@ fn key() -> Result<Vec<u8>, String> {
 
 impl Settings {
     pub fn from_environment() -> Result<Option<Settings>, String> {
-        let listen = settings::text_or("QEDACT_CLICKHOUSE_LISTEN", OFF);
-        if listen == OFF {
-            return Ok(None);
-        }
+        let Some(listen) = settings::text_or_off("QEDACT_CLICKHOUSE_LISTEN") else { return Ok(None) };
         let upstream = settings::text("QEDACT_CLICKHOUSE_UPSTREAM").ok_or("QEDACT_CLICKHOUSE_UPSTREAM is required when QEDACT_CLICKHOUSE_LISTEN is set")?;
-        let upstream = Url::parse(&upstream).map_err(|error| format!("QEDACT_CLICKHOUSE_UPSTREAM: {error}"))?;
+        let upstream = outgoing::upstream_url(&upstream, "QEDACT_CLICKHOUSE_UPSTREAM")?;
         if !matches!(upstream.path.as_str(), "" | "/") {
             return Err("QEDACT_CLICKHOUSE_UPSTREAM can't have a path".to_string());
         }
@@ -66,12 +63,12 @@ impl Settings {
         let kept_columns = settings::text_or("QEDACT_CLICKHOUSE_KEEP_COLUMNS", "");
         Ok(Some(Settings {
             listen,
-            upstream: service::outgoing::client(&upstream, timeout, None, "QEDACT_CLICKHOUSE_UPSTREAM")?,
+            upstream: outgoing::client(&upstream, timeout, None, "QEDACT_CLICKHOUSE_UPSTREAM")?,
             typed_columns: typed_columns()?,
             kept_columns: kept_columns.split(',').map(str::trim).filter(|column| !column.is_empty()).map(str::to_string).collect(),
             key: key()?,
             threads: settings::number("QEDACT_CLICKHOUSE_THREADS", 32)?,
-            max_body: settings::number::<usize>("QEDACT_CLICKHOUSE_MAX_BODY_MIB", 64)? << 20,
+            max_body: settings::mebibytes("QEDACT_CLICKHOUSE_MAX_BODY_MIB", 64)?,
         }))
     }
 }

@@ -9,8 +9,9 @@ use std::io;
 use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
-use http::{Limits, ServerConfig};
+use http::{Limits, Request, ServerConfig};
 use otlp::Signal;
+use service::listener::{cannot_listen, Listener, IDLE_CONNECTION_TIMEOUT};
 use service::{Adapter, Service, TelemetrySink};
 use telemetry::log::{fail, Field};
 use telemetry::metrics::Metrics;
@@ -21,7 +22,6 @@ use configuration::{QueueSettings, QueueStorage};
 use delivery::{Delivery, SendingQueue};
 
 const TLS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
-const IDLE_CONNECTION_TIMEOUT: Duration = Duration::from_secs(120);
 
 pub struct OtlpAdapter {
     delivery: Delivery,
@@ -38,8 +38,8 @@ impl OtlpAdapter {
     fn serve_grpc(&self, service: &Service, listen: &str) {
         let limits = grpc::Limits::new(self.max_body);
         let connections = self.listening.grpc_connections;
-        let handler = |call: &grpc::Call| export::export_grpc(self, service, call);
-        let listener = TcpListener::bind(listen).unwrap_or_else(|error| fail(&format!("listen on {listen}: {error}")));
+        let handler = |call: &grpc::Call| export::answer_grpc(self, service, call);
+        let listener = TcpListener::bind(listen).unwrap_or_else(|error| cannot_listen(listen, &error));
         match &self.listening.grpc_tls {
             None => grpc::serve_on(&listener, connections, limits, IDLE_CONNECTION_TIMEOUT, &|tcp: TcpStream| Ok(tcp), &grpc::OTLP_METHODS, handler),
             Some(config) => grpc::serve_on(
@@ -55,13 +55,9 @@ impl OtlpAdapter {
     }
 
     fn serve_http(&self, service: &Service) {
-        let listen = &self.listening.http_listen;
         let limits = Limits { max_head: 64 * 1024, max_body: self.max_body };
-        let tls = self.listening.http_tls.as_ref();
-        let served = http::serve_with(listen, self.listening.http_threads, limits, IDLE_CONNECTION_TIMEOUT, tls, |request| export::handle_http(self, service, request));
-        if let Err(error) = served {
-            fail(&format!("listen on {listen}: {error}"));
-        }
+        let listener = Listener { address: &self.listening.http_listen, threads: self.listening.http_threads, limits, tls: self.listening.http_tls.as_ref() };
+        listener.serve(|request: &Request| export::answer_http(self, service, request));
     }
 }
 

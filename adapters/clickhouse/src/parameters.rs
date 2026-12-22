@@ -2,7 +2,6 @@ use http::Headers;
 
 use crate::statement::Statement;
 
-const FORWARDED_HEADERS: [&str; 4] = ["Authorization", "X-ClickHouse-User", "X-ClickHouse-Key", "X-ClickHouse-Database"];
 const CREDENTIALS: [&str; 2] = ["user", "password"];
 const NAMES_AND_TOKENS: [&str; 6] = ["database", "role", "quota_key", "query_id", "session_id", INSERT_DEDUPLICATION_TOKEN];
 const QUERY: &str = "query";
@@ -147,16 +146,6 @@ impl Parameters {
         pairs.extend(self.pairs.iter().filter(|(name, _)| is_kept(name)).map(|(name, value)| (name.as_str(), value.as_str())));
         http::query_string(&pairs)
     }
-}
-
-pub fn forwarded_headers(headers: &Headers) -> Headers {
-    let mut forwarded = Headers::new();
-    for name in FORWARDED_HEADERS {
-        if let Some(value) = headers.get(name) {
-            forwarded.add(name, value);
-        }
-    }
-    forwarded
 }
 
 #[cfg(test)]

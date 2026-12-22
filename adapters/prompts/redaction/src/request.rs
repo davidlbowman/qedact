@@ -5,10 +5,11 @@ use findings::prompt_rules::PromptRules;
 use findings::{Action, FindingKey, Findings, Mode, Trace};
 use json::Value;
 use prompt_format::RequestFormat;
+use request_texts::Leaf;
 
 use crate::fields;
 use crate::restore::Restoration;
-use crate::scan;
+use crate::scan::{self, ScannedText};
 use crate::stand_ins::{replacements, StandInKey, StandIns, TagForm};
 
 pub const SIGNAL: &str = "prompts";
@@ -28,6 +29,12 @@ pub struct Inspection<'a> {
     pub mode: Mode,
     pub key: &'a StandInKey,
     pub caller: Caller<'a>,
+}
+
+impl Inspection<'_> {
+    fn action_for(&self, hit: &Hit) -> Action {
+        self.rules.action_for(&hit.entity, self.mode)
+    }
 }
 
 pub struct PromptRedaction {
@@ -68,7 +75,46 @@ fn finding_key(caller: &Caller, field: &str, entity: &str, detector: &str, actio
     }
 }
 
-const NO_TRACE: Trace = Trace { trace_id: "", span_id: "" };
+struct Texts<'a> {
+    leaves: &'a [usize],
+    origins: &'a [TextOrigin],
+    scanned: &'a [ScannedText],
+}
+
+fn blocked_entities(inspection: &Inspection, scanned: &[ScannedText], attachments: &[String]) -> BTreeSet<String> {
+    let hits = scanned.iter().flat_map(|text| text.hits.iter());
+    let mut blocked: BTreeSet<String> = hits.filter(|hit| inspection.action_for(hit) == Action::Blocked).map(|hit| hit.entity.clone()).collect();
+    if !attachments.is_empty() && inspection.rules.blocks_attachments(inspection.mode) {
+        blocked.insert(ATTACHMENT_ENTITY.to_string());
+    }
+    blocked
+}
+
+fn findings_of(inspection: &Inspection, texts: &Texts, attachments: &[String], is_blocked: bool) -> Findings {
+    let mut findings = Findings::new();
+    for (origin, scanned_text) in texts.origins.iter().zip(texts.scanned) {
+        for hit in &scanned_text.hits {
+            let action = if is_blocked { Action::Blocked } else { inspection.action_for(hit) };
+            findings::add(&mut findings, finding_key(&inspection.caller, &origin.field, &hit.entity, &hit.detector, action), &Trace::NONE, 1, hit.score);
+        }
+    }
+    let attachment_action = if is_blocked { Action::Blocked } else { Action::Flagged };
+    for field in attachments {
+        findings::add(&mut findings, finding_key(&inspection.caller, field, ATTACHMENT_ENTITY, ATTACHMENT_DETECTOR, attachment_action), &Trace::NONE, 1, 1.0);
+    }
+    findings
+}
+
+fn with_stand_ins(inspection: &Inspection, request: &Value, leaves: &[Leaf], texts: &Texts, stand_ins: &mut StandIns) -> Option<Value> {
+    let mut pieces: Vec<Vec<(usize, usize, Vec<u8>)>> = vec![Vec::new(); leaves.len()];
+    for (&leaf, scanned_text) in texts.leaves.iter().zip(texts.scanned) {
+        let replaced: Vec<&Hit> = scanned_text.hits.iter().filter(|hit| inspection.action_for(hit) == Action::Redacted).collect();
+        let form = if fields::is_identifier(inspection.format, &leaves[leaf]) { TagForm::Bare } else { TagForm::Bracketed };
+        pieces[leaf] = replacements(&leaves[leaf].text, scanned_text, &replaced, stand_ins, form);
+    }
+    let is_changed = pieces.iter().any(|pieces| !pieces.is_empty());
+    is_changed.then(|| request_texts::rewrite(request, &pieces))
+}
 
 pub fn redact_request(body: &[u8], inspection: &Inspection) -> Result<PromptRedaction, RequestError> {
     let format = inspection.format;
@@ -81,35 +127,14 @@ pub fn redact_request(body: &[u8], inspection: &Inspection) -> Result<PromptReda
     let origins: Vec<TextOrigin> =
         scanned_leaves.iter().map(|&leaf| TextOrigin { service: inspection.caller.app.to_string(), field: fields::finding_field(format, &request, &leaves[leaf]) }).collect();
     let (scanned, stats) = scan::analyze(inspection.policy, inspection.detector, &texts, &origins);
-    let action_of = |hit: &Hit| inspection.rules.action_for(&hit.entity, inspection.mode);
-    let blocks_attachments = !attachments.is_empty() && inspection.rules.blocks_attachments(inspection.mode);
-    let mut blocked: BTreeSet<String> = scanned.iter().flat_map(|text| text.hits.iter()).filter(|hit| action_of(hit) == Action::Blocked).map(|hit| hit.entity.clone()).collect();
-    if blocks_attachments {
-        blocked.insert(ATTACHMENT_ENTITY.to_string());
-    }
-    let is_blocked = !blocked.is_empty();
-    let mut findings = Findings::new();
-    for (origin, scanned_text) in origins.iter().zip(&scanned) {
-        for hit in &scanned_text.hits {
-            let action = if is_blocked { Action::Blocked } else { action_of(hit) };
-            findings::add(&mut findings, finding_key(&inspection.caller, &origin.field, &hit.entity, &hit.detector, action), &NO_TRACE, 1, hit.score);
-        }
-    }
-    let attachment_action = if is_blocked { Action::Blocked } else { Action::Flagged };
-    for field in &attachments {
-        findings::add(&mut findings, finding_key(&inspection.caller, field, ATTACHMENT_ENTITY, ATTACHMENT_DETECTOR, attachment_action), &NO_TRACE, 1, 1.0);
-    }
-    if is_blocked {
+    let blocked = blocked_entities(inspection, &scanned, &attachments);
+    let texts = Texts { leaves: &scanned_leaves, origins: &origins, scanned: &scanned };
+    let findings = findings_of(inspection, &texts, &attachments, !blocked.is_empty());
+    if !blocked.is_empty() {
         return Ok(PromptRedaction { body: Vec::new(), findings, stats, restoration: Restoration::default(), blocked: blocked.into_iter().collect(), streams });
     }
     let mut stand_ins = StandIns::new(inspection.key);
-    let mut pieces: Vec<Vec<(usize, usize, Vec<u8>)>> = vec![Vec::new(); leaves.len()];
-    for (&leaf, scanned_text) in scanned_leaves.iter().zip(&scanned) {
-        let replaced: Vec<&Hit> = scanned_text.hits.iter().filter(|hit| action_of(hit) == Action::Redacted).collect();
-        let form = if fields::is_identifier(format, &leaves[leaf]) { TagForm::Bare } else { TagForm::Bracketed };
-        pieces[leaf] = replacements(&leaves[leaf].text, scanned_text, &replaced, &mut stand_ins, form);
-    }
-    let changed = pieces.iter().any(|pieces| !pieces.is_empty());
-    let body = if changed { json::to_string(&request_texts::rewrite(&request, &pieces)).into_bytes() } else { body.to_vec() };
+    let redacted = with_stand_ins(inspection, &request, &leaves, &texts, &mut stand_ins);
+    let body = redacted.map_or_else(|| body.to_vec(), |redacted| json::to_string(&redacted).into_bytes());
     Ok(PromptRedaction { body, findings, stats, restoration: Restoration::from_stand_ins(&stand_ins), blocked: Vec::new(), streams })
 }

@@ -1,8 +1,9 @@
 use std::time::{Duration, Instant};
 
 use engine::{DetectionMode, Detector, Hit, Policy, TextOrigin, REDACTED};
+use findings::SENSITIVE_KEY_DETECTOR;
 use otlp_redaction::split_embedded_json;
-use prompt_redaction::scan::{self, SENSITIVE_KEY_DETECTOR};
+use prompt_redaction::scan;
 use prompt_redaction::stand_ins::{self, StandInKey, StandIns, TagForm};
 
 use crate::coverage::{describe, present_models, Coverage};

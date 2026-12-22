@@ -1,16 +1,15 @@
 use std::time::Duration;
 
-use http::{Client, Url};
+use http::Client;
 use prompt_format::Format;
 use prompt_redaction::stand_ins::StandInKey;
-
-const OFF: &str = "off";
+use service::outgoing;
 
 pub struct Settings {
     pub format: Format,
     pub listen: String,
-    pub upstream: Url,
-    pub client: Client,
+    pub upstream: Client,
+    pub upstream_base_path: String,
     pub threads: usize,
     pub max_body: usize,
     pub stand_in_key: StandInKey,
@@ -19,13 +18,10 @@ pub struct Settings {
 
 impl Settings {
     pub fn from_environment(formats: Vec<Format>) -> Result<Option<Settings>, String> {
-        let listen = settings::text_or("QEDACT_PROMPT_LISTEN", OFF);
-        if listen == OFF {
-            return Ok(None);
-        }
+        let Some(listen) = settings::text_or_off("QEDACT_PROMPT_LISTEN") else { return Ok(None) };
         let format = chosen_format(formats, settings::text("QEDACT_PROMPT_FORMAT").as_deref())?;
         let upstream = settings::text_or("QEDACT_PROMPT_UPSTREAM", format.default_upstream);
-        let upstream = Url::parse(upstream.trim_end_matches('/')).map_err(|error| format!("QEDACT_PROMPT_UPSTREAM: {error}"))?;
+        let upstream = outgoing::upstream_url(upstream.trim_end_matches('/'), "QEDACT_PROMPT_UPSTREAM")?;
         let timeout = settings::seconds("QEDACT_PROMPT_TIMEOUT", Duration::from_secs(300))?;
         let (stand_in_key, key_is_generated) = match settings::text("QEDACT_PROMPT_KEY") {
             Some(hex) => (StandInKey::from_hex(&hex).map_err(|error| format!("QEDACT_PROMPT_KEY: {error}"))?, false),
@@ -34,10 +30,10 @@ impl Settings {
         Ok(Some(Settings {
             format,
             listen,
-            client: service::outgoing::client(&upstream, timeout, None, "QEDACT_PROMPT_UPSTREAM")?,
-            upstream,
+            upstream: outgoing::client(&upstream, timeout, None, "QEDACT_PROMPT_UPSTREAM")?,
+            upstream_base_path: upstream.path.trim_end_matches('/').to_string(),
             threads: settings::number("QEDACT_PROMPT_THREADS", 32)?,
-            max_body: settings::number::<usize>("QEDACT_PROMPT_MAX_BODY_MIB", 32)? << 20,
+            max_body: settings::mebibytes("QEDACT_PROMPT_MAX_BODY_MIB", 32)?,
             stand_in_key,
             key_is_generated,
         }))

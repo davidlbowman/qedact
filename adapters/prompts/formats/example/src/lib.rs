@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod tests;
 
-use json::Value;
+use json::{object, Value};
 use prompt_format::{Attachments, CallerHeaders, Format, FragmentEnd, PartList, Refusal, ReplyFormat, RequestFormat, Route, StreamFormat};
 
 pub fn format() -> Format {
@@ -54,6 +54,6 @@ fn has_turns(request: &Value) -> Result<(), &'static str> {
 }
 
 fn error_body(refusal: &Refusal) -> Value {
-    let problem = vec![("status".to_string(), Value::Number(refusal.status.to_string())), ("says".to_string(), Value::String(refusal.message.to_string()))];
-    Value::Object(vec![("problem".to_string(), Value::Object(problem))])
+    let problem = vec![("status", Value::Number(refusal.status.to_string())), ("says", Value::String(refusal.message.to_string()))];
+    object(vec![("problem", object(problem))])
 }

@@ -1,13 +1,13 @@
-use http::{Request, Response};
+use http::{is_success, Request, Response};
 use otlp::Signal;
 use otlp_redaction::{Redaction, RedactionError};
-use service::incoming::decoded_body;
+use service::incoming::{decoded_body, Refusal};
+use service::outgoing::pass_back;
 use service::Service;
 use telemetry::log::{self, Field};
 
 use crate::delivery::Handoff;
 use crate::metrics::{REQUESTS, REQUEST_SIZE};
-use crate::upstream::is_success;
 use crate::OtlpAdapter;
 
 const RETRY_AFTER_SECONDS: &str = "5";
@@ -33,25 +33,11 @@ enum Accepted {
     Queued,
 }
 
-struct Refusal {
-    http_status: u16,
-    outcome: &'static str,
-    reason: String,
-}
-
-fn refusal(http_status: u16, outcome: &'static str, reason: &str) -> Refusal {
-    Refusal { http_status, outcome, reason: reason.to_string() }
-}
-
-fn draining() -> Refusal {
-    refusal(503, "draining", "qedact is shutting down")
-}
-
 fn record_request(service: &Service, signal: Signal, protocol: Protocol, outcome: &str) {
     service.metrics.add(&REQUESTS, &[("signal", signal.name()), ("protocol", protocol.name()), ("outcome", outcome)], 1.0);
 }
 
-pub fn handle_http(adapter: &OtlpAdapter, service: &Service, request: &Request) -> Response {
+pub fn answer_http(adapter: &OtlpAdapter, service: &Service, request: &Request) -> Response {
     let signal = match (request.method.as_str(), request.path()) {
         ("POST", "/v1/traces") => Signal::Traces,
         ("POST", "/v1/logs") => Signal::Logs,
@@ -71,8 +57,8 @@ pub fn handle_http(adapter: &OtlpAdapter, service: &Service, request: &Request) 
 }
 
 fn refusal_response(service: &Service, refusal: &Refusal) -> Response {
-    let mut response = Response::text(refusal.http_status, &refusal.reason);
-    if refusal.http_status == 503 {
+    let mut response = Response::text(refusal.status, &refusal.reason);
+    if refusal.status == 503 {
         response.headers.add("Retry-After", RETRY_AFTER_SECONDS);
     }
     if service.lifecycle.is_draining() {
@@ -85,14 +71,14 @@ fn export_http(adapter: &OtlpAdapter, service: &Service, signal: Signal, request
     let content_type = request.headers.get("Content-Type").unwrap_or("");
     let is_json = content_type.starts_with("application/json");
     if !is_json && !content_type.starts_with("application/x-protobuf") {
-        return Err(refusal(415, "invalid", "qedact accepts OTLP/HTTP as protobuf or JSON"));
+        return Err(Refusal::new(415, "invalid", "qedact accepts OTLP/HTTP as protobuf or JSON"));
     }
-    let body = decoded_body(request, adapter.max_body).map_err(|unreadable| refusal(unreadable.status, unreadable.outcome, unreadable.reason))?;
+    let body = decoded_body(request, adapter.max_body)?;
     let protobuf = if is_json {
         otlp::json::decode(signal, &body).map_err(|error| {
             let reason = why_not_otlp(error);
             log::warn("refused a request that isn't OTLP/JSON", &[("signal", Field::Text(signal.name())), ("reason", Field::Text(reason))]);
-            refusal(400, "invalid", &format!("not OTLP/JSON: {reason}"))
+            Refusal::new(400, "invalid", format!("not OTLP/JSON: {reason}"))
         })?
     } else {
         body
@@ -107,11 +93,11 @@ fn export_http(adapter: &OtlpAdapter, service: &Service, signal: Signal, request
     match export(adapter, service, signal, Protocol::Http, &protobuf)? {
         Accepted::Queued => Ok(success()),
         Accepted::Forwarded(upstream) if is_json && is_success(upstream.status) => Ok(success()),
-        Accepted::Forwarded(upstream) => Ok(pass_back(upstream)),
+        Accepted::Forwarded(upstream) => Ok(pass_back(upstream.status, &upstream.headers, "", upstream.body)),
     }
 }
 
-pub fn export_grpc(adapter: &OtlpAdapter, service: &Service, call: &grpc::Call) -> Result<Vec<u8>, grpc::Status> {
+pub fn answer_grpc(adapter: &OtlpAdapter, service: &Service, call: &grpc::Call) -> Result<Vec<u8>, grpc::Status> {
     let signal = match call.path.as_str() {
         grpc::OTLP_TRACES => Signal::Traces,
         grpc::OTLP_LOGS => Signal::Logs,
@@ -138,7 +124,7 @@ fn grpc_status_for_upstream(http_status: u16) -> grpc::Status {
 }
 
 fn grpc_status_for_refusal(refusal: &Refusal) -> grpc::Status {
-    let code = match refusal.http_status {
+    let code = match refusal.status {
         400 => grpc::code::INVALID_ARGUMENT,
         413 => grpc::code::RESOURCE_EXHAUSTED,
         _ => grpc::code::UNAVAILABLE,
@@ -155,7 +141,7 @@ fn why_not_otlp(error: otlp::Error) -> &'static str {
 
 fn export(adapter: &OtlpAdapter, service: &Service, signal: Signal, protocol: Protocol, body: &[u8]) -> Result<Accepted, Refusal> {
     if service.lifecycle.is_draining() {
-        return Err(draining());
+        return Err(Refusal::new(503, "draining", "qedact is shutting down"));
     }
     service.metrics.add(&REQUEST_SIZE, &[("signal", signal.name()), ("protocol", protocol.name())], body.len() as f64);
     let redacted = match service.detection.inspect(|policy, detector| otlp_redaction::redact_request(policy, detector, signal, body, service.mode)) {
@@ -163,9 +149,9 @@ fn export(adapter: &OtlpAdapter, service: &Service, signal: Signal, protocol: Pr
         Err(RedactionError::NotOtlp(error)) => {
             let reason = why_not_otlp(error);
             log::warn("refused a request that isn't OTLP", &[("signal", Field::Text(signal.name())), ("reason", Field::Text(reason))]);
-            return Err(refusal(400, "invalid", &format!("not OTLP: {reason}")));
+            return Err(Refusal::new(400, "invalid", format!("not OTLP: {reason}")));
         }
-        Err(RedactionError::SecondWalkFailed) => return Err(refusal(500, "failed", "the second walk failed")),
+        Err(RedactionError::SecondWalkFailed) => return Err(Refusal::new(500, "failed", "the second walk failed")),
     };
     service.record_detection(signal.name(), &redacted.findings, &redacted.stats);
     let accepted = match adapter.delivery.hand_off(signal, &redacted.body, &service.metrics) {
@@ -173,12 +159,12 @@ fn export(adapter: &OtlpAdapter, service: &Service, signal: Signal, protocol: Pr
         Handoff::Queued => Accepted::Queued,
         Handoff::QueueFull => {
             log::warn("the sending queue is full; refused a request", &[("signal", Field::Text(signal.name()))]);
-            return Err(refusal(503, "queue_full", "qedact's sending queue is full"));
+            return Err(Refusal::new(503, "queue_full", "qedact's sending queue is full"));
         }
-        Handoff::NotStored => return Err(refusal(503, "queue_unavailable", "qedact couldn't store the request in its queue")),
+        Handoff::NotStored => return Err(Refusal::new(503, "queue_unavailable", "qedact couldn't store the request in its queue")),
         Handoff::Unreachable(error) => {
             log::error("forwarding failed", &[("signal", Field::Text(signal.name())), ("error", Field::Text(&error))]);
-            return Err(refusal(503, "upstream_unavailable", "the next hop is unavailable"));
+            return Err(Refusal::new(503, "upstream_unavailable", "the next hop is unavailable"));
         }
     };
     log_request(signal, &redacted, &accepted);
@@ -186,7 +172,7 @@ fn export(adapter: &OtlpAdapter, service: &Service, signal: Signal, protocol: Pr
         Accepted::Forwarded(upstream) => is_success(upstream.status),
         Accepted::Queued => true,
     };
-    if delivered_or_queued && !redacted.findings.is_empty() {
+    if delivered_or_queued {
         service.report(&redacted.findings, adapter);
     }
     Ok(accepted)
@@ -207,13 +193,4 @@ fn log_request(signal: Signal, redacted: &Redaction, accepted: &Accepted) {
         Accepted::Queued => fields.push(("queued", Field::Flag(true))),
     }
     log::info("request", &fields);
-}
-
-fn pass_back(upstream: Response) -> Response {
-    let content_type = upstream.headers.get("Content-Type").unwrap_or("").to_string();
-    let mut response = Response::new(upstream.status, &content_type, upstream.body.clone());
-    if let Some(retry_after) = upstream.headers.get("Retry-After") {
-        response.headers.add("Retry-After", retry_after);
-    }
-    response
 }

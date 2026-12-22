@@ -9,6 +9,7 @@ rattle_binary(
     deps = [
         "//adapters/prompts/redaction:prompt_redaction",
         "//adapters/otlp/redaction:otlp_redaction",
+        "//core/findings",
         "//detect/engine",
         "//detect/splice",
         "//libs/base64",

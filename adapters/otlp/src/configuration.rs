@@ -1,6 +1,7 @@
 use std::time::Duration;
 
-use http::{Headers, ServerConfig, Url};
+use http::{Headers, ServerConfig};
+use service::outgoing;
 
 use crate::delivery::{Backoff, Limits};
 use crate::upstream::Upstream;
@@ -39,10 +40,10 @@ const DEFAULT_QUEUE_FOLDER: &str = "/var/lib/qedact/queue";
 impl Settings {
     pub fn from_environment() -> Result<Settings, String> {
         let upstream = settings::text("QEDACT_UPSTREAM").ok_or("QEDACT_UPSTREAM is required; see qedact --help")?;
-        let upstream_url = Url::parse(&upstream).map_err(|error| format!("QEDACT_UPSTREAM: {error}"))?;
+        let upstream_url = outgoing::upstream_url(&upstream, "QEDACT_UPSTREAM")?;
         let timeout = settings::seconds("QEDACT_TIMEOUT", Duration::from_secs(30))?;
         let client_certificate = settings::pair("QEDACT_UPSTREAM_CERT", "QEDACT_UPSTREAM_KEY")?;
-        let client = service::outgoing::client(&upstream_url, timeout, client_certificate, "QEDACT_UPSTREAM")?;
+        let client = outgoing::client(&upstream_url, timeout, client_certificate, "QEDACT_UPSTREAM")?;
         let tls = match settings::pair("QEDACT_TLS_CERT", "QEDACT_TLS_KEY")? {
             None => None,
             Some((certificate, key)) => Some(ServerConfig::from_pem_files(&certificate, &key).map_err(|error| format!("QEDACT_TLS_CERT and QEDACT_TLS_KEY: {error}"))?),
@@ -50,7 +51,7 @@ impl Settings {
         let grpc_listen = settings::text_or("QEDACT_GRPC_LISTEN", "0.0.0.0:4317");
         Ok(Settings {
             upstream: Upstream::new(client, &upstream_url, upstream_headers()?),
-            max_body: settings::number::<usize>("QEDACT_MAX_BODY_MIB", 64)? << 20,
+            max_body: settings::mebibytes("QEDACT_MAX_BODY_MIB", 64)?,
             queue: queue()?,
             listening: Listening {
                 http_listen: settings::text_or("QEDACT_LISTEN", "0.0.0.0:4318"),

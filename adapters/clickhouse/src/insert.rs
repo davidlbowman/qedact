@@ -2,21 +2,17 @@ use crypto::hmac::Hmac;
 use crypto::sha2::Sha256;
 use http::{Headers, Request};
 use json::Value;
-use service::incoming::decoded_body;
+use service::incoming::{decoded_body, Refusal};
 
 use crate::configuration::Settings;
-use crate::parameters::{forwarded_headers, Parameters, INSERT_DEDUPLICATION_TOKEN};
+use crate::parameters::{Parameters, INSERT_DEDUPLICATION_TOKEN};
 use crate::rows;
 use crate::statement::{self, Statement};
 
-pub struct Refusal {
-    pub status: u16,
-    pub outcome: &'static str,
-    pub reason: String,
-}
+const FORWARDED_HEADERS: [&str; 4] = ["Authorization", "X-ClickHouse-User", "X-ClickHouse-Key", "X-ClickHouse-Database"];
 
 pub fn invalid(reason: impl Into<String>) -> Refusal {
-    Refusal { status: 400, outcome: "refused", reason: reason.into() }
+    Refusal::new(400, "refused", reason)
 }
 
 pub struct Insert {
@@ -29,14 +25,13 @@ pub struct Insert {
 impl Insert {
     pub fn read(settings: &Settings, request: &Request) -> Result<Insert, Refusal> {
         let mut parameters = Parameters::read(&request.target).map_err(invalid)?;
-        let body = decoded_body(request, settings.max_body)
-            .map_err(|unreadable| Refusal { status: unreadable.status, outcome: unreadable.outcome, reason: unreadable.reason.to_string() })?;
+        let body = decoded_body(request, settings.max_body)?;
         let body = String::from_utf8(body).map_err(|_| invalid("the body isn't UTF-8, so it isn't rows of JSON"))?;
         let text = if parameters.query.is_empty() { body } else { format!("{}\n{body}", parameters.query) };
         let (statement, rows) = statement::split(&text).map_err(invalid)?;
         parameters.override_with(&statement.settings).map_err(invalid)?;
         let rows = rows::parse(rows).map_err(|bad| invalid(bad.reason()))?;
-        Ok(Insert { statement, rows, parameters, headers: forwarded_headers(&request.headers) })
+        Ok(Insert { statement, rows, parameters, headers: request.headers.selected(&FORWARDED_HEADERS) })
     }
 
     pub fn names_as_members(&self) -> Value {

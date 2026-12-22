@@ -115,8 +115,7 @@ pub fn decode_with_escapes(raw: &str) -> Rewritten {
 }
 
 pub fn escape_for_literal(text: &str) -> String {
-    let mut quoted = String::new();
-    json::write_string(&mut quoted, text);
+    let quoted = json::quoted(text);
     quoted[1..quoted.len() - 1].to_string()
 }
 

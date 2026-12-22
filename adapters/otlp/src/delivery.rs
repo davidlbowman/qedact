@@ -2,14 +2,14 @@ use std::collections::VecDeque;
 use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use http::Response;
+use http::{is_success, Response};
 use otlp::Signal;
 use telemetry::log::{self, Field};
 use telemetry::metrics::Metrics;
 
 use crate::journal::{Damage, Entry, Journal};
 use crate::metrics::{EXPORTS_DROPPED, EXPORTS_RETRIED, EXPORTS_SENT, QUEUE_BYTES, QUEUE_CAPACITY, QUEUE_DISCARDED, QUEUE_RECOVERED, QUEUE_SIZE};
-use crate::upstream::{is_success, verdict, Upstream, Verdict};
+use crate::upstream::{verdict, Upstream, Verdict};
 
 const GZIP_LEVEL_FOR_UPSTREAM: u8 = 1;
 const BACKOFF_MULTIPLIER: f64 = 1.5;

@@ -1,5 +1,5 @@
 use engine::{Hit, STRICT_DETECTOR};
-use prompt_redaction::scan::SENSITIVE_KEY_DETECTOR;
+use findings::SENSITIVE_KEY_DETECTOR;
 
 pub struct Reason {
     pub source: &'static str,

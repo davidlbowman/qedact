@@ -1,9 +1,9 @@
 use findings::prompt_rules::PromptRules;
-use findings::{Action, Mode};
-use json::Value;
+use findings::{Action, Mode, SENSITIVE_KEY_DETECTOR};
+use json::{quoted, Value};
 use prompt_redaction::request::{PromptRedaction, RequestError, ATTACHMENT_ENTITY};
 use prompt_redaction::response::restore_body;
-use prompt_testing::{assert_hides_ssn, quoted, restored_stream, EMAIL, SSN};
+use prompt_testing::{assert_hides_ssn, restored_stream, EMAIL, SSN};
 
 use crate::format;
 
@@ -58,7 +58,7 @@ fn stands_in_for_phi_in_every_place_a_chat_request_carries_text() {
     assert!(json::parse(messages[4].get("content").and_then(Value::as_str).unwrap()).is_ok());
     assert!(redaction.streams && redaction.blocked.is_empty());
     assert!(redaction.findings.keys().all(|key| key.action == Action::Redacted && key.signal == "prompts" && key.service == "clinic-chat"));
-    assert!(redaction.findings.keys().any(|key| key.field == "messages[tool].content" && key.detector == prompt_redaction::scan::SENSITIVE_KEY_DETECTOR));
+    assert!(redaction.findings.keys().any(|key| key.field == "messages[tool].content" && key.detector == SENSITIVE_KEY_DETECTOR));
     assert!(redaction.findings.keys().any(|key| key.field == "messages[assistant].tool_calls[].function.arguments" && key.entity == "US_SSN"));
 }
 

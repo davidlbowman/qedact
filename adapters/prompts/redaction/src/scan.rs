@@ -1,10 +1,9 @@
 use engine::{Detector, Hit, Policy, Rewritten, Stats, TextOrigin};
+use findings::{SENSITIVE_KEY_DETECTOR, SENSITIVE_KEY_ENTITY};
 
 use crate::json_shape::{decode_with_escapes, shape_of, JsonShape, ScalarKind};
 use crate::split_numbers::split_numbers;
 
-pub const SENSITIVE_KEY_ENTITY: &str = "SENSITIVE_KEY";
-pub const SENSITIVE_KEY_DETECTOR: &str = "policy.keys.redact";
 const LONGEST_PIECE: usize = 1536;
 const LONGEST_BARE_ANSWER: usize = 64;
 const LONGEST_QUESTION: usize = 160;
@@ -177,17 +176,20 @@ fn cover_whole(scanned: &mut ScannedText, hit: Hit) {
     }
 }
 
+fn pieces_of<'a>(texts: &'a [String], read: &[&str]) -> Vec<Piece<'a>> {
+    let mut pieces = Vec::new();
+    for (index, text) in read.iter().enumerate() {
+        let question = question_answered(index.checked_sub(1).map(|previous| texts[previous].as_str()), text);
+        pieces.extend(piece_spans(text).into_iter().map(|(start, end)| Piece { text: index, start, end, question }));
+    }
+    pieces
+}
+
 pub fn analyze(policy: &Policy, detector: &Detector, texts: &[String], origins: &[TextOrigin]) -> (Vec<ScannedText>, Stats) {
     let shapes: Vec<Option<JsonShape>> = texts.iter().map(|text| shape_of(text, &|key| policy.redacts_key(key))).collect();
     let views: Vec<Option<FlatView>> = texts.iter().zip(&shapes).map(|(text, shape)| shape.as_ref().map(|shape| flattened(text, shape))).collect();
     let read: Vec<&str> = texts.iter().zip(&views).map(|(text, view)| view.as_ref().map_or(text.as_str(), |view| view.text.as_str())).collect();
-    let mut pieces = Vec::new();
-    for (index, text) in read.iter().enumerate() {
-        let question = question_answered(index.checked_sub(1).map(|previous| texts[previous].as_str()), text);
-        for (start, end) in piece_spans(text) {
-            pieces.push(Piece { text: index, start, end, question });
-        }
-    }
+    let pieces = pieces_of(texts, &read);
     let splits = split_numbers(texts);
     let mut piece_texts: Vec<String> = pieces.iter().map(|piece| piece.as_read(read[piece.text])).collect();
     piece_texts.extend(splits.iter().map(|split| split.joined.clone()));

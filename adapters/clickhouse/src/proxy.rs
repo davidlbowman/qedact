@@ -2,19 +2,18 @@ use std::time::Instant;
 
 use findings::Action;
 use http::{Headers, Request, Response};
-use service::incoming::{named_app, printable_name};
+use service::incoming::{calling_app, Refusal};
 use service::{Service, TelemetrySink};
 use telemetry::log::{self, Field};
 
 use crate::columns::Columns;
 use crate::configuration::Settings;
-use crate::insert::{invalid, Insert, Refusal};
+use crate::insert::{invalid, Insert};
 use crate::metrics::{CLICKHOUSE_OVERHEAD, CLICKHOUSE_REQUESTS, CLICKHOUSE_ROWS};
 use crate::redaction::{self, inspect, needs_columns, report};
 use crate::statement::NOT_AN_INSERT;
 
 pub const SIGNAL: &str = "clickhouse";
-const APP_HEADER: &str = "X-App";
 const MAX_ANSWER: usize = 16 << 20;
 const PING: &str = "/ping";
 const NOT_SERVED: &str = "qedact serves only POST / with an INSERT, and GET /ping";
@@ -39,7 +38,7 @@ fn is_passed_back(name: &str) -> bool {
 }
 
 fn ask(settings: &Settings, method: &str, target: &str, headers: &Headers, body: &str) -> Result<Response, Refusal> {
-    let broken = |_| Refusal { status: 502, outcome: "upstream_broken", reason: MAY_HAVE_BEEN_APPLIED.to_string() };
+    let broken = |_| Refusal::new(502, "upstream_broken", MAY_HAVE_BEEN_APPLIED);
     let mut upstream = settings.upstream.open(method, target, headers, body.as_bytes()).map_err(broken)?;
     let mut response = Response { status: upstream.status, headers: Headers::new(), body: Vec::new() };
     for (name, value) in upstream.headers.0.iter().filter(|(name, _)| is_passed_back(name)) {
@@ -57,8 +56,7 @@ fn columns(settings: &Settings, insert: &Insert) -> Result<Columns, Failure> {
     }
     let described = String::from_utf8(answer.body).ok().and_then(|described| Columns::parse(&described));
     described.ok_or_else(|| {
-        let reason = "ClickHouse's description of the table can't be read, so nothing was inserted".to_string();
-        Failure::Refused(Refusal { status: 502, outcome: "upstream_broken", reason })
+        Failure::Refused(Refusal::new(502, "upstream_broken", "ClickHouse's description of the table can't be read, so nothing was inserted"))
     })
 }
 
@@ -114,7 +112,7 @@ pub fn answer(settings: &Settings, service: &Service, sink: &dyn TelemetrySink, 
             return health;
         }
     }
-    let app = named_app(request.headers.get(APP_HEADER).map(printable_name).into_iter());
+    let app = calling_app(&request.headers);
     let count = |outcome: &str| service.metrics.add(&CLICKHOUSE_REQUESTS, &[("outcome", outcome), ("app", &app)], 1.0);
     if service.lifecycle.is_draining() {
         count("draining");

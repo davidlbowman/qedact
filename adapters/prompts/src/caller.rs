@@ -23,12 +23,7 @@ fn origin_of(url: &str) -> Option<String> {
 }
 
 pub fn forwarded_headers(format: &CallerHeaders, headers: &Headers) -> Headers {
-    let mut forwarded = Headers::new();
-    for name in format.forwarded {
-        if let Some(value) = headers.get(name) {
-            forwarded.add(name, value);
-        }
-    }
+    let mut forwarded = headers.selected(format.forwarded);
     for name in format.forwarded_as_origin {
         if let Some(origin) = headers.get(name).and_then(origin_of) {
             forwarded.add(name, &origin);

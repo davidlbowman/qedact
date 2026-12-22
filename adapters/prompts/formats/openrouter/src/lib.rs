@@ -3,7 +3,7 @@ mod proxy_tests;
 #[cfg(test)]
 mod redaction_tests;
 
-use json::Value;
+use json::{object, Value};
 use prompt_format::{Attachments, CallerHeaders, Format, FragmentEnd, ItemLabel, PartList, Refusal, ReplyFormat, RequestFormat, Route, StreamFormat};
 
 pub fn format() -> Format {
@@ -76,10 +76,6 @@ fn has_messages_or_prompt(request: &Value) -> Result<(), &'static str> {
         (Some(_), _) => Err("messages must be an array"),
         (None, _) => Err("a chat request needs messages or a prompt"),
     }
-}
-
-fn object(members: Vec<(&str, Value)>) -> Value {
-    Value::Object(members.into_iter().map(|(key, member)| (key.to_string(), member)).collect())
 }
 
 fn error_body(refusal: &Refusal) -> Value {

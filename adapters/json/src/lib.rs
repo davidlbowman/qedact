@@ -6,15 +6,13 @@ mod scan;
 #[cfg(test)]
 mod tests;
 
-use std::time::Duration;
-
 use http::{Limits, Request, ServerConfig};
+use service::listener::Listener;
 use service::{Adapter, Service, TelemetrySink};
-use telemetry::log::{fail, Field};
+use telemetry::log::Field;
 
 pub use configuration::{Settings, USAGE};
 
-const IDLE_CONNECTION_TIMEOUT: Duration = Duration::from_secs(120);
 const MAX_HEAD: usize = 16 * 1024;
 
 pub struct JsonAdapter {
@@ -34,11 +32,8 @@ impl Adapter for JsonAdapter {
     }
 
     fn serve(&self, service: &Service, sink: &dyn TelemetrySink) {
-        let listen = &self.settings.listen;
         let limits = Limits { max_head: MAX_HEAD, max_body: self.settings.max_body };
-        let handler = |request: &Request| scan::answer(&self.settings, service, sink, request);
-        if let Err(error) = http::serve_with(listen, self.settings.threads, limits, IDLE_CONNECTION_TIMEOUT, self.tls.as_ref(), handler) {
-            fail(&format!("listen on {listen}: {error}"));
-        }
+        let listener = Listener { address: &self.settings.listen, threads: self.settings.threads, limits, tls: self.tls.as_ref() };
+        listener.serve(|request: &Request| scan::answer(&self.settings, service, sink, request));
     }
 }

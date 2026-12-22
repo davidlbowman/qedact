@@ -1,11 +1,11 @@
 use std::time::Instant;
 
-use findings::Findings;
-use http::{Headers, Request, Responder, Response};
+use http::{is_success, Headers, Request, Responder, Response};
 use prompt_format::{Refusal, ReplyFormat, Route};
 use prompt_redaction::request::{redact_request, Caller, Inspection, PromptRedaction, RequestError, SIGNAL};
 use prompt_redaction::response::{restore_body, SseRestorer};
 use prompt_redaction::restore::Restoration;
+use service::outgoing::pass_back;
 use service::{Service, TelemetrySink};
 use telemetry::log::{self, Field};
 
@@ -27,18 +27,18 @@ fn outcome(name: &'static str) -> Outcome {
     Outcome { name, upstream_status: 0, streamed: false }
 }
 
-fn refusal(adapter: &PromptAdapter, refusal: &Refusal) -> Response {
+fn refusal_response(adapter: &PromptAdapter, refusal: &Refusal) -> Response {
     let body = (adapter.settings.format.error_body)(refusal);
     Response::new(refusal.status, JSON, json::to_string(&body).into_bytes())
 }
 
 fn error_response(adapter: &PromptAdapter, status: u16, message: &str) -> Response {
-    refusal(adapter, &Refusal { status, message, blocked_entities: &[] })
+    refusal_response(adapter, &Refusal { status, message, blocked_entities: &[] })
 }
 
 fn blocked_response(adapter: &PromptAdapter, entities: &[String]) -> Response {
     let message = format!("qedact blocked this request because it contains {}. Remove it and send the request again.", entities.join(", "));
-    refusal(adapter, &Refusal { status: 403, message: &message, blocked_entities: entities })
+    refusal_response(adapter, &Refusal { status: 403, message: &message, blocked_entities: entities })
 }
 
 fn upstream_headers(adapter: &PromptAdapter, request: &Request) -> Headers {
@@ -49,7 +49,7 @@ fn upstream_headers(adapter: &PromptAdapter, request: &Request) -> Headers {
 }
 
 fn upstream_path(adapter: &PromptAdapter, route: &Route) -> String {
-    format!("{}{}", adapter.settings.upstream.path.trim_end_matches('/'), route.upstream_path)
+    format!("{}{}", adapter.settings.upstream_base_path, route.upstream_path)
 }
 
 fn draining_response(adapter: &PromptAdapter) -> Response {
@@ -62,7 +62,7 @@ fn route_to<'a>(routes: &'a [Route], path: &str) -> Option<&'a Route> {
     routes.iter().find(|route| route.paths.contains(&path))
 }
 
-pub fn handle(adapter: &PromptAdapter, service: &Service, sink: &dyn TelemetrySink, request: &Request, responder: &mut Responder) -> Option<Response> {
+pub fn answer(adapter: &PromptAdapter, service: &Service, sink: &dyn TelemetrySink, request: &Request, responder: &mut Responder) -> Option<Response> {
     let format = &adapter.settings.format;
     let path = request.path();
     if let Some(route) = route_to(format.scanned_routes, path) {
@@ -84,18 +84,10 @@ pub fn handle(adapter: &PromptAdapter, service: &Service, sink: &dyn TelemetrySi
 }
 
 fn pass_through(adapter: &PromptAdapter, route: &Route, request: &Request) -> Response {
-    match adapter.settings.client.send("GET", &upstream_path(adapter, route), &upstream_headers(adapter, request), b"") {
-        Ok(upstream) => pass_back(upstream.status, &upstream.headers, upstream.body),
+    match adapter.settings.upstream.send("GET", &upstream_path(adapter, route), &upstream_headers(adapter, request), b"") {
+        Ok(upstream) => pass_back(upstream.status, &upstream.headers, JSON, upstream.body),
         Err(_) => error_response(adapter, 502, UNREACHABLE),
     }
-}
-
-fn pass_back(status: u16, headers: &Headers, body: Vec<u8>) -> Response {
-    let mut response = Response::new(status, headers.get("Content-Type").unwrap_or(JSON), body);
-    if let Some(retry_after) = headers.get("Retry-After") {
-        response.headers.add("Retry-After", retry_after);
-    }
-    response
 }
 
 fn inspect(adapter: &PromptAdapter, service: &Service, request: &Request, app: &str) -> Result<PromptRedaction, RequestError> {
@@ -150,7 +142,7 @@ fn proxy_prompt(adapter: &PromptAdapter, service: &Service, sink: &dyn Telemetry
 }
 
 fn upstream_outcome(status: u16, streamed: bool) -> Outcome {
-    let name = if (200..300).contains(&status) { "forwarded" } else { "upstream_rejected" };
+    let name = if is_success(status) { "forwarded" } else { "upstream_rejected" };
     Outcome { name, upstream_status: status, streamed }
 }
 
@@ -159,17 +151,17 @@ fn unreachable(adapter: &PromptAdapter) -> (Option<Response>, Outcome) {
 }
 
 fn whole_upstream(adapter: &PromptAdapter, path: &str, headers: &Headers, redaction: &PromptRedaction) -> (Option<Response>, Outcome) {
-    match adapter.settings.client.send("POST", path, headers, &redaction.body) {
+    match adapter.settings.upstream.send("POST", path, headers, &redaction.body) {
         Ok(upstream) => {
             let body = restore_body(&adapter.settings.format.reply, &upstream.body, &redaction.restoration);
-            (Some(pass_back(upstream.status, &upstream.headers, body)), upstream_outcome(upstream.status, false))
+            (Some(pass_back(upstream.status, &upstream.headers, JSON, body)), upstream_outcome(upstream.status, false))
         }
         Err(_) => unreachable(adapter),
     }
 }
 
 fn stream_upstream(adapter: &PromptAdapter, path: &str, headers: &Headers, redaction: &PromptRedaction, responder: &mut Responder) -> (Option<Response>, Outcome) {
-    let mut upstream = match adapter.settings.client.open("POST", path, headers, &redaction.body) {
+    let mut upstream = match adapter.settings.upstream.open("POST", path, headers, &redaction.body) {
         Ok(upstream) => upstream,
         Err(_) => return unreachable(adapter),
     };
@@ -180,7 +172,7 @@ fn stream_upstream(adapter: &PromptAdapter, path: &str, headers: &Headers, redac
             Err(_) => return unreachable(adapter),
         };
         let restored = restore_body(&adapter.settings.format.reply, &body, &redaction.restoration);
-        return (Some(pass_back(upstream.status, &upstream.headers, restored)), upstream_outcome(upstream.status, false));
+        return (Some(pass_back(upstream.status, &upstream.headers, JSON, restored)), upstream_outcome(upstream.status, false));
     }
     let mut client_headers = Headers::new();
     client_headers.add("Content-Type", EVENT_STREAM);
@@ -217,7 +209,7 @@ fn record_request(service: &Service, app: &str, result: &Outcome) {
 
 fn finish(service: &Service, sink: &dyn TelemetrySink, app: &str, redaction: &PromptRedaction, result: &Outcome) {
     record_request(service, app, result);
-    report_findings(service, sink, &redaction.findings);
+    service.report(&redaction.findings, sink);
     let stats = &redaction.stats;
     log::info(
         "prompt request",
@@ -232,10 +224,4 @@ fn finish(service: &Service, sink: &dyn TelemetrySink, app: &str, redaction: &Pr
             ("streamed", Field::Flag(result.streamed)),
         ],
     );
-}
-
-fn report_findings(service: &Service, sink: &dyn TelemetrySink, findings: &Findings) {
-    if !findings.is_empty() {
-        service.report(findings, sink);
-    }
 }

@@ -1,10 +1,14 @@
 pub mod export;
 pub mod owners;
+mod policy_table;
 pub mod prompt_rules;
 
 use std::collections::BTreeMap;
 
 use engine::Hit;
+
+pub const SENSITIVE_KEY_ENTITY: &str = "SENSITIVE_KEY";
+pub const SENSITIVE_KEY_DETECTOR: &str = "policy.keys.redact";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -75,6 +79,10 @@ pub type Findings = BTreeMap<FindingKey, Finding>;
 pub struct Trace<'a> {
     pub trace_id: &'a str,
     pub span_id: &'a str,
+}
+
+impl Trace<'static> {
+    pub const NONE: Trace<'static> = Trace { trace_id: "", span_id: "" };
 }
 
 pub fn add(findings: &mut Findings, key: FindingKey, trace: &Trace, count: u64, score: f64) {

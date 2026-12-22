@@ -1,7 +1,7 @@
 use http::{Headers, Request, Responder, Response};
-use json::Value;
+use json::{quoted, Value};
 use prompt_redaction::request::{PromptRedaction, ATTACHMENT_ENTITY};
-use prompt_testing::{assert_hides_ssn, quoted, redact, restored_stream, stand_in_of, Proxy, EMAIL, SSN};
+use prompt_testing::{assert_hides_ssn, redact, restored_stream, stand_in_of, Proxy, EMAIL, SSN};
 
 use crate::format;
 

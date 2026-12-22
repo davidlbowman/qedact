@@ -6,9 +6,9 @@ mod rewriting;
 mod tests;
 
 use engine::{Detector, Hit, Policy, Stats, TextOrigin};
-use findings::{Action, FindingKey, Findings, Trace};
+use findings::{Action, FindingKey, Findings, Trace, SENSITIVE_KEY_DETECTOR, SENSITIVE_KEY_ENTITY};
 use json::Value;
-use prompt_redaction::scan::{analyze, ScannedText, SENSITIVE_KEY_DETECTOR, SENSITIVE_KEY_ENTITY};
+use prompt_redaction::scan::{analyze, ScannedText};
 use request_texts::Leaf;
 
 use names::Names;
@@ -208,8 +208,6 @@ pub struct Reporting<'a> {
     pub field_prefix: &'a str,
 }
 
-const NO_TRACE: Trace = Trace { trace_id: "", span_id: "" };
-
 impl Reporting<'_> {
     pub fn add(&self, findings: &mut Findings, found: &Found, action: Action) {
         let key = FindingKey {
@@ -222,6 +220,6 @@ impl Reporting<'_> {
             detector: found.hit.detector.clone(),
             action,
         };
-        findings::add(findings, key, &NO_TRACE, 1, found.hit.score);
+        findings::add(findings, key, &Trace::NONE, 1, found.hit.score);
     }
 }

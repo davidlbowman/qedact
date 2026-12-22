@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
 use engine::Hit;
+use findings::SENSITIVE_KEY_ENTITY;
 use json::Value;
-use prompt_redaction::scan::SENSITIVE_KEY_ENTITY;
 use prompt_redaction::stand_ins::{replacements_named, written, StandInKey, StandIns, TagForm};
 
 use crate::{Document, Found, Inspected, Part};

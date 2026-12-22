@@ -1,5 +1,7 @@
 use json::Value;
 
+use crate::policy_table::{refuse_unknown_keys, string_list, table_of_policy};
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Owner {
     pub team: String,
@@ -76,56 +78,41 @@ pub fn path_of_code_location(code_location: &str) -> &str {
     }
 }
 
-pub(crate) fn string_list(value: Option<&Value>, setting: &str) -> Result<Vec<String>, String> {
-    let Some(value) = value else { return Ok(Vec::new()) };
-    let not_strings = || format!("{setting} must be an array of strings");
-    value.as_array().ok_or_else(not_strings)?.iter().map(|item| item.as_str().map(str::to_string).ok_or_else(not_strings)).collect()
-}
-
-fn required_text(rule: &Value, key: &str, position: usize) -> Result<String, String> {
+fn required_text(rule: &Value, key: &str, setting: &str) -> Result<String, String> {
     match rule.get(key).map(Value::as_str) {
         Some(Some(text)) if !text.trim().is_empty() => Ok(text.trim().to_string()),
-        _ => Err(format!("owners.rules[{position}]: {key} must be a non-empty string")),
+        _ => Err(format!("{setting}: {key} must be a non-empty string")),
     }
 }
 
-pub(crate) fn refuse_unknown_keys(value: &Value, setting: &str, allowed: &[&str]) -> Result<(), String> {
-    let Value::Object(members) = value else {
-        return Err(format!("{setting} must be a table"));
-    };
-    match members.iter().find(|(key, _)| !allowed.contains(&key.as_str())) {
-        Some((key, _)) => Err(format!("{setting}: unknown key {key}")),
-        None => Ok(()),
+impl Rule {
+    fn parse(rule: &Value, setting: &str) -> Result<Rule, String> {
+        refuse_unknown_keys(rule, setting, &["team", "contact", "paths", "services"])?;
+        let paths = string_list(rule.get("paths"), &format!("{setting}.paths"))?;
+        let services = string_list(rule.get("services"), &format!("{setting}.services"))?;
+        if paths.is_empty() && services.is_empty() {
+            return Err(format!("{setting} needs paths, services or both"));
+        }
+        let team = required_text(rule, "team", setting)?;
+        let contact = match rule.get("contact") {
+            None => String::new(),
+            Some(_) => required_text(rule, "contact", setting)?,
+        };
+        Ok(Rule { paths: paths.iter().map(|path| PathPattern::parse(path)).collect(), services, owner: Some(Owner { team, contact }) })
     }
 }
 
 impl Owners {
     pub fn from_policy(policy_text: &str) -> Result<Owners, String> {
-        let file = toml::parse(policy_text).map_err(|error| format!("line {}: {}", error.line, error.reason))?;
-        let Some(table) = file.get("owners") else { return Ok(Owners::default()) };
-        refuse_unknown_keys(table, "[owners]", &["code_roots", "rules"])?;
+        let Some(table) = table_of_policy(policy_text, "owners")? else { return Ok(Owners::default()) };
+        refuse_unknown_keys(&table, "[owners]", &["code_roots", "rules"])?;
         let code_roots = string_list(table.get("code_roots"), "owners.code_roots")?;
-        let mut rules = Vec::new();
         let listed_rules = match table.get("rules") {
             None => &[][..],
             Some(Value::Array(items)) => items.as_slice(),
             Some(_) => return Err("owners.rules must be an array of tables, as [[owners.rules]]".to_string()),
         };
-        for (position, rule) in listed_rules.iter().enumerate() {
-            let setting = format!("owners.rules[{position}]");
-            refuse_unknown_keys(rule, &setting, &["team", "contact", "paths", "services"])?;
-            let paths = string_list(rule.get("paths"), &format!("{setting}.paths"))?;
-            let services = string_list(rule.get("services"), &format!("{setting}.services"))?;
-            if paths.is_empty() && services.is_empty() {
-                return Err(format!("{setting} needs paths, services or both"));
-            }
-            let team = required_text(rule, "team", position)?;
-            let contact = match rule.get("contact") {
-                None => String::new(),
-                Some(_) => required_text(rule, "contact", position)?,
-            };
-            rules.push(Rule { paths: paths.iter().map(|path| PathPattern::parse(path)).collect(), services, owner: Some(Owner { team, contact }) });
-        }
+        let rules = listed_rules.iter().enumerate().map(|(position, rule)| Rule::parse(rule, &format!("owners.rules[{position}]"))).collect::<Result<Vec<Rule>, String>>()?;
         Ok(Owners { code_roots, rules })
     }
 

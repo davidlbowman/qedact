@@ -1,5 +1,5 @@
 use http::{Request, Response};
-use json::Value;
+use json::{object, Value};
 
 use crate::inspection::{Inspection, Inspector, View};
 use crate::page::{content_security_policy, PAGE};
@@ -12,10 +12,6 @@ const LOCAL_NAMES: [&str; 3] = ["127.0.0.1", "localhost", "[::1]"];
 pub struct Playground {
     inspector: Inspector,
     content_security_policy: String,
-}
-
-fn object(members: Vec<(&str, Value)>) -> Value {
-    Value::Object(members.into_iter().map(|(name, member)| (name.to_string(), member)).collect())
 }
 
 fn text(value: &str) -> Value {

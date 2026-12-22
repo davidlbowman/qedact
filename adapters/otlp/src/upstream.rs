@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use http::{Client, Headers, Response, Url};
+use http::{is_success, Client, Headers, Response, Url};
 use otlp::Signal;
 use telemetry::metrics::Metrics;
 
@@ -39,10 +39,6 @@ impl Upstream {
         }
         result
     }
-}
-
-pub fn is_success(http_status: u16) -> bool {
-    http_status / 100 == 2
 }
 
 pub fn failure_label(result: &Result<Response, String>) -> Option<String> {

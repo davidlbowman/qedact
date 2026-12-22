@@ -1,27 +1,31 @@
-use http::Request;
+use http::{Headers, Request};
 
 const UNNAMED_APP: &str = "unnamed-app";
+const APP_HEADER: &str = "X-App";
 const LONGEST_APP_NAME: usize = 100;
 
-pub struct UnreadableBody {
+#[derive(Debug, PartialEq)]
+pub struct Refusal {
     pub status: u16,
     pub outcome: &'static str,
-    pub reason: &'static str,
+    pub reason: String,
 }
 
-const UNSUPPORTED_ENCODING: UnreadableBody = UnreadableBody { status: 415, outcome: "invalid", reason: "unsupported Content-Encoding; send the body plain or as gzip" };
-const TOO_LARGE: UnreadableBody = UnreadableBody { status: 413, outcome: "too_large", reason: "body too large" };
-const BAD_GZIP: UnreadableBody = UnreadableBody { status: 400, outcome: "invalid", reason: "bad gzip" };
+impl Refusal {
+    pub fn new(status: u16, outcome: &'static str, reason: impl Into<String>) -> Refusal {
+        Refusal { status, outcome, reason: reason.into() }
+    }
+}
 
-pub fn decoded_body(request: &Request, max_body: usize) -> Result<Vec<u8>, UnreadableBody> {
+pub fn decoded_body(request: &Request, max_body: usize) -> Result<Vec<u8>, Refusal> {
     let mut encodings = request.headers.0.iter().filter(|(name, _)| name.eq_ignore_ascii_case("Content-Encoding")).map(|(_, value)| value.trim());
     match (encodings.next(), encodings.next()) {
         (None | Some("") | Some("identity"), None) => Ok(request.body.clone()),
         (Some("gzip"), None) => gzip::decompress(&request.body, max_body).map_err(|error| match error {
-            gzip::Error::TooLarge => TOO_LARGE,
-            gzip::Error::Invalid => BAD_GZIP,
+            gzip::Error::TooLarge => Refusal::new(413, "too_large", "body too large"),
+            gzip::Error::Invalid => Refusal::new(400, "invalid", "bad gzip"),
         }),
-        _ => Err(UNSUPPORTED_ENCODING),
+        _ => Err(Refusal::new(415, "invalid", "unsupported Content-Encoding; send the body plain or as gzip")),
     }
 }
 
@@ -33,10 +37,12 @@ pub fn named_app(mut names: impl Iterator<Item = String>) -> String {
     names.find(|name| !name.is_empty()).unwrap_or_else(|| UNNAMED_APP.to_string())
 }
 
+pub fn calling_app(headers: &Headers) -> String {
+    named_app(headers.get(APP_HEADER).map(printable_name).into_iter())
+}
+
 #[cfg(test)]
 mod tests {
-    use http::Headers;
-
     use super::*;
 
     fn request(encodings: &[&str], body: Vec<u8>) -> Request {
@@ -49,10 +55,10 @@ mod tests {
     fn unpacks_gzip_within_the_limit_and_refuses_what_it_cannot_read() {
         let zipped = gzip::compress(&[b'a'; 1000], 6);
         assert_eq!(decoded_body(&request(&["gzip"], zipped.clone()), 1000).ok().map(|body| body.len()), Some(1000));
-        assert_eq!(decoded_body(&request(&["gzip"], zipped.clone()), 999).err().map(|error| error.status), Some(413));
-        assert_eq!(decoded_body(&request(&["gzip"], b"plain".to_vec()), 999).err().map(|error| error.status), Some(400));
-        assert_eq!(decoded_body(&request(&["identity", "gzip"], zipped.clone()), 1000).err().map(|error| error.status), Some(415));
-        assert_eq!(decoded_body(&request(&["zstd"], zipped), 1000).err().map(|error| error.status), Some(415));
+        assert_eq!(decoded_body(&request(&["gzip"], zipped.clone()), 999).err().map(|refusal| refusal.status), Some(413));
+        assert_eq!(decoded_body(&request(&["gzip"], b"plain".to_vec()), 999).err().map(|refusal| refusal.status), Some(400));
+        assert_eq!(decoded_body(&request(&["identity", "gzip"], zipped.clone()), 1000).err().map(|refusal| refusal.status), Some(415));
+        assert_eq!(decoded_body(&request(&["zstd"], zipped), 1000).err().map(|refusal| refusal.status), Some(415));
         assert_eq!(decoded_body(&request(&[], b"plain".to_vec()), 999).ok(), Some(b"plain".to_vec()));
     }
 

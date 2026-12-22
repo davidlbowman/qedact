@@ -6,8 +6,9 @@ use std::time::Duration;
 use engine::{Hit, TextOrigin};
 use findings::{FindingKey, Findings, Trace};
 use http::{Limits, Request, Response};
+use service::listener::cannot_listen;
 use service::{Adapter, Service, TelemetrySink};
-use telemetry::log::{fail, Field};
+use telemetry::log::Field;
 
 const SIGNAL: &str = "notes";
 const FIELD: &str = "body";
@@ -27,7 +28,7 @@ impl Adapter for NotesAdapter {
         let limits = Limits { max_head: 16 * 1024, max_body: 1 << 20 };
         let handler = |request: &Request| redact_note(service, sink, request);
         if let Err(error) = http::serve(&self.listen, THREADS, limits, IDLE_CONNECTION_TIMEOUT, handler) {
-            fail(&format!("listen on {}: {error}", self.listen));
+            cannot_listen(&self.listen, &error);
         }
     }
 }
@@ -45,7 +46,7 @@ fn findings_in(service: &Service, sender: &str, hits: &[Hit]) -> Findings {
             detector: tally.detector,
             action: service.mode.action(),
         };
-        findings::add(&mut findings, key, &Trace { trace_id: "", span_id: "" }, tally.count, tally.highest_score);
+        findings::add(&mut findings, key, &Trace::NONE, tally.count, tally.highest_score);
     }
     findings
 }
@@ -69,9 +70,7 @@ fn redact_note(service: &Service, sink: &dyn TelemetrySink, request: &Request) -
     };
     let findings = findings_in(service, sender, hits);
     service.record_detection(SIGNAL, &findings, &stats);
-    if !findings.is_empty() {
-        service.report(&findings, sink);
-    }
+    service.report(&findings, sink);
     let answer = if service.mode.redacts() { engine::redact(&note, hits) } else { note };
     Response::text(200, &answer)
 }

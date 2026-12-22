@@ -3,12 +3,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 pub use engine::TextOrigin;
 
 use engine::{Detector, Hit, Policy, Stats, REDACTED};
-use findings::{FindingKey, Findings, Mode, Trace};
+use findings::{FindingKey, Findings, Mode, Trace, SENSITIVE_KEY_DETECTOR, SENSITIVE_KEY_ENTITY};
 use json::Value;
 use otlp::{Context, KeyRule, Signal, Visitor};
 
-const SENSITIVE_KEY_ENTITY: &str = "SENSITIVE_KEY";
-const SENSITIVE_KEY_DETECTOR: &str = "policy.keys.redact";
+const CODE_LOCATION_FIELD: &str = "code.location";
 
 pub fn split_embedded_json(text: &str) -> Option<(&str, Value)> {
     let start = text.find(['{', '['])?;
@@ -29,8 +28,6 @@ fn key_rule(policy: &Policy, key: &str) -> KeyRule {
         KeyRule::Scan
     }
 }
-
-const CODE_LOCATION_FIELD: &str = "code.location";
 
 struct TextCollector<'a> {
     policy: &'a Policy,
@@ -135,10 +132,6 @@ impl<'a> Redactor<'a> {
         Redactor { policy, hits_by_text: texts.into_iter().zip(hits).collect(), mode, findings: BTreeMap::new() }
     }
 
-    fn redacts(&self) -> bool {
-        self.mode.redacts()
-    }
-
     fn record(&mut self, context: &Context, field: &str, entity: &str, detector: &str, count: u64, score: f64) {
         let key = FindingKey {
             signal: context.signal.name(),
@@ -176,7 +169,7 @@ impl<'a> Redactor<'a> {
         for tally in findings::tally(&hits) {
             self.record(context, field, &tally.entity, &tally.detector, tally.count, tally.highest_score);
         }
-        if self.redacts() {
+        if self.mode.redacts() {
             Some(engine::redact(text, &hits))
         } else {
             None
@@ -211,7 +204,7 @@ impl<'a> Redactor<'a> {
                     let label = label_of_key(self.policy, Some(key));
                     if !is_already_empty(member, &label) {
                         self.record_sensitive_key(context, &member_field);
-                        if self.redacts() {
+                        if self.mode.redacts() {
                             *member = Value::String(label);
                             changed = true;
                         }
@@ -257,7 +250,7 @@ impl<'a> Visitor for Redactor<'a> {
 
     fn redaction(&mut self, context: &Context, field: &str) -> Option<String> {
         self.record_sensitive_key(context, field);
-        if self.redacts() {
+        if self.mode.redacts() {
             Some(label_of_key(self.policy, engine::key_of_field(field)))
         } else {
             None

@@ -13,7 +13,6 @@ rattle_library(
         "//core/findings",
         "//core/service",
         "//core/telemetry",
-        "//detect/engine",
         "//libs/crypto",
         "//libs/hex",
         "//libs/http",

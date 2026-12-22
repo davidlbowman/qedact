@@ -1,6 +1,6 @@
 use json::Value;
 
-use crate::owners::{refuse_unknown_keys, string_list};
+use crate::policy_table::{refuse_unknown_keys, string_list, table_of_policy};
 use crate::{Action, Mode};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -24,9 +24,8 @@ impl Default for PromptRules {
 
 impl PromptRules {
     pub fn from_policy(policy_text: &str) -> Result<PromptRules, String> {
-        let file = toml::parse(policy_text).map_err(|error| format!("line {}: {}", error.line, error.reason))?;
-        let Some(table) = file.get("prompts") else { return Ok(PromptRules::default()) };
-        refuse_unknown_keys(table, "[prompts]", &["block", "flag", "attachments"])?;
+        let Some(table) = table_of_policy(policy_text, "prompts")? else { return Ok(PromptRules::default()) };
+        refuse_unknown_keys(&table, "[prompts]", &["block", "flag", "attachments"])?;
         let block = string_list(table.get("block"), "prompts.block")?;
         let flag = string_list(table.get("flag"), "prompts.flag")?;
         if let Some(both) = block.iter().find(|entity| flag.contains(entity)) {

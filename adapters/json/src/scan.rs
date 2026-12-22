@@ -5,7 +5,7 @@ use findings::{Action, Findings};
 use http::{Request, Response};
 use json::Value;
 use json_redaction::{Change, Found, Inspected, Replacement, Reporting};
-use service::incoming::{decoded_body, named_app, printable_name};
+use service::incoming::{calling_app, decoded_body, Refusal};
 use service::{Service, TelemetrySink};
 use telemetry::log::{self, Field};
 
@@ -16,25 +16,14 @@ use crate::options::{Format, Options};
 
 const SIGNAL: &str = "json";
 const SCAN_PATH: &str = "/v1/scan";
-const APP_HEADER: &str = "X-App";
 const MOST_STAND_INS: usize = 20_000;
 
-struct Refusal {
-    status: u16,
-    outcome: &'static str,
-    reason: String,
-}
-
-fn refusal(status: u16, outcome: &'static str, reason: &str) -> Refusal {
-    Refusal { status, outcome, reason: reason.to_string() }
-}
-
-fn invalid(reason: &str) -> Refusal {
-    refusal(400, "invalid", reason)
+fn invalid(reason: impl Into<String>) -> Refusal {
+    Refusal::new(400, "invalid", reason)
 }
 
 fn error_response(status: u16, reason: &str) -> Response {
-    let error = Value::Object(vec![("error".to_string(), Value::String(reason.to_string()))]);
+    let error = json::object(vec![("error", Value::String(reason.to_string()))]);
     Response::new(status, "application/json", json::to_string(&error).into_bytes())
 }
 
@@ -57,12 +46,12 @@ pub fn answer(settings: &Settings, service: &Service, sink: &dyn TelemetrySink, 
     }
     if !is_authorized(settings.token.as_deref(), &request.headers) {
         record_request(service, "", "unauthorized");
-        return refusal_response(&refusal(401, "unauthorized", "send the token as Authorization: Bearer TOKEN"));
+        return refusal_response(&Refusal::new(401, "unauthorized", "send the token as Authorization: Bearer TOKEN"));
     }
-    let app = named_app(request.headers.get(APP_HEADER).map(printable_name).into_iter());
+    let app = calling_app(&request.headers);
     if service.lifecycle.is_draining() {
         record_request(service, &app, "draining");
-        return refusal_response(&refusal(503, "draining", "qedact is shutting down"));
+        return refusal_response(&Refusal::new(503, "draining", "qedact is shutting down"));
     }
     let _in_flight = service.lifecycle.track_request();
     match scan(settings, service, sink, request, &app) {
@@ -82,7 +71,7 @@ fn record_request(service: &Service, app: &str, outcome: &str) {
 }
 
 fn parsed(text: &str, place: &str) -> Result<Value, Refusal> {
-    json::parse(text).map_err(|error| invalid(&format!("{place} isn't JSON: {} at byte {}", error.reason, error.at)))
+    json::parse(text).map_err(|error| invalid(format!("{place} isn't JSON: {} at byte {}", error.reason, error.at)))
 }
 
 fn documents(format: Format, body: Vec<u8>) -> Result<Vec<Value>, Refusal> {
@@ -106,15 +95,15 @@ fn scan(settings: &Settings, service: &Service, sink: &dyn TelemetrySink, reques
         (None, true) => return Err(invalid("stand-ins need a key, and QEDACT_JSON_KEY is unset")),
     };
     let format = Format::of(request.headers.get("Content-Type"))
-        .ok_or_else(|| refusal(415, "invalid", "send application/json, application/x-ndjson or text/plain"))?;
-    let body = decoded_body(request, settings.max_body).map_err(|unreadable| refusal(unreadable.status, unreadable.outcome, unreadable.reason))?;
+        .ok_or_else(|| Refusal::new(415, "invalid", "send application/json, application/x-ndjson or text/plain"))?;
+    let body = decoded_body(request, settings.max_body)?;
     let documents = documents(format, body)?;
     let inspected = service
         .detection
         .inspect(|policy, detector| json_redaction::inspect(policy, detector, app, documents))
-        .map_err(|error| refusal(413, "too_large", error.reason()))?;
+        .map_err(|error| Refusal::new(413, "too_large", error.reason()))?;
     if options.stand_ins && inspected.values_found() > MOST_STAND_INS {
-        return Err(refusal(413, "too_large", "more values than stand-ins can be made for in one request; send fewer documents, or ask for labels"));
+        return Err(Refusal::new(413, "too_large", "more values than stand-ins can be made for in one request; send fewer documents, or ask for labels"));
     }
     let action = if options.findings_only { Action::Flagged } else { service.mode.action() };
     report(service, sink, app, &inspected, action);
@@ -130,9 +119,7 @@ fn report(service: &Service, sink: &dyn TelemetrySink, app: &str, inspected: &In
         reporting.add(&mut findings, found, action);
     }
     service.record_detection(SIGNAL, &findings, &inspected.stats);
-    if !findings.is_empty() {
-        service.report(&findings, sink);
-    }
+    service.report(&findings, sink);
     log::info(
         "json scan",
         &[
@@ -146,16 +133,16 @@ fn report(service: &Service, sink: &dyn TelemetrySink, app: &str, inspected: &In
     );
 }
 
-fn write_finding(out: &mut String, found: &Found) {
-    out.push_str("{\"path\":");
-    json::write_string(out, &found.path);
-    out.push_str(",\"in\":");
-    json::write_string(out, found.part.name());
-    out.push_str(",\"entity\":");
-    json::write_string(out, &found.hit.entity);
-    out.push_str(",\"detector\":");
-    json::write_string(out, &found.hit.detector);
-    out.push_str(&format!(",\"score\":{:.2},\"start\":{},\"end\":{}}}", found.hit.score, found.hit.start, found.hit.end));
+fn write_finding(body: &mut String, found: &Found) {
+    body.push_str("{\"path\":");
+    json::write_string(body, &found.path);
+    body.push_str(",\"in\":");
+    json::write_string(body, found.part.name());
+    body.push_str(",\"entity\":");
+    json::write_string(body, &found.hit.entity);
+    body.push_str(",\"detector\":");
+    json::write_string(body, &found.hit.detector);
+    body.push_str(&format!(",\"score\":{:.2},\"start\":{},\"end\":{}}}", found.hit.score, found.hit.start, found.hit.end));
 }
 
 fn answer_body(service: &Service, format: Format, options: Options, replacement: Replacement, inspected: &Inspected) -> String {

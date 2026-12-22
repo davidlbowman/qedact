@@ -1,5 +1,6 @@
 pub mod incoming;
 pub mod lifecycle;
+pub mod listener;
 pub mod metrics;
 pub mod outgoing;
 
@@ -75,6 +76,9 @@ impl Service {
     }
 
     pub fn report(&self, findings: &Findings, sink: &dyn TelemetrySink) {
+        if findings.is_empty() {
+            return;
+        }
         for (key, finding) in findings {
             let team = self.owner_of(key).map(|owner| owner.team).unwrap_or_default();
             log::warn(

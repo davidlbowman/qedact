@@ -1,6 +1,6 @@
 use http::{Headers, Request, Responder, Response};
-use json::Value;
-use prompt_testing::{quoted, Proxy, EMAIL, SSN};
+use json::{quoted, Value};
+use prompt_testing::{Proxy, EMAIL, SSN};
 
 use crate::format;
 

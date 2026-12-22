@@ -56,9 +56,3 @@ pub fn restored_stream(format: &Format, redaction: &PromptRedaction, upstream: &
     output.extend(restorer.finish());
     String::from_utf8(output).unwrap()
 }
-
-pub fn quoted(text: &str) -> String {
-    let mut out = String::new();
-    json::write_string(&mut out, text);
-    out
-}

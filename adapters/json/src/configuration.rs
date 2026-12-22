@@ -1,7 +1,5 @@
 use prompt_redaction::stand_ins::StandInKey;
 
-const OFF: &str = "off";
-
 pub const USAGE: &str = "The JSON scan API, POST /v1/scan (off unless listening):
   QEDACT_JSON_LISTEN         the address to take documents on, or off (off); TLS as for OTLP/HTTP
                                when QEDACT_TLS_CERT and QEDACT_TLS_KEY are set
@@ -21,10 +19,7 @@ pub struct Settings {
 
 impl Settings {
     pub fn from_environment() -> Result<Option<Settings>, String> {
-        let listen = settings::text_or("QEDACT_JSON_LISTEN", OFF);
-        if listen == OFF {
-            return Ok(None);
-        }
+        let Some(listen) = settings::text_or_off("QEDACT_JSON_LISTEN") else { return Ok(None) };
         let stand_in_key = match settings::text("QEDACT_JSON_KEY") {
             Some(hex) => Some(StandInKey::from_hex(&hex).map_err(|error| format!("QEDACT_JSON_KEY: {error}"))?),
             None => None,
@@ -34,7 +29,7 @@ impl Settings {
             token: settings::text("QEDACT_JSON_TOKEN"),
             stand_in_key,
             threads: settings::number("QEDACT_JSON_THREADS", 16)?,
-            max_body: settings::number::<usize>("QEDACT_JSON_MAX_BODY_MIB", 16)? << 20,
+            max_body: settings::mebibytes("QEDACT_JSON_MAX_BODY_MIB", 16)?,
         }))
     }
 }
