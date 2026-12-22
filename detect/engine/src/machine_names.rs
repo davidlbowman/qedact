@@ -1,7 +1,6 @@
 use hits::Hit;
 use regex::Regex;
-
-use crate::template::is_uuid;
+use strict::is_uuid;
 
 const LONGEST_DIGIT_RUN_IN_A_MACHINE_NAME: usize = 4;
 const FEWEST_DIGITS_OF_AN_IDENTIFIER: usize = 7;
@@ -53,7 +52,7 @@ impl MachineShapes {
         let guessed = &text[hit.start..hit.end];
         let run = |marks| run_around(text, hit.start, hit.end, &is_word_joined_by(marks));
         let hyphenated = run("-");
-        if !guessed.chars().any(char::is_alphanumeric) || is_uuid(hyphenated) || self.cloud_region.is_match(hyphenated) {
+        if !guessed.chars().any(char::is_alphanumeric) || is_uuid(hyphenated.as_bytes()) || self.cloud_region.is_match(hyphenated) {
             return true;
         }
         match hit.entity.as_str() {

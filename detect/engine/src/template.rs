@@ -1,6 +1,6 @@
+use strict::{is_uuid, UUID_LENGTH};
+
 const SLOT_MARK: char = '\u{1}';
-const UUID_LENGTH: usize = 36;
-const UUID_DASHES: [usize; 4] = [8, 13, 18, 23];
 const SHORTEST_HEX_ID: usize = 8;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -13,15 +13,6 @@ pub struct Template {
 pub enum Boundary {
     Start,
     End,
-}
-
-fn is_uuid_at(bytes: &[u8], at: usize) -> bool {
-    let Some(candidate) = bytes.get(at..at + UUID_LENGTH) else { return false };
-    candidate.iter().enumerate().all(|(offset, &byte)| if UUID_DASHES.contains(&offset) { byte == b'-' } else { byte.is_ascii_hexdigit() })
-}
-
-pub fn is_uuid(text: &str) -> bool {
-    text.len() == UUID_LENGTH && is_uuid_at(text.as_bytes(), 0)
 }
 
 fn is_alphanumeric_at(text: &str, at: usize) -> bool {
@@ -74,7 +65,7 @@ pub fn slots(text: &str) -> Vec<(usize, usize)> {
     let mut tokens = alphanumeric_tokens(text).into_iter().peekable();
     while let Some((start, end)) = tokens.next() {
         let uuid_end = start + UUID_LENGTH;
-        if is_uuid_at(bytes, start) && !is_alphanumeric_before(text, start) && !is_alphanumeric_at(text, uuid_end) {
+        if bytes.get(start..uuid_end).is_some_and(is_uuid) && !is_alphanumeric_before(text, start) && !is_alphanumeric_at(text, uuid_end) {
             slots.push((start, uuid_end));
             while tokens.next_if(|&(next_start, _)| next_start < uuid_end).is_some() {}
         } else if is_hex_id(&bytes[start..end]) {

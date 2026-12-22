@@ -2,7 +2,7 @@ use crate::vocabulary::{holds, in_lowercase, Vocabulary};
 
 const LONGEST_SAFE_INTEGER: usize = 4;
 const SHORTEST_SAFE_HEX_HASH: usize = 16;
-const UUID_LENGTH: usize = 36;
+pub const UUID_LENGTH: usize = 36;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct IdShapes {
@@ -55,7 +55,7 @@ fn is_measurement(token: &[u8], units: &[Vec<u8>]) -> bool
     (is_integer(number) || is_decimal(number)) && holds(units, &in_lowercase(&token[number_end..]))
 }
 
-fn is_uuid(token: &[u8]) -> bool
+pub fn is_uuid(token: &[u8]) -> bool
     ensures { result ≡ specs.is_uuid token.now }
 {
     if token.len() != UUID_LENGTH {

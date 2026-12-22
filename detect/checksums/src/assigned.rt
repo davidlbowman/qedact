@@ -77,7 +77,7 @@ pub fn is_invalid_mac_address(text: &[u8]) -> bool
 {
     let mut digit_count: usize = 0;
     let mut has_other_than_zero = false;
-    let mut has_other_than_f = false;
+    let mut has_other_than_highest_digit = false;
     for &byte in text {
         if byte != b':' && byte != b'-' && byte != b'.' {
             if !byte.is_ascii_hexdigit() {
@@ -85,10 +85,10 @@ pub fn is_invalid_mac_address(text: &[u8]) -> bool
             }
             digit_count += 1;
             has_other_than_zero = has_other_than_zero || byte != b'0';
-            has_other_than_f = has_other_than_f || !(byte == b'f' || byte == b'F');
+            has_other_than_highest_digit = has_other_than_highest_digit || !(byte == b'f' || byte == b'F');
         }
     }
-    !(digit_count == 12 && has_other_than_zero && has_other_than_f)
+    !(digit_count == 12 && has_other_than_zero && has_other_than_highest_digit)
 }
 
 pub fn is_invalid_uuid(text: &[u8]) -> bool

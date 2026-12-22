@@ -1,5 +1,3 @@
-
-
 #[derive(Drop)]
 pub struct Vocabulary {
     pub exact_words: Vec<Vec<u8>>,

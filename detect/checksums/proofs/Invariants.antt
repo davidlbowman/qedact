@@ -148,5 +148,5 @@ assigned-is_invalid_mac_address = record {
     × (specs.all_hex_digits left ≡ specs.all_hex_digits digits)
     × (now.digit_count + length left ≡ length digits)
     × ((not now.has_other_than_zero && specs.has_only 48 left) ≡ specs.has_only 48 digits)
-    × ((not now.has_other_than_f && specs.has_only_f left) ≡ specs.has_only_f digits);
+    × ((not now.has_other_than_highest_digit && specs.has_only_f left) ≡ specs.has_only_f digits);
 }
