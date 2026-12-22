@@ -1,10 +1,12 @@
-use std::collections::BTreeMap;
+#![dialect(Rust)]
+
 use std::io::{self, ErrorKind, Read, Write};
 use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError, SyncSender};
 use std::time::{Duration, Instant};
 
 use crate::frame::{self, FrameHeader};
 use crate::hpack::{self, Decoder};
+use crate::streams::StreamTable;
 use crate::{Handler, Limits, Refusal, Request, Response, Transport};
 
 const CLIENT_HEADER_TABLE_SIZE: usize = 4096;
@@ -19,6 +21,7 @@ struct ConnectionError {
     reason: &'static str,
 }
 
+#[never_panics]
 fn connection_error(code: u32, reason: &'static str) -> Result<(), ConnectionError> {
     Err(ConnectionError { code, reason })
 }
@@ -49,7 +52,7 @@ struct Stream {
 pub fn serve_connection<T: Transport, H: Handler>(transport: T, limits: Limits, idle: Duration, handler: &H) -> io::Result<()> {
     let (reader, mut writer) = transport.split()?;
     let (events, receiver) = sync_channel::<Event>(EVENT_QUEUE_LENGTH);
-    let mut connection = Connection::new(limits);
+    let mut connection = Connection::new(limits, Instant::now());
     std::thread::scope(|scope| {
         let reader_events = events.clone();
         scope.spawn(move || forward_reads(reader, reader_events));
@@ -73,13 +76,13 @@ pub fn serve_connection<T: Transport, H: Handler>(transport: T, limits: Limits, 
             };
             loop {
                 match next {
-                    Some(Event::Read(bytes)) => connection.receive(&bytes, handler),
+                    Some(Event::Read(bytes)) => connection.receive(&bytes, Instant::now(), handler),
                     Some(Event::PeerClosed) => {
                         reader_finished = true;
                         connection.reading_over = true;
                     }
                     Some(Event::Answer(stream_id, response)) => {
-                        connection.handlers_running -= 1;
+                        connection.handlers_running = connection.handlers_running.saturating_sub(1);
                         if !connection.reading_over {
                             connection.answer(stream_id, response);
                         }
@@ -104,7 +107,7 @@ fn drain_until_reader_and_handlers_finish(receiver: &Receiver<Event>, mut reader
     while !reader_finished || *handlers_running > 0 {
         match receiver.recv() {
             Ok(Event::PeerClosed) => reader_finished = true,
-            Ok(Event::Answer(_, _)) => *handlers_running -= 1,
+            Ok(Event::Answer(_, _)) => *handlers_running = handlers_running.saturating_sub(1),
             Ok(Event::Read(_)) => {}
             Err(_) => break,
         }
@@ -135,7 +138,7 @@ struct Connection {
     consumed: usize,
     output: Vec<u8>,
     decoder: Decoder,
-    streams: BTreeMap<u32, Stream>,
+    streams: StreamTable<Stream>,
     ready: Vec<(u32, Request)>,
     handlers_running: usize,
     last_stream: u32,
@@ -152,7 +155,8 @@ struct Connection {
 }
 
 impl Connection {
-    fn new(limits: Limits) -> Connection {
+    #[never_panics]
+    fn new(limits: Limits, now: Instant) -> Connection {
         let mut limits = limits;
         limits.max_frame = limits.max_frame.clamp(frame::DEFAULT_MAX_FRAME_SIZE, frame::LARGEST_MAX_FRAME_SIZE);
         limits.stream_window = limits.stream_window.clamp(frame::DEFAULT_WINDOW_SIZE as u32, frame::MAX_WINDOW_SIZE as u32);
@@ -164,7 +168,7 @@ impl Connection {
             consumed: 0,
             output: Vec::new(),
             decoder: Decoder::new(CLIENT_HEADER_TABLE_SIZE),
-            streams: BTreeMap::new(),
+            streams: StreamTable::new(),
             ready: Vec::new(),
             handlers_running: 0,
             last_stream: 0,
@@ -177,7 +181,7 @@ impl Connection {
             peer_initial_window: frame::DEFAULT_WINDOW_SIZE,
             peer_max_frame: frame::DEFAULT_MAX_FRAME_SIZE,
             buffered: 0,
-            last_heard: Instant::now(),
+            last_heard: now,
         }
     }
 
@@ -205,6 +209,7 @@ impl Connection {
         result
     }
 
+    #[never_panics]
     fn is_finished(&self) -> bool {
         let no_more_streams = self.reading_over || self.going_away && self.streams.is_empty();
         no_more_streams && self.handlers_running == 0 && self.ready.is_empty()
@@ -214,6 +219,7 @@ impl Connection {
         idle.saturating_sub(self.last_heard.elapsed()).max(SHORTEST_EVENT_WAIT)
     }
 
+    #[never_panics]
     fn go_away(&mut self, code: u32, reason: &str) {
         frame::write_goaway(&mut self.output, self.last_stream, code, reason);
         self.reading_over = true;
@@ -227,12 +233,13 @@ impl Connection {
         }
     }
 
-    fn receive<H: Handler>(&mut self, bytes: &[u8], handler: &H) {
+    #[never_panics]
+    fn receive<H: Handler>(&mut self, bytes: &[u8], now: Instant, handler: &H) {
         if self.reading_over {
             return;
         }
-        self.last_heard = Instant::now();
-        if self.consumed > 0 && self.consumed == self.input.len() {
+        self.last_heard = now;
+        if self.consumed >= self.input.len() {
             self.input.clear();
             self.consumed = 0;
         } else if self.consumed > READ_SIZE {
@@ -245,47 +252,48 @@ impl Connection {
         }
     }
 
+    #[never_panics]
     fn unconsumed(&self) -> &[u8] {
-        &self.input[self.consumed..]
+        self.input.get(self.consumed..).unwrap_or(&[])
     }
 
+    #[never_panics]
     fn check_preface(&mut self) -> Result<bool, ConnectionError> {
         let unconsumed = self.unconsumed();
         let compared = unconsumed.len().min(frame::CLIENT_PREFACE.len());
         if unconsumed[..compared] != frame::CLIENT_PREFACE[..compared] {
             connection_error(frame::PROTOCOL_ERROR, "not the HTTP/2 preface")?;
         }
-        if unconsumed.len() < frame::CLIENT_PREFACE.len() + frame::HEADER_LENGTH {
+        let Some(first) = unconsumed.get(frame::CLIENT_PREFACE.len()..).and_then(FrameHeader::parse) else {
             return Ok(false);
-        }
-        let first = FrameHeader::parse(&unconsumed[frame::CLIENT_PREFACE.len()..]);
+        };
         if first.kind != frame::SETTINGS || first.has_flag(frame::ACK) {
             connection_error(frame::PROTOCOL_ERROR, "the preface must be followed by SETTINGS")?;
         }
-        self.consumed += frame::CLIENT_PREFACE.len();
+        self.consumed = self.consumed.saturating_add(frame::CLIENT_PREFACE.len());
         self.preface_received = true;
         Ok(true)
     }
 
+    #[never_panics]
     fn handle_whole_frames<H: Handler>(&mut self, handler: &H) -> Result<(), ConnectionError> {
         if !self.preface_received && !self.check_preface()? {
             return Ok(());
         }
         loop {
-            let available = self.input.len() - self.consumed;
-            if available < frame::HEADER_LENGTH {
+            let Some(header) = FrameHeader::parse(self.unconsumed()) else {
                 return Ok(());
-            }
-            let header = FrameHeader::parse(self.unconsumed());
+            };
             if header.length > self.limits.max_frame {
                 connection_error(frame::FRAME_SIZE_ERROR, "frame larger than SETTINGS_MAX_FRAME_SIZE")?;
             }
-            if available < frame::HEADER_LENGTH + header.length {
+            let payload_start = self.consumed.saturating_add(frame::HEADER_LENGTH);
+            let payload_end = payload_start.saturating_add(header.length);
+            let Some(payload) = self.input.get(payload_start..payload_end) else {
                 return Ok(());
-            }
-            let payload_start = self.consumed + frame::HEADER_LENGTH;
-            let payload = self.input[payload_start..payload_start + header.length].to_vec();
-            self.consumed = payload_start + header.length;
+            };
+            let payload = payload.to_vec();
+            self.consumed = payload_end;
             self.handle_frame(header, &payload, handler)?;
             if self.reading_over {
                 return Ok(());
@@ -293,6 +301,7 @@ impl Connection {
         }
     }
 
+    #[never_panics]
     fn handle_frame<H: Handler>(&mut self, header: FrameHeader, payload: &[u8], handler: &H) -> Result<(), ConnectionError> {
         if let Some((stream_id, _, _)) = &self.header_block_in_progress {
             if header.kind != frame::CONTINUATION || header.stream != *stream_id {
@@ -314,6 +323,7 @@ impl Connection {
         }
     }
 
+    #[never_panics]
     fn handle_headers<H: Handler>(&mut self, header: FrameHeader, payload: &[u8], handler: &H) -> Result<(), ConnectionError> {
         if header.stream == 0 {
             connection_error(frame::PROTOCOL_ERROR, "HEADERS on stream 0")?;
@@ -322,16 +332,19 @@ impl Connection {
             return connection_error(frame::PROTOCOL_ERROR, "bad padding");
         };
         if header.has_flag(frame::PRIORITY_FLAG) {
-            if block_end < block_start + frame::PRIORITY_LENGTH {
+            if block_end - block_start < frame::PRIORITY_LENGTH {
                 connection_error(frame::FRAME_SIZE_ERROR, "HEADERS too short for its priority")?;
             }
             block_start += frame::PRIORITY_LENGTH;
         }
-        let block = payload[block_start..block_end].to_vec();
-        self.header_block_in_progress = Some((header.stream, block, header.has_flag(frame::END_STREAM)));
+        let Some(block) = payload.get(block_start..block_end) else {
+            return connection_error(frame::PROTOCOL_ERROR, "bad padding");
+        };
+        self.header_block_in_progress = Some((header.stream, block.to_vec(), header.has_flag(frame::END_STREAM)));
         self.continue_or_end_header_block(header, handler)
     }
 
+    #[never_panics]
     fn handle_continuation<H: Handler>(&mut self, header: FrameHeader, payload: &[u8], handler: &H) -> Result<(), ConnectionError> {
         let Some((_, block, _)) = &mut self.header_block_in_progress else {
             return connection_error(frame::PROTOCOL_ERROR, "CONTINUATION without HEADERS");
@@ -340,6 +353,7 @@ impl Connection {
         self.continue_or_end_header_block(header, handler)
     }
 
+    #[never_panics]
     fn continue_or_end_header_block<H: Handler>(&mut self, header: FrameHeader, handler: &H) -> Result<(), ConnectionError> {
         if header.has_flag(frame::END_HEADERS) {
             self.end_header_block(handler)
@@ -348,6 +362,7 @@ impl Connection {
         }
     }
 
+    #[never_panics]
     fn handle_priority(&mut self, header: FrameHeader) -> Result<(), ConnectionError> {
         if header.stream == 0 {
             connection_error(frame::PROTOCOL_ERROR, "PRIORITY on stream 0")?;
@@ -358,6 +373,7 @@ impl Connection {
         Ok(())
     }
 
+    #[never_panics]
     fn handle_rst_stream(&mut self, header: FrameHeader) -> Result<(), ConnectionError> {
         if header.stream == 0 {
             connection_error(frame::PROTOCOL_ERROR, "RST_STREAM on stream 0")?;
@@ -372,6 +388,7 @@ impl Connection {
         Ok(())
     }
 
+    #[never_panics]
     fn handle_ping(&mut self, header: FrameHeader, payload: &[u8]) -> Result<(), ConnectionError> {
         if header.stream != 0 {
             connection_error(frame::PROTOCOL_ERROR, "PING on a stream")?;
@@ -385,6 +402,7 @@ impl Connection {
         Ok(())
     }
 
+    #[never_panics]
     fn handle_goaway(&mut self, header: FrameHeader) -> Result<(), ConnectionError> {
         if header.stream != 0 {
             connection_error(frame::PROTOCOL_ERROR, "GOAWAY on a stream")?;
@@ -396,6 +414,7 @@ impl Connection {
         Ok(())
     }
 
+    #[never_panics]
     fn handle_settings(&mut self, header: FrameHeader, payload: &[u8]) -> Result<(), ConnectionError> {
         if header.stream != 0 {
             connection_error(frame::PROTOCOL_ERROR, "SETTINGS on a stream")?;
@@ -410,8 +429,11 @@ impl Connection {
             connection_error(frame::FRAME_SIZE_ERROR, "SETTINGS of the wrong size")?;
         }
         for setting in payload.chunks(frame::SETTING_LENGTH) {
-            let identifier = u16::from_be_bytes([setting[0], setting[1]]);
-            let value = frame::read_u32(&setting[2..]);
+            let &[identifier_high, identifier_low, first, second, third, fourth] = setting else {
+                return connection_error(frame::FRAME_SIZE_ERROR, "SETTINGS of the wrong size");
+            };
+            let identifier = u16::from_be_bytes([identifier_high, identifier_low]);
+            let value = u32::from_be_bytes([first, second, third, fourth]);
             match identifier {
                 frame::ENABLE_PUSH if value > 1 => connection_error(frame::PROTOCOL_ERROR, "bad SETTINGS_ENABLE_PUSH")?,
                 frame::INITIAL_WINDOW_SIZE => self.set_peer_initial_window(value)?,
@@ -429,14 +451,15 @@ impl Connection {
         Ok(())
     }
 
+    #[never_panics]
     fn set_peer_initial_window(&mut self, value: u32) -> Result<(), ConnectionError> {
         if value as i64 > frame::MAX_WINDOW_SIZE {
             connection_error(frame::FLOW_CONTROL_ERROR, "SETTINGS_INITIAL_WINDOW_SIZE too large")?;
         }
-        let change = value as i64 - self.peer_initial_window;
+        let change = (value as i64).saturating_sub(self.peer_initial_window);
         self.peer_initial_window = value as i64;
         for stream in self.streams.values_mut() {
-            stream.send_window += change;
+            stream.send_window = stream.send_window.saturating_add(change);
             if stream.send_window > frame::MAX_WINDOW_SIZE {
                 connection_error(frame::FLOW_CONTROL_ERROR, "a stream's window grew too large")?;
             }
@@ -444,16 +467,17 @@ impl Connection {
         Ok(())
     }
 
+    #[never_panics]
     fn handle_window_update(&mut self, header: FrameHeader, payload: &[u8]) -> Result<(), ConnectionError> {
-        if header.length != frame::WINDOW_UPDATE_LENGTH {
-            connection_error(frame::FRAME_SIZE_ERROR, "WINDOW_UPDATE of the wrong size")?;
-        }
-        let increment = (frame::read_u32(payload) & 0x7fff_ffff) as i64;
+        let &[first, second, third, fourth] = payload else {
+            return connection_error(frame::FRAME_SIZE_ERROR, "WINDOW_UPDATE of the wrong size");
+        };
+        let increment = (u32::from_be_bytes([first, second, third, fourth]) & 0x7fff_ffff) as i64;
         if header.stream == 0 {
             if increment == 0 {
                 connection_error(frame::PROTOCOL_ERROR, "WINDOW_UPDATE of 0")?;
             }
-            self.connection_send_window += increment;
+            self.connection_send_window = self.connection_send_window.saturating_add(increment);
             if self.connection_send_window > frame::MAX_WINDOW_SIZE {
                 connection_error(frame::FLOW_CONTROL_ERROR, "the connection's window grew too large")?;
             }
@@ -464,11 +488,11 @@ impl Connection {
             connection_error(frame::PROTOCOL_ERROR, "WINDOW_UPDATE on an idle stream")?;
         }
         let mut stream_error = None;
-        if let Some(stream) = self.streams.get_mut(&header.stream) {
+        if let Some(stream) = self.streams.get_mut(header.stream) {
             if increment == 0 {
                 stream_error = Some(frame::PROTOCOL_ERROR);
             } else {
-                stream.send_window += increment;
+                stream.send_window = stream.send_window.saturating_add(increment);
                 if stream.send_window > frame::MAX_WINDOW_SIZE {
                     stream_error = Some(frame::FLOW_CONTROL_ERROR);
                 }
@@ -481,15 +505,17 @@ impl Connection {
         Ok(())
     }
 
+    #[never_panics]
     fn check_header_block_size(&self) -> Result<(), ConnectionError> {
         if let Some((_, block, _)) = &self.header_block_in_progress {
-            if block.len() > self.limits.max_header_list + HEADER_BLOCK_SLACK {
+            if block.len() > self.limits.max_header_list.saturating_add(HEADER_BLOCK_SLACK) {
                 connection_error(frame::ENHANCE_YOUR_CALM, "header block too large")?;
             }
         }
         Ok(())
     }
 
+    #[never_panics]
     fn end_header_block<H: Handler>(&mut self, handler: &H) -> Result<(), ConnectionError> {
         self.check_header_block_size()?;
         let Some((stream_id, block, ends_stream)) = self.header_block_in_progress.take() else {
@@ -499,7 +525,7 @@ impl Connection {
             Ok(decoded) => decoded,
             Err(hpack::Error(reason)) => return connection_error(frame::COMPRESSION_ERROR, reason),
         };
-        if self.streams.contains_key(&stream_id) {
+        if self.streams.contains(stream_id) {
             self.receive_trailers(stream_id, ends_stream);
             return Ok(());
         }
@@ -541,7 +567,7 @@ impl Connection {
         if decoded.over_list_limit {
             self.refuse(stream_id, Refusal::HeadersTooLarge, handler);
         } else if let Some(response) = early_answer {
-            if let Some(stream) = self.streams.get_mut(&stream_id) {
+            if let Some(stream) = self.streams.get_mut(stream_id) {
                 stream.discarded = true;
                 stream.request = None;
             }
@@ -554,8 +580,9 @@ impl Connection {
         Ok(())
     }
 
+    #[never_panics]
     fn receive_trailers(&mut self, stream_id: u32, ends_stream: bool) {
-        let Some(stream) = self.streams.get_mut(&stream_id) else {
+        let Some(stream) = self.streams.get_mut(stream_id) else {
             return;
         };
         if stream.peer_ended {
@@ -568,6 +595,7 @@ impl Connection {
         }
     }
 
+    #[never_panics]
     fn handle_data<H: Handler>(&mut self, header: FrameHeader, payload: &[u8], handler: &H) -> Result<(), ConnectionError> {
         if header.stream == 0 {
             connection_error(frame::PROTOCOL_ERROR, "DATA on stream 0")?;
@@ -576,7 +604,7 @@ impl Connection {
         if flow_controlled_length > self.connection_receive_window {
             connection_error(frame::FLOW_CONTROL_ERROR, "DATA past the connection's window")?;
         }
-        self.connection_receive_window -= flow_controlled_length;
+        self.connection_receive_window = self.connection_receive_window.saturating_sub(flow_controlled_length);
         let Some((data_start, data_end)) = frame::unpadded_range(&header, payload) else {
             return connection_error(frame::PROTOCOL_ERROR, "bad padding");
         };
@@ -587,7 +615,7 @@ impl Connection {
         let mut stream_error = None;
         let mut body_too_large = false;
         let mut request_complete = false;
-        match self.streams.get_mut(&header.stream) {
+        match self.streams.get_mut(header.stream) {
             None => {
                 if header.stream > self.last_stream {
                     connection_error(frame::PROTOCOL_ERROR, "DATA on an idle stream")?;
@@ -596,14 +624,14 @@ impl Connection {
             Some(stream) if stream.peer_ended => stream_error = Some(frame::STREAM_CLOSED),
             Some(stream) if flow_controlled_length > stream.receive_window => stream_error = Some(frame::FLOW_CONTROL_ERROR),
             Some(stream) => {
-                stream.receive_window -= flow_controlled_length;
+                stream.receive_window = stream.receive_window.saturating_sub(flow_controlled_length);
                 if ends_stream {
                     stream.peer_ended = true;
                 }
                 let mut kept = 0;
                 if !stream.discarded {
                     if let Some(request) = &mut stream.request {
-                        if request.body.len() + data.len() > max_body {
+                        if request.body.len().saturating_add(data.len()) > max_body {
                             body_too_large = true;
                         } else {
                             request.body.extend_from_slice(data);
@@ -611,11 +639,11 @@ impl Connection {
                         }
                     }
                 }
-                stream.buffered += kept;
-                self.buffered += kept;
+                stream.buffered = stream.buffered.saturating_add(kept);
+                self.buffered = self.buffered.saturating_add(kept);
                 let still_wanted = !stream.discarded && !body_too_large;
                 if !ends_stream && still_wanted && stream.receive_window < stream_window / 2 {
-                    frame::write_window_update(&mut self.output, header.stream, (stream_window - stream.receive_window) as u32);
+                    frame::write_window_update(&mut self.output, header.stream, stream_window.saturating_sub(stream.receive_window) as u32);
                     stream.receive_window = stream_window;
                 }
                 request_complete = ends_stream && still_wanted;
@@ -632,16 +660,18 @@ impl Connection {
         Ok(())
     }
 
+    #[never_panics]
     fn release_buffer(&mut self, stream_id: u32) {
-        if let Some(stream) = self.streams.get_mut(&stream_id) {
-            self.buffered -= stream.buffered;
+        if let Some(stream) = self.streams.get_mut(stream_id) {
+            self.buffered = self.buffered.saturating_sub(stream.buffered);
             stream.buffered = 0;
         }
     }
 
+    #[never_panics]
     fn shed_largest_waiting_stream(&mut self) {
         let mut largest: Option<(u32, usize)> = None;
-        for (stream_id, stream) in &self.streams {
+        for (stream_id, stream) in self.streams.iter() {
             if !stream.handler_running && !stream.discarded && stream.buffered > largest.map_or(0, |(_, buffered)| buffered) {
                 largest = Some((*stream_id, stream.buffered));
             }
@@ -650,13 +680,14 @@ impl Connection {
             return;
         };
         self.release_buffer(stream_id);
-        if let Some(stream) = self.streams.get_mut(&stream_id) {
+        if let Some(stream) = self.streams.get_mut(stream_id) {
             stream.discarded = true;
             stream.request = None;
         }
         self.send_response(stream_id, Response::new(503));
     }
 
+    #[never_panics]
     fn replenish_connection_window(&mut self) {
         let buffer_room = self.limits.connection_buffer.saturating_sub(self.buffered);
         if buffer_room == 0 && self.handlers_running == 0 {
@@ -665,24 +696,26 @@ impl Connection {
         let buffer_room = self.limits.connection_buffer.saturating_sub(self.buffered);
         let target = buffer_room.min(MAX_CONNECTION_RECEIVE_WINDOW as usize) as i64;
         if target > self.connection_receive_window && self.connection_receive_window <= target / 2 {
-            frame::write_window_update(&mut self.output, 0, (target - self.connection_receive_window) as u32);
+            frame::write_window_update(&mut self.output, 0, target.saturating_sub(self.connection_receive_window) as u32);
             self.connection_receive_window = target;
         }
     }
 
+    #[never_panics]
     fn dispatch(&mut self, stream_id: u32) {
-        if let Some(stream) = self.streams.get_mut(&stream_id) {
+        if let Some(stream) = self.streams.get_mut(stream_id) {
             if let Some(request) = stream.request.take() {
                 stream.handler_running = true;
-                self.handlers_running += 1;
+                self.handlers_running = self.handlers_running.saturating_add(1);
                 self.ready.push((stream_id, request));
             }
         }
     }
 
+    #[never_panics]
     fn refuse<H: Handler>(&mut self, stream_id: u32, refusal: Refusal, handler: &H) {
         self.release_buffer(stream_id);
-        let Some(stream) = self.streams.get_mut(&stream_id) else {
+        let Some(stream) = self.streams.get_mut(stream_id) else {
             return;
         };
         let partial_request = stream.request.take().unwrap_or_default();
@@ -691,15 +724,16 @@ impl Connection {
         self.send_response(stream_id, response);
     }
 
+    #[never_panics]
     fn answer(&mut self, stream_id: u32, response: Response) {
         self.release_buffer(stream_id);
-        let Some(stream) = self.streams.get_mut(&stream_id) else {
+        let Some(stream) = self.streams.get_mut(stream_id) else {
             return;
         };
         stream.handler_running = false;
         let discarded = stream.discarded;
         if discarded {
-            self.streams.remove(&stream_id);
+            self.streams.remove(stream_id);
         }
         self.replenish_connection_window();
         if !discarded {
@@ -707,6 +741,7 @@ impl Connection {
         }
     }
 
+    #[never_panics]
     fn send_response(&mut self, stream_id: u32, response: Response) {
         let Response { status, headers, body, trailers } = response;
         let mut fields = vec![(":status".to_string(), status.to_string())];
@@ -719,14 +754,15 @@ impl Connection {
             self.end_our_side(stream_id);
             return;
         }
-        if let Some(stream) = self.streams.get_mut(&stream_id) {
+        if let Some(stream) = self.streams.get_mut(stream_id) {
             stream.outgoing = Some(OutgoingBody { data: body, sent: 0, trailers });
         }
         self.send_what_flow_control_allows(stream_id);
     }
 
+    #[never_panics]
     fn send_what_flow_control_allows(&mut self, stream_id: u32) {
-        let Some(stream) = self.streams.get_mut(&stream_id) else {
+        let Some(stream) = self.streams.get_mut(stream_id) else {
             return;
         };
         let Some(outgoing) = &mut stream.outgoing else {
@@ -753,6 +789,7 @@ impl Connection {
         self.end_our_side(stream_id);
     }
 
+    #[never_panics]
     fn send_all_waiting(&mut self) {
         let waiting: Vec<u32> = self.streams.iter().filter(|(_, stream)| stream.outgoing.is_some()).map(|(stream_id, _)| *stream_id).collect();
         for stream_id in waiting {
@@ -760,22 +797,25 @@ impl Connection {
         }
     }
 
+    #[never_panics]
     fn end_our_side(&mut self, stream_id: u32) {
-        if let Some(stream) = self.streams.remove(&stream_id) {
-            self.buffered -= stream.buffered;
+        if let Some(stream) = self.streams.remove(stream_id) {
+            self.buffered = self.buffered.saturating_sub(stream.buffered);
             if !stream.peer_ended {
                 frame::write_rst_stream(&mut self.output, stream_id, frame::NO_ERROR);
             }
         }
     }
 
+    #[never_panics]
     fn reset(&mut self, stream_id: u32, code: u32) {
         frame::write_rst_stream(&mut self.output, stream_id, code);
         self.forget_stream(stream_id);
     }
 
+    #[never_panics]
     fn forget_stream(&mut self, stream_id: u32) {
-        let handler_running = match self.streams.get_mut(&stream_id) {
+        let handler_running = match self.streams.get_mut(stream_id) {
             Some(stream) => {
                 stream.discarded = true;
                 stream.outgoing = None;
@@ -784,13 +824,14 @@ impl Connection {
             None => return,
         };
         if !handler_running {
-            if let Some(stream) = self.streams.remove(&stream_id) {
-                self.buffered -= stream.buffered;
+            if let Some(stream) = self.streams.remove(stream_id) {
+                self.buffered = self.buffered.saturating_sub(stream.buffered);
             }
         }
     }
 }
 
+#[never_panics]
 fn request_from_fields(fields: Vec<(String, String)>) -> Option<Request> {
     let mut request = Request::default();
     let mut regular_field_seen = false;

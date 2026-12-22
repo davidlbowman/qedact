@@ -1,0 +1,60 @@
+#![dialect(Rattle)]
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Failure {
+    Truncated,
+    TooLarge,
+}
+
+#[total]
+pub fn read(block: &[u8], largest_in_prefix: usize) -> Result<(usize, usize), Failure>
+    requires { (1 ≤ largest_in_prefix) × (largest_in_prefix ≤ 127) }
+    ensures { result ≡ specs.integer largest_in_prefix block.now }
+{
+    let [first, continued @ ..] = block else {
+        return Err(Failure::Truncated);
+    };
+    let prefix = *first as usize % (largest_in_prefix + 1);
+    if prefix < largest_in_prefix {
+        return Ok((prefix, 1));
+    }
+    let mut value = largest_in_prefix;
+    let mut scale: usize = 1;
+    let mut i: usize = 0;
+    let mut rest = continued;
+    while let [byte, tail @ ..] = rest {
+        let byte = *byte;
+        if i > 4 {
+            return Err(Failure::TooLarge);
+        }
+        value += (byte % 128) as usize * scale;
+        if value > 4294967296 {
+            return Err(Failure::TooLarge);
+        }
+        if byte < 128 {
+            return Ok((value, i + 2));
+        }
+        scale *= 128;
+        i += 1;
+        rest = tail;
+    }
+    Err(Failure::Truncated)
+}
+
+#[total]
+pub fn write(output: &mut Vec<u8>, value: usize, largest_in_prefix: usize, pattern: u8)
+    requires { (1 ≤ largest_in_prefix) × (pattern + largest_in_prefix ≤ 255) }
+    ensures { output.new ≡ output.old ++ specs.encode_integer largest_in_prefix pattern value }
+{
+    if value < largest_in_prefix {
+        output.push(pattern + value as u8);
+        return;
+    }
+    output.push(pattern + largest_in_prefix as u8);
+    let mut rest = value - largest_in_prefix;
+    while rest >= 128 {
+        output.push((rest % 128) as u8 + 128);
+        rest /= 128;
+    }
+    output.push(rest as u8);
+}

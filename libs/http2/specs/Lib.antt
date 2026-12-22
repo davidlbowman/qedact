@@ -1,0 +1,32 @@
+from RattleGenerated.Prelude use
+    Err, List, Ok, Result, [], cond, ltb, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌∷◌
+from Prim.Native.Nat use suc, zero
+from Rattle.http2.types use integer-Failure, TooLarge, Truncated
+
+abbrev pub largest_integer : ℕ
+largest_integer = 4294967296
+
+abbrev pub continued : ℕ → ℕ → ℕ → List ℕ → Result (ℕ × ℕ) integer-Failure
+continued i value scale [] = Err Truncated
+continued i value scale (byte ∷ rest) =
+  cond (ltb 4 i) (Err TooLarge)
+    (cond (ltb largest_integer (value + byte % 128 * scale)) (Err TooLarge)
+      (cond (ltb byte 128) (Ok (value + byte % 128 * scale, i + 2))
+        (continued (i + 1) (value + byte % 128 * scale) (scale * 128) rest)))
+
+abbrev pub integer : ℕ → List ℕ → Result (ℕ × ℕ) integer-Failure
+integer largest [] = Err Truncated
+integer largest (first ∷ rest) =
+  cond (ltb (first % (largest + 1)) largest) (Ok (first % (largest + 1), 1)) (continued 0 largest 1 rest)
+
+abbrev pub continuation : ℕ → ℕ → List ℕ
+continuation zero n = [ n ]
+continuation (suc fuel) n = cond (ltb n 128) [ n ] ((n % 128 + 128) ∷ continuation fuel (n / 128))
+
+abbrev pub encode_integer : ℕ → ℕ → ℕ → List ℕ
+encode_integer largest pattern value =
+  cond (ltb value largest) [ pattern + value ] ((pattern + largest) ∷ continuation 9 (value - largest))
+
+abbrev pub cap : ℕ → ℕ
+cap zero = 128
+cap (suc fuel) = 128 * cap fuel

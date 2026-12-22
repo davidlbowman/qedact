@@ -1,6 +1,11 @@
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
 mod connection;
 mod frame;
 mod hpack;
+mod integer;
+mod streams;
 mod tables;
 
 use std::io::{self, Read, Write};
@@ -20,6 +25,7 @@ pub struct Limits {
 }
 
 impl Limits {
+    #[never_panics]
     pub fn new(max_body: usize) -> Limits {
         const ONE_MIB: usize = 1 << 20;
         Limits {
@@ -33,11 +39,12 @@ impl Limits {
     }
 }
 
+#[never_panics]
 fn first_field_value<'a>(fields: &'a [(String, String)], name: &str) -> Option<&'a str> {
     fields.iter().find(|(field, _)| field == name).map(|(_, value)| value.as_str())
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Request {
     pub method: String,
     pub scheme: String,
@@ -47,7 +54,15 @@ pub struct Request {
     pub body: Vec<u8>,
 }
 
+impl Default for Request {
+    #[never_panics]
+    fn default() -> Request {
+        Request { method: String::new(), scheme: String::new(), authority: String::new(), path: String::new(), headers: Vec::new(), body: Vec::new() }
+    }
+}
+
 impl Request {
+    #[never_panics]
     pub fn header(&self, lowercase_name: &str) -> Option<&str> {
         first_field_value(&self.headers, lowercase_name)
     }
@@ -62,14 +77,17 @@ pub struct Response {
 }
 
 impl Response {
+    #[never_panics]
     pub fn new(status: u16) -> Response {
         Response { status, headers: Vec::new(), body: Vec::new(), trailers: Vec::new() }
     }
 
+    #[never_panics]
     pub fn header(&self, lowercase_name: &str) -> Option<&str> {
         first_field_value(&self.headers, lowercase_name)
     }
 
+    #[never_panics]
     pub fn trailer(&self, lowercase_name: &str) -> Option<&str> {
         first_field_value(&self.trailers, lowercase_name)
     }
@@ -82,6 +100,7 @@ pub enum Refusal {
 }
 
 impl Refusal {
+    #[never_panics]
     pub fn status(self) -> u16 {
         match self {
             Refusal::BodyTooLarge => 413,

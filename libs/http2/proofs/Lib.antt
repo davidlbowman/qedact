@@ -1,0 +1,35 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    List, [], cond, length, ltb, refl, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use with_powers
+from Rattle.http2.crate.needs use integer-write-loop-rest-init-goal, integer-write-loop-rest-preserved-goal
+from Rattle.http2.specs use cap, continuation, encode_integer
+from std.List use append-nil, append_assoc
+from std.Path use ap, sym, ◌∙◌
+
+pub mod RoundTrip
+
+pub ruleset default_tactic = (with_powers, append-nil, append_assoc)
+
+pub continuation-step : (fuel n : ℕ) (out whole : List ℕ) → 128 ≤ n → n < cap fuel
+    → out ++ continuation fuel n ≡ whole
+    → (rest : ℕ) × (n / 128 < cap rest) × ((out ++ [ n % 128 + 128 ]) ++ continuation rest (n / 128) ≡ whole)
+continuation-step zero n out whole big small written = absurd omega
+continuation-step (suc fuel) n out whole big small written =
+  let more : continuation (suc fuel) n ≡ (n % 128 + 128) ∷ continuation fuel (n / 128) = grind_qf in
+  (fuel, omega, append_assoc out [ n % 128 + 128 ] (continuation fuel (n / 128)) ∙ ap (λ x. out ++ x) (sym more) ∙ written)
+
+pub integer-write-loop-rest-init {𝓁} : integer-write-loop-rest-init-goal {𝓁}
+integer-write-loop-rest-init known = (9, omega known.ranges.value,
+  grind (known.push-2.ensures.value, append_assoc, known.if-value-largest_in_prefix.is))
+
+pub integer-write-loop-rest-preserved {𝓁} : integer-write-loop-rest-preserved-goal {𝓁}
+integer-write-loop-rest-preserved known =
+  let now = known.loop-rest.invariant in
+  rw (known.rest-2.is, known.push-3.ensures.value)
+    (continuation-step now.0 known.loop-rest.rest known.loop-rest.output
+      (known.args.output.old ++ encode_integer known.args.largest_in_prefix known.args.pattern known.args.value)
+      known.loop-rest-test.is now.1 now.2)
