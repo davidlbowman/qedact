@@ -9,7 +9,8 @@
 - **It doesn't scan everything.**
   - Numbers aren't scanned. An MRN logged as an integer is caught only by key rules.
   - Bytes that aren't UTF-8 text aren't scanned.
-  - In attribute keys, only unambiguous kinds such as emails, SSNs and MRNs are redacted.
+  - In attribute keys, and in the fields that hold names rather than text, only unambiguous kinds such as emails, SSNs and MRNs are redacted. Those fields are severity text, trace state, metric units, scope names and versions, schema URLs, and entity types and keys.
+  - Trace and span ids are copied as they are.
 - **Its protocols have limits.**
   - gRPC: unary Export calls only, with gzip as the only encoding; zstd and snappy are refused.
   - TLS: version 1.3 only, without session resumption or revocation checks (OCSP, CRLs). Certificates with name constraints are refused. The listener can't ask for client certificates.

@@ -45,9 +45,6 @@ pub enum MessageType {
     Quantile,
     Exemplar,
     KeyValue,
-    AnyValue,
-    ArrayValue,
-    KeyValueList,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -58,13 +55,20 @@ pub enum TextField {
     LogEventName,
     MetricName,
     MetricDescription,
+    TraceState,
+    SeverityText,
+    MetricUnit,
+    ScopeName,
+    ScopeVersion,
+    SchemaUrl,
+    EntityType,
+    EntityKey,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
     Number(u8),
     Identifier,
-    UnscannedName,
     ScannedText(TextField),
     ScannedAnyValue,
     Nested(MessageType),
@@ -97,17 +101,17 @@ static METRICS_REQUEST: [Field; 1] = [
 static RESOURCE_SPANS: [Field; 3] = [
     singular(1, Kind::Nested(MessageType::Resource)),
     repeated(2, Kind::Nested(MessageType::ScopeSpans)),
-    singular(3, Kind::UnscannedName),
+    singular(3, Kind::ScannedText(TextField::SchemaUrl)),
 ];
 static RESOURCE_LOGS: [Field; 3] = [
     singular(1, Kind::Nested(MessageType::Resource)),
     repeated(2, Kind::Nested(MessageType::ScopeLogs)),
-    singular(3, Kind::UnscannedName),
+    singular(3, Kind::ScannedText(TextField::SchemaUrl)),
 ];
 static RESOURCE_METRICS: [Field; 3] = [
     singular(1, Kind::Nested(MessageType::Resource)),
     repeated(2, Kind::Nested(MessageType::ScopeMetrics)),
-    singular(3, Kind::UnscannedName),
+    singular(3, Kind::ScannedText(TextField::SchemaUrl)),
 ];
 static RESOURCE: [Field; 3] = [
     repeated(1, Kind::Nested(MessageType::KeyValue)),
@@ -115,36 +119,36 @@ static RESOURCE: [Field; 3] = [
     repeated(3, Kind::Nested(MessageType::EntityRef)),
 ];
 static ENTITY_REF: [Field; 4] = [
-    singular(1, Kind::UnscannedName),
-    singular(2, Kind::UnscannedName),
-    repeated(3, Kind::UnscannedName),
-    repeated(4, Kind::UnscannedName),
+    singular(1, Kind::ScannedText(TextField::SchemaUrl)),
+    singular(2, Kind::ScannedText(TextField::EntityType)),
+    repeated(3, Kind::ScannedText(TextField::EntityKey)),
+    repeated(4, Kind::ScannedText(TextField::EntityKey)),
 ];
 static SCOPE: [Field; 4] = [
-    singular(1, Kind::UnscannedName),
-    singular(2, Kind::UnscannedName),
+    singular(1, Kind::ScannedText(TextField::ScopeName)),
+    singular(2, Kind::ScannedText(TextField::ScopeVersion)),
     repeated(3, Kind::Nested(MessageType::KeyValue)),
     singular(4, Kind::Number(0)),
 ];
 static SCOPE_SPANS: [Field; 3] = [
     singular(1, Kind::Nested(MessageType::Scope)),
     repeated(2, Kind::Nested(MessageType::Span)),
-    singular(3, Kind::UnscannedName),
+    singular(3, Kind::ScannedText(TextField::SchemaUrl)),
 ];
 static SCOPE_LOGS: [Field; 3] = [
     singular(1, Kind::Nested(MessageType::Scope)),
     repeated(2, Kind::Nested(MessageType::LogRecord)),
-    singular(3, Kind::UnscannedName),
+    singular(3, Kind::ScannedText(TextField::SchemaUrl)),
 ];
 static SCOPE_METRICS: [Field; 3] = [
     singular(1, Kind::Nested(MessageType::Scope)),
     repeated(2, Kind::Nested(MessageType::Metric)),
-    singular(3, Kind::UnscannedName),
+    singular(3, Kind::ScannedText(TextField::SchemaUrl)),
 ];
 static SPAN: [Field; 16] = [
     singular(1, Kind::Identifier),
     singular(2, Kind::Identifier),
-    singular(3, Kind::UnscannedName),
+    singular(3, Kind::ScannedText(TextField::TraceState)),
     singular(4, Kind::Identifier),
     singular(5, Kind::ScannedText(TextField::SpanName)),
     singular(6, Kind::Number(0)),
@@ -168,7 +172,7 @@ static EVENT: [Field; 4] = [
 static LINK: [Field; 6] = [
     singular(1, Kind::Identifier),
     singular(2, Kind::Identifier),
-    singular(3, Kind::UnscannedName),
+    singular(3, Kind::ScannedText(TextField::TraceState)),
     repeated(4, Kind::Nested(MessageType::KeyValue)),
     singular(5, Kind::Number(0)),
     singular(6, Kind::Number(5)),
@@ -180,7 +184,7 @@ static STATUS: [Field; 2] = [
 static LOG_RECORD: [Field; 11] = [
     singular(1, Kind::Number(1)),
     singular(2, Kind::Number(0)),
-    singular(3, Kind::UnscannedName),
+    singular(3, Kind::ScannedText(TextField::SeverityText)),
     singular(5, Kind::ScannedAnyValue),
     repeated(6, Kind::Nested(MessageType::KeyValue)),
     singular(7, Kind::Number(0)),
@@ -193,7 +197,7 @@ static LOG_RECORD: [Field; 11] = [
 static METRIC: [Field; 9] = [
     singular(1, Kind::ScannedText(TextField::MetricName)),
     singular(2, Kind::ScannedText(TextField::MetricDescription)),
-    singular(3, Kind::UnscannedName),
+    singular(3, Kind::ScannedText(TextField::MetricUnit)),
     singular(5, Kind::Nested(MessageType::Gauge)),
     singular(7, Kind::Nested(MessageType::Sum)),
     singular(9, Kind::Nested(MessageType::Histogram)),
@@ -283,17 +287,7 @@ static EXEMPLAR: [Field; 6] = [
     singular(4, Kind::Identifier),
     singular(5, Kind::Identifier),
 ];
-static KEY_VALUE: [Field; 2] = [
-    singular(1, Kind::UnscannedName),
-    singular(2, Kind::Nested(MessageType::AnyValue)),
-];
-static ANY_VALUE: [Field; 0] = [];
-static ARRAY_VALUE: [Field; 1] = [
-    repeated(1, Kind::Nested(MessageType::AnyValue)),
-];
-static KEY_VALUE_LIST: [Field; 1] = [
-    repeated(1, Kind::Nested(MessageType::KeyValue)),
-];
+static KEY_VALUE: [Field; 0] = [];
 
 pub fn fields(message_type: MessageType) -> &'static [Field]
     ensures { result.now ≡ specs.schema message_type }
@@ -330,9 +324,6 @@ pub fn fields(message_type: MessageType) -> &'static [Field]
         MessageType::Quantile => &QUANTILE,
         MessageType::Exemplar => &EXEMPLAR,
         MessageType::KeyValue => &KEY_VALUE,
-        MessageType::AnyValue => &ANY_VALUE,
-        MessageType::ArrayValue => &ARRAY_VALUE,
-        MessageType::KeyValueList => &KEY_VALUE_LIST,
     }
 }
 
@@ -926,10 +917,6 @@ fn walk_occurrence<V: Visitor>(
     match field.kind {
         Kind::Number(_) => return copy(output, original),
         Kind::Identifier => return copy(output, original),
-        Kind::UnscannedName => {
-            text(content)?;
-            return copy(output, original);
-        }
         Kind::ScannedText(name) => return walk_text(visitor, Slot::Named(name), field.number, text(content)?, original, output),
         Kind::ScannedAnyValue => return walk_any_value(visitor, field.number, content, nesting, output),
         Kind::Nested(inner) => return walk_submessage(visitor, parent, inner, field.number, content, height, nesting, output),

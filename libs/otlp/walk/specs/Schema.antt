@@ -1,0 +1,216 @@
+from RattleGenerated.Prelude use List, [], false, true, ℕ, ◌∷◌
+from Rattle.otlp_walk.types use
+    Buckets, EntityKey, EntityRef, EntityType, Event, EventName, Exemplar, ExponentialHistogram,
+    ExponentialPoint, Field, Gauge, Histogram, HistogramPoint, Identifier, KeyValue, Kind, Link,
+    LogEventName, LogRecord, LogsRequest, MessageType, Metric, MetricDescription, MetricName,
+    MetricUnit, MetricsRequest, Nested, Number, NumberPoint, Quantile, Resource, ResourceLogs,
+    ResourceMetrics, ResourceSpans, ScannedAnyValue, ScannedText, SchemaUrl, Scope, ScopeLogs,
+    ScopeMetrics, ScopeName, ScopeSpans, ScopeVersion, SeverityText, Span, SpanName, Status,
+    StatusMessage, Sum, Summary, SummaryPoint, TraceState, TracesRequest
+
+abbrev pub singular : ℕ → Kind → Field
+singular number kind = record { number = number; repeated = false; kind = kind }
+
+abbrev pub repeated : ℕ → Kind → Field
+repeated number kind = record { number = number; repeated = true; kind = kind }
+
+abbrev pub schema : MessageType → List Field
+schema TracesRequest =
+  repeated 1 (Nested ResourceSpans) ∷
+  []
+schema LogsRequest =
+  repeated 1 (Nested ResourceLogs) ∷
+  []
+schema MetricsRequest =
+  repeated 1 (Nested ResourceMetrics) ∷
+  []
+schema ResourceSpans =
+  singular 1 (Nested Resource) ∷
+  repeated 2 (Nested ScopeSpans) ∷
+  singular 3 (ScannedText SchemaUrl) ∷
+  []
+schema ResourceLogs =
+  singular 1 (Nested Resource) ∷
+  repeated 2 (Nested ScopeLogs) ∷
+  singular 3 (ScannedText SchemaUrl) ∷
+  []
+schema ResourceMetrics =
+  singular 1 (Nested Resource) ∷
+  repeated 2 (Nested ScopeMetrics) ∷
+  singular 3 (ScannedText SchemaUrl) ∷
+  []
+schema Resource =
+  repeated 1 (Nested KeyValue) ∷
+  singular 2 (Number 0) ∷
+  repeated 3 (Nested EntityRef) ∷
+  []
+schema EntityRef =
+  singular 1 (ScannedText SchemaUrl) ∷
+  singular 2 (ScannedText EntityType) ∷
+  repeated 3 (ScannedText EntityKey) ∷
+  repeated 4 (ScannedText EntityKey) ∷
+  []
+schema Scope =
+  singular 1 (ScannedText ScopeName) ∷
+  singular 2 (ScannedText ScopeVersion) ∷
+  repeated 3 (Nested KeyValue) ∷
+  singular 4 (Number 0) ∷
+  []
+schema ScopeSpans =
+  singular 1 (Nested Scope) ∷
+  repeated 2 (Nested Span) ∷
+  singular 3 (ScannedText SchemaUrl) ∷
+  []
+schema ScopeLogs =
+  singular 1 (Nested Scope) ∷
+  repeated 2 (Nested LogRecord) ∷
+  singular 3 (ScannedText SchemaUrl) ∷
+  []
+schema ScopeMetrics =
+  singular 1 (Nested Scope) ∷
+  repeated 2 (Nested Metric) ∷
+  singular 3 (ScannedText SchemaUrl) ∷
+  []
+schema Span =
+  singular 1 Identifier ∷
+  singular 2 Identifier ∷
+  singular 3 (ScannedText TraceState) ∷
+  singular 4 Identifier ∷
+  singular 5 (ScannedText SpanName) ∷
+  singular 6 (Number 0) ∷
+  singular 7 (Number 1) ∷
+  singular 8 (Number 1) ∷
+  repeated 9 (Nested KeyValue) ∷
+  singular 10 (Number 0) ∷
+  repeated 11 (Nested Event) ∷
+  singular 12 (Number 0) ∷
+  repeated 13 (Nested Link) ∷
+  singular 14 (Number 0) ∷
+  singular 15 (Nested Status) ∷
+  singular 16 (Number 5) ∷
+  []
+schema Event =
+  singular 1 (Number 1) ∷
+  singular 2 (ScannedText EventName) ∷
+  repeated 3 (Nested KeyValue) ∷
+  singular 4 (Number 0) ∷
+  []
+schema Link =
+  singular 1 Identifier ∷
+  singular 2 Identifier ∷
+  singular 3 (ScannedText TraceState) ∷
+  repeated 4 (Nested KeyValue) ∷
+  singular 5 (Number 0) ∷
+  singular 6 (Number 5) ∷
+  []
+schema Status =
+  singular 2 (ScannedText StatusMessage) ∷
+  singular 3 (Number 0) ∷
+  []
+schema LogRecord =
+  singular 1 (Number 1) ∷
+  singular 2 (Number 0) ∷
+  singular 3 (ScannedText SeverityText) ∷
+  singular 5 ScannedAnyValue ∷
+  repeated 6 (Nested KeyValue) ∷
+  singular 7 (Number 0) ∷
+  singular 8 (Number 5) ∷
+  singular 9 Identifier ∷
+  singular 10 Identifier ∷
+  singular 11 (Number 1) ∷
+  singular 12 (ScannedText LogEventName) ∷
+  []
+schema Metric =
+  singular 1 (ScannedText MetricName) ∷
+  singular 2 (ScannedText MetricDescription) ∷
+  singular 3 (ScannedText MetricUnit) ∷
+  singular 5 (Nested Gauge) ∷
+  singular 7 (Nested Sum) ∷
+  singular 9 (Nested Histogram) ∷
+  singular 10 (Nested ExponentialHistogram) ∷
+  singular 11 (Nested Summary) ∷
+  repeated 12 (Nested KeyValue) ∷
+  []
+schema Gauge =
+  repeated 1 (Nested NumberPoint) ∷
+  []
+schema Sum =
+  repeated 1 (Nested NumberPoint) ∷
+  singular 2 (Number 0) ∷
+  singular 3 (Number 0) ∷
+  []
+schema Histogram =
+  repeated 1 (Nested HistogramPoint) ∷
+  singular 2 (Number 0) ∷
+  []
+schema ExponentialHistogram =
+  repeated 1 (Nested ExponentialPoint) ∷
+  singular 2 (Number 0) ∷
+  []
+schema Summary =
+  repeated 1 (Nested SummaryPoint) ∷
+  []
+schema NumberPoint =
+  repeated 7 (Nested KeyValue) ∷
+  singular 2 (Number 1) ∷
+  singular 3 (Number 1) ∷
+  singular 4 (Number 1) ∷
+  singular 6 (Number 1) ∷
+  repeated 5 (Nested Exemplar) ∷
+  singular 8 (Number 0) ∷
+  []
+schema HistogramPoint =
+  repeated 9 (Nested KeyValue) ∷
+  singular 2 (Number 1) ∷
+  singular 3 (Number 1) ∷
+  singular 4 (Number 1) ∷
+  singular 5 (Number 1) ∷
+  repeated 6 (Number 1) ∷
+  repeated 7 (Number 1) ∷
+  repeated 8 (Nested Exemplar) ∷
+  singular 10 (Number 0) ∷
+  singular 11 (Number 1) ∷
+  singular 12 (Number 1) ∷
+  []
+schema ExponentialPoint =
+  repeated 1 (Nested KeyValue) ∷
+  singular 2 (Number 1) ∷
+  singular 3 (Number 1) ∷
+  singular 4 (Number 1) ∷
+  singular 5 (Number 1) ∷
+  singular 6 (Number 0) ∷
+  singular 7 (Number 1) ∷
+  singular 8 (Nested Buckets) ∷
+  singular 9 (Nested Buckets) ∷
+  singular 10 (Number 0) ∷
+  repeated 11 (Nested Exemplar) ∷
+  singular 12 (Number 1) ∷
+  singular 13 (Number 1) ∷
+  singular 14 (Number 1) ∷
+  []
+schema Buckets =
+  singular 1 (Number 0) ∷
+  repeated 2 (Number 0) ∷
+  []
+schema SummaryPoint =
+  repeated 7 (Nested KeyValue) ∷
+  singular 2 (Number 1) ∷
+  singular 3 (Number 1) ∷
+  singular 4 (Number 1) ∷
+  singular 5 (Number 1) ∷
+  repeated 6 (Nested Quantile) ∷
+  singular 8 (Number 0) ∷
+  []
+schema Quantile =
+  singular 1 (Number 1) ∷
+  singular 2 (Number 1) ∷
+  []
+schema Exemplar =
+  repeated 7 (Nested KeyValue) ∷
+  singular 2 (Number 1) ∷
+  singular 3 (Number 1) ∷
+  singular 6 (Number 1) ∷
+  singular 4 Identifier ∷
+  singular 5 Identifier ∷
+  []
+schema KeyValue = []

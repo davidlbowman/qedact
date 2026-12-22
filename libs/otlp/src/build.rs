@@ -314,7 +314,8 @@ fn export_request_of<'a>(resource: &Resource, scope: &Scope, items: impl Iterato
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::walk::{rewrite, Context, KeyRule, Visitor};
+    use crate::context::Context;
+    use crate::walk::{rewrite, KeyRule, Visitor};
     use crate::Signal;
 
     struct FieldRecorder {

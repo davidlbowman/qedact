@@ -1,233 +1,20 @@
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, drop, eqb, false, length, leb, take, true, ℕ, ◌&&◌, ◌||◌, ◌⊎◌, ◌++◌, ◌+◌, ◌-◌, ◌∷◌, ◌≡◌
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, length, leb, take, true, ℕ, ◌&&◌, ◌||◌,
+    ◌⊎◌, ◌++◌, ◌+◌, ◌-◌, ◌∷◌, ◌≡◌
 from Rattle.otlp_walk.types use
-    AnyValue, ArrayValue, Buckets, EntityRef, ArrayMember, BytesMember, Error, Event, EventName, Exemplar, ExponentialHistogram,
-    ExponentialPoint, Field, Gauge, Histogram, HistogramPoint, Identifier, Key, KeyRule, KeyValueListMember, MemberKind, ScalarMember, StringMember, UnknownMember, KeyValue,
-    KeyValueList, Kind, Link, LogEventName, LogRecord, LogsRequest, MessageType, Metric, MetricDescription,
-    MetricName, MetricsRequest, Named, Nested, Number, NumberPoint, Quantile, Record, Redact, Redaction,
-    Resource, ResourceLogs, ResourceMetrics, ResourceSpans, Scan, ScannedAnyValue, ScannedText, Scope,
-    ScopeLogs, ScopeMetrics, ScopeSpans, Skip, Slot, Span, SpanName, Status, StatusMessage, Sum, Summary,
-    SummaryPoint, TextField, TracesRequest, UnscannedName, Value
+    ArrayMember, Buckets, BytesMember, EntityRef, Event, Exemplar, ExponentialHistogram,
+    ExponentialPoint, Field, Gauge, Histogram, HistogramPoint, Identifier, Key, KeyRule, KeyValue,
+    KeyValueListMember, Kind, Link, LogRecord, LogsRequest, MemberKind, MessageType, Metric,
+    MetricsRequest, Named, Nested, Number, NumberPoint, Quantile, Record, Redact, Redaction,
+    Resource, ResourceLogs, ResourceMetrics, ResourceSpans, ScalarMember, Scan, ScannedAnyValue,
+    ScannedText, Scope, ScopeLogs, ScopeMetrics, ScopeSpans, Skip, Slot, Span, Status, StringMember,
+    Sum, Summary, SummaryPoint, TracesRequest, UnknownMember, Value
+pub from Rattle.otlp_walk.specs.Schema use repeated, schema, singular
 pub use Rattle.protobuf.specs as wire
 pub use Rattle.core.specs.Text.Utf8 as utf8
 
-abbrev pub singular : ℕ → Kind → Field
-singular number kind = record { number = number; repeated = false; kind = kind }
-
-abbrev pub repeated : ℕ → Kind → Field
-repeated number kind = record { number = number; repeated = true; kind = kind }
-
-abbrev pub schema : MessageType → List Field
-schema TracesRequest =
-  repeated 1 (Nested ResourceSpans) ∷
-  []
-schema LogsRequest =
-  repeated 1 (Nested ResourceLogs) ∷
-  []
-schema MetricsRequest =
-  repeated 1 (Nested ResourceMetrics) ∷
-  []
-schema ResourceSpans =
-  singular 1 (Nested Resource) ∷
-  repeated 2 (Nested ScopeSpans) ∷
-  singular 3 UnscannedName ∷
-  []
-schema ResourceLogs =
-  singular 1 (Nested Resource) ∷
-  repeated 2 (Nested ScopeLogs) ∷
-  singular 3 UnscannedName ∷
-  []
-schema ResourceMetrics =
-  singular 1 (Nested Resource) ∷
-  repeated 2 (Nested ScopeMetrics) ∷
-  singular 3 UnscannedName ∷
-  []
-schema Resource =
-  repeated 1 (Nested KeyValue) ∷
-  singular 2 (Number 0) ∷
-  repeated 3 (Nested EntityRef) ∷
-  []
-schema EntityRef =
-  singular 1 UnscannedName ∷
-  singular 2 UnscannedName ∷
-  repeated 3 UnscannedName ∷
-  repeated 4 UnscannedName ∷
-  []
-schema Scope =
-  singular 1 UnscannedName ∷
-  singular 2 UnscannedName ∷
-  repeated 3 (Nested KeyValue) ∷
-  singular 4 (Number 0) ∷
-  []
-schema ScopeSpans =
-  singular 1 (Nested Scope) ∷
-  repeated 2 (Nested Span) ∷
-  singular 3 UnscannedName ∷
-  []
-schema ScopeLogs =
-  singular 1 (Nested Scope) ∷
-  repeated 2 (Nested LogRecord) ∷
-  singular 3 UnscannedName ∷
-  []
-schema ScopeMetrics =
-  singular 1 (Nested Scope) ∷
-  repeated 2 (Nested Metric) ∷
-  singular 3 UnscannedName ∷
-  []
-schema Span =
-  singular 1 Identifier ∷
-  singular 2 Identifier ∷
-  singular 3 UnscannedName ∷
-  singular 4 Identifier ∷
-  singular 5 (ScannedText SpanName) ∷
-  singular 6 (Number 0) ∷
-  singular 7 (Number 1) ∷
-  singular 8 (Number 1) ∷
-  repeated 9 (Nested KeyValue) ∷
-  singular 10 (Number 0) ∷
-  repeated 11 (Nested Event) ∷
-  singular 12 (Number 0) ∷
-  repeated 13 (Nested Link) ∷
-  singular 14 (Number 0) ∷
-  singular 15 (Nested Status) ∷
-  singular 16 (Number 5) ∷
-  []
-schema Event =
-  singular 1 (Number 1) ∷
-  singular 2 (ScannedText EventName) ∷
-  repeated 3 (Nested KeyValue) ∷
-  singular 4 (Number 0) ∷
-  []
-schema Link =
-  singular 1 Identifier ∷
-  singular 2 Identifier ∷
-  singular 3 UnscannedName ∷
-  repeated 4 (Nested KeyValue) ∷
-  singular 5 (Number 0) ∷
-  singular 6 (Number 5) ∷
-  []
-schema Status =
-  singular 2 (ScannedText StatusMessage) ∷
-  singular 3 (Number 0) ∷
-  []
-schema LogRecord =
-  singular 1 (Number 1) ∷
-  singular 2 (Number 0) ∷
-  singular 3 UnscannedName ∷
-  singular 5 ScannedAnyValue ∷
-  repeated 6 (Nested KeyValue) ∷
-  singular 7 (Number 0) ∷
-  singular 8 (Number 5) ∷
-  singular 9 Identifier ∷
-  singular 10 Identifier ∷
-  singular 11 (Number 1) ∷
-  singular 12 (ScannedText LogEventName) ∷
-  []
-schema Metric =
-  singular 1 (ScannedText MetricName) ∷
-  singular 2 (ScannedText MetricDescription) ∷
-  singular 3 UnscannedName ∷
-  singular 5 (Nested Gauge) ∷
-  singular 7 (Nested Sum) ∷
-  singular 9 (Nested Histogram) ∷
-  singular 10 (Nested ExponentialHistogram) ∷
-  singular 11 (Nested Summary) ∷
-  repeated 12 (Nested KeyValue) ∷
-  []
-schema Gauge =
-  repeated 1 (Nested NumberPoint) ∷
-  []
-schema Sum =
-  repeated 1 (Nested NumberPoint) ∷
-  singular 2 (Number 0) ∷
-  singular 3 (Number 0) ∷
-  []
-schema Histogram =
-  repeated 1 (Nested HistogramPoint) ∷
-  singular 2 (Number 0) ∷
-  []
-schema ExponentialHistogram =
-  repeated 1 (Nested ExponentialPoint) ∷
-  singular 2 (Number 0) ∷
-  []
-schema Summary =
-  repeated 1 (Nested SummaryPoint) ∷
-  []
-schema NumberPoint =
-  repeated 7 (Nested KeyValue) ∷
-  singular 2 (Number 1) ∷
-  singular 3 (Number 1) ∷
-  singular 4 (Number 1) ∷
-  singular 6 (Number 1) ∷
-  repeated 5 (Nested Exemplar) ∷
-  singular 8 (Number 0) ∷
-  []
-schema HistogramPoint =
-  repeated 9 (Nested KeyValue) ∷
-  singular 2 (Number 1) ∷
-  singular 3 (Number 1) ∷
-  singular 4 (Number 1) ∷
-  singular 5 (Number 1) ∷
-  repeated 6 (Number 1) ∷
-  repeated 7 (Number 1) ∷
-  repeated 8 (Nested Exemplar) ∷
-  singular 10 (Number 0) ∷
-  singular 11 (Number 1) ∷
-  singular 12 (Number 1) ∷
-  []
-schema ExponentialPoint =
-  repeated 1 (Nested KeyValue) ∷
-  singular 2 (Number 1) ∷
-  singular 3 (Number 1) ∷
-  singular 4 (Number 1) ∷
-  singular 5 (Number 1) ∷
-  singular 6 (Number 0) ∷
-  singular 7 (Number 1) ∷
-  singular 8 (Nested Buckets) ∷
-  singular 9 (Nested Buckets) ∷
-  singular 10 (Number 0) ∷
-  repeated 11 (Nested Exemplar) ∷
-  singular 12 (Number 1) ∷
-  singular 13 (Number 1) ∷
-  singular 14 (Number 1) ∷
-  []
-schema Buckets =
-  singular 1 (Number 0) ∷
-  repeated 2 (Number 0) ∷
-  []
-schema SummaryPoint =
-  repeated 7 (Nested KeyValue) ∷
-  singular 2 (Number 1) ∷
-  singular 3 (Number 1) ∷
-  singular 4 (Number 1) ∷
-  singular 5 (Number 1) ∷
-  repeated 6 (Nested Quantile) ∷
-  singular 8 (Number 0) ∷
-  []
-schema Quantile =
-  singular 1 (Number 1) ∷
-  singular 2 (Number 1) ∷
-  []
-schema Exemplar =
-  repeated 7 (Nested KeyValue) ∷
-  singular 2 (Number 1) ∷
-  singular 3 (Number 1) ∷
-  singular 6 (Number 1) ∷
-  singular 4 Identifier ∷
-  singular 5 Identifier ∷
-  []
-schema KeyValue =
-  singular 1 UnscannedName ∷
-  singular 2 (Nested AnyValue) ∷
-  []
-schema AnyValue = []
-schema ArrayValue =
-  repeated 1 (Nested AnyValue) ∷
-  []
-schema KeyValueList =
-  repeated 1 (Nested KeyValue) ∷
-  []
+pub mod Schema
 
 abbrev pub prepend : Record → Option (List Record) → Option (List Record)
 prepend first None = None
@@ -421,7 +208,6 @@ Value_in asked ruled (suc nesting) scan input before added after =
 abbrev pub is_merged : Kind → Bool
 is_merged (Number _) = false
 is_merged Identifier = false
-is_merged UnscannedName = false
 is_merged (ScannedText _) = false
 is_merged ScannedAnyValue = true
 is_merged (Nested _) = true
@@ -462,9 +248,6 @@ is_attribute Buckets = false
 is_attribute SummaryPoint = false
 is_attribute Quantile = false
 is_attribute Exemplar = false
-is_attribute AnyValue = false
-is_attribute ArrayValue = false
-is_attribute KeyValueList = false
 
 abbrev pub Submessage : {State : Type 0} → (MessageType → List ℕ → Walk State) → (List ℕ → Walk State)
     → MessageType → List ℕ → Walk State
@@ -476,7 +259,6 @@ abbrev pub Occurrence : {State : Type 0} → (MessageType → List ℕ → Walk 
     → ℕ → ℕ → Kind → (content original : List ℕ) → Walk State
 Occurrence Inner asked ruled nesting number (Number _) content original = Copied original
 Occurrence Inner asked ruled nesting number Identifier content original = Copied original
-Occurrence Inner asked ruled nesting number UnscannedName content original = Copied original
 Occurrence Inner asked ruled nesting number (ScannedText name) content original =
   Scanned asked (Named name) number content original
 Occurrence Inner asked ruled nesting number ScannedAnyValue content original =

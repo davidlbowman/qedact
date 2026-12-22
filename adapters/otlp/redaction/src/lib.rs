@@ -311,4 +311,29 @@ mod tests {
         let texts: Vec<String> = collected.into_iter().map(|(text, _)| text).collect();
         assert_eq!(texts, collect_texts(&policy, Signal::Logs, &request).unwrap());
     }
+
+    #[test]
+    fn hides_identifiers_in_names_and_other_identifier_fields() {
+        use super::{Hit, Mode, Redactor};
+        let policy = Policy::parse("[detect.keys]\nentities = [\"EMAIL_ADDRESS\"]\n").unwrap();
+        let email = "ada@clinic.org";
+        let mut record = otlp::Message::new();
+        record.string(3, email);
+        let mut scope = otlp::Message::new();
+        scope.string(1, email).string(2, email);
+        let mut scope_logs = otlp::Message::new();
+        scope_logs.message(1, &scope).message(2, &record).string(3, email);
+        let mut resource_logs = otlp::Message::new();
+        resource_logs.message(2, &scope_logs).string(3, email);
+        let mut request = otlp::Message::new();
+        request.message(1, &resource_logs);
+        let request = request.into_bytes();
+        let texts = collect_texts(&policy, Signal::Logs, &request).unwrap();
+        assert_eq!(texts, vec![email.to_string()]);
+        let hit = Hit { start: 0, end: email.len(), entity: "EMAIL_ADDRESS".to_string(), detector: "test".to_string(), score: 1.0 };
+        let mut redactor = Redactor::new(&policy, texts, vec![vec![hit]], Mode::Redact);
+        let rewritten = otlp::rewrite(Signal::Logs, &request, &mut redactor).unwrap();
+        assert!(!String::from_utf8_lossy(&rewritten).contains("clinic"));
+        assert_eq!(redactor.into_findings().values().map(|finding| finding.count).sum::<u64>(), 5);
+    }
 }
