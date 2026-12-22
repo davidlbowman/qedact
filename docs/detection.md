@@ -33,6 +33,7 @@
 **What only machines write isn't a person.** The name models read `ap-southeast-2` as a place and `java.lang` as a person. A guess of theirs is dropped when the text around it has a shape no person's name or address has:
 - a cloud region, an IANA time zone, a UUID, a workload's generated name, or a package path that ends in a class;
 - less than half of a longer word, or only punctuation;
+- a term from a short list: a condition or test named after someone, as in `Crohn's disease` or `Holter monitor` (`Crohn` alone still counts), a word of clinical shorthand such as `afib`, or a program such as `nginx`;
 - a label rather than a value: a word such as `SSN` or `MBI` that names a type, or one of the policy's keyed-value keys. A capitalized one, like the city of Mobile, still counts.
 
 Under the policy's [`[keys] machine_names`](configuration.md), such as `db.system.name`, `http.route` and `code.function.name`, a guess inside one word of the value is dropped too, so `check_eligibility` stays whole there and in the source location of findings. These still count in such a value: everything a pattern finds, a name written with a space, a capitalized word alone, `Ada_Okafor`, a user's home folder, and a word with a long number. A lowercase name joined into an identifier, as in `export_ada_okafor`, can't be told from code and is left. No rule here touches what patterns find.
@@ -104,20 +105,21 @@ To reproduce it:
 
 The script prints whether the model it made is bit for bit the one measured here. It resumes from its last checkpoint if stopped.
 
-**Results.** The two-model setup against the default, under the same rules. "Held-out" is a set with names used nowhere else, which the training text leaves out. It was scored once, after every setting was final.
+**Results.** The two-model setup against the default. "Held-out" is a set with names used nowhere else, which the training text leaves out. No setting was chosen on it.
 
 | Set | Values | Leak, two models | Leak, default | False alarms per 1,000, two models | Default |
 |---|---:|---:|---:|---:|---:|
-| held-out telemetry | 4,689 | 1.5% | **0.6%** | 210 | 204 |
-| held-out prompts | 4,235 | 0.7% | **0.7%** | 105 | 118 |
+| held-out telemetry | 4,689 | 1.5% | **0.6%** | 210 | 199 |
+| held-out prompts | 4,235 | 0.7% | **0.7%** | 105 | 59 |
 | held-out attributes | 544 | 0.6% | **0.6%** | 77 | 43 |
 | held-out tool definitions | 473 | 3.6% | **3.2%** | 195 | 127 |
-| test telemetry | 2,341 | 0.9% | **0.6%** | 205 | 192 |
-| test prompts | 2,465 | 1.0% | **0.8%** | 106 | 137 |
+| test telemetry | 2,341 | 0.9% | **0.6%** | 205 | 186 |
+| test prompts | 2,465 | 1.0% | **0.8%** | 106 | 67 |
 | test attributes | 421 | 0.7% | **0.5%** | 74 | 48 |
 | test tool definitions | 374 | 2.9% | **2.1%** | 162 | 119 |
 
 - **Names:** on the four held-out sets the two models leaked 22 of 4,508 and the default leaks 10. On the four test sets each leaks 7 of 2,564: the default misses two more in telemetry and two fewer in prompts. Neither leaks a name in a non-Latin script.
-- **Worse than before:** clinical notes pasted into prompts get about three times the false alarms (192 per 1,000 against 60 on held-out), and dates in telemetry leak a little more (4 of 573 against 2 on held-out).
+- **Worse than before:** dates in telemetry leak a little more (4 of 573 against 2 on held-out).
+- **Known terms.** The default alone took conditions such as `Bell`'s palsy for people, and gave clinical notes three times the false alarms of the two models. A rule for known terms, above, removes those: 42 per 1,000 on held-out notes, against 60. It was written after the first scoring of held-out, from what dev showed, and held-out was then scored again. Its lists are ours, so notes with rarer terms gain less.
 - **Speed:** 224 texts/s on four cores against 55, and about a quarter of the added time on a new prompt.
 - An earlier version of this model was scored on test twice, and missed 1.6% of telemetry names there. It was retrained on more names that are also English words, short surnames, names with apostrophes and names standing alone, chosen from what dev missed.

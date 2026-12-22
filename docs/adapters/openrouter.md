@@ -108,8 +108,8 @@ The Grafana dashboard has a row for them. Logs give counts, outcomes and timings
 | | |
 |---|---|
 | leak rate | 0.8% of values not fully covered (0.7% missed, 0.1% partly) |
-| false alarms | 137 per 1000 texts |
-| tool results | 0.0% leak, 105 false alarms per 1000 |
+| false alarms | 67 per 1000 texts |
+| tool results | 0.0% leak, 65 false alarms per 1000 |
 | tool definitions, schemas, metadata | 2.1% leak, 119 false alarms per 1000, on `corpus/tools-test.jsonl` |
 | what leaks | datetimes at the start of a line, read as log timestamps |
 

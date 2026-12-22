@@ -7,7 +7,7 @@
   "warmup": null,
   "texts": 600,
   "negatives": 175,
-  "overall": {"values":1274,"leak_rate":0.0078,"missed_rate":0.0078,"partial_rate":0.0000,"char_recall":0.9941,"type_accuracy":0.9367,"false_alarms_per_1000":106.6667,"false_alarms_per_1000_not_date":106.6667,"date_false_alarms_per_1000":0.0000,"negatives_with_hit":0.0857,"negatives_with_hit_not_date":0.0857,"texts_per_second":157.4496},
+  "overall": {"values":1274,"leak_rate":0.0078,"missed_rate":0.0078,"partial_rate":0.0000,"char_recall":0.9941,"type_accuracy":0.9367,"false_alarms_per_1000":21.6667,"false_alarms_per_1000_not_date":21.6667,"date_false_alarms_per_1000":0.0000,"negatives_with_hit":0.0400,"negatives_with_hit_not_date":0.0400,"texts_per_second":223.4522},
   "by_entity": {
     "DATE_TIME": {"values":244,"leak_rate":0.0410,"missed_rate":0.0410,"partial_rate":0.0000,"char_recall":0.9607,"type_accuracy":1.0000},
     "EMAIL_ADDRESS": {"values":59,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
@@ -22,11 +22,11 @@
     "US_ZIP_CODE": {"values":47,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.0000}
   },
   "by_category": {
-    "prompt_clean": {"texts":175,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":85.7143},
-    "prompt_note": {"texts":100,"values":396,"leak_rate":0.0253,"missed_rate":0.0253,"partial_rate":0.0000,"char_recall":0.9813,"type_accuracy":0.8964,"false_alarms_per_1000":290.0000},
-    "prompt_pasted_code": {"texts":75,"values":153,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9346,"false_alarms_per_1000":93.3333},
-    "prompt_question": {"texts":150,"values":371,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9515,"false_alarms_per_1000":40.0000},
-    "prompt_tool_result": {"texts":100,"values":354,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9661,"false_alarms_per_1000":70.0000}
+    "prompt_clean": {"texts":175,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":40.0000},
+    "prompt_note": {"texts":100,"values":396,"leak_rate":0.0253,"missed_rate":0.0253,"partial_rate":0.0000,"char_recall":0.9813,"type_accuracy":0.8964,"false_alarms_per_1000":30.0000},
+    "prompt_pasted_code": {"texts":75,"values":153,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9346,"false_alarms_per_1000":0.0000},
+    "prompt_question": {"texts":150,"values":371,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9515,"false_alarms_per_1000":20.0000},
+    "prompt_tool_result": {"texts":100,"values":354,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9661,"false_alarms_per_1000":0.0000}
   },
   "by_origin": {
     "african": {"values":70,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
@@ -42,6 +42,6 @@
     "vietnamese": {"values":14,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000}
   },
   "false_alarms": {
-    "PERSON": {"hits":64,"per_1000":106.6667,"negatives_with":0.0857}
+    "PERSON": {"hits":13,"per_1000":21.6667,"negatives_with":0.0400}
   }
 }

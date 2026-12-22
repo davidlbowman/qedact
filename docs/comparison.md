@@ -6,7 +6,7 @@
 
 | On the held-out test set, four cores | Leak | False alarms per 1,000 | Texts/s |
 |---|---:|---:|---:|
-| qedact | **0.6%** | 192 | 224.0 |
+| qedact | **0.6%** | 186 | 224.0 |
 | qedact strict | **0.1%** | 3,070 | 222.3 |
 | Presidio 2.2 with Stanford's and dslim's models | 11.9% | 617 | 14.6 |
 | Presidio 2.2 defaults (spaCy), batched | 31.4% | 688 | 456.7 |

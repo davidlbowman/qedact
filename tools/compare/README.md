@@ -44,8 +44,8 @@ On the held-out test set (2,000 texts, 2,341 labeled values), four cores:
 
 | System | Leak | Missed | Partial | False alarms per 1,000 | Texts/s | Per core |
 |---|---:|---:|---:|---:|---:|---:|
-| qedact | **0.6%** | 0.4% | 0.2% | 192 | 224.0 | 56.0 |
-| qedact, one at a time | 0.6% | 0.4% | 0.2% | 192 | 88.4 | 22.1 |
+| qedact | **0.6%** | 0.4% | 0.2% | 186 | 224.0 | 56.0 |
+| qedact, one at a time | 0.6% | 0.4% | 0.2% | 186 | 88.4 | 22.1 |
 | qedact strict | **0.1%** | 0.0% | 0.1% | 3,070 | 222.3 | 55.6 |
 | Presidio with Stanford's and dslim's models | 11.9% | 6.9% | 5.0% | 617 | 14.6 | 3.6 |
 | Presidio with Stanford's and dslim's models, batched | 11.9% | 6.9% | 5.0% | 617 | 14.2 | 3.6 |

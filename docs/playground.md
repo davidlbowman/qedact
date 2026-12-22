@@ -19,16 +19,15 @@ It redacts in three ways:
 |---|---|---|
 | `./scripts/build-rattle.sh` | 4 to 6 hours on 12 cores, 32 GiB of memory, once | The compiler. Nothing runs without it |
 | `make demo` | The first build also checks the proofs of Rattle's standard library, which alone takes about 5 minutes. After that, seconds | The page, with pattern rules only |
-| `make models` | A 1.5 GB download | Two language models, one not yet tuned |
-| `make train` | About 30 minutes on 4 cores | The tuned model, so qedact's full default |
+| `make models` | A 1.5 GB download | The public models that qedact's own is made from |
+| `make train` | About 40 minutes with `TRAIN_THREADS=16`, longer on fewer | The default model, so everything qedact finds |
 
 The page works after any step from the second on. It says at the top which models are loaded and what that costs:
 
 | Loaded | Leak on the test set | False alarms per 1,000 texts |
 |---|---:|---:|
 | Pattern rules only | not measured; most names and places in sentences are missed | not measured |
-| With the models from `make models` | 3.1% | 282 |
-| With the tuned model, the default | 0.9% | 205 |
+| With the default model | 0.6% | 186 |
 
 Only the playground settles for less than the full set. `qedact` itself won't start if a model in its policy is missing.
 

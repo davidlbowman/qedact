@@ -168,20 +168,20 @@ These numbers are for the shipped policy and its one model, the six-layer multil
 | partly covered | 0.2% | 0.0% |
 | character recall | 99.7% | 100.0% |
 | type accuracy | 90.5% | 91.2% |
-| false alarms per 1000 texts | 192.0 | 144.0 |
+| false alarms per 1000 texts | 185.5 | 139.0 |
 | of them `DATE_TIME` | 24.5 | 14.0 |
-| negative texts with a hit | 25.1% | 19.1% |
-| the same, not counting `DATE_TIME` | 19.0% | 15.8% |
+| negative texts with a hit | 24.6% | 18.8% |
+| the same, not counting `DATE_TIME` | 18.5% | 15.5% |
 | throughput, `NER_THREADS=4` on four pinned cores | 242 texts/s | 237 texts/s |
 
 With the two 12-layer models shipped before, test leaked 0.9% with 204.5 false alarms per 1000 texts, at 54 texts/s.
 
-The other test sets, with the two models and with the default, under the same rules:
+The other test sets, with the two models and with the default, each under its own release's rules:
 
 | Test set | Leak, two models | Leak, default | False alarms per 1000, two models | Default |
 |---|---:|---:|---:|---:|
-| `test` | 0.9% | 0.6% | 204.5 | 192.0 |
-| `prompts-test` | 1.0% | 0.8% | 105.8 | 136.7 |
+| `test` | 0.9% | 0.6% | 204.5 | 185.5 |
+| `prompts-test` | 1.0% | 0.8% | 105.8 | 66.7 |
 | `attributes-test` | 0.7% | 0.5% | 74.2 | 48.3 |
 | `tools-test` | 2.9% | 2.1% | 161.7 | 119.2 |
 
@@ -210,19 +210,19 @@ Leak rate on test, by category:
 
 | Category | Leak | | Category | False alarms per 1000 texts |
 |---|---:|---|---|---:|
-| dates | 3.1% | | neg_bait | 522 |
+| dates | 3.1% | | neg_bait | 506 |
 | username | 2.2% | | neg_timestamp | 354 |
 | exception | 1.8% | | sql | 325 |
 | clinical | 0.9% | | header | 280 |
 | name_forms | 0.8% | | username | 262 |
 | printf | 0.3% | | neg_infra | 211 |
-| json | 0.3% | | clinical | 200 |
+| json | 0.3% | | clinical | 125 |
 | address | 0 | | neg_service | 194 |
 | fragment | 0 | | exception | 189 |
 | header | 0 | | ids | 178 |
 | ids | 0 | | json | 130 |
 | logfmt | 0 | | logfmt | 127 |
-| script | 0 | | name_forms | 73 |
+| script | 0 | | name_forms | 64 |
 | sql | 0 | | printf | 69 |
 | url | 0 | | url | 50 |
 
@@ -240,5 +240,5 @@ For names, the leak rate by origin on test is:
 - **Usernames outside home folders and names in file names,** like `/var/uploads/⟦mfuentes⟧/` and `filename="Chikwanha_Akosua_labs_⟦20250507⟧.pdf"`.
 - **False alarms the models make on code and bait:**
   - tool names and code: `kerberos`, `kafka`, `Hash`, and SQL such as `SET` as `PERSON`;
-  - eponyms as `PERSON`: `Bell`'s palsy, `Crohn`'s disease.
+  - methods named after someone as `PERSON`: `Newton-Raphson`.
 - **Dates that aren't event times but aren't PHI either,** such as `certificate expires 2025-09-11` or `release notes for March 2026`, are still flagged. A full machine timestamp is left alone unless a personal date word comes before it on its line.

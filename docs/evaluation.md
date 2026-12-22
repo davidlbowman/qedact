@@ -13,7 +13,7 @@
 | Of locations | 0.5% |
 | Of prescription, claim and referral numbers | 0% |
 | Of MRNs and member ids | 0% and 1.7% (19% and 10% at first), most of them with no key beside them |
-| False alarms | 192 per 1,000 texts (555 before keyed values), 25 of them dates |
+| False alarms | 186 per 1,000 texts (555 before keyed values), 25 of them dates |
 
 Those texts are scored one by one, so nothing learned from templates shows. Real telemetry repeats, so `make_corpus --stream` writes 10,000 texts of the held-out templates, shuffled, each template coming back with new values, and the detector runs over them in order:
 
@@ -30,7 +30,7 @@ Slots cut leaks of MRNs from 1.5% to 1.2% and of names from 0.5% to 0.3%. Strict
 The weak spots are:
 - identifiers with no key beside them and a shape the recognizers don't know, such as a bare `E1058347`;
 - usernames inside paths and names inside file names, such as `/var/uploads/mfuentes/`;
-- false alarms from the model on code and eponyms: `kerberos`, `kafka`, `Hash`, `Bell`'s palsy as names.
+- false alarms from the model on code and methods named after someone: `kerberos`, `kafka`, `Hash`, `Newton-Raphson` as names.
 
 Run `bazel run //tools/eval:eval -- --policy … --compare tools/eval/baseline-test.json` to see what a change does.
 
