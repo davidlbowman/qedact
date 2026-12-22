@@ -47,7 +47,7 @@ fn tiny_sequences() -> Vec<Sequence> {
 
 fn loss(weights: &Weights) -> f64 {
     let mut ignored = vec![0.0f32; weights.layout.parameter_count];
-    Network::new(weights, 3).accumulate_gradients(&tiny_sequences(), 1.0, &mut ignored).loss
+    Network::new(weights, 1).accumulate_gradients(&tiny_sequences(), 1.0, &mut ignored).loss
 }
 
 #[test]
