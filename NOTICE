@@ -37,15 +37,15 @@ Unicode Character Database (Unicode License v3, Copyright (c) 1991-2024 Unicode,
   https://www.unicode.org/license.txt
 
 Project Wycheproof (Apache License 2.0, Copyright Google LLC)
-  io/crypto/src/vectors are test vectors from Project Wycheproof, used by io/crypto's tests.
+  libs/crypto/src/vectors are test vectors from Project Wycheproof, used by libs/crypto's tests.
   https://github.com/C2SP/wycheproof
 
 RFC 8448, Example Handshake Traces for TLS 1.3 (IETF Trust; code components under the Revised BSD License)
-  io/tls/src/rfc8448_simple.txt is the trace from RFC 8448 section 3, used by io/tls's tests.
+  libs/tls/src/rfc8448_simple.txt is the trace from RFC 8448 section 3, used by libs/tls's tests.
   https://www.rfc-editor.org/rfc/rfc8448
 
 Rattle (Apache License 2.0)
-  The compiler, its standard library, and the verified deflate codec that io/gzip wraps come
+  The compiler, its standard library, and the verified deflate codec that libs/gzip wraps come
   from Rattle, in third_party/rattle as a submodule.
 
 The name models are not part of this repository. scripts/fetch-models.sh downloads
@@ -53,5 +53,5 @@ dslim/bert-base-NER, StanfordAIMI/stanford-deidentifier-base and
 Davlan/bert-base-multilingual-cased-ner-hrl from Hugging Face; each model card states the model's
 license. Davlan/bert-base-multilingual-cased-ner-hrl is under the Academic Free License 3.0 and is
 fine-tuned from Google's bert-base-multilingual-cased (Apache License 2.0), whose vocabulary it uses.
-detect/train fine-tunes it on demo/trainset's synthetic telemetry; the weights it writes are derived
+tools/train fine-tunes it on tools/trainset's synthetic telemetry; the weights it writes are derived
 from it and carry its license.

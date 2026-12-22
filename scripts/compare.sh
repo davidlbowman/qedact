@@ -13,7 +13,7 @@ splits=${COMPARE_SPLITS:-dev test stream-test}
 systems=${COMPARE_SYSTEMS:-qedact qedact-one-at-a-time qedact-strict presidio-defaults presidio-defaults-batched presidio-qedact-models presidio-qedact-models-batched otel-collector-redaction otel-collector-transform philter-ucsf scrubadub gliner-multi-pii}
 stream_systems=${COMPARE_STREAM_SYSTEMS:-qedact qedact-one-at-a-time qedact-strict presidio-defaults presidio-qedact-models otel-collector-redaction otel-collector-transform}
 
-compare=demo/compare
+compare=tools/compare
 work=$compare/work
 results=$compare/results
 recorded=$compare/detections
@@ -42,7 +42,7 @@ wait_for_quiet_machine() {
 corpus_of() {
     case $1 in
         stream-test) echo "$work/stream-test.jsonl" ;;
-        *) echo "demo/eval/corpus/$1.jsonl" ;;
+        *) echo "tools/eval/corpus/$1.jsonl" ;;
     esac
 }
 
@@ -53,9 +53,9 @@ wants() {
 }
 
 build() {
-    nice -n 15 bazel build //demo/eval:eval //demo/eval:make_corpus
+    nice -n 15 bazel build //tools/eval:eval //tools/eval:make_corpus
     if [[ " $splits " == *" stream-test "* && ! -s $work/stream-test.jsonl ]]; then
-        ./bazel-bin/demo/eval/make_corpus --stream test --texts "$stream_texts" --out "$work/stream-test.jsonl"
+        ./bazel-bin/tools/eval/make_corpus --stream test --texts "$stream_texts" --out "$work/stream-test.jsonl"
     fi
     nice -n 15 docker build -q -t qedact-compare-presidio-models:1 "$compare/presidio" >/dev/null
     nice -n 15 docker build -q -t qedact-compare-philter:1 "$compare/python/philter" >/dev/null
@@ -69,13 +69,13 @@ in_container() {
     docker run --rm --name "qedact-compare-$name" \
         --cpus="$core_count" --cpuset-cpus="$cores" --cpu-shares=256 \
         -e OMP_NUM_THREADS="$core_count" -e MKL_NUM_THREADS="$core_count" -e OPENBLAS_NUM_THREADS="$core_count" \
-        -v "$PWD/$compare/runners:/runners:ro" -v "$PWD/$work:/work" -v "$PWD/demo/eval/corpus:/corpus:ro" \
+        -v "$PWD/$compare/runners:/runners:ro" -v "$PWD/$work:/work" -v "$PWD/tools/eval/corpus:/corpus:ro" \
         -v "$PWD/qedact/qedact.toml:/policy/qedact.toml:ro" -w /runners "$@" "$image" python "${runner[@]}"
 }
 
 container_path() {
     case $1 in
-        demo/eval/corpus/*) echo "/corpus/${1#demo/eval/corpus/}" ;;
+        tools/eval/corpus/*) echo "/corpus/${1#tools/eval/corpus/}" ;;
         "$work"/*) echo "/work/${1#"$work"/}" ;;
     esac
 }
@@ -98,7 +98,7 @@ run_qedact() {
     local policy=$1 corpus=$2 json=$3
     shift 3
     taskset -c "$cores" nice -n 15 env NER_THREADS="$core_count" NER_TEAM="$core_count" \
-        ./bazel-bin/demo/eval/eval --policy "$policy" --models models --corpus "$corpus" --json "$json" "$@" 2>/dev/null | grep -E 'leak rate|false alarms  |throughput'
+        ./bazel-bin/tools/eval/eval --policy "$policy" --models models --corpus "$corpus" --json "$json" "$@" 2>/dev/null | grep -E 'leak rate|false alarms  |throughput'
 }
 
 detect_and_score() {
@@ -123,7 +123,7 @@ detect_and_score() {
         *) echo "compare: no system $system" >&2; exit 1 ;;
     esac
     [[ $split == stream-* ]] || cp "$detections" "$recorded/"
-    ./bazel-bin/demo/eval/eval --spans "$detections" --corpus "$corpus" --json "$results/$system-$split.json" 2>/dev/null | grep -E 'leak rate|false alarms  |throughput'
+    ./bazel-bin/tools/eval/eval --spans "$detections" --corpus "$corpus" --json "$results/$system-$split.json" 2>/dev/null | grep -E 'leak rate|false alarms  |throughput'
 }
 
 presidio_on() {
@@ -148,15 +148,15 @@ qedact_on_traffic() {
     local system=$1 warmup=$2 requests=$3
     local measured
     measured=$(taskset -c "$cores" nice -n 15 env NER_THREADS="$core_count" NER_TEAM="$core_count" \
-        ./bazel-bin/demo/loadtest/loadtest engine --warmup "$warmup" --requests "$requests" --concurrency 1 | sed -n 's/^texts: \([0-9]*\), \([0-9.]*\) texts\/s.*/\1 \2/p')
+        ./bazel-bin/tools/loadtest/loadtest engine --warmup "$warmup" --requests "$requests" --concurrency 1 | sed -n 's/^texts: \([0-9]*\), \([0-9.]*\) texts\/s.*/\1 \2/p')
     record_traffic_timing "$system" "${measured% *}" "${measured#* }"
 }
 
 time_on_traffic() {
-    nice -n 15 bazel build //demo/loadtest
+    nice -n 15 bazel build //tools/loadtest
     mkdir -p "$results/traffic"
     local traffic=$work/traffic.jsonl
-    ./bazel-bin/demo/loadtest/loadtest dump --requests "$traffic_requests" | jq -c '{id: ("traffic-" + (input_line_number | tostring)), text: .}' > "$traffic"
+    ./bazel-bin/tools/loadtest/loadtest dump --requests "$traffic_requests" | jq -c '{id: ("traffic-" + (input_line_number | tostring)), text: .}' > "$traffic"
     local texts
     texts=$(wc -l < "$traffic")
     for system in $traffic_systems; do

@@ -8,8 +8,8 @@ rattle_library(
         "//detect/patterns",
         "//detect/regex",
         "//detect/splice",
-        "//io/json",
-        "//io/toml",
+        "//libs/json",
+        "//libs/toml",
         "@rattle//library/std",
     ],
 )

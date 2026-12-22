@@ -1,0 +1,10 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "http2",
+    const_eval = True,
+    visibility = ["//visibility:public"],
+    deps = ["//libs/hex", "@rattle//library/std"],
+)
+
+rattle_test(name = "tests", crate = ":http2")

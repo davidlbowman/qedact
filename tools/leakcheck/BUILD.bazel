@@ -1,0 +1,12 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_test")
+
+STACK_FOR_PARSING_DEEPLY_NESTED_HOSTILE_JSON = 64 * 1024 * 1024
+
+rattle_binary(
+    name = "leakcheck",
+    o3 = True,
+    stack_size = STACK_FOR_PARSING_DEEPLY_NESTED_HOSTILE_JSON,
+    deps = ["//tools/cli", "//tools/synth", "//libs/http", "//libs/json", "@rattle//library/std"],
+)
+
+rattle_test(name = "tests", crate = ":leakcheck")

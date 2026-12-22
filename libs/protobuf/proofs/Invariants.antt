@@ -1,0 +1,30 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use length, ℕ, ◌*◌, ◌+◌, ◌++◌, ◌-◌, ◌<◌, ◌^◌, ◌≡◌, ◌≤◌
+from native.List use drop
+from Rattle.protobuf.crate.given use is_message-given, read_varint-given, write_varint-given
+use Rattle.protobuf.specs as specs
+
+abbrev pub read_varint {𝓁} : read_varint-given {𝓁, _}
+read_varint = record {
+  loop-rest = λ now.
+    (specs.varint now.input.now ≡ specs.varint_from now.i now.value now.scale now.rest.now)
+    × (now.scale ≡ 2 ^ (7 * now.i)) × (now.value < now.scale) × (now.i ≤ 9)
+    × (now.i + length now.rest.now ≡ length now.input.now);
+  loop-rest-measure = λ now. length now.rest;
+}
+
+abbrev pub write_varint {𝓁} : write_varint-given {𝓁, _}
+write_varint = record {
+  loop-v = λ now. (fuel : ℕ) × (now.v < specs.cap fuel)
+    × (now.out.old ++ specs.varint_bytes fuel now.v ≡ now.args.out.old ++ specs.encode_varint now.value);
+  loop-v-measure = λ now. now.v;
+}
+
+abbrev pub is_message {𝓁} : is_message-given {𝓁, _}
+is_message = record {
+  loop-at = λ now. (now.at ≤ length now.bytes.now)
+    × (specs.is_message now.bytes.now ≡ specs.is_message (drop now.at now.bytes.now));
+  loop-at-measure = λ now. length now.bytes - now.at;
+}

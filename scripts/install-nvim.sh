@@ -17,7 +17,7 @@ fi
 git -C "$cache/tree-sitter-rust" checkout -q "$nvim_treesitter_pinned_rust_revision"
 
 echo "Building the Rattle parser"
-grammar=$repo/editors/tree-sitter-rattle
+grammar=$repo/tools/editors/tree-sitter-rattle
 mkdir -p "$grammar/src"
 sed 's/tree_sitter_rust_/tree_sitter_rattle_/g' "$cache/tree-sitter-rust/src/scanner.c" > "$grammar/src/scanner.c"
 (cd "$grammar" && TREE_SITTER_RUST=$cache/tree-sitter-rust tree-sitter generate 2>&1 | grep -v 'both a supertype and inlined' || true)
@@ -42,5 +42,5 @@ else
   echo "No antt yet: run scripts/build-rattle.sh, then this again, for the language server"
 fi
 
-ln -sf "$repo/editors/nvim/rattle.lua" "$config/lua/plugins/rattle.lua"
+ln -sf "$repo/tools/editors/nvim/rattle.lua" "$config/lua/plugins/rattle.lua"
 echo "Linked $config/lua/plugins/rattle.lua. Restart Neovim."

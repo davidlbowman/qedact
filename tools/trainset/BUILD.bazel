@@ -1,0 +1,23 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "trainset",
+    const_eval = True,
+    deps = [
+        "//tools/eval:evaluation",
+        "//tools/random",
+        "//tools/synth",
+        "//libs/json",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(name = "tests", crate = ":trainset")
+
+rattle_binary(
+    name = "make_trainset",
+    srcs = ["cli/main.rs"],
+    o3 = True,
+    root = "cli/main.rs",
+    deps = [":trainset", "//tools/cli", "@rattle//library/std"],
+)

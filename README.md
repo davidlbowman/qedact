@@ -48,7 +48,7 @@ It **fails closed**. A request it can't read gets a 400, or INVALID_ARGUMENT ove
 
 **Two BERT NER models** find names, places and dates in free text. Each one catches names the other misses.
 - [Stanford's clinical de-identification model](https://huggingface.co/StanfordAIMI/stanford-deidentifier-base) was trained on radiology reports. It's the one Presidio's own config recommends.
-- A multilingual model fine-tuned on telemetry: [`Davlan/bert-base-multilingual-cased-ner-hrl`](https://huggingface.co/Davlan/bert-base-multilingual-cased-ner-hrl), multilingual BERT trained on news in ten languages, which `detect/train` fine-tunes on synthetic logs. It reads names in scripts that the English vocabularies can't spell; see [the telemetry model](#the-telemetry-model).
+- A multilingual model fine-tuned on telemetry: [`Davlan/bert-base-multilingual-cased-ner-hrl`](https://huggingface.co/Davlan/bert-base-multilingual-cased-ner-hrl), multilingual BERT trained on news in ten languages, which `tools/train` fine-tunes on synthetic logs. It reads names in scripts that the English vocabularies can't spell; see [the telemetry model](#the-telemetry-model).
 
 `detect/ner` runs them. It has the WordPiece tokenizer, the encoder on AVX2, Hugging Face's aggregation, and the spaCy token boundaries Presidio uses.
 - On 394 test texts its tokens match transformers exactly. At full precision (`f32`), its scores are within 1e-5.
@@ -59,7 +59,7 @@ It **fails closed**. A request it can't read gets a 400, or INVALID_ARGUMENT ove
 - On realistic synthetic traffic, about 1 lettered text in 50 reaches the models.
 - Concurrent requests share one model batch.
 - Throughput end to end rose 28–43×: from about 270 to 7,600–12,700 texts a second on 32 cores. Median latency fell from 1.3 s to 47 ms.
-- `demo/loadtest` measures this, against the engine or a running qedact.
+- `tools/loadtest` measures this, against the engine or a running qedact.
 
 **Presidio's recognizers** are ported to `detect/patterns`:
 - emails, checked against the Public Suffix List;
@@ -132,7 +132,7 @@ Context words raise scores, as Presidio's enhancer does. The port was compared w
 
 ### How much it catches
 
-`demo/eval` holds 3,000 labeled synthetic texts written apart from the demo's generator, a third of them telemetry with no PHI. On its held-out test set:
+`tools/eval` holds 3,000 labeled synthetic texts written apart from the demo's generator, a third of them telemetry with no PHI. On its held-out test set:
 
 | | |
 |---|---|
@@ -160,7 +160,7 @@ The weak spots are:
 - usernames inside paths and names inside file names, such as `/var/uploads/mfuentes/`;
 - false alarms from the models on code: `java.lang`, `urllib3`, `kube-proxy` as names.
 
-Run `bazel run //demo/eval:eval -- --policy … --compare demo/eval/baseline-test.json` to see what a change does.
+Run `bazel run //tools/eval:eval -- --policy … --compare tools/eval/baseline-test.json` to see what a change does.
 
 ### The telemetry model
 
@@ -177,18 +177,18 @@ qedact used to run Stanford's model with `dslim/bert-base-NER`, and both have En
 
 [`Davlan/bert-base-multilingual-cased-ner-hrl`](https://huggingface.co/Davlan/bert-base-multilingual-cased-ner-hrl) is multilingual BERT, with a 119,547-piece vocabulary covering 104 languages, trained for NER on news in ten languages. It's a WordPiece BERT, so `detect/ner` runs it as it is. Used as it comes, in place of dslim's model, it cut the test leak rate from 5.0% to 3.1%, but Thai names still leaked, and it calls code words names. So qedact fine-tunes it on telemetry.
 
-**Training is Rattle too.** `detect/train` has:
+**Training is Rattle too.** `tools/train` has:
 - the backward pass of every layer: embeddings, LayerNorm, attention, GELU, the dense layers, and the classifier with cross-entropy;
 - AdamW with linear warmup and decay, gradient clipping and f32 master weights;
 - frozen layers, checkpoints that a run resumes from, and safetensors that `detect/ner` loads and runs in int16 like any other model.
 
 Its tests check every tensor's gradient against finite differences, and that its forward pass gives what `detect/ner` infers.
 
-**The training data is synthetic and disjoint from the evaluation.** `demo/trainset` writes 40,000 labeled telemetry lines with its own templates, names and places. A third of them are negatives: code identifiers, stack frames, enum states, SQL, drug names, eponyms, fonts and brands. Names come in fourteen non-Latin scripts and as Latin names with accents, lowercase and upper-case forms, lone surnames and given names, initials, family-name-first order, and usernames made from names.
+**The training data is synthetic and disjoint from the evaluation.** `tools/trainset` writes 40,000 labeled telemetry lines with its own templates, names and places. A third of them are negatives: code identifiers, stack frames, enum states, SQL, drug names, eponyms, fonts and brands. Names come in fourteen non-Latin scripts and as Latin names with accents, lowercase and upper-case forms, lone surnames and given names, initials, family-name-first order, and usernames made from names.
 - Labels: `PER`, `LOC` and `ORG`, and `DATE` for birth and care dates, with B-/I- tags. Event timestamps are labeled as nothing.
 - Its tests check three things:
-  - no name or place word it labels is in `demo/eval`'s name lists or the demo's, matching words as written and with accents folded;
-  - no fragment of three words or more from `demo/eval`'s templates appears in its templates;
+  - no name or place word it labels is in `tools/eval`'s name lists or the demo's, matching words as written and with accents folded;
+  - no fragment of three words or more from `tools/eval`'s templates appears in its templates;
   - none of its decoy terms appears in an eval template.
 
 **Method.** One epoch: 571 steps of about 2,048 tokens. The embeddings and the lowest 6 of the 12 layers are frozen, so 42.5 million parameters are trained.
@@ -217,7 +217,7 @@ The fine-tuned model alone is twice as fast, with half the false alarms, but it 
 
 ### How it compares
 
-`scripts/compare.sh` runs other detectors over the same held-out texts on the same four cores, and scores each with the same scorer. The method, every number and the caveats are in [demo/compare](demo/compare/README.md).
+`scripts/compare.sh` runs other detectors over the same held-out texts on the same four cores, and scores each with the same scorer. The method, every number and the caveats are in [tools/compare](tools/compare/README.md).
 
 | On the held-out test set, four cores | Leak | False alarms per 1,000 | Texts/s |
 |---|---:|---:|---:|
@@ -246,13 +246,13 @@ Rattle checks proofs as part of the build, so a build that succeeds has proved t
   - **Merging:** of detections sorted by start, every one lies inside one of the merged spans, however they overlap.
   - **Redacting** gives exactly the spec's text: what lies between pieces is copied, and each piece is replaced by its label. If the pieces aren't in order and inside the text, the whole text is replaced instead.
   - **Non-interference:** let the pieces be the merge of a sorted list of detections. Then the output is the same for every text of the same length that agrees with this one outside the detections. No byte inside a detection can change what leaves, so no detected value can be read back from the output.
-- **`io/wire`: the protobuf wire format.**
+- **`libs/protobuf`: the protobuf wire format.**
   - Varints and fields are read and written correctly, with round-trip proofs, and every offset read lies inside its input.
   - **Well-formed by construction.** Every message qedact writes, at every level of nesting, is a sequence of whole fields: the type that holds its bytes can't be built any other way. A replaced text field is exactly its key, the replacement's length and the replacement. A nested message is exactly its key, its length and its bytes. A copied field is copied byte for byte, and only if it is one whole field.
 
   Planting a bug in the code or in the spec of either makes the build fail.
-- **gzip's compression** is Rattle's verified zlib. `io/gzip` adds the header, CRC and size checks around it.
-- **`io/tls/frame`: TLS's byte framing.** The readers for records, handshake messages, length-prefixed vectors and DER elements never fail to return. Each gives exactly its spec, and each part it finds lies inside its parent. All of TLS's parsing goes through them.
+- **gzip's compression** is Rattle's verified zlib. `libs/gzip` adds the header, CRC and size checks around it.
+- **`libs/tls/frame`: TLS's byte framing.** The readers for records, handshake messages, length-prefixed vectors and DER elements never fail to return. Each gives exactly its spec, and each part it finds lies inside its parent. All of TLS's parsing goes through them.
 
 What the proofs don't cover:
 - **The walk over a request** decides which fields are text to scan and which are copied. It is in Rattle's Rust dialect, as is the step in `detect/engine` that turns detections into pieces.
@@ -492,7 +492,7 @@ Seconds may be fractional, as `0.5`.
 
 ## What it doesn't do
 
-- **It misses PHI.** On the evaluation's held-out set, 1.9% of labeled values aren't wholly redacted; see [how much it catches](#how-much-it-catches). NER models miss some names, especially lone surnames, lowercase fragments and names inside file names. Patterns miss identifiers with unexpected shapes when no key names them. Measure it on your own data: label samples of your telemetry the way `demo/eval` does.
+- **It misses PHI.** On the evaluation's held-out set, 1.9% of labeled values aren't wholly redacted; see [how much it catches](#how-much-it-catches). NER models miss some names, especially lone surnames, lowercase fragments and names inside file names. Patterns miss identifiers with unexpected shapes when no key names them. Measure it on your own data: label samples of your telemetry the way `tools/eval` does.
 - **It can redact things that aren't PHI.** Examples are a product named after a person, or a number that looks like an MRN. Flag mode exists to find these before enforcing. Strict mode redacts far more: most free text. It also lets short integers through as safe, so a four-digit PO box or house number can leak.
 - **What it learns from templates can be fooled by repetition.** A value that never changes within a template, such as one patient's name in a heartbeat logged every minute, becomes part of the template's static part. The detectors still read it, but strict mode no longer redacts it as unverified, and slot evidence can't see it.
 - **Its queue is in memory.** What it holds when qedact crashes or is killed is lost; see [when the upstream is down](#when-the-upstream-is-down).
@@ -517,7 +517,7 @@ Seconds may be fractional, as `0.5`.
 
 ## TLS security review
 
-`io/tls` and `io/crypto` were reviewed on 2026-12-21 by an AI agent, not a security firm. This narrows the "unaudited" caveat but doesn't remove it.
+`libs/tls` and `libs/crypto` were reviewed on 2026-12-21 by an AI agent, not a security firm. This narrows the "unaudited" caveat but doesn't remove it.
 
 **What was checked:**
 - The handshake against RFC 8446: message order, HelloRetryRequest, downgrade sentinels, the transcript, CertificateVerify and Finished, key changes at record boundaries, KeyUpdate, padding and content types, record sizes, alerts and truncation.
@@ -541,8 +541,8 @@ Seconds may be fractional, as `0.5`.
 | Hardening | Keys stayed in freed memory. | Traffic secrets, the key schedule, key shares, AEAD keys and signing keys are zeroed on drop. This is best effort: the compiler may keep copies, and intermediate values aren't covered. |
 
 **How it was tested:**
-- **Fuzzing.** A seeded mutation fuzzer in `io/tls`'s tests mutates ClientHellos, ServerHellos, the encrypted server flight (both before and after it's signed), post-handshake records, X.509 chains and PEM keys. Three campaigns, about 17 minutes and 57 million cases in all, found no panic, hang or slow case; the slowest case took 78 ms. Each unit-test run repeats 480 cases. To run longer, set `QEDACT_FUZZ_SECONDS_PER_TARGET` and `QEDACT_FUZZ_SEED`.
-- **Timing.** `bazel run //io/crypto:timing` is a dudect-style test. It compares a fixed secret against random ones for each secret-dependent primitive. At 10× scale on a loaded 32-core machine, every primitive stayed under |t| = 4.5, the level below which no leak is detected:
+- **Fuzzing.** A seeded mutation fuzzer in `libs/tls`'s tests mutates ClientHellos, ServerHellos, the encrypted server flight (both before and after it's signed), post-handshake records, X.509 chains and PEM keys. Three campaigns, about 17 minutes and 57 million cases in all, found no panic, hang or slow case; the slowest case took 78 ms. Each unit-test run repeats 480 cases. To run longer, set `QEDACT_FUZZ_SECONDS_PER_TARGET` and `QEDACT_FUZZ_SEED`.
+- **Timing.** `bazel run //libs/crypto:timing` is a dudect-style test. It compares a fixed secret against random ones for each secret-dependent primitive. At 10× scale on a loaded 32-core machine, every primitive stayed under |t| = 4.5, the level below which no leak is detected:
   - AES-GCM, ChaCha20-Poly1305 and tag comparison;
   - HMAC;
   - X25519;
@@ -598,7 +598,7 @@ io/              reading and writing
   crypto/          SHA-2, HMAC/HKDF, AES-GCM, ChaCha20-Poly1305, X25519, Ed25519, P-256/384, RSA
   gzip/ json/ toml/ hex/ base64/
   settings/        environment settings, shared by qedact and the tools
-demo/            the test harness
+tools/            the test harness
   generator/       sends a clinic's telemetry with synthetic PHI
   leakcheck/       searches the backend for anything that leaked
   synth/           the synthetic patients both of those share, and OTLP value builders
@@ -614,14 +614,14 @@ deploy/demo/     the demo's CODEOWNERS
 scripts/         build, fetch and train the models, run the leak check and the comparison, build Rattle
 compose.yaml     the demo stack
 third_party/rattle/   the Rattle compiler, a submodule
-editors/         Rattle support for Neovim (scripts/install-nvim.sh)
+tools/editors/         Rattle support for Neovim (scripts/install-nvim.sh)
 ```
 
 A crate's code is in `src/`; the service's is at the top of `qedact/`. Where a crate is proved, its specs are in `specs/` and its proofs in `proofs/`.
 
 ## Development
 
-For Neovim with LazyVim, `scripts/install-nvim.sh` builds tree-sitter parsers for Rattle and AnTT into Neovim's site folder, links `antt` for its language server once the Rattle build has made it, and links `editors/nvim/rattle.lua` into the LazyVim plugins. It needs `tree-sitter` 0.25 or later, Node and a C compiler; run it again to update. AnTT's language server reads the nearest `antt-project.json`, so a crate's `proofs/` resolve their imports only where one is present.
+For Neovim with LazyVim, `scripts/install-nvim.sh` builds tree-sitter parsers for Rattle and AnTT into Neovim's site folder, links `antt` for its language server once the Rattle build has made it, and links `tools/editors/nvim/rattle.lua` into the LazyVim plugins. It needs `tree-sitter` 0.25 or later, Node and a C compiler; run it again to update. AnTT's language server reads the nearest `antt-project.json`, so a crate's `proofs/` resolve their imports only where one is present.
 
 ```sh
 bazel test //...                  # every crate's tests; building them checks the proofs

@@ -2,11 +2,11 @@ load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 
 rattle_library(
     name = "redaction",
-    visibility = ["//demo/eval:__pkg__", "//demo/loadtest:__pkg__", "//qedact:__pkg__"],
+    visibility = ["//tools/eval:__pkg__", "//tools/loadtest:__pkg__", "//qedact:__pkg__"],
     deps = [
         "//detect/engine",
-        "//io/json",
-        "//io/otlp",
+        "//libs/json",
+        "//libs/otlp",
         "@rattle//library/std",
     ],
 )

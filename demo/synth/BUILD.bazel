@@ -1,9 +1,0 @@
-load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
-
-rattle_library(
-    name = "synth",
-    visibility = ["//visibility:public"],
-    deps = ["//demo/random", "@rattle//library/std"],
-)
-
-rattle_test(name = "tests", crate = ":synth")

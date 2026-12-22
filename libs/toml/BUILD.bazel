@@ -1,0 +1,9 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "toml",
+    visibility = ["//visibility:public"],
+    deps = ["//libs/json", "@rattle//library/std"],
+)
+
+rattle_test(name = "tests", crate = ":toml")

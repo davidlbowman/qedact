@@ -1,0 +1,24 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "tls",
+    const_eval = True,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//libs/base64",
+        "//libs/crypto",
+        "//libs/hex",
+        "//libs/tls/frame",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(name = "tests", crate = ":tls")
+
+rattle_binary(
+    name = "cli",
+    srcs = ["cli/main.rs"],
+    o3 = True,
+    root = "cli/main.rs",
+    deps = [":tls", "//libs/crypto", "@rattle//library/std"],
+)

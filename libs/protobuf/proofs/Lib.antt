@@ -1,0 +1,103 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, false, length, ltb, refl, true, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌,
+    ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use with_powers
+from Rattle.protobuf.crate.needs use
+    impl-Encoded-push_bytes_field-invariant_of-self-goal, impl-Encoded-push_encoded-invariant_of-self-goal,
+    impl-Encoded-push_fields-invariant_of-self-goal,
+    impl-Encoded-push_message-invariant_of-self-goal, impl-Encoded-push_varint_field-invariant_of-self-goal,
+    is_message-loop-at-preserved-goal, is_message-returns-else-read_field-goal, is_message-returns-goal,
+    write_varint-loop-v-init-goal, write_varint-loop-v-preserved-goal
+from Rattle.protobuf.crate.proofs.Message use
+    bytes_field-is-message, message-after-first-field, messages-append, no-field-is-not-message,
+    varint_field-is-message
+from Rattle.protobuf.specs use cap, encode_varint, varint_bytes
+use Rattle.protobuf.specs as specs
+from native.List use drop, drop-drop, drop_of_length-le, elements, lengths
+from std.List use append-nil, append_assoc
+from std.Path use ap, sym, ◌∙◌
+
+pub mod RoundTrip
+pub mod Message
+
+pub ruleset default_tactic = (with_powers, append-nil, append_assoc, elements, lengths)
+
+pub bytes-step : (fuel v : ℕ) (out whole : List ℕ) → 128 ≤ v → v < cap fuel
+    → out ++ varint_bytes fuel v ≡ whole
+    → (rest : ℕ) × (v / 128 < cap rest) × ((out ++ [ v % 128 + 128 ]) ++ varint_bytes rest (v / 128) ≡ whole)
+bytes-step zero v out whole big small written = absurd omega
+bytes-step (suc fuel) v out whole big small written =
+  let more : varint_bytes (suc fuel) v ≡ (v % 128 + 128) ∷ varint_bytes fuel (v / 128) = grind_qf in
+  (fuel, omega, append_assoc out [ v % 128 + 128 ] (varint_bytes fuel (v / 128)) ∙ ap (λ x. out ++ x) (sym more) ∙ written)
+
+pub write_varint-loop-v-init {𝓁} : write_varint-loop-v-init-goal {𝓁}
+write_varint-loop-v-init known = (9, omega known.ranges.value, refl)
+
+pub write_varint-loop-v-preserved {𝓁} : write_varint-loop-v-preserved-goal {𝓁}
+write_varint-loop-v-preserved known =
+  let now = known.loop-v.invariant in
+  rw (known.v.is, known.push.ensures.value)
+    (bytes-step now.0 known.loop-v.v known.loop-v.out (known.args.out.old ++ encode_varint known.args.value) known.loop-v-test.is now.1 now.2)
+
+pub is_message-returns-else-read_field {𝓁} : is_message-returns-else-read_field-goal {𝓁}
+is_message-returns-else-read_field known =
+  let bytes = known.args.bytes.now in
+  let at = known.loop-at.at in
+  let unread : specs.field (drop at bytes) ≡ None = grind_qf in
+  let left : 0 < length (drop at bytes) = omega (lengths) in
+  sym (known.loop-at.invariant.1 ∙ no-field-is-not-message (drop at bytes) left unread)
+
+pub is_message-loop-at-preserved {𝓁} : is_message-loop-at-preserved-goal {𝓁}
+is_message-loop-at-preserved known =
+  let bytes = known.args.bytes.now in
+  let at = known.loop-at.at in
+  let found = known.in-Some.field-0 in
+  let read : specs.field (drop at bytes) ≡ Some found = grind_qf in
+  let within = known.read_field-end.ensures.within found.0 found.1 found.2 found.3 found.4 (grind_qf) in
+  let next = message-after-first-field (drop at bytes) found read in
+  let piece : known.index.result.now ≡ drop at bytes = grind_qf in
+  let sum : known.at.result ≡ at + found.4 = grind_qf in
+  let size : length known.index.result.now ≡ length bytes - at = grind (piece, lengths) in
+  let skipped : drop found.4 (drop at bytes) ≡ drop known.at.result bytes = rw sum (drop-drop found.4 at bytes) in
+  (omega (within, size, sum, known.loop-at.invariant.0), known.loop-at.invariant.1 ∙ next ∙ ap (λ rest. specs.is_message rest) skipped)
+
+pub is_message-returns {𝓁} : is_message-returns-goal {𝓁}
+is_message-returns known =
+  let bytes = known.args.bytes.now in
+  let at = known.loop-at.at in
+  let empty : drop at bytes ≡ [] = drop_of_length-le bytes (omega) in
+  sym (known.loop-at.invariant.1 ∙ grind (empty))
+
+pub impl-Encoded-push_fields-invariant_of-self {𝓁} : impl-Encoded-push_fields-invariant_of-self-goal {𝓁}
+impl-Encoded-push_fields-invariant_of-self known =
+  let kept : specs.is_message known.args.self.old.bytes ≡ true = grind_qf in
+  let checked : specs.is_message known.args.fields.now ≡ true = grind_qf in
+  record { well_formed = grind (known.append.ensures.value, messages-append known.args.self.old.bytes known.args.fields.now kept checked) }
+
+pub impl-Encoded-push_varint_field-invariant_of-self {𝓁} : impl-Encoded-push_varint_field-invariant_of-self-goal {𝓁}
+impl-Encoded-push_varint_field-invariant_of-self known =
+  let kept : specs.is_message known.args.self.old.bytes ≡ true = grind_qf in
+  let added = varint_field-is-message known.args.number known.args.value (grind_qf) (grind_qf) (grind_qf) in
+  record { well_formed = grind (known.write_varint_field.ensures.value, messages-append known.args.self.old.bytes (specs.varint_field known.args.number known.args.value) kept added) }
+
+pub impl-Encoded-push_bytes_field-invariant_of-self {𝓁} : impl-Encoded-push_bytes_field-invariant_of-self-goal {𝓁}
+impl-Encoded-push_bytes_field-invariant_of-self known =
+  let kept : specs.is_message known.args.self.old.bytes ≡ true = grind_qf in
+  let added = bytes_field-is-message known.args.number known.args.payload.now (grind_qf) (grind_qf) (omega) in
+  record { well_formed = grind (known.write_bytes_field.ensures.value, messages-append known.args.self.old.bytes (specs.bytes_field known.args.number known.args.payload.now) kept added) }
+
+pub impl-Encoded-push_message-invariant_of-self {𝓁} : impl-Encoded-push_message-invariant_of-self-goal {𝓁}
+impl-Encoded-push_message-invariant_of-self known =
+  let kept : specs.is_message known.args.self.old.bytes ≡ true = grind_qf in
+  let added = bytes_field-is-message known.args.number known.deref.result.now (grind_qf) (grind_qf) (omega) in
+  record { well_formed = grind (known.write_bytes_field.ensures.value, messages-append known.args.self.old.bytes (specs.bytes_field known.args.number known.deref.result.now) kept added) }
+
+pub impl-Encoded-push_encoded-invariant_of-self {𝓁} : impl-Encoded-push_encoded-invariant_of-self-goal {𝓁}
+impl-Encoded-push_encoded-invariant_of-self known =
+  let kept : specs.is_message known.args.self.old.bytes ≡ true = grind_qf in
+  let added : specs.is_message known.args.other.now.bytes ≡ true = grind_qf in
+  record { well_formed = grind (known.append.ensures.value, messages-append known.args.self.old.bytes known.args.other.now.bytes kept added) }

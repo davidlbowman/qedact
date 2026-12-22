@@ -1,0 +1,17 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "train",
+    visibility = ["//visibility:public"],
+    deps = ["//detect/ner", "//libs/json", "@rattle//library/std"],
+)
+
+rattle_test(name = "tests", crate = ":train")
+
+rattle_binary(
+    name = "trainer",
+    srcs = ["cli/main.rs"],
+    o3 = True,
+    root = "cli/main.rs",
+    deps = [":train", "//tools/cli", "//tools/random", "//detect/ner", "//libs/json", "@rattle//library/std"],
+)

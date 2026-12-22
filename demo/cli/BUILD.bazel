@@ -1,9 +1,0 @@
-load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
-
-rattle_library(
-    name = "cli",
-    visibility = ["//demo:__subpackages__", "//detect/train:__pkg__"],
-    deps = ["//io/settings", "@rattle//library/std"],
-)
-
-rattle_test(name = "tests", crate = ":cli")

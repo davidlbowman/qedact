@@ -1,0 +1,20 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_test")
+
+rattle_binary(
+    name = "loadtest",
+    srcs = glob(["src/*.rs"]),
+    o3 = True,
+    deps = [
+        "//tools/cli",
+        "//tools/random",
+        "//tools/synth",
+        "//detect/engine",
+        "//libs/http",
+        "//libs/json",
+        "//libs/otlp",
+        "//qedact/redaction",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(name = "tests", crate = ":loadtest")

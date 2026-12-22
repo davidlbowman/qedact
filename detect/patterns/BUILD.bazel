@@ -5,7 +5,7 @@ rattle_library(
     visibility = ["//visibility:public"],
     deps = [
         "//detect/regex",
-        "//io/crypto",
+        "//libs/crypto",
         "@rattle//library/std",
     ],
 )
@@ -17,5 +17,5 @@ rattle_binary(
     srcs = ["cli/main.rs"],
     o3 = True,
     root = "cli/main.rs",
-    deps = [":patterns", "//io/json", "@rattle//library/std"],
+    deps = [":patterns", "//libs/json", "@rattle//library/std"],
 )
