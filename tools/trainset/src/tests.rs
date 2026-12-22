@@ -86,6 +86,8 @@ fn no_decoy_name_appears_in_text_the_evaluation_generates() {
         .chain(FONTS)
         .chain(BRANDS)
         .chain(TOOL_NAMES)
+        .chain(LIBRARIES)
+        .chain(INFRASTRUCTURE_NAMES)
         .copied()
         .filter(|term| term.to_lowercase().split(|character: char| !character.is_alphanumeric()).next().is_some_and(|name| words.contains(name)))
         .collect();
