@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use random::SplitMix64;
 
 use crate::names::{self, Origin};
+use crate::prompts;
 use crate::templates::{self, Category};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -997,9 +998,18 @@ fn category_seed(split_seed: u64, category_number: u64) -> u64 {
 }
 
 pub fn generate(split: Split, seed: u64, total: usize) -> Vec<Item> {
+    generate_from(templates::CATEGORIES, split, seed, total)
+}
+
+pub fn generate_prompts(split: Split, seed: u64, total: usize) -> Vec<Item> {
+    let items = generate_from(prompts::CATEGORIES, split, seed, total);
+    items.into_iter().map(|item| Item { field: prompts::field_for(&item.category).to_string(), ..item }).collect()
+}
+
+fn generate_from(categories: &[Category], split: Split, seed: u64, total: usize) -> Vec<Item> {
     let mut items = Vec::new();
-    let total_weight: u64 = templates::CATEGORIES.iter().map(|category| category.weight).sum();
-    for (category_index, category) in templates::CATEGORIES.iter().enumerate() {
+    let total_weight: u64 = categories.iter().map(|category| category.weight).sum();
+    for (category_index, category) in categories.iter().enumerate() {
         let count = (total as u64 * category.weight / total_weight) as usize;
         let mut random = SplitMix64::new(category_seed(seed, category_index as u64 + 1));
         let templates = usable_templates(category, split);

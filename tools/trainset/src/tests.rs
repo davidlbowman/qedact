@@ -3,9 +3,13 @@ use crate::*;
 const SAMPLE: usize = 6000;
 const SHORTEST_CHECKED_FRAGMENT_WORDS: usize = 3;
 
+fn evaluation_categories() -> impl Iterator<Item = &'static evaluation::templates::Category> {
+    evaluation::templates::CATEGORIES.iter().chain(evaluation::prompts::CATEGORIES.iter())
+}
+
 fn evaluation_fragments() -> Vec<String> {
     let mut fragments = Vec::new();
-    let templates = evaluation::templates::CATEGORIES.iter().flat_map(|category| category.templates.iter()).chain(evaluation::templates::LOG_HEADERS.iter());
+    let templates = evaluation_categories().flat_map(|category| category.templates.iter()).chain(evaluation::templates::LOG_HEADERS.iter());
     for template in templates {
         let mut rest: &str = template;
         while !rest.is_empty() {
@@ -57,7 +61,7 @@ fn no_template_repeats_an_evaluation_template_fragment() {
 
 #[test]
 fn no_decoy_term_appears_in_an_evaluation_template() {
-    let templates: Vec<String> = evaluation::templates::CATEGORIES.iter().flat_map(|category| category.templates.iter()).map(|template| template.to_lowercase()).collect();
+    let templates: Vec<String> = evaluation_categories().flat_map(|category| category.templates.iter()).map(|template| template.to_lowercase()).collect();
     for term in decoy_terms() {
         let lowered = term.to_lowercase();
         let found = templates.iter().find(|template| template.contains(lowered.as_str()));

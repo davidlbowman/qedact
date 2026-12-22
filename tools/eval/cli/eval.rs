@@ -2,14 +2,14 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use cli::{fail, read_file, workspace_path, Flags};
-use engine::{Detector, Hit, Policy};
+use engine::{Detector, Hit, Policy, Stats, TextOrigin};
 use evaluation::corpus::{parse_items, Item};
 use evaluation::recorded::RecordedDetections;
 use evaluation::score::{Counts, Score};
 use json::Value;
 
 const USAGE: &str = "eval --policy FILE --models DIR --corpus FILE [--json OUT] [--compare BASELINE] [--category NAME]
-     [--show-misses N] [--batch N] [--read-all] [--warmup FILE] [--sample N]
+     [--show-misses N] [--batch N] [--read-all] [--warmup FILE] [--sample N] [--prompts]
 eval --spans FILE --corpus FILE [--json OUT] [--compare BASELINE] [--category NAME] [--show-misses N] [--sample N]
 
 Scores qedact's detection on a labeled corpus, or another system's detections recorded in FILE:
@@ -20,7 +20,9 @@ and its hits, each a start and end in bytes with an entity and a score.
                  gate, so the models read every text with letters
   --warmup FILE  run another corpus through the detector first, unscored, so what it learns from
                  traffic is learned
-  --sample N     score only N texts, spread evenly through the corpus, always the same ones";
+  --sample N     score only N texts, spread evenly through the corpus, always the same ones
+  --prompts      scan as the prompt adapter does: texts cut into pieces, JSON kept whole, values
+                 under sensitive keys redacted; for corpus/prompts-*.jsonl";
 
 const CONTEXT_BYTES_AROUND_A_MISS: usize = 80;
 
@@ -37,6 +39,7 @@ struct Options {
     warmup: Option<String>,
     spans: Option<String>,
     sample: Option<usize>,
+    prompts: bool,
 }
 
 fn parse_options() -> Options {
@@ -53,6 +56,7 @@ fn parse_options() -> Options {
         warmup: None,
         spans: None,
         sample: None,
+        prompts: false,
     };
     let mut flags = Flags::new(USAGE);
     while let Some(flag) = flags.next_flag() {
@@ -69,6 +73,7 @@ fn parse_options() -> Options {
             "--warmup" => options.warmup = Some(flags.value(&flag)),
             "--spans" => options.spans = Some(flags.value(&flag)),
             "--sample" => options.sample = Some(flags.number(&flag)),
+            "--prompts" => options.prompts = true,
             _ => flags.unknown(&flag),
         }
     }
@@ -162,8 +167,7 @@ fn detect(options: &Options, items: &[Item]) -> Detections {
     let mut hits_by_item: Vec<Vec<Hit>> = Vec::with_capacity(items.len());
     let mut detection_time = Duration::ZERO;
     for batch in items.chunks(options.batch) {
-        let texts: Vec<String> = batch.iter().map(|item| item.text.clone()).collect();
-        let (hits, stats) = detector.analyze(&texts, &policy);
+        let (hits, stats) = analyze_batch(options, &detector, &policy, batch);
         detection_time += stats.elapsed;
         hits_by_item.extend(hits);
         eprint!("\reval: {}/{} texts", hits_by_item.len(), items.len());
@@ -177,6 +181,16 @@ fn detect(options: &Options, items: &[Item]) -> Detections {
         detection_seconds: Some(seconds),
         load_seconds,
     }
+}
+
+fn analyze_batch(options: &Options, detector: &Detector, policy: &Policy, batch: &[Item]) -> (Vec<Vec<Hit>>, Stats) {
+    let texts: Vec<String> = batch.iter().map(|item| item.text.clone()).collect();
+    if !options.prompts {
+        return detector.analyze(&texts, policy);
+    }
+    let origins: Vec<TextOrigin> = batch.iter().map(|item| TextOrigin { service: String::new(), field: item.field.clone() }).collect();
+    let (scanned, stats) = prompt_redaction::scan::analyze(policy, detector, &texts, &origins);
+    (scanned.into_iter().map(|text| text.hits).collect(), stats)
 }
 
 fn read_corpus(path: &str) -> Vec<Item> {
