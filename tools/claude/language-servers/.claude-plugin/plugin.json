@@ -1,0 +1,16 @@
+{
+  "name": "qedact-language-servers",
+  "version": "0.1.0",
+  "description": "rust-analyzer for the Rattle dialect's .rs files and AnTT's language server for .antt proofs, set up for this repository",
+  "lspServers": {
+    "rattle-rust": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/rust-analyzer",
+      "extensionToLanguage": { ".rs": "rust" }
+    },
+    "antt": {
+      "command": "antt",
+      "args": ["lsp", "--stdio"],
+      "extensionToLanguage": { ".antt": "antt" }
+    }
+  }
+}

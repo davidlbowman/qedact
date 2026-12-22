@@ -1,0 +1,14 @@
+{
+  "enabledPlugins": {
+    "qedact-language-servers@qedact": true,
+    "rust-analyzer-lsp@claude-plugins-official": false
+  },
+  "extraKnownMarketplaces": {
+    "qedact": {
+      "source": {
+        "source": "directory",
+        "path": "./tools/claude"
+      }
+    }
+  }
+}

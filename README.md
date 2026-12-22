@@ -108,4 +108,5 @@ A crate's code is in `src/`; a binary's is at the top of its folder. Where a cra
 - [Operations](docs/operations.md): running it for real, flagging, metrics, Kubernetes, stopping.
 - [The demo](docs/demo.md): the generator, the leak checker and the hostile tricks.
 - [Security and limits](docs/security.md): what it doesn't do, and the TLS review.
-- [Development](docs/development.md): `make check`, `make verify`, and the editor setup.
+- [Development](docs/development.md): `make check` and `make verify`.
+- [Tooling](docs/tooling.md): language servers, `tools/dev/check`, the lint and the crate map.

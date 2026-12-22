@@ -9,6 +9,8 @@ EVAL := ./bazel-bin/tools/eval/eval --read-all --policy apps/qedact/qedact.toml 
 
 export NER_THREADS
 
+include tools/dev/dev.mk
+
 .PHONY: help build test check eval eval-quick image up down leakcheck leakcheck-flag verify compare models train
 
 help:

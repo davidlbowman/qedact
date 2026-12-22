@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+toolchain=${QEDACT_RUST_TOOLCHAIN:-1.99.1}
+repository=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+
+if [ ! -f "$repository/rust-project.json" ] && [ -f "$repository/tools/dev/dev.mk" ]; then
+  make -C "$repository" -f Makefile -f tools/dev/dev.mk rust-project >&2 || true
+fi
+
+exec rustup run "$toolchain" rust-analyzer "$@"

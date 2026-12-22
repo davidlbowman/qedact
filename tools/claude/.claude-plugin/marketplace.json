@@ -1,0 +1,13 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "qedact",
+  "description": "Claude Code tooling for working in the qedact repository",
+  "owner": { "name": "qedact" },
+  "plugins": [
+    {
+      "name": "qedact-language-servers",
+      "source": "./language-servers",
+      "description": "rust-analyzer for the Rattle dialect's .rs files and AnTT's language server for .antt proofs, set up for this repository"
+    }
+  ]
+}

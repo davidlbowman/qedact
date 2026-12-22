@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+usage="tools/dev/check [--full] TARGET...
+
+Builds and tests the targets (a package such as //core/findings means all of it) and prints each compiler, proof
+or test failure as FILE:LINE:COLUMN: message, with a proof's unproved goals under it. --full prints Bazel's output too."
+
+full=false
+targets=()
+for argument in "$@"; do
+  case "$argument" in
+    --full) full=true ;;
+    -h | --help) echo "$usage"; exit 0 ;;
+    //*:*) targets+=("$argument") ;;
+    //*) targets+=("$argument:all") ;;
+    *) echo "$usage" >&2; exit 2 ;;
+  esac
+done
+[ ${#targets[@]} -gt 0 ] || { echo "$usage" >&2; exit 2; }
+
+repository=$(cd "$(dirname "$0")/../.." && pwd)
+cd "$repository"
+output=$(mktemp)
+trap 'rm -f "$output"' EXIT
+
+taskset -c 8-31 nice -n 10 bazel test --test_output=errors --noshow_progress "${targets[@]}" >"$output" 2>&1
+status=$?
+
+if $full; then
+  cat "$output"
+fi
+
+awk '
+  /^(error|warning)(\[[A-Za-z0-9]+\])?: / { pending = $0; next }
+  pending != "" && /^ *--> / {
+    location = $0; sub(/^ *--> /, "", location)
+    print location ": " pending
+    pending = ""; in_goals = 1; next
+  }
+  in_goals && /^    goal / { line = $0; sub(/^    /, "", line); print "    " line; next }
+  /^found [0-9]+ errors?$/ { in_goals = 0; next }
+  /^panicked at [^ ]+:[0-9]+:[0-9]+:$/ {
+    location = $3; sub(/:$/, "", location); panic_location = location; panic_lines = 0; next
+  }
+  panic_location != "" {
+    if ($0 ~ /^FAILED|^-+$|^[0-9]+ passed/) { panic_location = ""; next }
+    if (panic_lines == 0) { print panic_location ": panicked: " $0 } else { print "    " $0 }
+    panic_lines++
+    if (panic_lines >= 4) { panic_location = "" }
+    next
+  }
+  /^ERROR: .*(Analysis|no such|not declared|Skipping)/ { print }
+  /FAILED in / { print }
+' "$output"
+
+if [ $status -eq 0 ]; then
+  echo "ok: ${targets[*]}"
+else
+  echo "failed: ${targets[*]}"
+fi
+exit $status
