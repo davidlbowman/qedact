@@ -9,8 +9,6 @@ QEDact sits in the path of your data and does two things:
 
 You don't tell it what to look for. Two language models read for names, places and dates, and pattern and checksum rules find identifiers.
 
-![The playground: a clinical note on the left, the same note redacted on the right, and why each value was flagged](docs/images/playground.png)
-
 > **Status: working demo, for trying out.** Detection is statistical and misses some values, so use QEDact as one layer of defense, never the only one. Everything here was tested on made-up data. Don't point it at real patient data without your own testing and review. See [what it doesn't do](docs/security.md#what-it-doesnt-do).
 
 ## Where it goes
