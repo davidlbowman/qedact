@@ -1,0 +1,139 @@
+role: gateway
+
+image:
+  repository: qedact
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+replicaCount: 2
+
+upstream:
+  endpoint: http://otel-collector:4318
+  headersSecret: ""
+  caConfigMap: ""
+  clientCertificateSecret: ""
+  timeoutSeconds: 30
+
+mode: redact
+
+policy:
+  content: ""
+  existingConfigMap: ""
+  codeowners: ""
+  reloadSeconds: 10
+
+models:
+  source: image
+  path: /models
+  persistentVolumeClaim:
+    claimName: ""
+  initContainer:
+    image: ""
+    sourcePath: /models
+    sizeLimit: 2Gi
+
+queue:
+  type: memory
+  requests: 1000
+  maxMiB: 1024
+  consumers: 10
+  retry:
+    initialSeconds: 5
+    maxIntervalSeconds: 30
+    maxElapsedSeconds: 300
+  disk:
+    persistent: false
+    size: 4Gi
+    storageClassName: ""
+    sizeLimit: 4Gi
+
+tls:
+  secretName: ""
+
+detection:
+  cacheTexts: 100000
+  maxBodyMiB: 64
+  httpThreads: 16
+  grpcConnections: 64
+
+metrics:
+  pushIntervalSeconds: 15
+  scrapeAnnotations: true
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+    labels: {}
+
+shutdownTimeoutSeconds: 10
+
+service:
+  type: ClusterIP
+  annotations: {}
+
+ports:
+  grpc: 4317
+  http: 4318
+  health: 13133
+
+resources:
+  requests:
+    cpu: "1"
+    memory: 1Gi
+  limits:
+    memory: 2Gi
+
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+networkPolicy:
+  enabled: true
+  ingressFrom: []
+  metricsFrom: []
+  upstreamPorts: [4318, 443]
+
+serviceAccount:
+  create: true
+  name: ""
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65534
+  runAsGroup: 65534
+  fsGroup: 65534
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+startupProbe:
+  periodSeconds: 5
+  failureThreshold: 60
+
+extraEnv: []
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []
+
+sidecar:
+  app:
+    name: app
+    image: ""
+    args: []
+    env: []
+    ports: []
+    resources: {}

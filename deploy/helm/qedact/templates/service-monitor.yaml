@@ -1,0 +1,19 @@
+{{- if and .Values.metrics.serviceMonitor.enabled (not (include "qedact.isSidecar" .)) }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "qedact.fullname" . }}
+  labels:
+{{ include "qedact.labels" . | indent 4 }}
+{{- with .Values.metrics.serviceMonitor.labels }}
+{{ toYaml . | indent 4 }}
+{{- end }}
+spec:
+  selector:
+    matchLabels:
+{{ include "qedact.selectorLabels" . | indent 6 }}
+  endpoints:
+    - port: health
+      path: /metrics
+      interval: {{ .Values.metrics.serviceMonitor.interval }}
+{{- end }}

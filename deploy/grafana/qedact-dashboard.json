@@ -177,7 +177,7 @@
       "gridPos": {
         "x": 0,
         "y": 5,
-        "w": 12,
+        "w": 6,
         "h": 5
       },
       "datasource": {
@@ -209,6 +209,45 @@
       }
     },
     {
+      "id": 15,
+      "type": "bargauge",
+      "title": "By owning team",
+      "gridPos": {
+        "x": 6,
+        "y": 5,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sort_desc(sum by (qedact_owner_team) (sum_over_time({service_name=\"qedact\"} | unwrap qedact_count [$__range])))",
+          "legendFormat": "{{qedact_owner_team}}",
+          "queryType": "instant",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        }
+      },
+      "description": "Findings by the team that owns the code that logged them, from QEDACT_CODEOWNERS or the policy's [[owners.rules]]. Findings no rule owns have no team."
+    },
+    {
       "id": 5,
       "type": "table",
       "title": "Where it comes from: fix these at the source",
@@ -230,7 +269,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "sort_desc(sum by (qedact_source_service, qedact_source_code, qedact_signal, qedact_field, qedact_entity) (sum_over_time({service_name=\"qedact\"} | unwrap qedact_count [$__range])))",
+          "expr": "sort_desc(sum by (qedact_owner_team, qedact_source_service, qedact_source_code, qedact_signal, qedact_field, qedact_entity) (sum_over_time({service_name=\"qedact\"} | unwrap qedact_count [$__range])))",
           "legendFormat": "",
           "queryType": "instant",
           "instant": true,
@@ -251,6 +290,7 @@
               "Time": true
             },
             "renameByName": {
+              "qedact_owner_team": "Team",
               "qedact_source_service": "Service",
               "qedact_source_code": "Logged at",
               "qedact_signal": "Signal",
@@ -259,12 +299,13 @@
               "Value": "Redactions"
             },
             "indexByName": {
-              "qedact_source_service": 0,
-              "qedact_source_code": 1,
-              "qedact_signal": 2,
-              "qedact_field": 3,
-              "qedact_entity": 4,
-              "Value": 5
+              "qedact_owner_team": 0,
+              "qedact_source_service": 1,
+              "qedact_source_code": 2,
+              "qedact_signal": 3,
+              "qedact_field": 4,
+              "qedact_entity": 5,
+              "Value": 6
             }
           }
         }
@@ -523,7 +564,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Requests waiting to go upstream or being sent, against the queue's size. A full queue refuses new requests with 503.",
+      "description": "Requests waiting to go upstream or being sent, against the queue's size. A full queue refuses new requests with 503. With QEDACT_QUEUE=disk they are on disk and survive a restart.",
       "targets": [
         {
           "refId": "A",
@@ -584,7 +625,7 @@
     {
       "id": 14,
       "type": "stat",
-      "title": "Dropped, retried, policy reloads",
+      "title": "Dropped, retried, damaged, policy reloads",
       "gridPos": {
         "x": 16,
         "y": 47,
@@ -595,7 +636,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "In the time range: requests dropped (refused by upstream, out of retries, or qedact's own data with the queue full), sends retried, and policy changes applied or refused.",
+      "description": "In the time range: requests dropped (refused by upstream, out of retries, or qedact's own data with the queue full), sends retried, disk-queue records found damaged after a crash, and policy changes applied or refused.",
       "targets": [
         {
           "refId": "A",
@@ -616,6 +657,17 @@
           },
           "expr": "sum(increase(qedact_exports_retried_total[$__range])) or vector(0)",
           "legendFormat": "retried",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(increase(qedact_queue_discarded_total[$__range])) or vector(0)",
+          "legendFormat": "damaged on disk",
           "instant": true,
           "range": false
         },

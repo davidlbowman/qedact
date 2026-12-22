@@ -1,0 +1,33 @@
+{{- if not (include "qedact.isSidecar" .) }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "qedact.fullname" . }}
+  labels:
+{{ include "qedact.labels" . | indent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations:
+{{ toYaml . | indent 4 }}
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+{{ include "qedact.selectorLabels" . | indent 4 }}
+  ports:
+    - name: otlp-grpc
+      port: {{ .Values.ports.grpc }}
+      targetPort: otlp-grpc
+      protocol: TCP
+      appProtocol: grpc
+    - name: otlp-http
+      port: {{ .Values.ports.http }}
+      targetPort: otlp-http
+      protocol: TCP
+      appProtocol: http
+    {{- if .Values.metrics.serviceMonitor.enabled }}
+    - name: health
+      port: {{ .Values.ports.health }}
+      targetPort: health
+      protocol: TCP
+    {{- end }}
+{{- end }}

@@ -14,13 +14,18 @@ services:
     environment:
       QEDACT_UPSTREAM: http://lgtm:4318
       QEDACT_MODE: ${QEDACT_MODE:-redact}
+      QEDACT_QUEUE: ${QEDACT_QUEUE:-memory}
+      QEDACT_CODEOWNERS: /etc/qedact/owners/CODEOWNERS
     volumes:
       - ./qedact/qedact.toml:/etc/qedact/qedact.toml:ro
       - ./models:/models:ro
+      - ./deploy/demo/CODEOWNERS:/etc/qedact/owners/CODEOWNERS:ro
+      - qedact-queue:/var/lib/qedact/queue
     ports:
       - "127.0.0.1:${QEDACT_PORT:-4318}:4318"
       - "127.0.0.1:${QEDACT_GRPC_PORT:-4317}:4317"
     stop_grace_period: 15s
+    cpus: 2
     healthcheck:
       test: ["CMD", "/usr/bin/qedact", "healthcheck"]
       interval: 5s
@@ -31,6 +36,7 @@ services:
   generator:
     image: qedact
     entrypoint: ["/usr/bin/generator"]
+    cpus: 1
     environment:
       OTLP_ENDPOINT: http://qedact:4318
       LOOP_SECONDS: "10"
@@ -42,11 +48,15 @@ services:
   leakcheck:
     image: qedact
     entrypoint: ["/usr/bin/leakcheck"]
+    cpus: 1
     environment:
       TEMPO_URL: http://lgtm:3200
       LOKI_URL: http://lgtm:3100
     networks: [egress]
     profiles: [check]
+
+volumes:
+  qedact-queue: {}
 
 networks:
   ingest: {}

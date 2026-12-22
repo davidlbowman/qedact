@@ -1,0 +1,41 @@
+{{- if and .Values.networkPolicy.enabled (not (include "qedact.isSidecar" .)) }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "qedact.fullname" . }}
+  labels:
+{{ include "qedact.labels" . | indent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+{{ include "qedact.selectorLabels" . | indent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - port: {{ .Values.ports.grpc }}
+          protocol: TCP
+        - port: {{ .Values.ports.http }}
+          protocol: TCP
+      {{- with .Values.networkPolicy.ingressFrom }}
+      from:
+{{ toYaml . | indent 8 }}
+      {{- end }}
+    - ports:
+        - port: {{ .Values.ports.health }}
+          protocol: TCP
+      {{- with .Values.networkPolicy.metricsFrom }}
+      from:
+{{ toYaml . | indent 8 }}
+      {{- end }}
+  egress:
+    - ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    - ports:
+        {{- range .Values.networkPolicy.upstreamPorts }}
+        - port: {{ . }}
+          protocol: TCP
+        {{- end }}
+{{- end }}

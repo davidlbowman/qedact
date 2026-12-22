@@ -1,0 +1,26 @@
+{{- if include "qedact.isSidecar" . }}
+{{- $app := .Values.sidecar.app }}
+{{- $appContainer := dict "name" $app.name "image" (required "sidecar.app.image is required when role is sidecar" $app.image) }}
+{{- $endpoint := printf "http://localhost:%v" .Values.ports.http }}
+{{- $environment := concat (list (dict "name" "OTEL_EXPORTER_OTLP_ENDPOINT" "value" $endpoint) (dict "name" "OTEL_EXPORTER_OTLP_PROTOCOL" "value" "http/protobuf")) $app.env }}
+{{- $_ := set $appContainer "env" $environment }}
+{{- with $app.args }}{{ $_ := set $appContainer "args" . }}{{ end }}
+{{- with $app.ports }}{{ $_ := set $appContainer "ports" . }}{{ end }}
+{{- with $app.resources }}{{ $_ := set $appContainer "resources" . }}{{ end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "qedact.fullname" . }}-{{ $app.name }}
+  labels:
+{{ include "qedact.labels" . | indent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+{{ include "qedact.selectorLabels" . | indent 6 }}
+  template:
+    metadata:
+{{ include "qedact.podMetadata" . | indent 6 }}
+    spec:
+{{ include "qedact.podSpec" (dict "root" . "appContainers" (toYaml (list $appContainer) | indent 2)) | indent 6 }}
+{{- end }}

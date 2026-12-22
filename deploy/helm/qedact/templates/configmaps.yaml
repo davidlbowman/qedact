@@ -1,0 +1,23 @@
+{{- if and .Values.policy.content (not .Values.policy.existingConfigMap) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "qedact.fullname" . }}-policy
+  labels:
+{{ include "qedact.labels" . | indent 4 }}
+data:
+  qedact.toml: |
+{{ .Values.policy.content | indent 4 }}
+{{- end }}
+{{- if .Values.policy.codeowners }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "qedact.fullname" . }}-codeowners
+  labels:
+{{ include "qedact.labels" . | indent 4 }}
+data:
+  CODEOWNERS: |
+{{ .Values.policy.codeowners | indent 4 }}
+{{- end }}

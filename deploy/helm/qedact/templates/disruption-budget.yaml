@@ -1,0 +1,13 @@
+{{- if and .Values.podDisruptionBudget.enabled (not (include "qedact.isSidecar" .)) }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "qedact.fullname" . }}
+  labels:
+{{ include "qedact.labels" . | indent 4 }}
+spec:
+  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+{{ include "qedact.selectorLabels" . | indent 6 }}
+{{- end }}

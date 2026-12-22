@@ -14,8 +14,8 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: "qedact redacted {{ $values.B.Value }} values in the last 5 minutes."
-          description: "See the qedact dashboard for the services and fields they came from."
+          summary: "qedact redacted {{ $values.B.Value }} values from code {{ or $labels.qedact_owner_team \"no team\" }} owns in the last 5 minutes."
+          description: "See the qedact dashboard for the services, fields and lines of code they came from."
         data:
           - refId: A
             datasourceUid: loki
@@ -24,7 +24,7 @@ groups:
             model:
               refId: A
               datasource: {type: loki, uid: loki}
-              expr: 'sum(sum_over_time({service_name="qedact"} | unwrap qedact_count [5m]))'
+              expr: 'sum by (qedact_owner_team) (sum_over_time({service_name="qedact"} | unwrap qedact_count [5m]))'
               queryType: instant
               instant: true
           - refId: B
@@ -37,3 +37,48 @@ groups:
               expression: A
               conditions:
                 - evaluator: {type: gt, params: [0]}
+
+contactPoints:
+  - orgId: 1
+    name: qedact-unowned
+    receivers:
+      - uid: qedact-unowned-email
+        type: email
+        settings:
+          addresses: privacy@example.org
+  - orgId: 1
+    name: clinic-labs
+    receivers:
+      - uid: clinic-labs-email
+        type: email
+        settings:
+          addresses: labs@example.org
+  - orgId: 1
+    name: clinic-patients
+    receivers:
+      - uid: clinic-patients-email
+        type: email
+        settings:
+          addresses: patients@example.org
+  - orgId: 1
+    name: clinic-billing
+    receivers:
+      - uid: clinic-billing-email
+        type: email
+        settings:
+          addresses: billing@example.org
+
+policies:
+  - orgId: 1
+    receiver: qedact-unowned
+    group_by: [grafana_folder, alertname, qedact_owner_team]
+    routes:
+      - receiver: clinic-labs
+        object_matchers:
+          - [qedact_owner_team, "=", "@clinic/labs"]
+      - receiver: clinic-patients
+        object_matchers:
+          - [qedact_owner_team, "=", "@clinic/patients"]
+      - receiver: clinic-billing
+        object_matchers:
+          - [qedact_owner_team, "=", "@clinic/billing"]

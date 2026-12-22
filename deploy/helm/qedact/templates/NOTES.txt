@@ -1,0 +1,10 @@
+{{- if include "qedact.isSidecar" . }}
+qedact runs beside {{ .Values.sidecar.app.name }} in each pod of {{ include "qedact.fullname" . }}-{{ .Values.sidecar.app.name }}.
+The app sends OTLP to http://localhost:{{ .Values.ports.http }}; qedact forwards the redacted telemetry to {{ .Values.upstream.endpoint }}.
+{{- else }}
+Send OTLP to qedact at:
+  grpc  {{ include "qedact.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.ports.grpc }}
+  http  http{{ if .Values.tls.secretName }}s{{ end }}://{{ include "qedact.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.ports.http }}
+qedact forwards the redacted telemetry to {{ .Values.upstream.endpoint }}.
+{{- end }}
+Metrics: GET /metrics on port {{ .Values.ports.health }} of each pod.

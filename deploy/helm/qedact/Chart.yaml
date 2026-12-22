@@ -1,0 +1,15 @@
+apiVersion: v2
+name: qedact
+description: Finds, redacts and reports PHI and PII in OpenTelemetry telemetry, as a gateway or as a sidecar
+type: application
+version: 0.2.0
+appVersion: "0.2.0"
+home: https://github.com/davidlbowman/qedact
+sources:
+  - https://github.com/davidlbowman/qedact
+keywords:
+  - opentelemetry
+  - otlp
+  - phi
+  - pii
+  - redaction

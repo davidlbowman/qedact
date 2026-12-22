@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 bazel build //qedact //demo/generator //demo/leakcheck
-mkdir -p dist
+mkdir -p dist/state/queue
 for binary in qedact/qedact demo/generator/generator demo/leakcheck/leakcheck; do
     install -m 0755 "bazel-bin/$binary" "dist/$(basename "$binary")"
 done

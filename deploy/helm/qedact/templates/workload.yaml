@@ -1,0 +1,44 @@
+{{- if not (include "qedact.isSidecar" .) }}
+{{- $persistent := include "qedact.diskQueueIsPersistent" . }}
+apiVersion: apps/v1
+kind: {{ if $persistent }}StatefulSet{{ else }}Deployment{{ end }}
+metadata:
+  name: {{ include "qedact.fullname" . }}
+  labels:
+{{ include "qedact.labels" . | indent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  {{- if $persistent }}
+  serviceName: {{ include "qedact.fullname" . }}
+  podManagementPolicy: Parallel
+  {{- else }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  {{- end }}
+  selector:
+    matchLabels:
+{{ include "qedact.selectorLabels" . | indent 6 }}
+  template:
+    metadata:
+{{ include "qedact.podMetadata" . | indent 6 }}
+    spec:
+{{ include "qedact.podSpec" (dict "root" . "appContainers" "") | indent 6 }}
+  {{- if $persistent }}
+  volumeClaimTemplates:
+    - metadata:
+        name: queue
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- with .Values.queue.disk.storageClassName }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.queue.disk.size }}
+  {{- end }}
+{{- end }}
