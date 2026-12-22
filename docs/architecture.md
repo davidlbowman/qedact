@@ -32,7 +32,7 @@ Each top-level folder answers one question: what runs, what plugs in, what is sh
 
 ```
 apps/playground/      a local page to paste text into and see what gets redacted
-apps/qedact/          the service binary: settings, startup, and the adapters it runs
+apps/qedact/          the service binary: settings, startup, the adapters it runs, and `qedact check`
   qedact.toml           the policy
 adapters/             one per kind of input
   otlp/                 OTLP in and out: the handlers, the sending queue, retries, the upstream
@@ -57,12 +57,16 @@ core/                 shared by every adapter
   telemetry/            qedact's own logs, metrics registry and identity
 detect/               what finds PHI
   engine/               detection as the service runs it: policy, recognizers, models, merge
-  patterns/             Presidio's recognizers, ported
+  patterns/             Presidio's recognizers, ported, and qedact's own
   ner/                  BERT inference for the models
-  regex/                the regex engine the patterns and the policy use
-  splice/               the proved merge and redaction step
+  regex/                regular expressions, parsed and compiled for the matcher
+  matcher/              the proved matching of a compiled expression
+  checksums/            the proved check digits and assigned ranges
+  strict/               the proved search for what strict mode hides
+  hits/                 detections, merged and redacted: proved from the hits to the bytes
+  splice/               the proved replacing of ranges that hits/ rests on
 libs/                 protocols and formats
-  otlp/                 OTLP's schema, walked and rewritten on the wire; OTLP/JSON; builders
+  otlp/                 OTLP: OTLP/JSON, builders, and in otlp/walk the proved walk over a request
   protobuf/             the proved protobuf wire format
   http/                 HTTP/1.1 server and client, plain or TLS
   http2/ grpc/          HTTP/2 (h2c or TLS) and unary gRPC, for OTLP/gRPC
@@ -74,23 +78,28 @@ tools/                everything that tests, measures or trains it
   generator/            sends a clinic's telemetry with synthetic PHI
   leakcheck/            searches the backend for anything that leaked
   clickhousecheck/      sends rows through the ClickHouse adapter and searches the table for what leaked
-  leaks/                finding planted values in what arrived
-  synth/                the synthetic patients both of those share, and OTLP value builders
-  eval/                 a labeled, held-out corpus and scorer: leak rate, false alarms
+  leaks/                finding planted values in what arrived, for the leak checks
+  promptcheck/          sends chat requests through the prompt adapter and searches mock-llm for what leaked
+  promptload/           the latency the prompt adapter adds
+  mock-llm/             a pretend AI provider that echoes what it is sent
+  synth/                the synthetic patients the demo and the leak checks share, and OTLP value builders
+  eval/                 labeled texts and a scorer: leak rate, false alarms
   loadtest/             realistic traffic, against the engine or a running qedact
   compare/              Presidio, Philter, scrubadub, GLiNER and the Collector on the same corpus
   train/                fine-tuning the models: backpropagation, AdamW, checkpoints
   trainset/             synthetic labeled telemetry to fine-tune on, disjoint from eval's
   random/               the seeded SplitMix64 every tool draws from
   cli/                  flag parsing, settings and failure for the tools
+  dev/                  the lint, the crate map and `tools/dev/check`
+  claude/               language servers for Claude Code
 deploy/               how it ships
   Dockerfile            the image, FROM scratch
   helm/                 the Helm chart, as a gateway or a sidecar
   grafana/              the dashboard, and the alert routed by owning team
   demo/                 the demo's CODEOWNERS
-docs/                 everything below this README
-scripts/              build, fetch and train the models, run the leak check and the comparison, build Rattle
-Makefile              one entry point for all of it
+docs/                 what the README links to
+scripts/              what the Makefile runs: images, models, evals, leak checks, the comparison, the compiler
+Makefile              one entry point for all of it; `make help` lists it
 compose.yaml          the demo stack
 third_party/rattle/   the Rattle compiler, a submodule
 ```
@@ -118,29 +127,38 @@ The prompt adapter's engine knows no API. A `prompt_format::Format` tells it the
 
 ## What is proved
 
-Rattle checks proofs as part of the build, so a build that succeeds has proved these:
+Rattle checks proofs as part of the build, so a build that succeeds has proved what follows. Planting a bug in the code or in its spec makes the build fail.
 
-- **Detected bytes never reach the output.** `detect/splice` proves, for the `redact` that every redaction goes through:
-  - **Merging:** of detections sorted by start, every one lies inside one of the merged spans, however they overlap.
-  - **Redacting** gives exactly the spec's text: what lies between pieces is copied, and each piece is replaced by its label. If the pieces aren't in order and inside the text, the whole text is replaced instead.
-  - **Non-interference:** let the pieces be the merge of a sorted list of detections. Then the output is the same for every text of the same length that agrees with this one outside the detections. No byte inside a detection can change what leaves, so no detected value can be read back from the output.
-- **`libs/protobuf`: the protobuf wire format.**
-  - Varints and fields are read and written correctly, with round-trip proofs, and every offset read lies inside its input.
-  - **Well-formed by construction.** Every message qedact writes, at every level of nesting, is a sequence of whole fields: the type that holds its bytes can't be built any other way. A replaced text field is exactly its key, the replacement's length and the replacement. A nested message is exactly its key, its length and its bytes. A copied field is copied byte for byte, and only if it is one whole field.
+**What was detected never reaches the output**
+- `detect/hits` and `detect/splice`: whatever hits come in, every one lies inside a merged span, however they overlap. What lies between the spans is copied and each span is replaced by its label. If the spans don't fit the text, the whole text is replaced instead.
+- **Non-interference:** the output is the same for every text of the same length that agrees with this one outside the detections. No byte inside a detection can change what leaves, so no detected value can be read back from it.
+- `detect/strict`: in strict mode every byte of a text is in a separator, in a token that the written rules call safe, or in a span that is redacted.
 
-  Planting a bug in the code or in the spec of either makes the build fail.
-- **gzip's compression** is Rattle's verified zlib. `libs/gzip` adds the header, CRC and size checks around it.
-- **`libs/tls/frame`: TLS's byte framing.** The readers for records, handshake messages, length-prefixed vectors and DER elements never fail to return. Each gives exactly its spec, and each part it finds lies inside its parent. All of TLS's parsing goes through them.
+**Every text reaches the scanner**
+- `libs/otlp/walk`, for telemetry: every text field in OTLP's schema is asked about once, at any depth, what the answer says is what's written, and every other known field is copied. A request it can't parse is refused whole.
+- `adapters/prompts/request_texts`, for prompts and JSON: every string is scanned unless a listed field or word exempts it, whatever the lists are.
 
-- **`adapters/prompts/request_texts` and `stand_ins`: requests to an AI provider and their replies**, for every format. Every string of a request reaches the scanner unless a listed field exempts it, whatever the lists are; two values never share a stand-in; a reply, whole or streamed, gets exactly the originals back; and none of it can panic. [The adapter's document](adapters/openrouter.md#what-is-proved) has the details.
+**Prompts get their originals back**
+- `adapters/prompts/stand_ins`: two values never share a stand-in, and a reply, whole or streamed, gets exactly the originals back. [The adapter's document](adapters/openrouter.md#what-is-proved) has the details.
 
-What the proofs don't cover:
-- **The walk over a request** decides which fields are text to scan and which are copied. It is in Rattle's Rust dialect, as is the step in `detect/engine` that turns detections into pieces.
-  - Both are tested, by the OTLP golden and hostile-protobuf tests and by the leak checker, not proved.
-  - A request the walk can't parse is refused whole, with a 400, and nothing of it is forwarded.
-- **What the detectors miss.** The proofs cover what was detected.
+**Detection does what its rules say**
+- `detect/matcher`: every match reported is a match of the compiled expression, and none is reported only when there is none, for expressions without lookarounds of several characters.
+- `detect/checksums`: Luhn, DEA, IBAN, bech32, base58, SSN, MAC and UUID checks equal their written rules.
 
-Everything else uses Rattle's Rust dialect:
-- The compiler proves it memory-safe, with no `unsafe` anywhere.
-- Arithmetic that would overflow aborts.
-- Its behavior is tested, not proved. Detection is tested against Presidio, transformers and spaCy, and the whole path end to end by the leak checker.
+**Protocols and formats**
+- `libs/protobuf`: varints and fields read back as written, and every offset read lies inside its input. Every message qedact writes is a sequence of whole fields at every level of nesting: the type that holds its bytes can't be built any other way.
+- `libs/tls/frame`: the readers for records, handshake messages, length-prefixed vectors and DER elements give exactly their spec, and each part they find lies inside its parent. All of TLS's parsing goes through them.
+- `libs/crypto`: SHA-256 equals FIPS 180-4, HMAC-SHA256 equals RFC 2104, and the constant-time comparison is right.
+- `libs/json`: a string written out reads back. `libs/hex` and `libs/base64` equal their specs, and decoding an encoding gives the bytes back. `libs/http2`: HPACK's integers equal their spec.
+- `libs/gzip` wraps Rattle's verified zlib in the header, CRC and size checks.
+
+**Input can't crash it.** A panic ends the whole process, so the crates that read untrusted bytes are proved never to panic: `libs/http`, `http2`, `grpc`, `gzip`, `json`, `toml`, the ciphers, curves and signatures of `libs/crypto`, and the proved crates above.
+
+### What isn't
+
+- **What the detectors miss.** The proofs cover what was detected, which is why the leak rates are [measured](evaluation.md).
+- **The code between the proved parts**, such as turning a model's output into hits, compiling an expression, reading JSON inside a text, and delivery. It uses Rattle's Rust dialect:
+  - The compiler proves it memory-safe, with no `unsafe` anywhere.
+  - Arithmetic that would overflow aborts.
+  - Its behavior is tested. Detection is tested against Presidio, transformers and spaCy, and the whole path end to end by the leak checks.
+- **That an exempt field holds no PHI.** The proofs take the lists of exempt fields as given.

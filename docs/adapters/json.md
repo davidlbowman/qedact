@@ -77,12 +77,6 @@ The walk over a document's strings, and putting them back, are the prompt adapte
 
 ## Settings
 
-| Variable | Default | |
-|---|---|---|
-| `QEDACT_JSON_LISTEN` | `off` | the address, as `0.0.0.0:8792`; TLS as for OTLP/HTTP |
-| `QEDACT_JSON_TOKEN` | none | the bearer token callers must send |
-| `QEDACT_JSON_KEY` | none | hex, 16 bytes or more, for stand-ins |
-| `QEDACT_JSON_THREADS` | 16 | connections served at once |
-| `QEDACT_JSON_MAX_BODY_MIB` | 16 | the largest request, after decompression |
+`QEDACT_JSON_LISTEN` turns it on; [configuration](../configuration.md#the-json-scan-api) lists the rest.
 
 Metrics: `qedact_json_requests_total{outcome, app}`, with the outcomes `scanned`, `invalid`, `too_large`, `unauthorized` and `draining`, `qedact_json_scan_duration_seconds`, and the findings and detector metrics every adapter shares.

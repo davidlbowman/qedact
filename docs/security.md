@@ -16,7 +16,7 @@
 - **Its protocols have limits.**
   - gRPC: unary Export calls only, with gzip as the only encoding; zstd and snappy are refused.
   - TLS: version 1.3 only, without session resumption or revocation checks (OCSP, CRLs). Certificates with name constraints are refused. The listener can't ask for client certificates.
-  - The TLS code is new and hasn't had a third-party audit. It has had one review, with fuzzing and timing tests; see [TLS security review](security.md#tls-security-review). Rattle has no AES-NI, so ChaCha20-Poly1305 is preferred. For an internet-facing endpoint, put an audited TLS proxy in front.
+  - The TLS code is new and hasn't had a third-party audit. It has had one review, with fuzzing and timing tests; see [below](#tls-security-review). Rattle has no AES-NI, so ChaCha20-Poly1305 is preferred. For an internet-facing endpoint, put an audited TLS proxy in front.
 - **Its ports differ from Presidio in small ways**, each noted in its crate:
   - Texts over 510 tokens are read in overlapping windows, where transformers truncates or chunks.
   - Case folding in the regex engine is ASCII-only.

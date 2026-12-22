@@ -27,7 +27,9 @@ the provider sees    Write a reminder for [PERSON_82C6F3].
 your app receives    Dear Marisol Okafor, ...
 ```
 
-It can also only report, or refuse a prompt outright, for each type of data. To connect something else, see [adding an input](docs/adding-an-input.md).
+It can also only report, or refuse a prompt outright, for each type of data.
+
+**Anything else that speaks JSON.** Send a document or text to [the JSON scan API](docs/adapters/json.md) and get it back redacted, or put [the ClickHouse proxy](docs/adapters/clickhouse.md) in front of your INSERTs. To connect something new, see [adding an input](docs/adding-an-input.md).
 
 ## How well it works
 
@@ -92,7 +94,7 @@ If ports 3000, 4317 or 4318 are taken, set `GRAFANA_PORT`, `QEDACT_GRPC_PORT` an
 
 QEDact is written in [Rattle](https://github.com/anthropics/rattle), a Rust dialect whose compiler checks mathematical proofs, down to the model inference, the regex engine, HTTP and TLS. Only the Grafana, Loki, Tempo and Prometheus stack it forwards to isn't.
 
-- **Proved:** once something is detected, telemetry redaction removes every byte of it. Every string in a prompt is scanned unless it's on a short list. Replies get exactly the original values back.
+- **Proved:** once something is detected, telemetry redaction removes every byte of it. Every text in a telemetry request is scanned, and every string in a prompt unless it's on a short list. Replies get exactly the original values back.
 - **Not proved:** that the models recognize every piece of PHI. No proof can promise that, which is why the leak rates above are measured. The code joining the proved parts is tested, not proved.
 
 [What is proved](docs/architecture.md#what-is-proved) has the details.
@@ -105,15 +107,15 @@ QEDact is written in [Rattle](https://github.com/anthropics/rattle), a Rust dial
 - [The JSON scan API](docs/adapters/json.md): send any program's JSON or text, get it back redacted with a list of findings.
 - [The ClickHouse adapter](docs/adapters/clickhouse.md): redact rows on their way into ClickHouse, and count what is already stored.
 - [Adding an input](docs/adding-an-input.md): another AI provider's API in one description, or a whole new adapter.
-- [Detection](docs/detection.md): the models, the recognizers, templates and slots, strict mode, and the telemetry model.
+- [Detection](docs/detection.md): the name model and how it is made, the recognizers, template slots and strict mode.
 - [Adding your own data types](docs/custom-data-types.md): a new kind of identifier in a few lines of the policy, tried with `qedact check`.
 - [Configuration](docs/configuration.md): the policy, reloads, who owns a finding, and every setting.
 - [Evaluation](docs/evaluation.md) and [comparison](docs/comparison.md): how much it catches, and against what.
 - [Operations](docs/operations.md): running it for real, flagging, metrics, Kubernetes, stopping.
 - [The playground](docs/playground.md): paste text and see what gets redacted.
-- [The demo](docs/demo.md): the generator, the leak checker and the hostile tricks.
+- [The demo](docs/demo.md): the full pipeline, its generator, the leak checker and the hostile tricks.
 - [Security and limits](docs/security.md): what it doesn't do, and the TLS review.
-- [Development](docs/development.md): `make check` and `make verify`.
+- [Development](docs/development.md): checking a change, measuring detection, the leak checks.
 - [Tooling](docs/tooling.md): language servers, `tools/dev/check`, the lint and the crate map.
 
 ## License

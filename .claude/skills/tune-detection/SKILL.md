@@ -22,7 +22,7 @@ A missed value costs more than a false alarm. Break ties that way.
 
 ## Adding an evaluation set
 
-Templates go in `tools/eval/src/`, a generator in `corpus.rs`, dev and test files in `cli/make_corpus.rs`, a Makefile target, and a lane in `scripts/score.sh`. `make_corpus --check` proves the files match their seeds.
+Templates go in `tools/eval/src/`, a generator in `corpus.rs`, dev and test files in `cli/make_corpus.rs`, a name in the Makefile's `NAMED_EVALS`, and a lane in `scripts/score.sh`. If the prompt adapter reads it, add it to the `--prompts` list in `scripts/eval.sh`. `make_corpus --check` proves the files match their seeds.
 
 Training text (`tools/trainset`) must share no names and no phrases with it. The tests in `tools/trainset/src/tests.rs` check this. Add the new set to them. When one fails, change the wording, never the test.
 
@@ -38,5 +38,5 @@ Training text (`tools/trainset`) must share no names and no phrases with it. The
 ## Finishing
 
 1. Score test and held-out, and copy the `.json` files over `tools/eval/baseline-*.json`.
-2. Update every place the scores appear: `README.md`, `docs/evaluation.md`, `docs/detection.md`, `docs/comparison.md`, `docs/security.md`, `docs/adapters/openrouter.md`, `tools/eval/README.md`. Report what got worse as plainly as what got better.
+2. Update every place the scores appear: `README.md`, `docs/evaluation.md`, `docs/detection.md`, `docs/comparison.md`, `docs/security.md`, `docs/playground.md`, `docs/adapters/openrouter.md`, `tools/eval/README.md`, `tools/compare/README.md`, `apps/playground/src/coverage.rs`. Report what got worse as plainly as what got better.
 3. `make check`, then `make image` and the leak checks once.

@@ -1,10 +1,8 @@
 # Comparison
 
-## How it compares
+`scripts/compare.sh` runs other detectors over the same test texts on the same four cores, and scores each with the same scorer. The method, every number and the caveats are in [tools/compare](../tools/compare/README.md).
 
-`scripts/compare.sh` runs other detectors over the same held-out texts on the same four cores, and scores each with the same scorer. The method, every number and the caveats are in [tools/compare](../tools/compare/README.md).
-
-| On the held-out test set, four cores | Leak | False alarms per 1,000 | Texts/s |
+| On the test set, four cores | Leak | False alarms per 1,000 | Texts/s |
 |---|---:|---:|---:|
 | qedact | **0.6%** | 156 | 226.4 |
 | qedact strict | **0.1%** | 3,075 | 222.3 |

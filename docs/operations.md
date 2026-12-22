@@ -4,7 +4,7 @@
 
 - **Point apps at qedact directly, or at a Collector in front of it.** qedact takes gRPC and HTTP, protobuf or JSON, and queues and retries toward the upstream itself, so SDKs need no Collector. A Collector in front helps with batching.
 - **Turn on TLS.**
-  - **Listeners:** `QEDACT_TLS_CERT` (a PEM chain, leaf first) and `QEDACT_TLS_KEY` (EC P-256 or Ed25519; RSA keys aren't supported for serving) put both listeners on TLS 1.3. ALPN is `h2` for gRPC and `http/1.1` for HTTP.
+  - **Listeners:** `QEDACT_TLS_CERT` (a PEM chain, leaf first) and `QEDACT_TLS_KEY` (EC P-256 or Ed25519; RSA keys aren't supported for serving) put the listeners on TLS 1.3. ALPN is `h2` for gRPC and `http/1.1` for HTTP.
   - **Upstream:** an `https://` `QEDACT_UPSTREAM` is checked against `QEDACT_CA_FILE` (default: the image's bundled roots). `QEDACT_UPSTREAM_CERT` and `QEDACT_UPSTREAM_KEY` present a client certificate, if the upstream needs mTLS.
   - **Headers:** `QEDACT_UPSTREAM_HEADERS` adds headers such as an API key.
   - **Health checks** use a plain port bound to loopback (`QEDACT_HEALTH_LISTEN`, 127.0.0.1:13133), so they work with TLS on.
@@ -14,7 +14,7 @@
   - Templates make repeated lines nearly free. A line of a new shape takes a few ms of model time, spread over every core.
   - `QEDACT_THREADS` sets how many connections are served at once, and `NER_THREADS` how many threads the models use.
   - The cache absorbs repeated text, such as span names and templated messages.
-- **Start in flag mode,** check the findings for false positives, adjust `qedact.toml` and the MRN recognizer, then switch to `redact`.
+- **Start in flag mode,** check the findings for false positives, adjust `qedact.toml`, [your record numbers' format](custom-data-types.md) above all, then switch to `redact`.
 - **Keep the backend under a BAA** and treat it as a PHI system anyway. Redaction reduces exposure, but it isn't a guarantee.
 
 ## Flagging
@@ -34,7 +34,7 @@ Each is also linked to the trace and span it came from.
   Fix the table's rows at the source. Redaction is the safety net.
 - **The alert** *PHI or PII found in telemetry* fires when anything is redacted. Add a contact point to send it somewhere.
 - **qedact's own stderr** gets a JSON line for each request.
-- **qedact's own health** is on the dashboard's *qedact itself* row: requests by outcome, detection time, the queue, the upstream, and policy reloads. See [watching qedact](operations.md#watching-qedact).
+- **qedact's own health** is on the dashboard's *qedact itself* row: requests by outcome, detection time, the queue, the upstream, and policy reloads. See [below](#watching-qedact).
 
 **Flag mode** (`QEDACT_MODE=flag`) reports findings and forwards the data unchanged. Use it to try a policy on a service before turning redaction on.
 

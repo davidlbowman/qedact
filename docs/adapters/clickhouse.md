@@ -121,16 +121,7 @@ It reads the first `--rows` rows of each table, sends `readonly=1` with every qu
 
 ## Settings
 
-| Variable | Default | |
-|---|---|---|
-| `QEDACT_CLICKHOUSE_LISTEN` | `off` | the address, as `0.0.0.0:8124`; TLS as for OTLP/HTTP |
-| `QEDACT_CLICKHOUSE_UPSTREAM` | required | ClickHouse's HTTP interface, `http://` or `https://` |
-| `QEDACT_CLICKHOUSE_TYPED_COLUMNS` | `refuse` | `refuse` or `null` |
-| `QEDACT_CLICKHOUSE_KEEP_COLUMNS` | none | columns without text to forward as they are |
-| `QEDACT_CLICKHOUSE_KEY` | random | hex, 16 bytes or more, for deduplication tokens |
-| `QEDACT_CLICKHOUSE_THREADS` | 32 | connections served at once |
-| `QEDACT_CLICKHOUSE_TIMEOUT` | 300 | seconds to wait for ClickHouse |
-| `QEDACT_CLICKHOUSE_MAX_BODY_MIB` | 64 | the largest INSERT, after decompression |
+`QEDACT_CLICKHOUSE_LISTEN` and `QEDACT_CLICKHOUSE_UPSTREAM` turn it on; [configuration](../configuration.md#clickhouse) lists the rest.
 
 Metrics: `qedact_clickhouse_requests_total{outcome, app}`, with the outcomes `forwarded`, `refused`, `too_large`, `invalid`, `draining`, `clickhouse_4xx`, `clickhouse_5xx` and `upstream_broken`; `qedact_clickhouse_rows_total{app}`; and `qedact_clickhouse_overhead_seconds`.
 

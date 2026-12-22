@@ -7,19 +7,21 @@ You need Docker, Bazel (`bazelisk`), and the Rattle compiler, built once by `scr
 `scripts/build-image.sh` copies the host's CA bundle into the image, as the roots an `https://` upstream is checked against; set `CA_BUNDLE` to use another.
 
 ```sh
-./scripts/fetch-models.sh         # the models, about 1.5 GB, checked by sha256
-./scripts/train-model.sh          # make the default model from them: about 40 minutes with TRAIN_THREADS=16
-./scripts/build-image.sh                # build and prove everything, then the image
-docker compose up -d              # Grafana at http://localhost:3000
-./scripts/leakcheck.sh            # one run through qedact, then a search for its PHI
-HOSTILE=1 ./scripts/leakcheck.sh  # also send hand-made protobuf that hides PHI
-QEDACT_MODE=flag ./scripts/leakcheck.sh   # flag mode: everything is reported, nothing redacted
-STRICT=1 ./scripts/leakcheck.sh   # strict mode, with the shipped policy's mode set to strict
+make models                       # the public models, about 1.5 GB, checked by sha256
+make train                        # the default model, made from them: about 40 minutes with TRAIN_THREADS=16
+make image                        # build and prove everything, then the image
+make up                           # Grafana at http://localhost:3000
+make leakcheck                    # one run through qedact, then a search for its PHI
+HOSTILE=1 make leakcheck          # also send hand-made protobuf that hides PHI
+STRICT=1 make leakcheck           # strict mode, with the shipped policy's mode set to strict
+make leakcheck-flag               # flag mode: everything is reported, nothing redacted, so the check fails
 ```
 
 If ports 3000, 4318 or 4317 are taken, set `GRAFANA_PORT`, `QEDACT_PORT` and `QEDACT_GRPC_PORT`. Then open the qedact dashboard in Grafana.
 
-**The generator** sends a clinic's traces and logs with synthetic PHI. It's logged the ways PHI really gets logged by accident:
+## The generator
+
+It sends a clinic's traces and logs with synthetic PHI. It's logged the ways PHI really gets logged by accident:
 - interpolated into log messages and errors, and dumped as JSON;
 - in SQL text and URLs;
 - in span names and status messages;
@@ -31,7 +33,9 @@ Each run's patients are a pure function of its run id. All of it is fictional:
 - emails use `example.org`;
 - IP addresses come from documentation ranges.
 
-**The leak checker** rebuilds every value the run planted and searches Tempo and Loki for it. It passes only if the run's data arrived and none of its PHI did. It also reports two things:
+## The leak checker
+
+It rebuilds every value the run planted and searches Tempo and Loki for it. It passes only if the run's data arrived and none of its PHI did. It also reports two things:
 - whether text that isn't PHI arrived intact, as a check for over-redaction;
 - the findings qedact reported for the run.
 
@@ -49,7 +53,9 @@ PASS: data arrived and no planted PHI reached the backend
 
 In flag mode the same check fails, which shows it can see a leak.
 
-**The hostile tricks** are five kinds of valid OTLP built to hide PHI from a proxy that reads it naively:
+## The hostile tricks
+
+These are five kinds of valid OTLP built to hide PHI from a proxy that reads it naively:
 - PHI in a field OTLP doesn't define;
 - a repeated value or key whose last copy holds PHI;
 - PHI in maps nested 32 deep;

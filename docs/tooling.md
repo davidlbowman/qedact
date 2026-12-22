@@ -24,10 +24,11 @@ These targets are in `tools/dev/dev.mk`, which the root Makefile includes. Each 
 
 The project settings turn off the user-wide `rust-analyzer-lsp` plugin here, since it calls a `rust-analyzer` that has no default toolchain. A session picks up plugin changes when it starts, or after `/reload-plugins`.
 
-How far rust-analyzer gets with the Rattle dialect:
+How far rust-analyzer gets with Rattle:
 
 - `rust-project.json` lists every crate Bazel builds, with its root, edition (2024 unless the BUILD file says otherwise), features, environment and dependencies, test dependencies folded in, and `cfg(test)` on.
 - Rattle's standard library is written in `.rt`, which rust-analyzer can't read, so the file points it at Rust's standard library instead. The two mostly agree, so definitions, references, hovers and completion inside the workspace work. A Rattle-only item, such as `std::fs::logged`, or a type Rattle widens, such as `&[str]`, shows up as a false error. Across the tree that's about twenty diagnostics; the compiler (`tools/dev/check`) decides.
+- `.rt` files hold contracts, which aren't Rust. `make rust-project` writes a copy of each with its contracts, ghost code and inner attributes blanked out, at `.rust-analyzer/stubs/<the same path>.rs`, and points rust-analyzer at that. Every line and column stays where it was, so going to the definition of `splice::redact` opens the stub at the very line of `detect/splice/src/lib.rt`. Edit the `.rt`, not the stub, and rerun `make rust-project` after a change to a signature. No server checks a `.rt` file itself; use `tools/dev/check`.
 
 Checked by driving both servers over LSP from a probe client:
 
@@ -37,11 +38,11 @@ Checked by driving both servers over LSP from a probe client:
 | go to definition | across crates, into `.rt` crates through their stubs | within the project |
 | find references | across crates | not offered |
 | diagnostics | none on `core/findings`, `adapters/otlp`, `detect/engine` | real ones, such as an unused import |
-- `.rt` files (the proved crates `detect/splice`, `libs/protobuf` and `libs/tls/frame`, and Rattle's verified zlib) hold contracts, which aren't Rust. `make rust-project` therefore writes a copy of each with its contracts, ghost code and inner attributes blanked out, at `.rust-analyzer/stubs/<the same path>.rs`, and points rust-analyzer at that. Every line and column stays where it was, so going to the definition of `splice::redact` opens the stub at the very line of `detect/splice/src/lib.rt`. Edit the `.rt`, not the stub, and rerun `make rust-project` after a change to a signature. No server checks a `.rt` file itself; use `tools/dev/check`.
 
 ## Skills
 
-`.claude/skills/rattle` and `.claude/skills/antt` link to the skills that ship with Rattle (`third_party/rattle/skills`). They cover contracts, loop invariants, proof errors and AnTT's syntax and tactics. Paths in them start at `third_party/rattle`.
+- `.claude/skills/rattle` and `antt` link to the skills that ship with Rattle (`third_party/rattle/skills`). They cover contracts, loop invariants, proof errors and AnTT's syntax and tactics. Paths in them start at `third_party/rattle`.
+- `.claude/skills/tune-detection` is the loop for changing what qedact detects: score, change, score again, and what to update after.
 
 ## The lint
 
@@ -50,8 +51,8 @@ Checked by driving both servers over LSP from a probe client:
 - **comments**: `//` and `/* */` in Rattle, `--` in contracts and in AnTT, and `{- -}` in AnTT;
 - **names**: every name the code declares (functions, parameters, `let`, `for` and closure bindings, types, fields and variants, constants, modules), split into words. A word that is one letter or two, or on its list of abbreviations (`ctx`, `buf`, `idx`, `args` …), is a finding. Acronyms and short words (`id`, `io`, `ip`, `ok`, `ca`, `ec`, `db` …) and names that mirror the standard library (`as_str`, `fmt`, `len`, `next` …) pass.
 
-It exits 1 when it finds anything. When this was written it reported 482 findings and no comments: 397 one-letter names, most of them in `libs/crypto` and `detect/ner`, where the math names its values as the papers do, and 85 abbreviations.
+It exits 1 when it finds anything. The tree has no findings; keep it so.
 
 ## Formatting
 
-There is no `make fmt`. Rattle's formatter (`@rattle//tools/format/cli:rattle_format`) builds and runs, but it would rewrite 161 of the 176 files, adding about 17,800 lines and removing about 3,800, mostly by breaking long lines and packed tables, so the code stays as written.
+There is no `make fmt`. Rattle's formatter (`@rattle//tools/format/cli:rattle_format`) builds and runs, but it would rewrite nearly every file, mostly by breaking long lines and packed tables, so the code stays as written.

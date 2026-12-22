@@ -35,4 +35,4 @@ qedact sends upstream the way the OTel Collector's exporters do by default.
 - **The cost of disk:** detection dominates. On 4 cores, a disk queue served 13.8 requests a second against 13.7 in memory, with 6 ms more at the median, from the two fsyncs per request.
 - **Crash-tested:** with the upstream down, 136 requests acknowledged then SIGKILL: all 136 were delivered after the restart. With the upstream slow and 400 requests in flight or queued at the SIGKILL: all 400 delivered, 10 of them twice (one per consumer that was mid-send).
 
-The hostile-protobuf checks the canonical rewrite stands up to are described in [the demo](../demo.md#try-it).
+The hostile-protobuf checks the canonical rewrite stands up to are described in [the demo](../demo.md#the-hostile-tricks).

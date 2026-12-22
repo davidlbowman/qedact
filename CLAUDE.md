@@ -1,18 +1,19 @@
 # qedact
 
-qedact finds, redacts and flags PHI and PII that was sent by accident: in OpenTelemetry telemetry (adapters/otlp) and in AI prompts (adapters/prompts). It is written entirely in Rattle, a Rust dialect with proofs in AnTT. The only exception is the LGTM backend of the demo. README.md is the overview and docs/ has the detail.
+qedact finds, redacts and flags PHI and PII that was sent by accident: in OpenTelemetry telemetry (adapters/otlp), AI prompts (adapters/prompts), JSON (adapters/json) and ClickHouse INSERTs (adapters/clickhouse). It is written entirely in Rattle, a Rust dialect with proofs in AnTT. The only exception is the LGTM backend of the demo. README.md is the overview and docs/ has the detail.
 
 ## Layout
 
 - `apps/qedact`: the service. It turns adapters on from its config.
 - `adapters/`: one input protocol each. `adapters/prompts/formats/` describes the JSON APIs the prompt proxy speaks. docs/adding-an-input.md says how to add either.
-- `core/`: what every adapter shares: policy, findings, metrics, owners, redact, flag or block.
-- `detect/`: the engine, patterns, models and regex. `detect/splice` is proved.
-- `libs/`: protocols and formats. `libs/protobuf` and `libs/tls/frame` are proved.
-- `tools/`: eval, compare, loadtest, train, the demo's generator and leak check, and `tools/dev`.
+- `core/`: what every adapter shares: the running service, policy reloads, findings and their owners, metrics.
+- `detect/`: the engine, patterns, name model and regex, and the redaction every adapter uses.
+- `libs/`: protocols and formats.
+- `tools/`: eval, compare, loadtest, train, the demo's generator, the leak checks, and `tools/dev`.
+- `scripts/`: what the Makefile runs.
 - `deploy/` holds the Dockerfile, helm and grafana. `docs/` holds the docs. `third_party/rattle` is the compiler, a submodule that is never edited.
 
-A crate's code is in `src/`, with `specs/` and `proofs/` beside it when it is proved. Each crate is a Bazel target with `@rattle//bazel:rules.bzl`, and a crate is named by its target.
+A crate's code is in `src/`, with `specs/` and `proofs/` beside it when it is proved. Proved code is in `.rt` files; docs/architecture.md lists what is proved. Each crate is a Bazel target with `@rattle//bazel:rules.bzl`, and a crate is named by its target.
 
 ## Commands
 
@@ -20,7 +21,7 @@ A crate's code is in `src/`, with `specs/` and `proofs/` beside it when it is pr
 - `tools/dev/check //core/findings`: one package's build, proofs and tests. Every error comes out as `FILE:LINE:COLUMN: message`.
 - `make eval-quick`: 200 dev texts, while tuning detection. Tune on dev only.
 - `scripts/score.sh dev`: every dev set side by side with its baseline. `test` and `held-out` are for the final score only. The `tune-detection` skill has the whole loop.
-- `make verify`: once before a push. It runs check, eval on test against its baseline, then the leak checks (normal must pass, flag mode must fail).
+- `make verify`: once before a push. It runs check, every eval on test against its baseline, then the leak checks (normal must pass, flag mode must fail).
 - `make lint`, `make crates`, `make deps TARGET=…`, `make rdeps TARGET=…`, `make rust-project`: see docs/tooling.md.
 
 Don't run the full battery again and again. Run the cheap tier while working and the full one at the end.
@@ -28,7 +29,7 @@ Don't run the full battery again and again. Run the cheap tier while working and
 ## Code style
 
 - No comments in `.rs`, `.rt` or `.antt`. Names carry the meaning.
-- Full-word names: no `ctx`, `buf`, `idx` or one-letter bindings. `make lint` reports them.
+- Full-word names: no `ctx`, `buf`, `idx` or one-letter bindings. `make lint` reports them, and must stay at zero findings.
 - Keep it DRY: shared code goes in a crate, not a copy.
 - Never pass a proof by weakening a contract, by marking it unproved, or with an axiom.
 

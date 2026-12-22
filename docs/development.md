@@ -1,20 +1,49 @@
 # Development
 
+`make help` lists every command. [Tooling](tooling.md) has the ones for finding your way in the code, and the lint.
+
 ## Checking a change
 
-There are two tiers. Run the fast one on every change and the full one before a push.
-
-- **`make check`** builds everything and runs every crate's unit tests: `bazel test //...`. Building a crate checks its proofs, so a planted bug in proved code fails here. Bazel's cache makes it quick when little changed. It needs no models and no Docker.
+- **`make check`**, on every change, builds everything and runs every crate's unit tests: `bazel test //...`. Building a crate checks its proofs, so a planted bug in proved code fails here. Bazel's cache makes it quick when little changed. It needs no models and no Docker.
+- **`tools/dev/check //core/findings`** does the same for one package, with one line per error.
 - **`make verify`** is what a push should pass:
   1. `make check`;
-  2. `make eval`: `tools/eval` on the held-out test set, every text read by the models, compared with `tools/eval/baseline-test.json`;
-  3. `make image`, then `make leakcheck`, which must pass;
-  4. `make leakcheck-flag`, the same run in flag mode, which must fail: that shows the check can see a leak. It puts qedact back in redact mode after;
-  5. the same two for prompts (`make leakcheck-prompts`) and for ClickHouse (`make leakcheck-clickhouse`, which starts its own).
-
-While tuning detection, **`make eval-quick`** scores 200 texts of the dev set, the same ones every run (`eval --sample`), in seconds instead of minutes. It uses dev, not test, because detection is tuned on dev and test stays held out; `QUICK_SPLIT` and `QUICK_TEXTS` change that.
+  2. every eval below, each against its baseline;
+  3. `make image`;
+  4. the [leak checks](#leak-checks).
 
 `NICE` (default `nice -n 10`) and `NER_THREADS` (16) set how hard these run. On a shared machine, pin them too, as in `taskset -c 8-31 make verify`.
+
+## Measuring detection
+
+Each eval scores one set of labeled texts, every text read by the model, and compares it with its baseline, `tools/eval/baseline-*.json`.
+
+| Command | Texts |
+|---|---|
+| `make eval` | telemetry |
+| `make eval-prompts` | chat prompts |
+| `make eval-attributes` | span attributes by key |
+| `make eval-tools` | tool definitions, metadata and tool results |
+| `make eval-attacks` | disguised values |
+| `make eval-languages` | twelve languages other than English |
+| `make eval-replies` | short chat answers |
+
+These use the test texts, which stay out of tuning. While tuning, use dev:
+- `make eval-quick` scores 200 texts of dev, the same ones every run, in seconds. `QUICK_SPLIT` and `QUICK_TEXTS` change that.
+- `scripts/score.sh dev` scores all seven dev sets side by side.
+- `scripts/eval.sh prompts-dev --show-misses 20` scores one set and shows what it got wrong. [tools/eval](../tools/eval/README.md) has every flag.
+
+## Leak checks
+
+Each sends synthetic PHI through a running qedact and searches the other end for it:
+
+| Command | Sends | Searches |
+|---|---|---|
+| `make leakcheck` | a clinic's telemetry | the demo's Loki and Tempo |
+| `make leakcheck-prompts` | chat requests, whole and streamed | the pretend provider, and the replies |
+| `make leakcheck-clickhouse` | rows | a throwaway ClickHouse, and its query log |
+
+Add `-flag` to run one in flag mode, where it must fail: that shows the check can see a leak.
 
 ## Other commands
 
@@ -23,7 +52,7 @@ make build                        # build and prove everything
 bazel build //apps/qedact         # the service, at O3
 bazel test //detect/ner:tests --test_env=NER_MODELS=$PWD/models   # also against the real models
 make image && docker compose up -d qedact                         # rebuild and restart the service
-make compare                      # the other detectors on the same corpus, see docs/comparison.md
+make bench-prompts                # the latency the prompt adapter adds
+make compare                      # the other detectors on the same texts, see comparison.md
 make down                         # remove the demo stack
 ```
-
