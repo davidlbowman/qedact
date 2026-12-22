@@ -53,10 +53,15 @@ apps/qedact/          the service binary: settings, startup, and the adapters it
 adapters/             one per kind of input
   otlp/                 OTLP in and out: the handlers, the sending queue, retries, the upstream
     redaction/            one request's texts, their redaction and its findings, shared with the tools
-  openrouter/           an inline proxy for OpenRouter-style chat completions, with stand-ins
-    redaction/            a chat request's texts, their stand-ins, and the reply put back
+  prompts/              an inline proxy in front of an AI provider, with stand-ins
+    format/               what the proxy has to be told about a provider's API
+    formats/openrouter/   that description for OpenRouter-style chat completions
+    formats/example/      a small made-up API, for the tests and the guide
+    redaction/            a request's texts, their stand-ins, and the reply put back
     request_texts/        the proved walk over a request's texts, and their rewriting
     stand_ins/            the proved naming of stand-ins and their restoring
+    testing/              what a format's tests share
+  example/              a small adapter for plain-text notes, for the tests and the guide
 core/                 shared by every adapter
   service/              the running service: mode, health, metrics, findings reports, reloads, draining
   detection/            the policy and models in use, reloaded whole
@@ -107,6 +112,7 @@ A crate's code is in `src/`; a binary's is at the top of its folder. Where a cra
 - [Architecture](docs/architecture.md): core and adapters, what an adapter does, and what is proved.
 - [The OTLP adapter](docs/adapters/otlp.md): how a request is read, rewritten and forwarded, and what happens when the upstream is down.
 - [The OpenRouter adapter](docs/adapters/openrouter.md): a proxy in front of an AI provider: stand-ins, blocking, streamed replies restored.
+- [Adding an input](docs/adding-an-input.md): another AI provider's API in one description, or a whole new adapter.
 - [Detection](docs/detection.md): the models, the recognizers, templates and slots, strict mode, and the telemetry model.
 - [Configuration](docs/configuration.md): the policy, reloads, who owns a finding, and every setting.
 - [Evaluation](docs/evaluation.md) and [comparison](docs/comparison.md): how much it catches, and against what.

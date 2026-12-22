@@ -12,7 +12,8 @@ qedact is one detection service with adapters for its inputs. Each adapter speak
 apps/qedact          reads the settings, loads the policy and models, starts the adapters
   │
   ├── adapters/otlp      OTLP in (gRPC, HTTP protobuf or JSON), redacted OTLP out, queue and retries
-  ├── adapters/openrouter  chat completions in, stand-ins out to the provider, the reply restored
+  ├── adapters/prompts   a JSON request to an AI provider in, stand-ins out to it, the reply restored
+  │     └── formats/openrouter   one API's description: chat completions
   │
   └── core/
         service            the running service: mode, health, metrics, findings reports, policy reloads, draining
@@ -34,9 +35,13 @@ An adapter turns its traffic into texts with their context, asks the core what t
 - `Service::push_metrics(sink)`: qedact's metrics as OTLP.
 - `Service::lifecycle`: whether qedact is draining, and the requests in flight.
 
-A `TelemetrySink` is where the core's own telemetry goes: `fn send(&self, signal: Signal, request: &[u8], metrics: &Metrics)`. The OTLP adapter is one, sending through its queue to the same backend as the data.
+A `TelemetrySink` is where the core's own telemetry goes: `fn send(&self, signal: Signal, request: &[u8], metrics: &Metrics)`. The OTLP adapter is one, sending through its queue to the same backend as the data. That is the only place the core knows OTLP: it writes qedact's own findings and metrics in it, whatever the input was.
 
-The core decides nothing about delivery. The OTLP adapter queues and retries, as the Collector does ([the OTLP adapter](adapters/otlp.md)); the OpenRouter adapter is inline: it answers the caller directly, with the provider's reply or a refusal, and sends its findings through the OTLP adapter as its `TelemetrySink` ([the OpenRouter adapter](adapters/openrouter.md)). It replaces values with keyed stand-ins rather than type labels, through the same proved `splice::redact`, and so its output is not covered by the non-interference proof, which is about labels.
+Every adapter implements `service::Adapter`: `serve(service, sink)` runs until the process ends, `status()` gives its fields for the startup log, and an adapter that queues also says what is unsent when qedact stops. `apps/qedact/adapters.rs` is the only file that names them. [Adding an input](adding-an-input.md) shows how to write one, and how to teach the prompt adapter another API without writing one.
+
+The core decides nothing about delivery. The OTLP adapter queues and retries, as the Collector does ([the OTLP adapter](adapters/otlp.md)). The prompt adapter is inline: it answers the caller directly, with the provider's reply or a refusal, and sends its findings through the `TelemetrySink` it's given. It replaces values with keyed stand-ins rather than type labels, through the same proved `splice::redact`, and so its output is not covered by the non-interference proof, which is about labels.
+
+The prompt adapter's engine knows no API. A `prompt_format::Format` tells it the routes, the few places that aren't scanned, the attachments, how a streamed reply carries text, and the shape of an error. OpenRouter's is `adapters/prompts/formats/openrouter` ([its document](adapters/openrouter.md)).
 
 ## What is proved
 
@@ -54,7 +59,7 @@ Rattle checks proofs as part of the build, so a build that succeeds has proved t
 - **gzip's compression** is Rattle's verified zlib. `libs/gzip` adds the header, CRC and size checks around it.
 - **`libs/tls/frame`: TLS's byte framing.** The readers for records, handshake messages, length-prefixed vectors and DER elements never fail to return. Each gives exactly its spec, and each part it finds lies inside its parent. All of TLS's parsing goes through them.
 
-- **`adapters/openrouter/request_texts` and `stand_ins`: chat requests and replies.** Every string of a request reaches the scanner unless a listed field exempts it; two values never share a stand-in; a reply, whole or streamed, gets exactly the originals back; and none of it can panic. [The adapter's document](adapters/openrouter.md#what-is-proved) has the details.
+- **`adapters/prompts/request_texts` and `stand_ins`: requests to an AI provider and their replies**, for every format. Every string of a request reaches the scanner unless a listed field exempts it, whatever the lists are; two values never share a stand-in; a reply, whole or streamed, gets exactly the originals back; and none of it can panic. [The adapter's document](adapters/openrouter.md#what-is-proved) has the details.
 
 What the proofs don't cover:
 - **The walk over a request** decides which fields are text to scan and which are copied. It is in Rattle's Rust dialect, as is the step in `detect/engine` that turns detections into pieces.
