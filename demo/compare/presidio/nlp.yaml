@@ -1,0 +1,37 @@
+nlp_engine_name: transformers
+models:
+  - lang_code: en
+    model_name:
+      spacy: en_core_web_sm
+      transformers: /opt/models/stanford-deidentifier-base
+
+ner_model_configuration:
+  labels_to_ignore: [O]
+  aggregation_strategy: max
+  stride: 16
+  alignment_mode: expand
+  model_to_presidio_entity_mapping:
+    PER: PERSON
+    PERSON: PERSON
+    PATIENT: PERSON
+    STAFF: PERSON
+    HCW: PERSON
+    LOC: LOCATION
+    LOCATION: LOCATION
+    GPE: LOCATION
+    HOSPITAL: LOCATION
+    FACILITY: LOCATION
+    ORG: ORGANIZATION
+    ORGANIZATION: ORGANIZATION
+    HOSP: ORGANIZATION
+    PATORG: ORGANIZATION
+    VENDOR: ORGANIZATION
+    NORP: NRP
+    AGE: AGE
+    ID: ID
+    EMAIL: EMAIL_ADDRESS
+    DATE: DATE_TIME
+    TIME: DATE_TIME
+    PHONE: PHONE_NUMBER
+  low_confidence_score_multiplier: 0.4
+  low_score_entity_names: [ID]

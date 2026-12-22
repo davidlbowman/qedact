@@ -1,0 +1,1001 @@
+{"system": "gliner-multi-pii", "texts_per_second": 7.72}
+{"id": "dev-printf-0000", "hits": [{"start": 15, "end": 32, "entity": "PERSON", "score": 0.6796}]}
+{"id": "dev-printf-0001", "hits": [{"start": 103, "end": 116, "entity": "PERSON", "score": 0.9927}, {"start": 118, "end": 131, "entity": "MEDICAL_RECORD_NUMBER", "score": 0.9203}, {"start": 138, "end": 150, "entity": "PERSON", "score": 0.9741}]}
+{"id": "dev-printf-0002", "hits": [{"start": 5, "end": 25, "entity": "DATE_TIME", "score": 0.8483}, {"start": 78, "end": 89, "entity": "PERSON", "score": 0.9998}]}
+{"id": "dev-printf-0003", "hits": [{"start": 26, "end": 42, "entity": "CREDIT_CARD", "score": 0.9662}, {"start": 55, "end": 71, "entity": "PERSON", "score": 0.9971}]}
+{"id": "dev-printf-0004", "hits": [{"start": 34, "end": 50, "entity": "PERSON", "score": 0.9997}]}
+{"id": "dev-printf-0005", "hits": [{"start": 22, "end": 34, "entity": "PHONE_NUMBER", "score": 0.9731}, {"start": 39, "end": 46, "entity": "PERSON", "score": 0.9942}]}
+{"id": "dev-printf-0006", "hits": [{"start": 24, "end": 35, "entity": "PERSON", "score": 0.9997}, {"start": 41, "end": 59, "entity": "LOCATION", "score": 0.9602}]}
+{"id": "dev-printf-0007", "hits": [{"start": 22, "end": 38, "entity": "PHONE_NUMBER", "score": 0.9983}, {"start": 43, "end": 49, "entity": "PERSON", "score": 0.9903}]}
+{"id": "dev-printf-0008", "hits": [{"start": 34, "end": 47, "entity": "PERSON", "score": 0.9997}]}
+{"id": "dev-printf-0009", "hits": []}
+{"id": "dev-printf-0010", "hits": [{"start": 10, "end": 16, "entity": "PERSON", "score": 0.9986}, {"start": 34, "end": 44, "entity": "PERSON", "score": 0.9964}, {"start": 51, "end": 70, "entity": "DATE_TIME", "score": 0.8367}]}
+{"id": "dev-printf-0011", "hits": [{"start": 5, "end": 29, "entity": "DATE_TIME", "score": 0.7899}, {"start": 79, "end": 91, "entity": "PERSON", "score": 0.9998}]}
+{"id": "dev-printf-0012", "hits": [{"start": 0, "end": 15, "entity": "DATE_TIME", "score": 0.5415}]}
+{"id": "dev-printf-0013", "hits": [{"start": 32, "end": 44, "entity": "PERSON", "score": 0.9996}, {"start": 48, "end": 60, "entity": "PHONE_NUMBER", "score": 0.8518}]}
+{"id": "dev-printf-0014", "hits": [{"start": 57, "end": 71, "entity": "PERSON", "score": 0.9996}]}
+{"id": "dev-printf-0015", "hits": [{"start": 8, "end": 29, "entity": "PERSON", "score": 0.9995}]}
+{"id": "dev-printf-0016", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.6146}, {"start": 64, "end": 77, "entity": "PERSON", "score": 0.9999}]}
+{"id": "dev-printf-0017", "hits": [{"start": 70, "end": 82, "entity": "PERSON", "score": 0.9986}]}
+{"id": "dev-printf-0018", "hits": [{"start": 32, "end": 51, "entity": "PERSON", "score": 0.9573}, {"start": 56, "end": 68, "entity": "DATE_TIME", "score": 0.7943}]}
+{"id": "dev-printf-0019", "hits": [{"start": 43, "end": 54, "entity": "PERSON", "score": 0.9996}, {"start": 60, "end": 78, "entity": "LOCATION", "score": 0.9859}]}
+{"id": "dev-printf-0020", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.8263}, {"start": 62, "end": 80, "entity": "PERSON", "score": 0.9995}]}
+{"id": "dev-printf-0021", "hits": [{"start": 34, "end": 49, "entity": "PERSON", "score": 0.9997}]}
+{"id": "dev-printf-0022", "hits": [{"start": 1, "end": 33, "entity": "DATE_TIME", "score": 0.659}, {"start": 74, "end": 88, "entity": "PERSON", "score": 0.9694}, {"start": 93, "end": 103, "entity": "DATE_TIME", "score": 0.8743}]}
+{"id": "dev-printf-0023", "hits": [{"start": 6, "end": 26, "entity": "DATE_TIME", "score": 0.6099}, {"start": 74, "end": 92, "entity": "PERSON", "score": 0.9998}]}
+{"id": "dev-printf-0024", "hits": [{"start": 41, "end": 67, "entity": "EMAIL_ADDRESS", "score": 0.9511}]}
+{"id": "dev-printf-0025", "hits": [{"start": 53, "end": 63, "entity": "PERSON", "score": 0.9996}]}
+{"id": "dev-printf-0026", "hits": [{"start": 57, "end": 76, "entity": "CREDIT_CARD", "score": 0.9875}, {"start": 89, "end": 111, "entity": "PERSON", "score": 0.9986}]}
+{"id": "dev-printf-0027", "hits": [{"start": 61, "end": 79, "entity": "PERSON", "score": 0.9969}, {"start": 81, "end": 92, "entity": "MEDICAL_RECORD_NUMBER", "score": 0.8907}, {"start": 99, "end": 122, "entity": "PERSON", "score": 0.9831}]}
+{"id": "dev-printf-0028", "hits": [{"start": 45, "end": 52, "entity": "PERSON", "score": 0.9982}]}
+{"id": "dev-printf-0029", "hits": [{"start": 32, "end": 48, "entity": "PERSON", "score": 0.9696}, {"start": 53, "end": 72, "entity": "DATE_TIME", "score": 0.656}]}
+{"id": "dev-printf-0030", "hits": [{"start": 21, "end": 31, "entity": "PERSON", "score": 0.9996}, {"start": 33, "end": 68, "entity": "LOCATION", "score": 0.5624}, {"start": 69, "end": 77, "entity": "US_ZIP_CODE", "score": 0.5007}]}
+{"id": "dev-printf-0031", "hits": [{"start": 52, "end": 69, "entity": "PERSON", "score": 0.9977}]}
+{"id": "dev-printf-0032", "hits": [{"start": 6, "end": 30, "entity": "DATE_TIME", "score": 0.5306}, {"start": 77, "end": 97, "entity": "PERSON", "score": 0.9997}, {"start": 115, "end": 134, "entity": "CREDIT_CARD", "score": 0.9669}]}
+{"id": "dev-printf-0033", "hits": [{"start": 10, "end": 19, "entity": "PERSON", "score": 0.9991}, {"start": 37, "end": 47, "entity": "PERSON", "score": 0.9959}, {"start": 54, "end": 73, "entity": "DATE_TIME", "score": 0.8582}]}
+{"id": "dev-printf-0034", "hits": [{"start": 52, "end": 63, "entity": "PERSON", "score": 0.9997}]}
+{"id": "dev-printf-0035", "hits": [{"start": 73, "end": 88, "entity": "PERSON", "score": 0.9983}]}
+{"id": "dev-printf-0036", "hits": [{"start": 0, "end": 24, "entity": "DATE_TIME", "score": 0.6276}, {"start": 59, "end": 75, "entity": "PERSON", "score": 0.9996}]}
+{"id": "dev-printf-0037", "hits": [{"start": 0, "end": 15, "entity": "DATE_TIME", "score": 0.7396}, {"start": 103, "end": 117, "entity": "PERSON", "score": 0.9974}]}
+{"id": "dev-printf-0038", "hits": [{"start": 32, "end": 45, "entity": "PERSON", "score": 0.9997}, {"start": 49, "end": 61, "entity": "PHONE_NUMBER", "score": 0.8813}]}
+{"id": "dev-printf-0039", "hits": [{"start": 32, "end": 47, "entity": "PERSON", "score": 0.928}, {"start": 52, "end": 62, "entity": "DATE_TIME", "score": 0.914}]}
+{"id": "dev-printf-0040", "hits": [{"start": 45, "end": 59, "entity": "PERSON", "score": 0.9955}]}
+{"id": "dev-printf-0041", "hits": [{"start": 10, "end": 14, "entity": "PERSON", "score": 0.9992}, {"start": 32, "end": 42, "entity": "PERSON", "score": 0.9952}, {"start": 49, "end": 65, "entity": "DATE_TIME", "score": 0.6835}]}
+{"id": "dev-printf-0042", "hits": [{"start": 45, "end": 57, "entity": "PERSON", "score": 0.9982}]}
+{"id": "dev-printf-0043", "hits": [{"start": 28, "end": 41, "entity": "PERSON", "score": 0.9998}]}
+{"id": "dev-printf-0044", "hits": [{"start": 81, "end": 105, "entity": "PERSON", "score": 0.9979}, {"start": 107, "end": 120, "entity": "MEDICAL_RECORD_NUMBER", "score": 0.8893}, {"start": 127, "end": 138, "entity": "PERSON", "score": 0.911}]}
+{"id": "dev-printf-0045", "hits": [{"start": 36, "end": 50, "entity": "PERSON", "score": 0.9994}]}
+{"id": "dev-printf-0046", "hits": [{"start": 34, "end": 47, "entity": "PERSON", "score": 0.9998}]}
+{"id": "dev-printf-0047", "hits": [{"start": 32, "end": 48, "entity": "PERSON", "score": 0.9996}, {"start": 52, "end": 64, "entity": "PHONE_NUMBER", "score": 0.927}]}
+{"id": "dev-printf-0048", "hits": [{"start": 5, "end": 25, "entity": "DATE_TIME", "score": 0.5978}, {"start": 68, "end": 83, "entity": "PERSON", "score": 0.9995}, {"start": 89, "end": 117, "entity": "LOCATION", "score": 0.9827}]}
+{"id": "dev-printf-0049", "hits": [{"start": 61, "end": 75, "entity": "PERSON", "score": 0.9984}, {"start": 77, "end": 90, "entity": "MEDICAL_RECORD_NUMBER", "score": 0.8726}, {"start": 97, "end": 103, "entity": "PERSON", "score": 0.9546}]}
+{"id": "dev-printf-0050", "hits": [{"start": 21, "end": 35, "entity": "PERSON", "score": 0.9995}]}
+{"id": "dev-printf-0051", "hits": [{"start": 32, "end": 49, "entity": "PERSON", "score": 0.9992}, {"start": 53, "end": 63, "entity": "PHONE_NUMBER", "score": 0.8173}]}
+{"id": "dev-printf-0052", "hits": [{"start": 28, "end": 46, "entity": "PERSON", "score": 0.9999}, {"start": 64, "end": 83, "entity": "CREDIT_CARD", "score": 0.9272}]}
+{"id": "dev-printf-0053", "hits": [{"start": 0, "end": 24, "entity": "DATE_TIME", "score": 0.9196}, {"start": 50, "end": 64, "entity": "PERSON", "score": 0.9998}, {"start": 86, "end": 97, "entity": "MEDICAL_RECORD_NUMBER", "score": 0.9455}]}
+{"id": "dev-printf-0054", "hits": [{"start": 29, "end": 42, "entity": "PERSON", "score": 0.9999}, {"start": 60, "end": 79, "entity": "CREDIT_CARD", "score": 0.9509}]}
+{"id": "dev-printf-0055", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.7017}, {"start": 63, "end": 77, "entity": "PERSON", "score": 0.9997}]}
+{"id": "dev-printf-0056", "hits": [{"start": 36, "end": 53, "entity": "PERSON", "score": 0.9996}]}
+{"id": "dev-printf-0057", "hits": [{"start": 17, "end": 24, "entity": "PERSON", "score": 0.9994}, {"start": 51, "end": 62, "entity": "US_HEALTH_INSURANCE_MEMBER_ID", "score": 0.681}]}
+{"id": "dev-printf-0058", "hits": [{"start": 8, "end": 22, "entity": "PERSON", "score": 0.9993}]}
+{"id": "dev-printf-0059", "hits": [{"start": 10, "end": 19, "entity": "PERSON", "score": 0.9993}, {"start": 37, "end": 45, "entity": "PERSON", "score": 0.9972}, {"start": 52, "end": 66, "entity": "DATE_TIME", "score": 0.9448}]}
+{"id": "dev-printf-0060", "hits": [{"start": 17, "end": 24, "entity": "PERSON", "score": 0.999}, {"start": 51, "end": 63, "entity": "US_HEALTH_INSURANCE_MEMBER_ID", "score": 0.6942}]}
+{"id": "dev-printf-0061", "hits": [{"start": 5, "end": 25, "entity": "DATE_TIME", "score": 0.8116}, {"start": 75, "end": 86, "entity": "PERSON", "score": 0.9998}]}
+{"id": "dev-printf-0062", "hits": [{"start": 8, "end": 22, "entity": "PERSON", "score": 0.9993}]}
+{"id": "dev-printf-0063", "hits": [{"start": 72, "end": 87, "entity": "PHONE_NUMBER", "score": 0.9823}, {"start": 92, "end": 97, "entity": "PERSON", "score": 0.9598}]}
+{"id": "dev-printf-0064", "hits": [{"start": 37, "end": 49, "entity": "PERSON", "score": 0.9889}]}
+{"id": "dev-logfmt-0000", "hits": [{"start": 35, "end": 41, "entity": "PERSON", "score": 0.9874}, {"start": 55, "end": 70, "entity": "PERSON", "score": 0.9423}]}
+{"id": "dev-logfmt-0001", "hits": [{"start": 58, "end": 68, "entity": "DATE_TIME", "score": 0.7259}]}
+{"id": "dev-logfmt-0002", "hits": [{"start": 3, "end": 23, "entity": "DATE_TIME", "score": 0.7847}, {"start": 95, "end": 106, "entity": "PERSON", "score": 0.9969}]}
+{"id": "dev-logfmt-0003", "hits": [{"start": 6, "end": 16, "entity": "PERSON", "score": 0.9988}, {"start": 24, "end": 33, "entity": "DATE_TIME", "score": 0.7228}, {"start": 43, "end": 57, "entity": "PHONE_NUMBER", "score": 0.9072}]}
+{"id": "dev-logfmt-0004", "hits": [{"start": 59, "end": 80, "entity": "EMAIL_ADDRESS", "score": 0.8604}]}
+{"id": "dev-logfmt-0005", "hits": [{"start": 51, "end": 70, "entity": "PERSON", "score": 0.995}, {"start": 76, "end": 86, "entity": "DATE_TIME", "score": 0.7905}]}
+{"id": "dev-logfmt-0006", "hits": [{"start": 20, "end": 32, "entity": "PERSON", "score": 0.9881}, {"start": 57, "end": 69, "entity": "PERSON", "score": 0.9889}]}
+{"id": "dev-logfmt-0007", "hits": [{"start": 26, "end": 54, "entity": "EMAIL_ADDRESS", "score": 0.9697}]}
+{"id": "dev-logfmt-0008", "hits": [{"start": 26, "end": 48, "entity": "EMAIL_ADDRESS", "score": 0.9864}]}
+{"id": "dev-logfmt-0009", "hits": [{"start": 15, "end": 34, "entity": "CREDIT_CARD", "score": 0.6974}, {"start": 59, "end": 73, "entity": "PERSON", "score": 0.9754}]}
+{"id": "dev-logfmt-0010", "hits": [{"start": 20, "end": 41, "entity": "PERSON", "score": 0.9932}, {"start": 66, "end": 81, "entity": "PERSON", "score": 0.9891}]}
+{"id": "dev-logfmt-0011", "hits": [{"start": 26, "end": 43, "entity": "EMAIL_ADDRESS", "score": 0.9912}]}
+{"id": "dev-logfmt-0012", "hits": [{"start": 11, "end": 23, "entity": "PHONE_NUMBER", "score": 0.8631}]}
+{"id": "dev-logfmt-0013", "hits": [{"start": 35, "end": 40, "entity": "PERSON", "score": 0.9946}, {"start": 54, "end": 61, "entity": "PERSON", "score": 0.9975}]}
+{"id": "dev-logfmt-0014", "hits": [{"start": 33, "end": 62, "entity": "LOCATION", "score": 0.9675}, {"start": 69, "end": 87, "entity": "LOCATION", "score": 0.9733}, {"start": 92, "end": 108, "entity": "PERSON", "score": 0.8862}]}
+{"id": "dev-logfmt-0015", "hits": [{"start": 20, "end": 31, "entity": "DATE_TIME", "score": 0.954}]}
+{"id": "dev-logfmt-0016", "hits": []}
+{"id": "dev-logfmt-0017", "hits": [{"start": 15, "end": 31, "entity": "CREDIT_CARD", "score": 0.6163}, {"start": 36, "end": 41, "entity": "DATE_TIME", "score": 0.697}, {"start": 56, "end": 70, "entity": "PERSON", "score": 0.9877}]}
+{"id": "dev-logfmt-0018", "hits": [{"start": 22, "end": 30, "entity": "USERNAME", "score": 0.9861}, {"start": 45, "end": 56, "entity": "IP_ADDRESS", "score": 0.9899}]}
+{"id": "dev-logfmt-0019", "hits": [{"start": 24, "end": 39, "entity": "USERNAME", "score": 0.99}, {"start": 47, "end": 60, "entity": "IP_ADDRESS", "score": 0.9934}]}
+{"id": "dev-logfmt-0020", "hits": [{"start": 51, "end": 64, "entity": "PERSON", "score": 0.9927}, {"start": 70, "end": 80, "entity": "DATE_TIME", "score": 0.6452}]}
+{"id": "dev-logfmt-0021", "hits": [{"start": 20, "end": 36, "entity": "PERSON", "score": 0.9952}, {"start": 61, "end": 79, "entity": "PERSON", "score": 0.9665}]}
+{"id": "dev-logfmt-0022", "hits": [{"start": 20, "end": 35, "entity": "PERSON", "score": 0.9884}, {"start": 60, "end": 81, "entity": "PERSON", "score": 0.9874}]}
+{"id": "dev-logfmt-0023", "hits": [{"start": 20, "end": 32, "entity": "DATE_TIME", "score": 0.988}]}
+{"id": "dev-logfmt-0024", "hits": [{"start": 24, "end": 37, "entity": "USERNAME", "score": 0.9939}]}
+{"id": "dev-logfmt-0025", "hits": [{"start": 11, "end": 23, "entity": "PHONE_NUMBER", "score": 0.8226}]}
+{"id": "dev-logfmt-0026", "hits": [{"start": 24, "end": 38, "entity": "USERNAME", "score": 0.9683}]}
+{"id": "dev-logfmt-0027", "hits": [{"start": 20, "end": 30, "entity": "DATE_TIME", "score": 0.9737}]}
+{"id": "dev-logfmt-0028", "hits": [{"start": 11, "end": 23, "entity": "PHONE_NUMBER", "score": 0.8244}]}
+{"id": "dev-logfmt-0029", "hits": [{"start": 64, "end": 79, "entity": "DATE_TIME", "score": 0.6182}]}
+{"id": "dev-logfmt-0030", "hits": [{"start": 107, "end": 119, "entity": "PERSON", "score": 0.9933}]}
+{"id": "dev-logfmt-0031", "hits": [{"start": 59, "end": 93, "entity": "EMAIL_ADDRESS", "score": 0.5604}]}
+{"id": "dev-logfmt-0032", "hits": [{"start": 26, "end": 40, "entity": "PERSON", "score": 0.9384}, {"start": 41, "end": 64, "entity": "EMAIL_ADDRESS", "score": 0.9879}]}
+{"id": "dev-logfmt-0033", "hits": [{"start": 5, "end": 17, "entity": "PERSON", "score": 0.9995}, {"start": 22, "end": 41, "entity": "DATE_TIME", "score": 0.957}]}
+{"id": "dev-logfmt-0034", "hits": [{"start": 20, "end": 32, "entity": "DATE_TIME", "score": 0.9872}]}
+{"id": "dev-logfmt-0035", "hits": [{"start": 35, "end": 41, "entity": "PERSON", "score": 0.9831}, {"start": 42, "end": 49, "entity": "PERSON", "score": 0.7573}, {"start": 55, "end": 62, "entity": "PERSON", "score": 0.9794}]}
+{"id": "dev-logfmt-0036", "hits": [{"start": 23, "end": 29, "entity": "PERSON", "score": 0.9235}, {"start": 35, "end": 45, "entity": "PERSON", "score": 0.9598}]}
+{"id": "dev-logfmt-0037", "hits": [{"start": 20, "end": 35, "entity": "PERSON", "score": 0.9875}, {"start": 60, "end": 74, "entity": "PERSON", "score": 0.993}]}
+{"id": "dev-logfmt-0038", "hits": [{"start": 6, "end": 20, "entity": "PERSON", "score": 0.9974}, {"start": 28, "end": 36, "entity": "DATE_TIME", "score": 0.8875}, {"start": 46, "end": 59, "entity": "PHONE_NUMBER", "score": 0.9178}]}
+{"id": "dev-logfmt-0039", "hits": [{"start": 51, "end": 69, "entity": "PERSON", "score": 0.9964}, {"start": 75, "end": 85, "entity": "DATE_TIME", "score": 0.7915}]}
+{"id": "dev-logfmt-0040", "hits": [{"start": 6, "end": 20, "entity": "PERSON", "score": 0.9964}, {"start": 28, "end": 40, "entity": "DATE_TIME", "score": 0.8087}, {"start": 50, "end": 63, "entity": "PHONE_NUMBER", "score": 0.9132}]}
+{"id": "dev-logfmt-0041", "hits": [{"start": 24, "end": 35, "entity": "USERNAME", "score": 0.9904}, {"start": 43, "end": 57, "entity": "IP_ADDRESS", "score": 0.994}]}
+{"id": "dev-logfmt-0042", "hits": []}
+{"id": "dev-logfmt-0043", "hits": [{"start": 6, "end": 22, "entity": "PERSON", "score": 0.9978}, {"start": 30, "end": 39, "entity": "DATE_TIME", "score": 0.8691}, {"start": 49, "end": 62, "entity": "PHONE_NUMBER", "score": 0.9099}]}
+{"id": "dev-logfmt-0044", "hits": [{"start": 33, "end": 50, "entity": "LOCATION", "score": 0.9713}, {"start": 57, "end": 76, "entity": "LOCATION", "score": 0.9666}, {"start": 81, "end": 95, "entity": "PERSON", "score": 0.9055}]}
+{"id": "dev-logfmt-0045", "hits": []}
+{"id": "dev-logfmt-0046", "hits": [{"start": 23, "end": 28, "entity": "PERSON", "score": 0.8638}, {"start": 34, "end": 42, "entity": "PERSON", "score": 0.8343}]}
+{"id": "dev-logfmt-0047", "hits": [{"start": 22, "end": 28, "entity": "USERNAME", "score": 0.9883}, {"start": 43, "end": 53, "entity": "IP_ADDRESS", "score": 0.988}]}
+{"id": "dev-logfmt-0048", "hits": [{"start": 19, "end": 29, "entity": "DATE_TIME", "score": 0.9691}]}
+{"id": "dev-logfmt-0049", "hits": [{"start": 33, "end": 52, "entity": "LOCATION", "score": 0.955}, {"start": 59, "end": 80, "entity": "LOCATION", "score": 0.9742}, {"start": 85, "end": 101, "entity": "PERSON", "score": 0.6871}]}
+{"id": "dev-logfmt-0050", "hits": [{"start": 23, "end": 32, "entity": "PERSON", "score": 0.9833}, {"start": 38, "end": 59, "entity": "PERSON", "score": 0.9714}]}
+{"id": "dev-logfmt-0051", "hits": [{"start": 59, "end": 69, "entity": "USERNAME", "score": 0.8835}]}
+{"id": "dev-logfmt-0052", "hits": [{"start": 20, "end": 35, "entity": "PERSON", "score": 0.9947}, {"start": 60, "end": 82, "entity": "PERSON", "score": 0.9769}]}
+{"id": "dev-logfmt-0053", "hits": [{"start": 22, "end": 39, "entity": "USERNAME", "score": 0.9761}, {"start": 54, "end": 65, "entity": "IP_ADDRESS", "score": 0.9909}]}
+{"id": "dev-logfmt-0054", "hits": []}
+{"id": "dev-json-0000", "hits": [{"start": 17, "end": 24, "entity": "PERSON", "score": 0.8012}, {"start": 45, "end": 52, "entity": "PERSON", "score": 0.9231}, {"start": 64, "end": 70, "entity": "PERSON", "score": 0.9265}, {"start": 88, "end": 98, "entity": "DATE_TIME", "score": 0.9095}, {"start": 143, "end": 148, "entity": "US_ZIP_CODE", "score": 0.9991}]}
+{"id": "dev-json-0001", "hits": [{"start": 34, "end": 39, "entity": "USERNAME", "score": 0.8735}, {"start": 71, "end": 78, "entity": "DATE_TIME", "score": 0.9312}]}
+{"id": "dev-json-0002", "hits": [{"start": 7, "end": 27, "entity": "DATE_TIME", "score": 0.8718}, {"start": 77, "end": 94, "entity": "USERNAME", "score": 0.9821}, {"start": 102, "end": 122, "entity": "IP_ADDRESS", "score": 0.9919}]}
+{"id": "dev-json-0003", "hits": [{"start": 7, "end": 19, "entity": "PHONE_NUMBER", "score": 0.8764}, {"start": 32, "end": 39, "entity": "PERSON", "score": 0.9918}]}
+{"id": "dev-json-0004", "hits": [{"start": 59, "end": 70, "entity": "US_SSN", "score": 0.9415}]}
+{"id": "dev-json-0005", "hits": [{"start": 28, "end": 47, "entity": "CREDIT_CARD", "score": 0.7362}, {"start": 69, "end": 87, "entity": "LOCATION", "score": 0.9694}, {"start": 116, "end": 121, "entity": "US_ZIP_CODE", "score": 0.9933}]}
+{"id": "dev-json-0006", "hits": [{"start": 62, "end": 70, "entity": "PERSON", "score": 0.987}, {"start": 82, "end": 90, "entity": "PERSON", "score": 0.9351}, {"start": 130, "end": 146, "entity": "PHONE_NUMBER", "score": 0.9952}]}
+{"id": "dev-json-0007", "hits": [{"start": 73, "end": 79, "entity": "PERSON", "score": 0.9875}, {"start": 93, "end": 99, "entity": "PERSON", "score": 0.924}, {"start": 110, "end": 137, "entity": "EMAIL_ADDRESS", "score": 0.9992}, {"start": 148, "end": 160, "entity": "PHONE_NUMBER", "score": 0.9987}]}
+{"id": "dev-json-0008", "hits": [{"start": 0, "end": 32, "entity": "DATE_TIME", "score": 0.5531}, {"start": 73, "end": 86, "entity": "PERSON", "score": 0.9988}, {"start": 101, "end": 112, "entity": "US_SSN", "score": 0.9892}]}
+{"id": "dev-json-0009", "hits": [{"start": 7, "end": 31, "entity": "DATE_TIME", "score": 0.942}, {"start": 83, "end": 96, "entity": "USERNAME", "score": 0.9874}, {"start": 104, "end": 123, "entity": "IP_ADDRESS", "score": 0.9921}]}
+{"id": "dev-json-0010", "hits": [{"start": 17, "end": 24, "entity": "PERSON", "score": 0.728}, {"start": 45, "end": 52, "entity": "PERSON", "score": 0.9019}, {"start": 64, "end": 71, "entity": "PERSON", "score": 0.9119}, {"start": 89, "end": 99, "entity": "DATE_TIME", "score": 0.9091}, {"start": 145, "end": 150, "entity": "US_ZIP_CODE", "score": 0.999}]}
+{"id": "dev-json-0011", "hits": [{"start": 28, "end": 42, "entity": "PERSON", "score": 0.9985}, {"start": 69, "end": 81, "entity": "US_HEALTH_INSURANCE_MEMBER_ID", "score": 0.684}]}
+{"id": "dev-json-0012", "hits": [{"start": 34, "end": 48, "entity": "PERSON", "score": 0.9981}, {"start": 63, "end": 74, "entity": "US_SSN", "score": 0.9925}]}
+{"id": "dev-json-0013", "hits": [{"start": 34, "end": 42, "entity": "USERNAME", "score": 0.8173}, {"start": 74, "end": 84, "entity": "DATE_TIME", "score": 0.7693}]}
+{"id": "dev-json-0014", "hits": [{"start": 28, "end": 41, "entity": "PERSON", "score": 0.9995}, {"start": 68, "end": 78, "entity": "US_HEALTH_INSURANCE_MEMBER_ID", "score": 0.5573}]}
+{"id": "dev-json-0015", "hits": [{"start": 28, "end": 43, "entity": "PERSON", "score": 0.9983}, {"start": 70, "end": 81, "entity": "US_HEALTH_INSURANCE_MEMBER_ID", "score": 0.5913}]}
+{"id": "dev-json-0016", "hits": [{"start": 41, "end": 51, "entity": "PERSON", "score": 0.9993}, {"start": 60, "end": 71, "entity": "DATE_TIME", "score": 0.9572}, {"start": 84, "end": 132, "entity": "LOCATION", "score": 0.9583}]}
+{"id": "dev-json-0017", "hits": [{"start": 41, "end": 55, "entity": "PERSON", "score": 0.9989}, {"start": 64, "end": 74, "entity": "DATE_TIME", "score": 0.5854}, {"start": 87, "end": 132, "entity": "LOCATION", "score": 0.9466}]}
+{"id": "dev-json-0018", "hits": [{"start": 7, "end": 39, "entity": "DATE_TIME", "score": 0.5127}, {"start": 85, "end": 99, "entity": "USERNAME", "score": 0.9876}, {"start": 107, "end": 121, "entity": "IP_ADDRESS", "score": 0.9989}]}
+{"id": "dev-json-0019", "hits": [{"start": 59, "end": 70, "entity": "US_SSN", "score": 0.9339}]}
+{"id": "dev-json-0020", "hits": [{"start": 73, "end": 81, "entity": "PERSON", "score": 0.8784}, {"start": 115, "end": 146, "entity": "EMAIL_ADDRESS", "score": 0.9866}, {"start": 157, "end": 169, "entity": "PHONE_NUMBER", "score": 0.9987}]}
+{"id": "dev-json-0021", "hits": [{"start": 41, "end": 54, "entity": "PERSON", "score": 0.9979}, {"start": 63, "end": 70, "entity": "DATE_TIME", "score": 0.9249}, {"start": 83, "end": 117, "entity": "LOCATION", "score": 0.9582}]}
+{"id": "dev-json-0022", "hits": [{"start": 28, "end": 44, "entity": "CREDIT_CARD", "score": 0.5106}, {"start": 66, "end": 101, "entity": "LOCATION", "score": 0.9245}, {"start": 133, "end": 138, "entity": "US_ZIP_CODE", "score": 0.9937}]}
+{"id": "dev-json-0023", "hits": [{"start": 39, "end": 54, "entity": "PERSON", "score": 0.9988}, {"start": 66, "end": 82, "entity": "PHONE_NUMBER", "score": 0.9962}]}
+{"id": "dev-json-0024", "hits": [{"start": 39, "end": 54, "entity": "PERSON", "score": 0.9993}, {"start": 66, "end": 78, "entity": "PHONE_NUMBER", "score": 0.9295}]}
+{"id": "dev-json-0025", "hits": [{"start": 62, "end": 67, "entity": "PERSON", "score": 0.8224}, {"start": 79, "end": 85, "entity": "PERSON", "score": 0.831}, {"start": 125, "end": 138, "entity": "PHONE_NUMBER", "score": 0.9841}]}
+{"id": "dev-json-0026", "hits": [{"start": 116, "end": 123, "entity": "PERSON", "score": 0.9316}, {"start": 137, "end": 142, "entity": "PERSON", "score": 0.6702}, {"start": 153, "end": 186, "entity": "EMAIL_ADDRESS", "score": 0.994}, {"start": 197, "end": 210, "entity": "PHONE_NUMBER", "score": 0.9989}]}
+{"id": "dev-json-0027", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.6368}, {"start": 68, "end": 83, "entity": "PERSON", "score": 0.9975}, {"start": 95, "end": 109, "entity": "PHONE_NUMBER", "score": 0.9805}]}
+{"id": "dev-json-0028", "hits": [{"start": 39, "end": 50, "entity": "PERSON", "score": 0.9991}, {"start": 62, "end": 74, "entity": "PHONE_NUMBER", "score": 0.8519}]}
+{"id": "dev-json-0029", "hits": [{"start": 28, "end": 41, "entity": "PERSON", "score": 0.9992}]}
+{"id": "dev-json-0030", "hits": [{"start": 28, "end": 40, "entity": "PERSON", "score": 0.9982}, {"start": 66, "end": 77, "entity": "US_HEALTH_INSURANCE_MEMBER_ID", "score": 0.6587}]}
+{"id": "dev-json-0031", "hits": [{"start": 7, "end": 27, "entity": "DATE_TIME", "score": 0.8402}, {"start": 75, "end": 87, "entity": "USERNAME", "score": 0.9898}]}
+{"id": "dev-json-0032", "hits": [{"start": 28, "end": 41, "entity": "PERSON", "score": 0.9992}, {"start": 50, "end": 60, "entity": "DATE_TIME", "score": 0.8091}]}
+{"id": "dev-json-0033", "hits": [{"start": 59, "end": 70, "entity": "US_SSN", "score": 0.9269}, {"start": 79, "end": 84, "entity": "US_ZIP_CODE", "score": 0.5426}]}
+{"id": "dev-json-0034", "hits": [{"start": 36, "end": 52, "entity": "PERSON", "score": 0.9994}, {"start": 69, "end": 79, "entity": "DATE_TIME", "score": 0.992}]}
+{"id": "dev-json-0035", "hits": [{"start": 17, "end": 24, "entity": "PERSON", "score": 0.7714}, {"start": 45, "end": 51, "entity": "PERSON", "score": 0.9459}, {"start": 63, "end": 69, "entity": "PERSON", "score": 0.8852}, {"start": 87, "end": 97, "entity": "DATE_TIME", "score": 0.9086}, {"start": 119, "end": 129, "entity": "LOCATION", "score": 0.787}, {"start": 145, "end": 150, "entity": "US_ZIP_CODE", "score": 0.9991}]}
+{"id": "dev-json-0036", "hits": [{"start": 73, "end": 78, "entity": "PERSON", "score": 0.9766}, {"start": 92, "end": 97, "entity": "PERSON", "score": 0.9089}, {"start": 108, "end": 113, "entity": "PERSON", "score": 0.9625}, {"start": 143, "end": 155, "entity": "PHONE_NUMBER", "score": 0.9986}]}
+{"id": "dev-json-0037", "hits": [{"start": 28, "end": 40, "entity": "PERSON", "score": 0.9993}]}
+{"id": "dev-json-0038", "hits": [{"start": 28, "end": 41, "entity": "PERSON", "score": 0.9996}, {"start": 50, "end": 60, "entity": "DATE_TIME", "score": 0.884}]}
+{"id": "dev-json-0039", "hits": [{"start": 39, "end": 56, "entity": "PERSON", "score": 0.9995}, {"start": 73, "end": 83, "entity": "DATE_TIME", "score": 0.9897}]}
+{"id": "dev-json-0040", "hits": [{"start": 28, "end": 47, "entity": "CREDIT_CARD", "score": 0.6029}, {"start": 69, "end": 85, "entity": "LOCATION", "score": 0.9306}, {"start": 112, "end": 117, "entity": "US_ZIP_CODE", "score": 0.9938}]}
+{"id": "dev-json-0041", "hits": [{"start": 7, "end": 19, "entity": "PHONE_NUMBER", "score": 0.8782}, {"start": 32, "end": 38, "entity": "PERSON", "score": 0.9712}]}
+{"id": "dev-json-0042", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.6491}, {"start": 63, "end": 77, "entity": "PERSON", "score": 0.9988}, {"start": 92, "end": 103, "entity": "US_SSN", "score": 0.993}]}
+{"id": "dev-json-0043", "hits": [{"start": 5, "end": 12, "entity": "PERSON", "score": 0.5338}, {"start": 34, "end": 44, "entity": "PERSON", "score": 0.995}, {"start": 59, "end": 70, "entity": "US_SSN", "score": 0.9915}]}
+{"id": "dev-json-0044", "hits": [{"start": 30, "end": 45, "entity": "PERSON", "score": 0.9833}, {"start": 55, "end": 62, "entity": "PERSON", "score": 0.9919}, {"start": 94, "end": 101, "entity": "DATE_TIME", "score": 0.9201}]}
+{"id": "dev-json-0045", "hits": [{"start": 0, "end": 24, "entity": "DATE_TIME", "score": 0.8494}, {"start": 59, "end": 73, "entity": "PERSON", "score": 0.999}, {"start": 99, "end": 111, "entity": "US_HEALTH_INSURANCE_MEMBER_ID", "score": 0.6492}]}
+{"id": "dev-json-0046", "hits": [{"start": 41, "end": 47, "entity": "PERSON", "score": 0.9993}, {"start": 56, "end": 63, "entity": "DATE_TIME", "score": 0.9224}, {"start": 76, "end": 115, "entity": "LOCATION", "score": 0.8849}]}
+{"id": "dev-json-0047", "hits": [{"start": 28, "end": 47, "entity": "CREDIT_CARD", "score": 0.8441}, {"start": 69, "end": 102, "entity": "LOCATION", "score": 0.9394}, {"start": 129, "end": 134, "entity": "US_ZIP_CODE", "score": 0.9939}]}
+{"id": "dev-json-0048", "hits": [{"start": 28, "end": 39, "entity": "PERSON", "score": 0.9931}, {"start": 66, "end": 76, "entity": "US_HEALTH_INSURANCE_MEMBER_ID", "score": 0.5885}]}
+{"id": "dev-json-0049", "hits": [{"start": 59, "end": 70, "entity": "US_SSN", "score": 0.8943}]}
+{"id": "dev-exception-0000", "hits": [{"start": 53, "end": 63, "entity": "PERSON", "score": 0.9992}]}
+{"id": "dev-exception-0001", "hits": []}
+{"id": "dev-exception-0002", "hits": [{"start": 76, "end": 91, "entity": "PERSON", "score": 0.9108}]}
+{"id": "dev-exception-0003", "hits": [{"start": 49, "end": 68, "entity": "LOCATION", "score": 0.9594}]}
+{"id": "dev-exception-0004", "hits": [{"start": 62, "end": 75, "entity": "PERSON", "score": 0.9999}, {"start": 81, "end": 92, "entity": "DATE_TIME", "score": 0.9331}]}
+{"id": "dev-exception-0005", "hits": [{"start": 82, "end": 106, "entity": "EMAIL_ADDRESS", "score": 0.9531}]}
+{"id": "dev-exception-0006", "hits": [{"start": 1, "end": 21, "entity": "DATE_TIME", "score": 0.7271}, {"start": 76, "end": 89, "entity": "PERSON", "score": 0.623}]}
+{"id": "dev-exception-0007", "hits": []}
+{"id": "dev-exception-0008", "hits": [{"start": 25, "end": 36, "entity": "US_SSN", "score": 0.9903}, {"start": 52, "end": 62, "entity": "PERSON", "score": 0.9975}]}
+{"id": "dev-exception-0009", "hits": [{"start": 130, "end": 153, "entity": "PERSON", "score": 0.9962}]}
+{"id": "dev-exception-0010", "hits": [{"start": 132, "end": 153, "entity": "PERSON", "score": 0.9955}]}
+{"id": "dev-exception-0011", "hits": [{"start": 1, "end": 33, "entity": "DATE_TIME", "score": 0.6574}, {"start": 53, "end": 68, "entity": "USERNAME", "score": 0.694}, {"start": 93, "end": 103, "entity": "PERSON", "score": 0.9828}, {"start": 109, "end": 128, "entity": "DATE_TIME", "score": 0.7009}, {"start": 145, "end": 157, "entity": "PERSON", "score": 0.9637}]}
+{"id": "dev-exception-0012", "hits": [{"start": 62, "end": 74, "entity": "PERSON", "score": 0.9999}, {"start": 80, "end": 91, "entity": "DATE_TIME", "score": 0.9481}]}
+{"id": "dev-exception-0013", "hits": [{"start": 144, "end": 151, "entity": "PERSON", "score": 0.6395}, {"start": 152, "end": 163, "entity": "PERSON", "score": 0.9982}, {"start": 169, "end": 177, "entity": "MEDICAL_RECORD_NUMBER", "score": 0.6106}]}
+{"id": "dev-exception-0014", "hits": [{"start": 22, "end": 35, "entity": "PERSON", "score": 0.8886}]}
+{"id": "dev-exception-0015", "hits": [{"start": 45, "end": 55, "entity": "PERSON", "score": 0.9953}]}
+{"id": "dev-exception-0016", "hits": [{"start": 40, "end": 54, "entity": "PHONE_NUMBER", "score": 0.9981}, {"start": 81, "end": 100, "entity": "PERSON", "score": 0.9734}]}
+{"id": "dev-exception-0017", "hits": [{"start": 40, "end": 52, "entity": "PHONE_NUMBER", "score": 0.9927}, {"start": 79, "end": 94, "entity": "PERSON", "score": 0.9389}]}
+{"id": "dev-exception-0018", "hits": [{"start": 5, "end": 29, "entity": "DATE_TIME", "score": 0.7281}, {"start": 81, "end": 93, "entity": "PHONE_NUMBER", "score": 0.9944}, {"start": 120, "end": 134, "entity": "PERSON", "score": 0.9462}]}
+{"id": "dev-exception-0019", "hits": [{"start": 25, "end": 36, "entity": "US_SSN", "score": 0.9927}, {"start": 52, "end": 76, "entity": "PERSON", "score": 0.9946}]}
+{"id": "dev-exception-0020", "hits": [{"start": 11, "end": 26, "entity": "USERNAME", "score": 0.7618}, {"start": 51, "end": 62, "entity": "PERSON", "score": 0.9971}, {"start": 68, "end": 78, "entity": "DATE_TIME", "score": 0.9828}, {"start": 95, "end": 109, "entity": "PERSON", "score": 0.9703}]}
+{"id": "dev-exception-0021", "hits": [{"start": 62, "end": 76, "entity": "PERSON", "score": 0.9999}, {"start": 82, "end": 92, "entity": "DATE_TIME", "score": 0.9405}]}
+{"id": "dev-exception-0022", "hits": [{"start": 49, "end": 65, "entity": "LOCATION", "score": 0.9282}]}
+{"id": "dev-exception-0023", "hits": [{"start": 45, "end": 60, "entity": "PERSON", "score": 0.9997}]}
+{"id": "dev-exception-0024", "hits": [{"start": 25, "end": 36, "entity": "US_SSN", "score": 0.9926}, {"start": 52, "end": 70, "entity": "PERSON", "score": 0.9935}]}
+{"id": "dev-exception-0025", "hits": [{"start": 22, "end": 35, "entity": "PERSON", "score": 0.9767}]}
+{"id": "dev-exception-0026", "hits": []}
+{"id": "dev-exception-0027", "hits": [{"start": 132, "end": 143, "entity": "PERSON", "score": 0.9956}]}
+{"id": "dev-exception-0028", "hits": [{"start": 64, "end": 79, "entity": "USERNAME", "score": 0.7036}, {"start": 104, "end": 119, "entity": "PERSON", "score": 0.9972}, {"start": 125, "end": 135, "entity": "DATE_TIME", "score": 0.9548}, {"start": 152, "end": 166, "entity": "PERSON", "score": 0.9791}]}
+{"id": "dev-exception-0029", "hits": [{"start": 221, "end": 236, "entity": "PERSON", "score": 0.9583}]}
+{"id": "dev-exception-0030", "hits": [{"start": 11, "end": 26, "entity": "USERNAME", "score": 0.7206}, {"start": 51, "end": 70, "entity": "PERSON", "score": 0.998}, {"start": 76, "end": 84, "entity": "DATE_TIME", "score": 0.9848}, {"start": 101, "end": 114, "entity": "PERSON", "score": 0.9708}]}
+{"id": "dev-exception-0031", "hits": [{"start": 100, "end": 114, "entity": "PHONE_NUMBER", "score": 0.9951}, {"start": 141, "end": 153, "entity": "PERSON", "score": 0.9581}]}
+{"id": "dev-exception-0032", "hits": [{"start": 62, "end": 78, "entity": "PERSON", "score": 0.9999}, {"start": 84, "end": 94, "entity": "DATE_TIME", "score": 0.9879}]}
+{"id": "dev-exception-0033", "hits": [{"start": 0, "end": 15, "entity": "DATE_TIME", "score": 0.5276}, {"start": 173, "end": 180, "entity": "PERSON", "score": 0.7317}, {"start": 199, "end": 206, "entity": "PERSON", "score": 0.8752}, {"start": 207, "end": 213, "entity": "PERSON", "score": 0.9951}]}
+{"id": "dev-exception-0034", "hits": [{"start": 82, "end": 92, "entity": "DATE_TIME", "score": 0.6889}, {"start": 101, "end": 111, "entity": "DATE_TIME", "score": 0.6917}, {"start": 167, "end": 175, "entity": "PERSON", "score": 0.9781}, {"start": 177, "end": 182, "entity": "PERSON", "score": 0.9454}]}
+{"id": "dev-exception-0035", "hits": [{"start": 49, "end": 66, "entity": "LOCATION", "score": 0.9693}]}
+{"id": "dev-exception-0036", "hits": []}
+{"id": "dev-exception-0037", "hits": [{"start": 11, "end": 26, "entity": "USERNAME", "score": 0.768}, {"start": 51, "end": 67, "entity": "PERSON", "score": 0.9982}, {"start": 73, "end": 81, "entity": "DATE_TIME", "score": 0.9819}, {"start": 98, "end": 110, "entity": "PERSON", "score": 0.9542}]}
+{"id": "dev-exception-0038", "hits": [{"start": 0, "end": 15, "entity": "DATE_TIME", "score": 0.5113}, {"start": 95, "end": 111, "entity": "PERSON", "score": 0.9984}]}
+{"id": "dev-exception-0039", "hits": [{"start": 40, "end": 52, "entity": "PHONE_NUMBER", "score": 0.9968}, {"start": 79, "end": 91, "entity": "PERSON", "score": 0.9248}]}
+{"id": "dev-exception-0040", "hits": []}
+{"id": "dev-exception-0041", "hits": [{"start": 134, "end": 157, "entity": "EMAIL_ADDRESS", "score": 0.6847}]}
+{"id": "dev-exception-0042", "hits": []}
+{"id": "dev-exception-0043", "hits": [{"start": 63, "end": 74, "entity": "US_SSN", "score": 0.5635}]}
+{"id": "dev-exception-0044", "hits": [{"start": 63, "end": 74, "entity": "US_SSN", "score": 0.5963}]}
+{"id": "dev-sql-0000", "hits": [{"start": 65, "end": 77, "entity": "PERSON", "score": 0.9998}, {"start": 81, "end": 90, "entity": "MEDICAL_RECORD_NUMBER", "score": 0.5111}, {"start": 94, "end": 113, "entity": "DATE_TIME", "score": 0.8699}]}
+{"id": "dev-sql-0001", "hits": [{"start": 28, "end": 40, "entity": "PHONE_NUMBER", "score": 0.9385}, {"start": 52, "end": 84, "entity": "EMAIL_ADDRESS", "score": 0.9987}]}
+{"id": "dev-sql-0002", "hits": [{"start": 6, "end": 30, "entity": "DATE_TIME", "score": 0.7861}, {"start": 77, "end": 105, "entity": "LOCATION", "score": 0.9864}, {"start": 130, "end": 135, "entity": "US_ZIP_CODE", "score": 0.9659}]}
+{"id": "dev-sql-0003", "hits": [{"start": 41, "end": 51, "entity": "PERSON", "score": 0.9912}]}
+{"id": "dev-sql-0004", "hits": [{"start": 35, "end": 47, "entity": "PHONE_NUMBER", "score": 0.9835}, {"start": 60, "end": 74, "entity": "PERSON", "score": 0.9982}]}
+{"id": "dev-sql-0005", "hits": [{"start": 35, "end": 58, "entity": "LOCATION", "score": 0.9854}, {"start": 79, "end": 84, "entity": "US_ZIP_CODE", "score": 0.963}]}
+{"id": "dev-sql-0006", "hits": [{"start": 49, "end": 60, "entity": "US_SSN", "score": 0.9818}]}
+{"id": "dev-sql-0007", "hits": [{"start": 49, "end": 60, "entity": "US_SSN", "score": 0.9804}]}
+{"id": "dev-sql-0008", "hits": [{"start": 28, "end": 42, "entity": "PHONE_NUMBER", "score": 0.996}, {"start": 54, "end": 84, "entity": "EMAIL_ADDRESS", "score": 0.9995}]}
+{"id": "dev-sql-0009", "hits": [{"start": 39, "end": 54, "entity": "USERNAME", "score": 0.9881}]}
+{"id": "dev-sql-0010", "hits": [{"start": 42, "end": 46, "entity": "PERSON", "score": 0.9912}]}
+{"id": "dev-sql-0011", "hits": []}
+{"id": "dev-sql-0012", "hits": [{"start": 39, "end": 47, "entity": "USERNAME", "score": 0.9851}]}
+{"id": "dev-sql-0013", "hits": [{"start": 42, "end": 49, "entity": "PERSON", "score": 0.9732}]}
+{"id": "dev-sql-0014", "hits": [{"start": 68, "end": 79, "entity": "DATE_TIME", "score": 0.8843}]}
+{"id": "dev-sql-0015", "hits": [{"start": 68, "end": 78, "entity": "DATE_TIME", "score": 0.9756}]}
+{"id": "dev-sql-0016", "hits": [{"start": 98, "end": 115, "entity": "PERSON", "score": 0.9522}, {"start": 117, "end": 159, "entity": "LOCATION", "score": 0.9602}]}
+{"id": "dev-sql-0017", "hits": [{"start": 33, "end": 38, "entity": "USERNAME", "score": 0.9014}, {"start": 59, "end": 79, "entity": "IP_ADDRESS", "score": 0.992}]}
+{"id": "dev-sql-0018", "hits": [{"start": 67, "end": 77, "entity": "DATE_TIME", "score": 0.9777}]}
+{"id": "dev-sql-0019", "hits": [{"start": 86, "end": 121, "entity": "EMAIL_ADDRESS", "score": 0.9923}, {"start": 132, "end": 144, "entity": "PHONE_NUMBER", "score": 0.7964}]}
+{"id": "dev-sql-0020", "hits": [{"start": 67, "end": 77, "entity": "DATE_TIME", "score": 0.9588}]}
+{"id": "dev-sql-0021", "hits": [{"start": 65, "end": 76, "entity": "PERSON", "score": 0.9999}, {"start": 93, "end": 112, "entity": "DATE_TIME", "score": 0.912}]}
+{"id": "dev-sql-0022", "hits": [{"start": 40, "end": 46, "entity": "PERSON", "score": 0.9934}, {"start": 56, "end": 61, "entity": "PERSON", "score": 0.9905}, {"start": 70, "end": 80, "entity": "DATE_TIME", "score": 0.8777}]}
+{"id": "dev-sql-0023", "hits": [{"start": 68, "end": 78, "entity": "DATE_TIME", "score": 0.9622}]}
+{"id": "dev-sql-0024", "hits": [{"start": 42, "end": 48, "entity": "PERSON", "score": 0.9779}]}
+{"id": "dev-sql-0025", "hits": [{"start": 35, "end": 62, "entity": "LOCATION", "score": 0.9751}, {"start": 92, "end": 97, "entity": "US_ZIP_CODE", "score": 0.9652}]}
+{"id": "dev-sql-0026", "hits": [{"start": 65, "end": 79, "entity": "PERSON", "score": 0.9999}, {"start": 83, "end": 92, "entity": "US_DRIVER_LICENSE", "score": 0.8033}, {"start": 96, "end": 110, "entity": "DATE_TIME", "score": 0.8672}]}
+{"id": "dev-sql-0027", "hits": [{"start": 68, "end": 78, "entity": "DATE_TIME", "score": 0.9502}]}
+{"id": "dev-sql-0028", "hits": [{"start": 42, "end": 59, "entity": "PERSON", "score": 0.9637}, {"start": 72, "end": 82, "entity": "DATE_TIME", "score": 0.5182}]}
+{"id": "dev-sql-0029", "hits": [{"start": 65, "end": 78, "entity": "PERSON", "score": 0.9999}, {"start": 82, "end": 91, "entity": "MEDICAL_RECORD_NUMBER", "score": 0.5029}, {"start": 95, "end": 107, "entity": "DATE_TIME", "score": 0.7}]}
+{"id": "dev-sql-0030", "hits": [{"start": 65, "end": 79, "entity": "PERSON", "score": 0.9998}, {"start": 83, "end": 92, "entity": "MEDICAL_RECORD_NUMBER", "score": 0.5886}, {"start": 96, "end": 112, "entity": "DATE_TIME", "score": 0.8647}]}
+{"id": "dev-sql-0031", "hits": [{"start": 41, "end": 50, "entity": "PERSON", "score": 0.9993}]}
+{"id": "dev-sql-0032", "hits": [{"start": 32, "end": 37, "entity": "USERNAME", "score": 0.9422}, {"start": 58, "end": 71, "entity": "IP_ADDRESS", "score": 0.9962}]}
+{"id": "dev-sql-0033", "hits": [{"start": 60, "end": 73, "entity": "PERSON", "score": 0.9987}, {"start": 93, "end": 103, "entity": "DATE_TIME", "score": 0.9685}]}
+{"id": "dev-sql-0034", "hits": [{"start": 67, "end": 77, "entity": "DATE_TIME", "score": 0.9782}]}
+{"id": "dev-sql-0035", "hits": [{"start": 49, "end": 58, "entity": "US_SSN", "score": 0.9583}]}
+{"id": "dev-sql-0036", "hits": [{"start": 33, "end": 38, "entity": "USERNAME", "score": 0.9445}, {"start": 59, "end": 71, "entity": "IP_ADDRESS", "score": 0.9966}]}
+{"id": "dev-sql-0037", "hits": [{"start": 98, "end": 113, "entity": "PERSON", "score": 0.9979}, {"start": 115, "end": 160, "entity": "LOCATION", "score": 0.9718}]}
+{"id": "dev-sql-0038", "hits": [{"start": 41, "end": 57, "entity": "PERSON", "score": 0.9966}]}
+{"id": "dev-sql-0039", "hits": [{"start": 68, "end": 78, "entity": "DATE_TIME", "score": 0.9495}]}
+{"id": "dev-url-0000", "hits": [{"start": 42, "end": 61, "entity": "USERNAME", "score": 0.8949}]}
+{"id": "dev-url-0001", "hits": [{"start": 31, "end": 37, "entity": "PERSON", "score": 0.9918}, {"start": 43, "end": 49, "entity": "PERSON", "score": 0.9959}]}
+{"id": "dev-url-0002", "hits": [{"start": 54, "end": 86, "entity": "EMAIL_ADDRESS", "score": 0.9742}]}
+{"id": "dev-url-0003", "hits": [{"start": 31, "end": 36, "entity": "PERSON", "score": 0.9874}, {"start": 42, "end": 50, "entity": "PERSON", "score": 0.9906}, {"start": 55, "end": 65, "entity": "DATE_TIME", "score": 0.7876}]}
+{"id": "dev-url-0004", "hits": []}
+{"id": "dev-url-0005", "hits": [{"start": 14, "end": 23, "entity": "PERSON", "score": 0.8184}, {"start": 24, "end": 29, "entity": "PERSON", "score": 0.6143}, {"start": 30, "end": 40, "entity": "DATE_TIME", "score": 0.8755}]}
+{"id": "dev-url-0006", "hits": [{"start": 22, "end": 27, "entity": "US_ZIP_CODE", "score": 0.6502}]}
+{"id": "dev-url-0007", "hits": [{"start": 54, "end": 84, "entity": "EMAIL_ADDRESS", "score": 0.9716}]}
+{"id": "dev-url-0008", "hits": [{"start": 70, "end": 85, "entity": "PERSON", "score": 0.6048}]}
+{"id": "dev-url-0009", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.6576}]}
+{"id": "dev-url-0010", "hits": [{"start": 31, "end": 40, "entity": "PERSON", "score": 0.9946}, {"start": 46, "end": 51, "entity": "PERSON", "score": 0.9953}]}
+{"id": "dev-url-0011", "hits": [{"start": 54, "end": 79, "entity": "EMAIL_ADDRESS", "score": 0.9848}]}
+{"id": "dev-url-0012", "hits": []}
+{"id": "dev-url-0013", "hits": [{"start": 54, "end": 86, "entity": "EMAIL_ADDRESS", "score": 0.9853}]}
+{"id": "dev-url-0014", "hits": [{"start": 84, "end": 117, "entity": "EMAIL_ADDRESS", "score": 0.9885}]}
+{"id": "dev-url-0015", "hits": [{"start": 61, "end": 68, "entity": "PERSON", "score": 0.9325}, {"start": 74, "end": 77, "entity": "PERSON", "score": 0.9654}]}
+{"id": "dev-url-0016", "hits": []}
+{"id": "dev-url-0017", "hits": [{"start": 54, "end": 97, "entity": "EMAIL_ADDRESS", "score": 0.9584}]}
+{"id": "dev-url-0018", "hits": []}
+{"id": "dev-url-0019", "hits": [{"start": 42, "end": 51, "entity": "USERNAME", "score": 0.5318}]}
+{"id": "dev-url-0020", "hits": [{"start": 22, "end": 27, "entity": "US_ZIP_CODE", "score": 0.6871}]}
+{"id": "dev-url-0021", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.7408}, {"start": 46, "end": 57, "entity": "USERNAME", "score": 0.62}, {"start": 99, "end": 122, "entity": "PERSON", "score": 0.5149}, {"start": 123, "end": 134, "entity": "USERNAME", "score": 0.6436}]}
+{"id": "dev-url-0022", "hits": [{"start": 42, "end": 56, "entity": "USERNAME", "score": 0.7557}]}
+{"id": "dev-url-0023", "hits": [{"start": 54, "end": 84, "entity": "EMAIL_ADDRESS", "score": 0.9457}]}
+{"id": "dev-url-0024", "hits": [{"start": 54, "end": 88, "entity": "EMAIL_ADDRESS", "score": 0.9527}]}
+{"id": "dev-url-0025", "hits": []}
+{"id": "dev-url-0026", "hits": [{"start": 57, "end": 59, "entity": "PERSON", "score": 0.8472}, {"start": 66, "end": 70, "entity": "PERSON", "score": 0.9486}, {"start": 81, "end": 91, "entity": "DATE_TIME", "score": 0.5626}]}
+{"id": "dev-url-0027", "hits": [{"start": 54, "end": 88, "entity": "EMAIL_ADDRESS", "score": 0.9342}]}
+{"id": "dev-url-0028", "hits": [{"start": 41, "end": 54, "entity": "USERNAME", "score": 0.9719}]}
+{"id": "dev-url-0029", "hits": [{"start": 0, "end": 15, "entity": "DATE_TIME", "score": 0.7221}, {"start": 131, "end": 142, "entity": "PERSON", "score": 0.9259}]}
+{"id": "dev-url-0030", "hits": [{"start": 14, "end": 21, "entity": "PERSON", "score": 0.9746}, {"start": 22, "end": 35, "entity": "PERSON", "score": 0.7763}, {"start": 36, "end": 46, "entity": "DATE_TIME", "score": 0.7311}]}
+{"id": "dev-url-0031", "hits": [{"start": 54, "end": 88, "entity": "EMAIL_ADDRESS", "score": 0.982}]}
+{"id": "dev-url-0032", "hits": [{"start": 41, "end": 49, "entity": "USERNAME", "score": 0.977}]}
+{"id": "dev-url-0033", "hits": [{"start": 31, "end": 35, "entity": "PERSON", "score": 0.993}, {"start": 41, "end": 49, "entity": "PERSON", "score": 0.9951}, {"start": 54, "end": 64, "entity": "DATE_TIME", "score": 0.5161}]}
+{"id": "dev-url-0034", "hits": [{"start": 67, "end": 92, "entity": "PERSON", "score": 0.664}]}
+{"id": "dev-url-0035", "hits": [{"start": 14, "end": 30, "entity": "PERSON", "score": 0.88}, {"start": 31, "end": 41, "entity": "DATE_TIME", "score": 0.9301}]}
+{"id": "dev-url-0036", "hits": [{"start": 54, "end": 76, "entity": "EMAIL_ADDRESS", "score": 0.9808}]}
+{"id": "dev-url-0037", "hits": []}
+{"id": "dev-url-0038", "hits": [{"start": 6, "end": 38, "entity": "DATE_TIME", "score": 0.5926}, {"start": 126, "end": 138, "entity": "PERSON", "score": 0.7875}]}
+{"id": "dev-url-0039", "hits": [{"start": 31, "end": 36, "entity": "PERSON", "score": 0.983}, {"start": 42, "end": 49, "entity": "PERSON", "score": 0.9798}, {"start": 54, "end": 64, "entity": "DATE_TIME", "score": 0.7666}]}
+{"id": "dev-header-0000", "hits": [{"start": 0, "end": 14, "entity": "USERNAME", "score": 0.5583}, {"start": 16, "end": 29, "entity": "PERSON", "score": 0.9173}]}
+{"id": "dev-header-0001", "hits": [{"start": 44, "end": 59, "entity": "USERNAME", "score": 0.5705}]}
+{"id": "dev-header-0002", "hits": [{"start": 35, "end": 69, "entity": "EMAIL_ADDRESS", "score": 0.8239}]}
+{"id": "dev-header-0003", "hits": []}
+{"id": "dev-header-0004", "hits": [{"start": 6, "end": 34, "entity": "PERSON", "score": 0.9873}, {"start": 36, "end": 82, "entity": "EMAIL_ADDRESS", "score": 0.9429}]}
+{"id": "dev-header-0005", "hits": [{"start": 5, "end": 22, "entity": "PERSON", "score": 0.9603}, {"start": 25, "end": 53, "entity": "EMAIL_ADDRESS", "score": 0.8735}]}
+{"id": "dev-header-0006", "hits": []}
+{"id": "dev-header-0007", "hits": [{"start": 0, "end": 14, "entity": "USERNAME", "score": 0.6177}, {"start": 16, "end": 29, "entity": "PERSON", "score": 0.9569}]}
+{"id": "dev-header-0008", "hits": [{"start": 44, "end": 54, "entity": "USERNAME", "score": 0.6021}]}
+{"id": "dev-header-0009", "hits": [{"start": 44, "end": 57, "entity": "PERSON", "score": 0.6899}]}
+{"id": "dev-header-0010", "hits": [{"start": 35, "end": 70, "entity": "EMAIL_ADDRESS", "score": 0.6941}]}
+{"id": "dev-header-0011", "hits": [{"start": 6, "end": 20, "entity": "PERSON", "score": 0.998}, {"start": 22, "end": 42, "entity": "EMAIL_ADDRESS", "score": 0.9583}]}
+{"id": "dev-header-0012", "hits": [{"start": 6, "end": 22, "entity": "PERSON", "score": 0.9959}, {"start": 43, "end": 61, "entity": "EMAIL_ADDRESS", "score": 0.6949}]}
+{"id": "dev-header-0013", "hits": []}
+{"id": "dev-header-0014", "hits": [{"start": 6, "end": 12, "entity": "PERSON", "score": 0.9992}, {"start": 14, "end": 41, "entity": "EMAIL_ADDRESS", "score": 0.8849}]}
+{"id": "dev-header-0015", "hits": [{"start": 44, "end": 56, "entity": "USERNAME", "score": 0.5693}]}
+{"id": "dev-header-0016", "hits": []}
+{"id": "dev-header-0017", "hits": []}
+{"id": "dev-header-0018", "hits": []}
+{"id": "dev-header-0019", "hits": []}
+{"id": "dev-header-0020", "hits": [{"start": 6, "end": 18, "entity": "PERSON", "score": 0.9979}, {"start": 20, "end": 46, "entity": "EMAIL_ADDRESS", "score": 0.907}]}
+{"id": "dev-header-0021", "hits": []}
+{"id": "dev-header-0022", "hits": []}
+{"id": "dev-header-0023", "hits": [{"start": 44, "end": 53, "entity": "PERSON", "score": 0.5588}]}
+{"id": "dev-header-0024", "hits": []}
+{"id": "dev-name_forms-0000", "hits": [{"start": 14, "end": 18, "entity": "PERSON", "score": 0.8116}, {"start": 20, "end": 26, "entity": "PERSON", "score": 0.5075}]}
+{"id": "dev-name_forms-0001", "hits": [{"start": 15, "end": 45, "entity": "PERSON", "score": 0.8275}]}
+{"id": "dev-name_forms-0002", "hits": [{"start": 0, "end": 19, "entity": "PERSON", "score": 0.9986}]}
+{"id": "dev-name_forms-0003", "hits": [{"start": 10, "end": 23, "entity": "PERSON", "score": 0.9957}]}
+{"id": "dev-name_forms-0004", "hits": [{"start": 10, "end": 22, "entity": "PERSON", "score": 0.8923}]}
+{"id": "dev-name_forms-0005", "hits": [{"start": 3, "end": 9, "entity": "PERSON", "score": 0.9796}]}
+{"id": "dev-name_forms-0006", "hits": [{"start": 15, "end": 28, "entity": "PERSON", "score": 0.6371}]}
+{"id": "dev-name_forms-0007", "hits": [{"start": 3, "end": 21, "entity": "PERSON", "score": 0.9863}]}
+{"id": "dev-name_forms-0008", "hits": [{"start": 0, "end": 2, "entity": "PERSON", "score": 0.6318}, {"start": 4, "end": 11, "entity": "LOCATION", "score": 0.8362}]}
+{"id": "dev-name_forms-0009", "hits": [{"start": 15, "end": 29, "entity": "PERSON", "score": 0.6602}]}
+{"id": "dev-name_forms-0010", "hits": [{"start": 8, "end": 24, "entity": "PERSON", "score": 0.8623}]}
+{"id": "dev-name_forms-0011", "hits": [{"start": 0, "end": 10, "entity": "PERSON", "score": 0.9947}]}
+{"id": "dev-name_forms-0012", "hits": [{"start": 10, "end": 23, "entity": "PERSON", "score": 0.9974}]}
+{"id": "dev-name_forms-0013", "hits": [{"start": 8, "end": 23, "entity": "PERSON", "score": 0.929}]}
+{"id": "dev-name_forms-0014", "hits": [{"start": 4, "end": 14, "entity": "PERSON", "score": 0.8988}]}
+{"id": "dev-name_forms-0015", "hits": [{"start": 0, "end": 8, "entity": "EMAIL_ADDRESS", "score": 0.9069}]}
+{"id": "dev-name_forms-0016", "hits": [{"start": 0, "end": 15, "entity": "LOCATION", "score": 0.871}]}
+{"id": "dev-name_forms-0017", "hits": [{"start": 0, "end": 5, "entity": "PERSON", "score": 0.9979}]}
+{"id": "dev-name_forms-0018", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.6382}, {"start": 42, "end": 56, "entity": "PERSON", "score": 0.9984}, {"start": 60, "end": 77, "entity": "PERSON", "score": 0.9981}]}
+{"id": "dev-name_forms-0019", "hits": [{"start": 3, "end": 20, "entity": "PERSON", "score": 0.9863}]}
+{"id": "dev-name_forms-0020", "hits": [{"start": 0, "end": 24, "entity": "DATE_TIME", "score": 0.8859}, {"start": 35, "end": 46, "entity": "LOCATION", "score": 0.8162}]}
+{"id": "dev-name_forms-0021", "hits": [{"start": 8, "end": 21, "entity": "PERSON", "score": 0.9283}]}
+{"id": "dev-name_forms-0022", "hits": [{"start": 8, "end": 26, "entity": "PERSON", "score": 0.9913}]}
+{"id": "dev-name_forms-0023", "hits": [{"start": 0, "end": 17, "entity": "PERSON", "score": 0.9977}]}
+{"id": "dev-name_forms-0024", "hits": [{"start": 23, "end": 46, "entity": "PERSON", "score": 0.9978}]}
+{"id": "dev-name_forms-0025", "hits": [{"start": 8, "end": 19, "entity": "PERSON", "score": 0.9056}]}
+{"id": "dev-name_forms-0026", "hits": [{"start": 23, "end": 32, "entity": "PERSON", "score": 0.8434}]}
+{"id": "dev-name_forms-0027", "hits": [{"start": 0, "end": 9, "entity": "PERSON", "score": 0.9869}]}
+{"id": "dev-name_forms-0028", "hits": [{"start": 10, "end": 43, "entity": "PERSON", "score": 0.9751}]}
+{"id": "dev-name_forms-0029", "hits": [{"start": 0, "end": 16, "entity": "PERSON", "score": 0.9964}]}
+{"id": "dev-name_forms-0030", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.5673}, {"start": 40, "end": 55, "entity": "PERSON", "score": 0.9974}]}
+{"id": "dev-name_forms-0031", "hits": [{"start": 0, "end": 8, "entity": "PERSON", "score": 0.9938}]}
+{"id": "dev-name_forms-0032", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.6836}, {"start": 44, "end": 58, "entity": "PERSON", "score": 0.8197}]}
+{"id": "dev-name_forms-0033", "hits": [{"start": 0, "end": 10, "entity": "PERSON", "score": 0.9973}]}
+{"id": "dev-name_forms-0034", "hits": [{"start": 3, "end": 8, "entity": "PERSON", "score": 0.9709}]}
+{"id": "dev-name_forms-0035", "hits": [{"start": 1, "end": 21, "entity": "DATE_TIME", "score": 0.7958}, {"start": 43, "end": 57, "entity": "PERSON", "score": 0.9827}]}
+{"id": "dev-name_forms-0036", "hits": [{"start": 3, "end": 10, "entity": "PERSON", "score": 0.8162}]}
+{"id": "dev-name_forms-0037", "hits": [{"start": 12, "end": 25, "entity": "PERSON", "score": 0.9731}]}
+{"id": "dev-name_forms-0038", "hits": [{"start": 0, "end": 15, "entity": "USERNAME", "score": 0.913}]}
+{"id": "dev-name_forms-0039", "hits": [{"start": 15, "end": 26, "entity": "PERSON", "score": 0.6475}]}
+{"id": "dev-name_forms-0040", "hits": [{"start": 12, "end": 25, "entity": "PERSON", "score": 0.9923}]}
+{"id": "dev-name_forms-0041", "hits": [{"start": 8, "end": 25, "entity": "PERSON", "score": 0.9809}]}
+{"id": "dev-name_forms-0042", "hits": [{"start": 3, "end": 8, "entity": "PERSON", "score": 0.9792}]}
+{"id": "dev-name_forms-0043", "hits": [{"start": 13, "end": 29, "entity": "PERSON", "score": 0.9976}, {"start": 33, "end": 52, "entity": "PERSON", "score": 0.9927}]}
+{"id": "dev-name_forms-0044", "hits": [{"start": 0, "end": 14, "entity": "PERSON", "score": 0.9214}]}
+{"id": "dev-name_forms-0045", "hits": [{"start": 0, "end": 13, "entity": "PERSON", "score": 0.999}]}
+{"id": "dev-name_forms-0046", "hits": [{"start": 0, "end": 6, "entity": "PERSON", "score": 0.9954}]}
+{"id": "dev-name_forms-0047", "hits": [{"start": 0, "end": 10, "entity": "USERNAME", "score": 0.9113}]}
+{"id": "dev-name_forms-0048", "hits": [{"start": 0, "end": 19, "entity": "PERSON", "score": 0.995}]}
+{"id": "dev-name_forms-0049", "hits": [{"start": 0, "end": 6, "entity": "PERSON", "score": 0.9928}]}
+{"id": "dev-name_forms-0050", "hits": [{"start": 11, "end": 24, "entity": "PERSON", "score": 0.9957}]}
+{"id": "dev-name_forms-0051", "hits": [{"start": 11, "end": 27, "entity": "PERSON", "score": 0.9983}]}
+{"id": "dev-name_forms-0052", "hits": [{"start": 0, "end": 18, "entity": "PERSON", "score": 0.9491}]}
+{"id": "dev-name_forms-0053", "hits": [{"start": 0, "end": 5, "entity": "PERSON", "score": 0.9948}]}
+{"id": "dev-name_forms-0054", "hits": [{"start": 38, "end": 60, "entity": "EMAIL_ADDRESS", "score": 0.9729}]}
+{"id": "dev-username-0000", "hits": [{"start": 25, "end": 38, "entity": "PERSON", "score": 0.6786}]}
+{"id": "dev-username-0001", "hits": [{"start": 14, "end": 27, "entity": "PERSON", "score": 0.5179}]}
+{"id": "dev-username-0002", "hits": [{"start": 25, "end": 44, "entity": "EMAIL_ADDRESS", "score": 0.7947}]}
+{"id": "dev-username-0003", "hits": [{"start": 25, "end": 32, "entity": "PERSON", "score": 0.5463}, {"start": 33, "end": 44, "entity": "USERNAME", "score": 0.5559}]}
+{"id": "dev-username-0004", "hits": []}
+{"id": "dev-username-0005", "hits": [{"start": 15, "end": 43, "entity": "EMAIL_ADDRESS", "score": 0.5557}]}
+{"id": "dev-username-0006", "hits": [{"start": 0, "end": 24, "entity": "DATE_TIME", "score": 0.9232}, {"start": 46, "end": 74, "entity": "PERSON", "score": 0.8044}]}
+{"id": "dev-username-0007", "hits": [{"start": 10, "end": 29, "entity": "USERNAME", "score": 0.907}]}
+{"id": "dev-username-0008", "hits": [{"start": 9, "end": 22, "entity": "USERNAME", "score": 0.7016}]}
+{"id": "dev-username-0009", "hits": [{"start": 10, "end": 26, "entity": "USERNAME", "score": 0.8766}]}
+{"id": "dev-username-0010", "hits": [{"start": 27, "end": 38, "entity": "USERNAME", "score": 0.6142}]}
+{"id": "dev-username-0011", "hits": [{"start": 14, "end": 40, "entity": "PERSON", "score": 0.6158}]}
+{"id": "dev-username-0012", "hits": [{"start": 12, "end": 21, "entity": "PERSON", "score": 0.9543}]}
+{"id": "dev-username-0013", "hits": [{"start": 9, "end": 23, "entity": "USERNAME", "score": 0.803}]}
+{"id": "dev-username-0014", "hits": [{"start": 12, "end": 21, "entity": "PERSON", "score": 0.8248}]}
+{"id": "dev-username-0015", "hits": []}
+{"id": "dev-username-0016", "hits": [{"start": 15, "end": 31, "entity": "USERNAME", "score": 0.924}]}
+{"id": "dev-username-0017", "hits": [{"start": 25, "end": 45, "entity": "PERSON", "score": 0.8396}]}
+{"id": "dev-username-0018", "hits": [{"start": 15, "end": 41, "entity": "USERNAME", "score": 0.7948}]}
+{"id": "dev-username-0019", "hits": [{"start": 14, "end": 27, "entity": "PERSON", "score": 0.9042}, {"start": 28, "end": 46, "entity": "EMAIL_ADDRESS", "score": 0.5648}]}
+{"id": "dev-username-0020", "hits": [{"start": 10, "end": 21, "entity": "USERNAME", "score": 0.8718}]}
+{"id": "dev-username-0021", "hits": [{"start": 24, "end": 51, "entity": "EMAIL_ADDRESS", "score": 0.8278}]}
+{"id": "dev-username-0022", "hits": [{"start": 0, "end": 15, "entity": "DATE_TIME", "score": 0.7413}, {"start": 76, "end": 100, "entity": "EMAIL_ADDRESS", "score": 0.6037}]}
+{"id": "dev-username-0023", "hits": [{"start": 68, "end": 89, "entity": "EMAIL_ADDRESS", "score": 0.6813}]}
+{"id": "dev-username-0024", "hits": [{"start": 10, "end": 21, "entity": "USERNAME", "score": 0.9258}]}
+{"id": "dev-username-0025", "hits": [{"start": 29, "end": 43, "entity": "PERSON", "score": 0.9305}]}
+{"id": "dev-username-0026", "hits": [{"start": 0, "end": 15, "entity": "DATE_TIME", "score": 0.6915}, {"start": 16, "end": 49, "entity": "USERNAME", "score": 0.5937}, {"start": 72, "end": 103, "entity": "EMAIL_ADDRESS", "score": 0.8473}]}
+{"id": "dev-username-0027", "hits": [{"start": 10, "end": 18, "entity": "USERNAME", "score": 0.9196}]}
+{"id": "dev-username-0028", "hits": [{"start": 9, "end": 23, "entity": "USERNAME", "score": 0.7964}]}
+{"id": "dev-username-0029", "hits": [{"start": 14, "end": 46, "entity": "EMAIL_ADDRESS", "score": 0.6642}]}
+{"id": "dev-username-0030", "hits": [{"start": 15, "end": 29, "entity": "USERNAME", "score": 0.9685}]}
+{"id": "dev-username-0031", "hits": [{"start": 10, "end": 24, "entity": "USERNAME", "score": 0.9097}]}
+{"id": "dev-username-0032", "hits": [{"start": 15, "end": 23, "entity": "USERNAME", "score": 0.9871}, {"start": 24, "end": 42, "entity": "EMAIL_ADDRESS", "score": 0.9541}]}
+{"id": "dev-username-0033", "hits": [{"start": 29, "end": 45, "entity": "PERSON", "score": 0.8258}]}
+{"id": "dev-username-0034", "hits": []}
+{"id": "dev-username-0035", "hits": [{"start": 5, "end": 29, "entity": "DATE_TIME", "score": 0.904}, {"start": 55, "end": 75, "entity": "EMAIL_ADDRESS", "score": 0.8517}]}
+{"id": "dev-username-0036", "hits": [{"start": 24, "end": 55, "entity": "EMAIL_ADDRESS", "score": 0.813}]}
+{"id": "dev-username-0037", "hits": [{"start": 10, "end": 16, "entity": "USERNAME", "score": 0.9378}]}
+{"id": "dev-username-0038", "hits": [{"start": 25, "end": 44, "entity": "PERSON", "score": 0.6206}, {"start": 45, "end": 56, "entity": "USERNAME", "score": 0.5824}]}
+{"id": "dev-username-0039", "hits": [{"start": 25, "end": 49, "entity": "EMAIL_ADDRESS", "score": 0.6159}]}
+{"id": "dev-script-0000", "hits": [{"start": 6, "end": 33, "entity": "PERSON", "score": 0.9951}]}
+{"id": "dev-script-0001", "hits": [{"start": 6, "end": 24, "entity": "PERSON", "score": 0.9825}]}
+{"id": "dev-script-0002", "hits": [{"start": 6, "end": 23, "entity": "PERSON", "score": 0.9787}]}
+{"id": "dev-script-0003", "hits": [{"start": 28, "end": 50, "entity": "PERSON", "score": 0.99}]}
+{"id": "dev-script-0004", "hits": [{"start": 8, "end": 25, "entity": "PERSON", "score": 0.9993}]}
+{"id": "dev-script-0005", "hits": [{"start": 8, "end": 39, "entity": "PERSON", "score": 0.9985}]}
+{"id": "dev-script-0006", "hits": [{"start": 8, "end": 14, "entity": "PERSON", "score": 0.9837}]}
+{"id": "dev-script-0007", "hits": [{"start": 27, "end": 33, "entity": "PERSON", "score": 0.9146}]}
+{"id": "dev-script-0008", "hits": [{"start": 14, "end": 29, "entity": "PERSON", "score": 0.9721}]}
+{"id": "dev-script-0009", "hits": [{"start": 17, "end": 32, "entity": "PERSON", "score": 0.9998}, {"start": 36, "end": 48, "entity": "PHONE_NUMBER", "score": 0.8237}]}
+{"id": "dev-script-0010", "hits": [{"start": 8, "end": 14, "entity": "PERSON", "score": 0.9837}]}
+{"id": "dev-script-0011", "hits": [{"start": 26, "end": 43, "entity": "PERSON", "score": 0.9659}]}
+{"id": "dev-script-0012", "hits": [{"start": 28, "end": 43, "entity": "PERSON", "score": 0.9857}]}
+{"id": "dev-script-0013", "hits": [{"start": 47, "end": 75, "entity": "PERSON", "score": 0.9989}, {"start": 79, "end": 94, "entity": "PHONE_NUMBER", "score": 0.7599}]}
+{"id": "dev-script-0014", "hits": [{"start": 0, "end": 6, "entity": "PERSON", "score": 0.996}]}
+{"id": "dev-script-0015", "hits": []}
+{"id": "dev-script-0016", "hits": [{"start": 0, "end": 19, "entity": "PERSON", "score": 0.993}, {"start": 21, "end": 34, "entity": "US_DRIVER_LICENSE", "score": 0.5435}]}
+{"id": "dev-script-0017", "hits": [{"start": 8, "end": 21, "entity": "PERSON", "score": 0.924}]}
+{"id": "dev-script-0018", "hits": [{"start": 26, "end": 45, "entity": "PERSON", "score": 0.9578}]}
+{"id": "dev-script-0019", "hits": [{"start": 26, "end": 54, "entity": "PERSON", "score": 0.8385}]}
+{"id": "dev-script-0020", "hits": [{"start": 26, "end": 43, "entity": "PERSON", "score": 0.9659}]}
+{"id": "dev-script-0021", "hits": [{"start": 14, "end": 36, "entity": "PERSON", "score": 0.9437}]}
+{"id": "dev-script-0022", "hits": []}
+{"id": "dev-script-0023", "hits": [{"start": 0, "end": 9, "entity": "PERSON", "score": 0.9897}]}
+{"id": "dev-script-0024", "hits": [{"start": 0, "end": 9, "entity": "PERSON", "score": 0.9916}]}
+{"id": "dev-clinical-0000", "hits": [{"start": 0, "end": 8, "entity": "PERSON", "score": 0.9986}]}
+{"id": "dev-clinical-0001", "hits": [{"start": 8, "end": 18, "entity": "PERSON", "score": 0.9999}]}
+{"id": "dev-clinical-0002", "hits": [{"start": 0, "end": 18, "entity": "PERSON", "score": 0.9238}]}
+{"id": "dev-clinical-0003", "hits": [{"start": 16, "end": 23, "entity": "PERSON", "score": 0.9991}, {"start": 63, "end": 79, "entity": "PERSON", "score": 0.992}]}
+{"id": "dev-clinical-0004", "hits": [{"start": 67, "end": 78, "entity": "PERSON", "score": 0.9979}, {"start": 82, "end": 101, "entity": "DATE_TIME", "score": 0.8601}]}
+{"id": "dev-clinical-0005", "hits": [{"start": 9, "end": 19, "entity": "DATE_TIME", "score": 0.9745}, {"start": 28, "end": 44, "entity": "PERSON", "score": 0.9996}, {"start": 50, "end": 61, "entity": "DATE_TIME", "score": 0.9686}, {"start": 72, "end": 105, "entity": "LOCATION", "score": 0.994}]}
+{"id": "dev-clinical-0006", "hits": [{"start": 25, "end": 38, "entity": "PERSON", "score": 0.9999}]}
+{"id": "dev-clinical-0007", "hits": [{"start": 0, "end": 12, "entity": "PERSON", "score": 0.9984}]}
+{"id": "dev-clinical-0008", "hits": [{"start": 19, "end": 33, "entity": "PERSON", "score": 0.9978}]}
+{"id": "dev-clinical-0009", "hits": [{"start": 28, "end": 39, "entity": "PERSON", "score": 0.9999}]}
+{"id": "dev-clinical-0010", "hits": [{"start": 0, "end": 9, "entity": "PERSON", "score": 0.9991}, {"start": 21, "end": 33, "entity": "PERSON", "score": 0.9901}]}
+{"id": "dev-clinical-0011", "hits": [{"start": 3, "end": 19, "entity": "PERSON", "score": 0.9937}]}
+{"id": "dev-clinical-0012", "hits": [{"start": 0, "end": 8, "entity": "PERSON", "score": 0.9989}, {"start": 20, "end": 37, "entity": "PERSON", "score": 0.9932}]}
+{"id": "dev-clinical-0013", "hits": [{"start": 3, "end": 16, "entity": "PERSON", "score": 0.9971}]}
+{"id": "dev-clinical-0014", "hits": [{"start": 19, "end": 36, "entity": "PERSON", "score": 0.9823}]}
+{"id": "dev-clinical-0015", "hits": [{"start": 8, "end": 23, "entity": "PERSON", "score": 0.9999}]}
+{"id": "dev-clinical-0016", "hits": [{"start": 0, "end": 12, "entity": "PERSON", "score": 0.999}, {"start": 24, "end": 41, "entity": "PERSON", "score": 0.9971}]}
+{"id": "dev-clinical-0017", "hits": [{"start": 0, "end": 13, "entity": "PERSON", "score": 0.9994}, {"start": 25, "end": 39, "entity": "PERSON", "score": 0.9963}]}
+{"id": "dev-clinical-0018", "hits": [{"start": 16, "end": 21, "entity": "PERSON", "score": 0.9978}, {"start": 64, "end": 78, "entity": "PERSON", "score": 0.9971}]}
+{"id": "dev-clinical-0019", "hits": [{"start": 16, "end": 22, "entity": "PERSON", "score": 0.9933}, {"start": 67, "end": 82, "entity": "PERSON", "score": 0.9949}]}
+{"id": "dev-clinical-0020", "hits": [{"start": 57, "end": 68, "entity": "PERSON", "score": 0.9983}, {"start": 72, "end": 92, "entity": "DATE_TIME", "score": 0.9446}]}
+{"id": "dev-clinical-0021", "hits": [{"start": 0, "end": 10, "entity": "PERSON", "score": 0.5775}, {"start": 60, "end": 70, "entity": "PERSON", "score": 0.9973}, {"start": 74, "end": 84, "entity": "DATE_TIME", "score": 0.9955}]}
+{"id": "dev-clinical-0022", "hits": [{"start": 19, "end": 34, "entity": "PERSON", "score": 0.9992}]}
+{"id": "dev-clinical-0023", "hits": [{"start": 0, "end": 16, "entity": "PERSON", "score": 0.9995}]}
+{"id": "dev-clinical-0024", "hits": [{"start": 19, "end": 31, "entity": "PERSON", "score": 0.964}]}
+{"id": "dev-clinical-0025", "hits": [{"start": 0, "end": 12, "entity": "PERSON", "score": 0.7952}]}
+{"id": "dev-clinical-0026", "hits": [{"start": 9, "end": 19, "entity": "DATE_TIME", "score": 0.9822}, {"start": 28, "end": 40, "entity": "PERSON", "score": 0.9994}, {"start": 46, "end": 57, "entity": "DATE_TIME", "score": 0.9711}, {"start": 68, "end": 96, "entity": "LOCATION", "score": 0.9966}]}
+{"id": "dev-clinical-0027", "hits": [{"start": 7, "end": 9, "entity": "PERSON", "score": 0.9503}, {"start": 13, "end": 25, "entity": "PHONE_NUMBER", "score": 0.9945}, {"start": 43, "end": 45, "entity": "USERNAME", "score": 0.5899}, {"start": 50, "end": 55, "entity": "PERSON", "score": 0.9604}]}
+{"id": "dev-clinical-0028", "hits": [{"start": 0, "end": 27, "entity": "PERSON", "score": 0.9989}]}
+{"id": "dev-clinical-0029", "hits": [{"start": 0, "end": 2, "entity": "LOCATION", "score": 0.5654}, {"start": 18, "end": 25, "entity": "PERSON", "score": 0.996}, {"start": 58, "end": 77, "entity": "DATE_TIME", "score": 0.6384}]}
+{"id": "dev-clinical-0030", "hits": [{"start": 0, "end": 9, "entity": "PERSON", "score": 0.9998}]}
+{"id": "dev-clinical-0031", "hits": [{"start": 3, "end": 18, "entity": "PERSON", "score": 0.9896}]}
+{"id": "dev-clinical-0032", "hits": [{"start": 18, "end": 24, "entity": "PERSON", "score": 0.9961}, {"start": 57, "end": 67, "entity": "DATE_TIME", "score": 0.9844}]}
+{"id": "dev-clinical-0033", "hits": []}
+{"id": "dev-clinical-0034", "hits": [{"start": 0, "end": 2, "entity": "LOCATION", "score": 0.5667}, {"start": 18, "end": 24, "entity": "PERSON", "score": 0.9972}, {"start": 57, "end": 67, "entity": "DATE_TIME", "score": 0.9907}]}
+{"id": "dev-clinical-0035", "hits": [{"start": 17, "end": 44, "entity": "LOCATION", "score": 0.9535}, {"start": 56, "end": 63, "entity": "PERSON", "score": 0.9987}]}
+{"id": "dev-clinical-0036", "hits": [{"start": 19, "end": 31, "entity": "PERSON", "score": 0.9558}]}
+{"id": "dev-clinical-0037", "hits": [{"start": 18, "end": 22, "entity": "PERSON", "score": 0.9952}, {"start": 55, "end": 74, "entity": "DATE_TIME", "score": 0.6675}]}
+{"id": "dev-clinical-0038", "hits": [{"start": 19, "end": 31, "entity": "PERSON", "score": 0.9743}]}
+{"id": "dev-clinical-0039", "hits": [{"start": 39, "end": 51, "entity": "PERSON", "score": 0.999}, {"start": 63, "end": 77, "entity": "PERSON", "score": 0.9971}]}
+{"id": "dev-clinical-0040", "hits": [{"start": 16, "end": 22, "entity": "PERSON", "score": 0.9991}, {"start": 67, "end": 80, "entity": "PERSON", "score": 0.9935}]}
+{"id": "dev-clinical-0041", "hits": [{"start": 0, "end": 2, "entity": "LOCATION", "score": 0.5895}, {"start": 18, "end": 25, "entity": "PERSON", "score": 0.9968}, {"start": 58, "end": 70, "entity": "DATE_TIME", "score": 0.9921}]}
+{"id": "dev-clinical-0042", "hits": [{"start": 9, "end": 29, "entity": "DATE_TIME", "score": 0.8729}, {"start": 38, "end": 50, "entity": "PERSON", "score": 0.9988}, {"start": 56, "end": 67, "entity": "DATE_TIME", "score": 0.9737}, {"start": 78, "end": 106, "entity": "LOCATION", "score": 0.9948}]}
+{"id": "dev-clinical-0043", "hits": [{"start": 9, "end": 19, "entity": "DATE_TIME", "score": 0.9819}, {"start": 28, "end": 41, "entity": "PERSON", "score": 0.9991}, {"start": 47, "end": 57, "entity": "DATE_TIME", "score": 0.9787}, {"start": 68, "end": 101, "entity": "LOCATION", "score": 0.9927}]}
+{"id": "dev-clinical-0044", "hits": [{"start": 3, "end": 13, "entity": "PERSON", "score": 0.8627}]}
+{"id": "dev-clinical-0045", "hits": [{"start": 25, "end": 33, "entity": "PERSON", "score": 0.9999}]}
+{"id": "dev-clinical-0046", "hits": [{"start": 8, "end": 25, "entity": "PERSON", "score": 0.9989}]}
+{"id": "dev-clinical-0047", "hits": [{"start": 3, "end": 14, "entity": "PERSON", "score": 0.9099}]}
+{"id": "dev-clinical-0048", "hits": [{"start": 3, "end": 13, "entity": "PERSON", "score": 0.9988}]}
+{"id": "dev-clinical-0049", "hits": [{"start": 17, "end": 23, "entity": "LOCATION", "score": 0.6044}, {"start": 42, "end": 54, "entity": "PERSON", "score": 0.9957}]}
+{"id": "dev-clinical-0050", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.6611}, {"start": 48, "end": 61, "entity": "PERSON", "score": 0.998}]}
+{"id": "dev-clinical-0051", "hits": [{"start": 7, "end": 9, "entity": "PERSON", "score": 0.9625}, {"start": 13, "end": 25, "entity": "PHONE_NUMBER", "score": 0.9879}, {"start": 50, "end": 54, "entity": "PERSON", "score": 0.9882}]}
+{"id": "dev-clinical-0052", "hits": [{"start": 9, "end": 16, "entity": "DATE_TIME", "score": 0.9732}, {"start": 25, "end": 44, "entity": "PERSON", "score": 0.9995}, {"start": 50, "end": 70, "entity": "DATE_TIME", "score": 0.9633}, {"start": 81, "end": 107, "entity": "LOCATION", "score": 0.9955}]}
+{"id": "dev-clinical-0053", "hits": [{"start": 12, "end": 25, "entity": "PERSON", "score": 0.9993}, {"start": 75, "end": 94, "entity": "DATE_TIME", "score": 0.8118}]}
+{"id": "dev-clinical-0054", "hits": [{"start": 53, "end": 67, "entity": "PERSON", "score": 0.9973}, {"start": 79, "end": 93, "entity": "PERSON", "score": 0.9945}]}
+{"id": "dev-clinical-0055", "hits": [{"start": 25, "end": 39, "entity": "PERSON", "score": 0.9998}]}
+{"id": "dev-clinical-0056", "hits": [{"start": 0, "end": 14, "entity": "PERSON", "score": 0.999}, {"start": 26, "end": 46, "entity": "PERSON", "score": 0.9979}]}
+{"id": "dev-clinical-0057", "hits": [{"start": 17, "end": 29, "entity": "LOCATION", "score": 0.9677}, {"start": 41, "end": 54, "entity": "PERSON", "score": 0.9976}]}
+{"id": "dev-clinical-0058", "hits": [{"start": 8, "end": 27, "entity": "PERSON", "score": 0.9997}]}
+{"id": "dev-clinical-0059", "hits": [{"start": 9, "end": 28, "entity": "DATE_TIME", "score": 0.8961}, {"start": 37, "end": 49, "entity": "PERSON", "score": 0.984}, {"start": 55, "end": 65, "entity": "DATE_TIME", "score": 0.9702}, {"start": 76, "end": 109, "entity": "LOCATION", "score": 0.9943}]}
+{"id": "dev-fragment-0000", "hits": [{"start": 3, "end": 7, "entity": "PERSON", "score": 0.9982}]}
+{"id": "dev-fragment-0001", "hits": [{"start": 0, "end": 15, "entity": "LOCATION", "score": 0.7571}]}
+{"id": "dev-fragment-0002", "hits": [{"start": 0, "end": 7, "entity": "PERSON", "score": 0.5827}, {"start": 8, "end": 17, "entity": "PERSON", "score": 0.7565}]}
+{"id": "dev-fragment-0003", "hits": []}
+{"id": "dev-fragment-0004", "hits": [{"start": 0, "end": 5, "entity": "PERSON", "score": 0.9919}]}
+{"id": "dev-fragment-0005", "hits": [{"start": 0, "end": 7, "entity": "PERSON", "score": 0.5584}, {"start": 8, "end": 14, "entity": "PERSON", "score": 0.9494}]}
+{"id": "dev-fragment-0006", "hits": [{"start": 0, "end": 13, "entity": "LOCATION", "score": 0.8095}]}
+{"id": "dev-fragment-0007", "hits": []}
+{"id": "dev-fragment-0008", "hits": [{"start": 0, "end": 20, "entity": "LOCATION", "score": 0.7605}]}
+{"id": "dev-fragment-0009", "hits": [{"start": 0, "end": 17, "entity": "PERSON", "score": 0.9961}]}
+{"id": "dev-fragment-0010", "hits": [{"start": 4, "end": 10, "entity": "PERSON", "score": 0.5238}]}
+{"id": "dev-fragment-0011", "hits": [{"start": 0, "end": 10, "entity": "PERSON", "score": 0.9792}]}
+{"id": "dev-fragment-0012", "hits": [{"start": 0, "end": 7, "entity": "PERSON", "score": 0.8255}]}
+{"id": "dev-fragment-0013", "hits": [{"start": 0, "end": 29, "entity": "EMAIL_ADDRESS", "score": 0.8831}]}
+{"id": "dev-fragment-0014", "hits": []}
+{"id": "dev-fragment-0015", "hits": [{"start": 4, "end": 10, "entity": "PERSON", "score": 0.9854}]}
+{"id": "dev-fragment-0016", "hits": [{"start": 0, "end": 5, "entity": "PERSON", "score": 0.908}]}
+{"id": "dev-fragment-0017", "hits": [{"start": 0, "end": 17, "entity": "PERSON", "score": 0.9416}]}
+{"id": "dev-fragment-0018", "hits": [{"start": 6, "end": 20, "entity": "PERSON", "score": 0.9494}]}
+{"id": "dev-fragment-0019", "hits": [{"start": 3, "end": 8, "entity": "PERSON", "score": 0.845}]}
+{"id": "dev-fragment-0020", "hits": [{"start": 0, "end": 10, "entity": "PERSON", "score": 0.9811}]}
+{"id": "dev-fragment-0021", "hits": [{"start": 0, "end": 9, "entity": "PERSON", "score": 0.9781}]}
+{"id": "dev-fragment-0022", "hits": [{"start": 3, "end": 8, "entity": "PERSON", "score": 0.8663}]}
+{"id": "dev-fragment-0023", "hits": [{"start": 0, "end": 8, "entity": "PERSON", "score": 0.8799}]}
+{"id": "dev-fragment-0024", "hits": [{"start": 0, "end": 15, "entity": "PERSON", "score": 0.7804}]}
+{"id": "dev-fragment-0025", "hits": []}
+{"id": "dev-fragment-0026", "hits": [{"start": 6, "end": 18, "entity": "PERSON", "score": 0.9547}]}
+{"id": "dev-fragment-0027", "hits": [{"start": 5, "end": 30, "entity": "USERNAME", "score": 0.9626}]}
+{"id": "dev-fragment-0028", "hits": [{"start": 0, "end": 10, "entity": "PERSON", "score": 0.9573}]}
+{"id": "dev-fragment-0029", "hits": [{"start": 0, "end": 7, "entity": "PERSON", "score": 0.5813}, {"start": 8, "end": 15, "entity": "PERSON", "score": 0.8132}]}
+{"id": "dev-fragment-0030", "hits": []}
+{"id": "dev-fragment-0031", "hits": []}
+{"id": "dev-fragment-0032", "hits": [{"start": 0, "end": 13, "entity": "PERSON", "score": 0.8912}]}
+{"id": "dev-fragment-0033", "hits": [{"start": 5, "end": 18, "entity": "USERNAME", "score": 0.9614}]}
+{"id": "dev-fragment-0034", "hits": []}
+{"id": "dev-fragment-0035", "hits": []}
+{"id": "dev-fragment-0036", "hits": [{"start": 6, "end": 26, "entity": "PERSON", "score": 0.8325}]}
+{"id": "dev-fragment-0037", "hits": [{"start": 0, "end": 18, "entity": "LOCATION", "score": 0.7307}]}
+{"id": "dev-fragment-0038", "hits": [{"start": 0, "end": 7, "entity": "PERSON", "score": 0.7354}, {"start": 8, "end": 12, "entity": "PERSON", "score": 0.5167}]}
+{"id": "dev-fragment-0039", "hits": [{"start": 0, "end": 13, "entity": "PERSON", "score": 0.6412}]}
+{"id": "dev-fragment-0040", "hits": [{"start": 0, "end": 28, "entity": "EMAIL_ADDRESS", "score": 0.7259}]}
+{"id": "dev-fragment-0041", "hits": []}
+{"id": "dev-fragment-0042", "hits": []}
+{"id": "dev-fragment-0043", "hits": [{"start": 3, "end": 8, "entity": "PERSON", "score": 0.9192}]}
+{"id": "dev-fragment-0044", "hits": []}
+{"id": "dev-fragment-0045", "hits": [{"start": 6, "end": 22, "entity": "PERSON", "score": 0.9728}]}
+{"id": "dev-fragment-0046", "hits": [{"start": 0, "end": 13, "entity": "LOCATION", "score": 0.7103}]}
+{"id": "dev-fragment-0047", "hits": [{"start": 0, "end": 7, "entity": "PERSON", "score": 0.5528}, {"start": 8, "end": 16, "entity": "PERSON", "score": 0.9495}]}
+{"id": "dev-fragment-0048", "hits": [{"start": 0, "end": 20, "entity": "EMAIL_ADDRESS", "score": 0.8098}]}
+{"id": "dev-fragment-0049", "hits": [{"start": 5, "end": 13, "entity": "USERNAME", "score": 0.9488}]}
+{"id": "dev-address-0000", "hits": [{"start": 9, "end": 47, "entity": "LOCATION", "score": 0.9248}]}
+{"id": "dev-address-0001", "hits": [{"start": 28, "end": 65, "entity": "LOCATION", "score": 0.7985}]}
+{"id": "dev-address-0002", "hits": [{"start": 20, "end": 59, "entity": "LOCATION", "score": 0.9634}]}
+{"id": "dev-address-0003", "hits": [{"start": 9, "end": 47, "entity": "LOCATION", "score": 0.8027}]}
+{"id": "dev-address-0004", "hits": [{"start": 20, "end": 51, "entity": "LOCATION", "score": 0.9796}]}
+{"id": "dev-address-0005", "hits": [{"start": 15, "end": 31, "entity": "PERSON", "score": 0.9483}]}
+{"id": "dev-address-0006", "hits": [{"start": 28, "end": 52, "entity": "LOCATION", "score": 0.938}]}
+{"id": "dev-address-0007", "hits": [{"start": 28, "end": 64, "entity": "LOCATION", "score": 0.9683}]}
+{"id": "dev-address-0008", "hits": [{"start": 9, "end": 49, "entity": "LOCATION", "score": 0.9373}]}
+{"id": "dev-address-0009", "hits": [{"start": 15, "end": 30, "entity": "PERSON", "score": 0.9923}]}
+{"id": "dev-address-0010", "hits": [{"start": 30, "end": 51, "entity": "US_ZIP_CODE", "score": 0.5138}]}
+{"id": "dev-address-0011", "hits": [{"start": 17, "end": 60, "entity": "LOCATION", "score": 0.5463}]}
+{"id": "dev-address-0012", "hits": [{"start": 0, "end": 12, "entity": "PERSON", "score": 0.9998}, {"start": 22, "end": 39, "entity": "LOCATION", "score": 0.6513}]}
+{"id": "dev-address-0013", "hits": [{"start": 28, "end": 59, "entity": "LOCATION", "score": 0.9719}]}
+{"id": "dev-address-0014", "hits": [{"start": 14, "end": 37, "entity": "LOCATION", "score": 0.9678}, {"start": 43, "end": 48, "entity": "US_ZIP_CODE", "score": 0.9345}]}
+{"id": "dev-address-0015", "hits": [{"start": 9, "end": 54, "entity": "LOCATION", "score": 0.9468}]}
+{"id": "dev-address-0016", "hits": [{"start": 0, "end": 12, "entity": "PERSON", "score": 0.9997}, {"start": 22, "end": 34, "entity": "LOCATION", "score": 0.6465}]}
+{"id": "dev-address-0017", "hits": [{"start": 20, "end": 45, "entity": "LOCATION", "score": 0.9812}]}
+{"id": "dev-address-0018", "hits": [{"start": 28, "end": 61, "entity": "LOCATION", "score": 0.9417}]}
+{"id": "dev-address-0019", "hits": [{"start": 0, "end": 13, "entity": "PERSON", "score": 0.9999}, {"start": 23, "end": 31, "entity": "LOCATION", "score": 0.6613}]}
+{"id": "dev-address-0020", "hits": [{"start": 31, "end": 44, "entity": "US_ZIP_CODE", "score": 0.605}]}
+{"id": "dev-address-0021", "hits": [{"start": 9, "end": 46, "entity": "LOCATION", "score": 0.9058}]}
+{"id": "dev-address-0022", "hits": [{"start": 9, "end": 43, "entity": "LOCATION", "score": 0.9285}]}
+{"id": "dev-address-0023", "hits": [{"start": 28, "end": 50, "entity": "LOCATION", "score": 0.9356}]}
+{"id": "dev-address-0024", "hits": [{"start": 23, "end": 34, "entity": "PERSON", "score": 0.9995}, {"start": 36, "end": 64, "entity": "LOCATION", "score": 0.6958}]}
+{"id": "dev-address-0025", "hits": [{"start": 28, "end": 57, "entity": "LOCATION", "score": 0.9627}]}
+{"id": "dev-address-0026", "hits": [{"start": 9, "end": 45, "entity": "LOCATION", "score": 0.9656}]}
+{"id": "dev-address-0027", "hits": [{"start": 9, "end": 39, "entity": "LOCATION", "score": 0.9167}]}
+{"id": "dev-address-0028", "hits": [{"start": 0, "end": 14, "entity": "PERSON", "score": 0.9999}, {"start": 24, "end": 37, "entity": "LOCATION", "score": 0.7064}]}
+{"id": "dev-address-0029", "hits": []}
+{"id": "dev-address-0030", "hits": [{"start": 12, "end": 17, "entity": "US_ZIP_CODE", "score": 0.6536}]}
+{"id": "dev-address-0031", "hits": [{"start": 23, "end": 37, "entity": "PERSON", "score": 0.997}, {"start": 39, "end": 69, "entity": "LOCATION", "score": 0.8202}]}
+{"id": "dev-address-0032", "hits": [{"start": 5, "end": 29, "entity": "DATE_TIME", "score": 0.8669}, {"start": 71, "end": 97, "entity": "LOCATION", "score": 0.953}]}
+{"id": "dev-address-0033", "hits": [{"start": 12, "end": 17, "entity": "US_ZIP_CODE", "score": 0.5832}]}
+{"id": "dev-address-0034", "hits": [{"start": 9, "end": 50, "entity": "LOCATION", "score": 0.9416}]}
+{"id": "dev-dates-0000", "hits": []}
+{"id": "dev-dates-0001", "hits": [{"start": 10, "end": 20, "entity": "DATE_TIME", "score": 0.5939}]}
+{"id": "dev-dates-0002", "hits": [{"start": 16, "end": 32, "entity": "DATE_TIME", "score": 0.6447}]}
+{"id": "dev-dates-0003", "hits": [{"start": 10, "end": 20, "entity": "DATE_TIME", "score": 0.6138}]}
+{"id": "dev-dates-0004", "hits": []}
+{"id": "dev-dates-0005", "hits": [{"start": 5, "end": 14, "entity": "DATE_TIME", "score": 0.8965}]}
+{"id": "dev-dates-0006", "hits": [{"start": 16, "end": 25, "entity": "DATE_TIME", "score": 0.7862}]}
+{"id": "dev-dates-0007", "hits": [{"start": 15, "end": 25, "entity": "DATE_TIME", "score": 0.9697}]}
+{"id": "dev-dates-0008", "hits": [{"start": 18, "end": 34, "entity": "DATE_TIME", "score": 0.6835}]}
+{"id": "dev-dates-0009", "hits": [{"start": 9, "end": 17, "entity": "DATE_TIME", "score": 0.9572}, {"start": 30, "end": 40, "entity": "DATE_TIME", "score": 0.7169}]}
+{"id": "dev-dates-0010", "hits": [{"start": 14, "end": 25, "entity": "DATE_TIME", "score": 0.5302}]}
+{"id": "dev-dates-0011", "hits": [{"start": 5, "end": 18, "entity": "DATE_TIME", "score": 0.7332}]}
+{"id": "dev-dates-0012", "hits": [{"start": 5, "end": 22, "entity": "DATE_TIME", "score": 0.6731}]}
+{"id": "dev-dates-0013", "hits": [{"start": 22, "end": 41, "entity": "DATE_TIME", "score": 0.6987}]}
+{"id": "dev-dates-0014", "hits": []}
+{"id": "dev-dates-0015", "hits": [{"start": 41, "end": 51, "entity": "DATE_TIME", "score": 0.5507}]}
+{"id": "dev-dates-0016", "hits": []}
+{"id": "dev-dates-0017", "hits": [{"start": 9, "end": 20, "entity": "DATE_TIME", "score": 0.8382}, {"start": 33, "end": 40, "entity": "DATE_TIME", "score": 0.554}]}
+{"id": "dev-dates-0018", "hits": []}
+{"id": "dev-dates-0019", "hits": [{"start": 0, "end": 32, "entity": "DATE_TIME", "score": 0.7667}, {"start": 44, "end": 51, "entity": "DATE_TIME", "score": 0.8318}]}
+{"id": "dev-dates-0020", "hits": [{"start": 1, "end": 25, "entity": "DATE_TIME", "score": 0.9476}, {"start": 39, "end": 49, "entity": "DATE_TIME", "score": 0.9567}]}
+{"id": "dev-dates-0021", "hits": []}
+{"id": "dev-dates-0022", "hits": [{"start": 4, "end": 13, "entity": "DATE_TIME", "score": 0.7113}]}
+{"id": "dev-dates-0023", "hits": [{"start": 11, "end": 30, "entity": "DATE_TIME", "score": 0.6115}]}
+{"id": "dev-dates-0024", "hits": []}
+{"id": "dev-dates-0025", "hits": [{"start": 4, "end": 12, "entity": "DATE_TIME", "score": 0.5337}]}
+{"id": "dev-dates-0026", "hits": [{"start": 18, "end": 27, "entity": "DATE_TIME", "score": 0.7852}]}
+{"id": "dev-dates-0027", "hits": [{"start": 5, "end": 24, "entity": "DATE_TIME", "score": 0.7509}]}
+{"id": "dev-dates-0028", "hits": [{"start": 15, "end": 24, "entity": "DATE_TIME", "score": 0.9795}]}
+{"id": "dev-dates-0029", "hits": [{"start": 22, "end": 41, "entity": "DATE_TIME", "score": 0.5353}]}
+{"id": "dev-dates-0030", "hits": []}
+{"id": "dev-dates-0031", "hits": [{"start": 10, "end": 20, "entity": "DATE_TIME", "score": 0.5245}]}
+{"id": "dev-dates-0032", "hits": [{"start": 9, "end": 19, "entity": "DATE_TIME", "score": 0.8936}]}
+{"id": "dev-dates-0033", "hits": [{"start": 11, "end": 21, "entity": "DATE_TIME", "score": 0.9675}, {"start": 28, "end": 37, "entity": "DATE_TIME", "score": 0.7905}]}
+{"id": "dev-dates-0034", "hits": [{"start": 16, "end": 26, "entity": "DATE_TIME", "score": 0.5023}]}
+{"id": "dev-ids-0000", "hits": []}
+{"id": "dev-ids-0001", "hits": []}
+{"id": "dev-ids-0002", "hits": [{"start": 9, "end": 18, "entity": "US_PASSPORT", "score": 0.6569}]}
+{"id": "dev-ids-0003", "hits": [{"start": 0, "end": 15, "entity": "DATE_TIME", "score": 0.7366}, {"start": 68, "end": 76, "entity": "US_DRIVER_LICENSE", "score": 0.8777}]}
+{"id": "dev-ids-0004", "hits": []}
+{"id": "dev-ids-0005", "hits": [{"start": 9, "end": 18, "entity": "US_PASSPORT", "score": 0.8593}]}
+{"id": "dev-ids-0006", "hits": []}
+{"id": "dev-ids-0007", "hits": []}
+{"id": "dev-ids-0008", "hits": [{"start": 0, "end": 17, "entity": "PERSON", "score": 0.746}]}
+{"id": "dev-ids-0009", "hits": []}
+{"id": "dev-ids-0010", "hits": []}
+{"id": "dev-ids-0011", "hits": []}
+{"id": "dev-ids-0012", "hits": [{"start": 22, "end": 25, "entity": "US_ZIP_CODE", "score": 0.5695}]}
+{"id": "dev-ids-0013", "hits": []}
+{"id": "dev-ids-0014", "hits": []}
+{"id": "dev-ids-0015", "hits": [{"start": 0, "end": 16, "entity": "PERSON", "score": 0.8021}]}
+{"id": "dev-ids-0016", "hits": []}
+{"id": "dev-ids-0017", "hits": [{"start": 4, "end": 13, "entity": "US_SSN", "score": 0.9485}]}
+{"id": "dev-ids-0018", "hits": [{"start": 15, "end": 24, "entity": "US_DRIVER_LICENSE", "score": 0.8137}]}
+{"id": "dev-ids-0019", "hits": []}
+{"id": "dev-ids-0020", "hits": []}
+{"id": "dev-ids-0021", "hits": [{"start": 5, "end": 25, "entity": "DATE_TIME", "score": 0.819}, {"start": 53, "end": 66, "entity": "US_DRIVER_LICENSE", "score": 0.9468}]}
+{"id": "dev-ids-0022", "hits": []}
+{"id": "dev-ids-0023", "hits": []}
+{"id": "dev-ids-0024", "hits": []}
+{"id": "dev-ids-0025", "hits": []}
+{"id": "dev-ids-0026", "hits": []}
+{"id": "dev-ids-0027", "hits": []}
+{"id": "dev-ids-0028", "hits": []}
+{"id": "dev-ids-0029", "hits": []}
+{"id": "dev-ids-0030", "hits": [{"start": 0, "end": 17, "entity": "PERSON", "score": 0.7812}]}
+{"id": "dev-ids-0031", "hits": [{"start": 0, "end": 15, "entity": "DATE_TIME", "score": 0.7312}, {"start": 16, "end": 34, "entity": "USERNAME", "score": 0.6038}]}
+{"id": "dev-ids-0032", "hits": []}
+{"id": "dev-ids-0033", "hits": []}
+{"id": "dev-ids-0034", "hits": []}
+{"id": "dev-ids-0035", "hits": [{"start": 0, "end": 32, "entity": "DATE_TIME", "score": 0.6122}]}
+{"id": "dev-ids-0036", "hits": []}
+{"id": "dev-ids-0037", "hits": [{"start": 56, "end": 68, "entity": "PHONE_NUMBER", "score": 0.5091}]}
+{"id": "dev-ids-0038", "hits": [{"start": 4, "end": 15, "entity": "US_SSN", "score": 0.9678}]}
+{"id": "dev-ids-0039", "hits": [{"start": 12, "end": 25, "entity": "US_HEALTH_INSURANCE_MEMBER_ID", "score": 0.571}]}
+{"id": "dev-ids-0040", "hits": []}
+{"id": "dev-ids-0041", "hits": [{"start": 12, "end": 25, "entity": "US_HEALTH_INSURANCE_MEMBER_ID", "score": 0.5592}]}
+{"id": "dev-ids-0042", "hits": []}
+{"id": "dev-ids-0043", "hits": [{"start": 0, "end": 18, "entity": "US_PASSPORT", "score": 0.7326}]}
+{"id": "dev-ids-0044", "hits": []}
+{"id": "dev-neg_service-0000", "hits": []}
+{"id": "dev-neg_service-0001", "hits": []}
+{"id": "dev-neg_service-0002", "hits": [{"start": 0, "end": 24, "entity": "DATE_TIME", "score": 0.8955}]}
+{"id": "dev-neg_service-0003", "hits": []}
+{"id": "dev-neg_service-0004", "hits": []}
+{"id": "dev-neg_service-0005", "hits": []}
+{"id": "dev-neg_service-0006", "hits": []}
+{"id": "dev-neg_service-0007", "hits": []}
+{"id": "dev-neg_service-0008", "hits": []}
+{"id": "dev-neg_service-0009", "hits": [{"start": 1, "end": 21, "entity": "DATE_TIME", "score": 0.8012}]}
+{"id": "dev-neg_service-0010", "hits": []}
+{"id": "dev-neg_service-0011", "hits": []}
+{"id": "dev-neg_service-0012", "hits": [{"start": 5, "end": 25, "entity": "DATE_TIME", "score": 0.6089}, {"start": 26, "end": 38, "entity": "PERSON", "score": 0.5448}]}
+{"id": "dev-neg_service-0013", "hits": []}
+{"id": "dev-neg_service-0014", "hits": []}
+{"id": "dev-neg_service-0015", "hits": []}
+{"id": "dev-neg_service-0016", "hits": []}
+{"id": "dev-neg_service-0017", "hits": []}
+{"id": "dev-neg_service-0018", "hits": [{"start": 24, "end": 41, "entity": "USERNAME", "score": 0.653}]}
+{"id": "dev-neg_service-0019", "hits": []}
+{"id": "dev-neg_service-0020", "hits": []}
+{"id": "dev-neg_service-0021", "hits": []}
+{"id": "dev-neg_service-0022", "hits": [{"start": 0, "end": 15, "entity": "DATE_TIME", "score": 0.6517}]}
+{"id": "dev-neg_service-0023", "hits": []}
+{"id": "dev-neg_service-0024", "hits": [{"start": 0, "end": 32, "entity": "DATE_TIME", "score": 0.6365}]}
+{"id": "dev-neg_service-0025", "hits": []}
+{"id": "dev-neg_service-0026", "hits": []}
+{"id": "dev-neg_service-0027", "hits": []}
+{"id": "dev-neg_service-0028", "hits": [{"start": 6, "end": 30, "entity": "DATE_TIME", "score": 0.5896}, {"start": 92, "end": 103, "entity": "PERSON", "score": 0.6924}]}
+{"id": "dev-neg_service-0029", "hits": []}
+{"id": "dev-neg_service-0030", "hits": []}
+{"id": "dev-neg_service-0031", "hits": []}
+{"id": "dev-neg_service-0032", "hits": []}
+{"id": "dev-neg_service-0033", "hits": [{"start": 1, "end": 21, "entity": "DATE_TIME", "score": 0.897}]}
+{"id": "dev-neg_service-0034", "hits": []}
+{"id": "dev-neg_service-0035", "hits": []}
+{"id": "dev-neg_service-0036", "hits": []}
+{"id": "dev-neg_service-0037", "hits": []}
+{"id": "dev-neg_service-0038", "hits": []}
+{"id": "dev-neg_service-0039", "hits": []}
+{"id": "dev-neg_service-0040", "hits": []}
+{"id": "dev-neg_service-0041", "hits": [{"start": 26, "end": 35, "entity": "IP_ADDRESS", "score": 0.8205}]}
+{"id": "dev-neg_service-0042", "hits": [{"start": 1, "end": 21, "entity": "DATE_TIME", "score": 0.8875}]}
+{"id": "dev-neg_service-0043", "hits": []}
+{"id": "dev-neg_service-0044", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.6204}]}
+{"id": "dev-neg_service-0045", "hits": []}
+{"id": "dev-neg_service-0046", "hits": []}
+{"id": "dev-neg_service-0047", "hits": []}
+{"id": "dev-neg_service-0048", "hits": []}
+{"id": "dev-neg_service-0049", "hits": [{"start": 0, "end": 32, "entity": "DATE_TIME", "score": 0.5127}]}
+{"id": "dev-neg_service-0050", "hits": []}
+{"id": "dev-neg_service-0051", "hits": []}
+{"id": "dev-neg_service-0052", "hits": [{"start": 5, "end": 37, "entity": "DATE_TIME", "score": 0.5392}]}
+{"id": "dev-neg_service-0053", "hits": []}
+{"id": "dev-neg_service-0054", "hits": []}
+{"id": "dev-neg_service-0055", "hits": []}
+{"id": "dev-neg_service-0056", "hits": []}
+{"id": "dev-neg_service-0057", "hits": [{"start": 1, "end": 21, "entity": "DATE_TIME", "score": 0.7783}]}
+{"id": "dev-neg_service-0058", "hits": [{"start": 0, "end": 15, "entity": "DATE_TIME", "score": 0.554}]}
+{"id": "dev-neg_service-0059", "hits": []}
+{"id": "dev-neg_service-0060", "hits": [{"start": 0, "end": 32, "entity": "DATE_TIME", "score": 0.5397}]}
+{"id": "dev-neg_service-0061", "hits": []}
+{"id": "dev-neg_service-0062", "hits": []}
+{"id": "dev-neg_service-0063", "hits": []}
+{"id": "dev-neg_service-0064", "hits": []}
+{"id": "dev-neg_service-0065", "hits": [{"start": 0, "end": 10, "entity": "DATE_TIME", "score": 0.6264}, {"start": 43, "end": 53, "entity": "IP_ADDRESS", "score": 0.6904}]}
+{"id": "dev-neg_service-0066", "hits": []}
+{"id": "dev-neg_service-0067", "hits": []}
+{"id": "dev-neg_service-0068", "hits": []}
+{"id": "dev-neg_service-0069", "hits": []}
+{"id": "dev-neg_service-0070", "hits": [{"start": 5, "end": 29, "entity": "DATE_TIME", "score": 0.8974}]}
+{"id": "dev-neg_service-0071", "hits": []}
+{"id": "dev-neg_service-0072", "hits": []}
+{"id": "dev-neg_service-0073", "hits": []}
+{"id": "dev-neg_service-0074", "hits": []}
+{"id": "dev-neg_service-0075", "hits": []}
+{"id": "dev-neg_service-0076", "hits": []}
+{"id": "dev-neg_service-0077", "hits": []}
+{"id": "dev-neg_service-0078", "hits": [{"start": 0, "end": 10, "entity": "USERNAME", "score": 0.647}, {"start": 22, "end": 31, "entity": "US_ZIP_CODE", "score": 0.5144}]}
+{"id": "dev-neg_service-0079", "hits": []}
+{"id": "dev-neg_service-0080", "hits": []}
+{"id": "dev-neg_service-0081", "hits": []}
+{"id": "dev-neg_service-0082", "hits": []}
+{"id": "dev-neg_service-0083", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.734}]}
+{"id": "dev-neg_service-0084", "hits": []}
+{"id": "dev-neg_service-0085", "hits": []}
+{"id": "dev-neg_service-0086", "hits": []}
+{"id": "dev-neg_service-0087", "hits": [{"start": 22, "end": 31, "entity": "IP_ADDRESS", "score": 0.5128}]}
+{"id": "dev-neg_service-0088", "hits": [{"start": 0, "end": 8, "entity": "USERNAME", "score": 0.5018}, {"start": 20, "end": 29, "entity": "IP_ADDRESS", "score": 0.6498}]}
+{"id": "dev-neg_service-0089", "hits": []}
+{"id": "dev-neg_infra-0000", "hits": [{"start": 22, "end": 31, "entity": "DATE_TIME", "score": 0.9217}]}
+{"id": "dev-neg_infra-0001", "hits": []}
+{"id": "dev-neg_infra-0002", "hits": []}
+{"id": "dev-neg_infra-0003", "hits": []}
+{"id": "dev-neg_infra-0004", "hits": []}
+{"id": "dev-neg_infra-0005", "hits": []}
+{"id": "dev-neg_infra-0006", "hits": []}
+{"id": "dev-neg_infra-0007", "hits": []}
+{"id": "dev-neg_infra-0008", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.5134}]}
+{"id": "dev-neg_infra-0009", "hits": []}
+{"id": "dev-neg_infra-0010", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.7703}]}
+{"id": "dev-neg_infra-0011", "hits": [{"start": 24, "end": 43, "entity": "IP_ADDRESS", "score": 0.6752}]}
+{"id": "dev-neg_infra-0012", "hits": [{"start": 0, "end": 24, "entity": "DATE_TIME", "score": 0.9155}]}
+{"id": "dev-neg_infra-0013", "hits": []}
+{"id": "dev-neg_infra-0014", "hits": []}
+{"id": "dev-neg_infra-0015", "hits": []}
+{"id": "dev-neg_infra-0016", "hits": []}
+{"id": "dev-neg_infra-0017", "hits": []}
+{"id": "dev-neg_infra-0018", "hits": []}
+{"id": "dev-neg_infra-0019", "hits": []}
+{"id": "dev-neg_infra-0020", "hits": []}
+{"id": "dev-neg_infra-0021", "hits": []}
+{"id": "dev-neg_infra-0022", "hits": [{"start": 5, "end": 24, "entity": "IP_ADDRESS", "score": 0.6829}]}
+{"id": "dev-neg_infra-0023", "hits": []}
+{"id": "dev-neg_infra-0024", "hits": []}
+{"id": "dev-neg_infra-0025", "hits": [{"start": 1, "end": 21, "entity": "DATE_TIME", "score": 0.7256}, {"start": 81, "end": 92, "entity": "USERNAME", "score": 0.7456}]}
+{"id": "dev-neg_infra-0026", "hits": [{"start": 19, "end": 35, "entity": "IP_ADDRESS", "score": 0.6593}]}
+{"id": "dev-neg_infra-0027", "hits": []}
+{"id": "dev-neg_infra-0028", "hits": [{"start": 0, "end": 15, "entity": "DATE_TIME", "score": 0.6616}]}
+{"id": "dev-neg_infra-0029", "hits": [{"start": 14, "end": 30, "entity": "IP_ADDRESS", "score": 0.6442}]}
+{"id": "dev-neg_infra-0030", "hits": []}
+{"id": "dev-neg_infra-0031", "hits": []}
+{"id": "dev-neg_infra-0032", "hits": [{"start": 0, "end": 33, "entity": "USERNAME", "score": 0.6567}, {"start": 47, "end": 58, "entity": "USERNAME", "score": 0.6272}]}
+{"id": "dev-neg_infra-0033", "hits": [{"start": 53, "end": 64, "entity": "USERNAME", "score": 0.6222}, {"start": 76, "end": 85, "entity": "USERNAME", "score": 0.5062}]}
+{"id": "dev-neg_infra-0034", "hits": []}
+{"id": "dev-neg_infra-0035", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.7798}]}
+{"id": "dev-neg_infra-0036", "hits": []}
+{"id": "dev-neg_infra-0037", "hits": []}
+{"id": "dev-neg_infra-0038", "hits": []}
+{"id": "dev-neg_infra-0039", "hits": []}
+{"id": "dev-neg_infra-0040", "hits": []}
+{"id": "dev-neg_infra-0041", "hits": []}
+{"id": "dev-neg_infra-0042", "hits": []}
+{"id": "dev-neg_infra-0043", "hits": [{"start": 47, "end": 58, "entity": "USERNAME", "score": 0.7059}]}
+{"id": "dev-neg_infra-0044", "hits": []}
+{"id": "dev-neg_infra-0045", "hits": []}
+{"id": "dev-neg_infra-0046", "hits": []}
+{"id": "dev-neg_infra-0047", "hits": []}
+{"id": "dev-neg_infra-0048", "hits": []}
+{"id": "dev-neg_infra-0049", "hits": []}
+{"id": "dev-neg_infra-0050", "hits": []}
+{"id": "dev-neg_infra-0051", "hits": []}
+{"id": "dev-neg_infra-0052", "hits": []}
+{"id": "dev-neg_infra-0053", "hits": []}
+{"id": "dev-neg_infra-0054", "hits": []}
+{"id": "dev-neg_infra-0055", "hits": [{"start": 14, "end": 30, "entity": "IP_ADDRESS", "score": 0.6442}]}
+{"id": "dev-neg_infra-0056", "hits": []}
+{"id": "dev-neg_infra-0057", "hits": []}
+{"id": "dev-neg_infra-0058", "hits": []}
+{"id": "dev-neg_infra-0059", "hits": []}
+{"id": "dev-neg_infra-0060", "hits": []}
+{"id": "dev-neg_infra-0061", "hits": []}
+{"id": "dev-neg_infra-0062", "hits": [{"start": 5, "end": 24, "entity": "IP_ADDRESS", "score": 0.6678}]}
+{"id": "dev-neg_infra-0063", "hits": []}
+{"id": "dev-neg_infra-0064", "hits": []}
+{"id": "dev-neg_infra-0065", "hits": []}
+{"id": "dev-neg_infra-0066", "hits": []}
+{"id": "dev-neg_infra-0067", "hits": []}
+{"id": "dev-neg_infra-0068", "hits": []}
+{"id": "dev-neg_infra-0069", "hits": [{"start": 43, "end": 55, "entity": "US_ZIP_CODE", "score": 0.6567}]}
+{"id": "dev-neg_infra-0070", "hits": []}
+{"id": "dev-neg_infra-0071", "hits": [{"start": 5, "end": 37, "entity": "DATE_TIME", "score": 0.5057}]}
+{"id": "dev-neg_infra-0072", "hits": []}
+{"id": "dev-neg_infra-0073", "hits": []}
+{"id": "dev-neg_infra-0074", "hits": []}
+{"id": "dev-neg_infra-0075", "hits": [{"start": 49, "end": 60, "entity": "USERNAME", "score": 0.8602}]}
+{"id": "dev-neg_infra-0076", "hits": []}
+{"id": "dev-neg_infra-0077", "hits": []}
+{"id": "dev-neg_infra-0078", "hits": [{"start": 45, "end": 56, "entity": "USERNAME", "score": 0.8954}]}
+{"id": "dev-neg_infra-0079", "hits": [{"start": 1, "end": 25, "entity": "DATE_TIME", "score": 0.9083}, {"start": 34, "end": 53, "entity": "IP_ADDRESS", "score": 0.6925}]}
+{"id": "dev-neg_infra-0080", "hits": []}
+{"id": "dev-neg_infra-0081", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.6566}]}
+{"id": "dev-neg_infra-0082", "hits": []}
+{"id": "dev-neg_infra-0083", "hits": []}
+{"id": "dev-neg_infra-0084", "hits": []}
+{"id": "dev-neg_infra-0085", "hits": []}
+{"id": "dev-neg_infra-0086", "hits": []}
+{"id": "dev-neg_infra-0087", "hits": [{"start": 0, "end": 15, "entity": "DATE_TIME", "score": 0.5924}]}
+{"id": "dev-neg_infra-0088", "hits": []}
+{"id": "dev-neg_infra-0089", "hits": []}
+{"id": "dev-neg_timestamp-0000", "hits": [{"start": 20, "end": 30, "entity": "DATE_TIME", "score": 0.5681}]}
+{"id": "dev-neg_timestamp-0001", "hits": [{"start": 6, "end": 35, "entity": "DATE_TIME", "score": 0.6608}]}
+{"id": "dev-neg_timestamp-0002", "hits": []}
+{"id": "dev-neg_timestamp-0003", "hits": []}
+{"id": "dev-neg_timestamp-0004", "hits": [{"start": 6, "end": 35, "entity": "DATE_TIME", "score": 0.6697}]}
+{"id": "dev-neg_timestamp-0005", "hits": [{"start": 0, "end": 24, "entity": "DATE_TIME", "score": 0.897}]}
+{"id": "dev-neg_timestamp-0006", "hits": []}
+{"id": "dev-neg_timestamp-0007", "hits": []}
+{"id": "dev-neg_timestamp-0008", "hits": [{"start": 1, "end": 12, "entity": "DATE_TIME", "score": 0.762}]}
+{"id": "dev-neg_timestamp-0009", "hits": []}
+{"id": "dev-neg_timestamp-0010", "hits": [{"start": 20, "end": 44, "entity": "DATE_TIME", "score": 0.9148}]}
+{"id": "dev-neg_timestamp-0011", "hits": []}
+{"id": "dev-neg_timestamp-0012", "hits": [{"start": 1, "end": 12, "entity": "DATE_TIME", "score": 0.6925}]}
+{"id": "dev-neg_timestamp-0013", "hits": [{"start": 6, "end": 35, "entity": "DATE_TIME", "score": 0.6366}]}
+{"id": "dev-neg_timestamp-0014", "hits": [{"start": 0, "end": 15, "entity": "DATE_TIME", "score": 0.7219}]}
+{"id": "dev-neg_timestamp-0015", "hits": []}
+{"id": "dev-neg_timestamp-0016", "hits": [{"start": 6, "end": 35, "entity": "DATE_TIME", "score": 0.6396}]}
+{"id": "dev-neg_timestamp-0017", "hits": []}
+{"id": "dev-neg_timestamp-0018", "hits": []}
+{"id": "dev-neg_timestamp-0019", "hits": [{"start": 10, "end": 34, "entity": "DATE_TIME", "score": 0.5785}]}
+{"id": "dev-neg_timestamp-0020", "hits": [{"start": 6, "end": 35, "entity": "DATE_TIME", "score": 0.6976}]}
+{"id": "dev-neg_timestamp-0021", "hits": []}
+{"id": "dev-neg_timestamp-0022", "hits": [{"start": 0, "end": 15, "entity": "DATE_TIME", "score": 0.7604}]}
+{"id": "dev-neg_timestamp-0023", "hits": [{"start": 15, "end": 35, "entity": "DATE_TIME", "score": 0.7358}]}
+{"id": "dev-neg_timestamp-0024", "hits": []}
+{"id": "dev-neg_timestamp-0025", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.638}]}
+{"id": "dev-neg_timestamp-0026", "hits": []}
+{"id": "dev-neg_timestamp-0027", "hits": [{"start": 13, "end": 23, "entity": "DATE_TIME", "score": 0.7482}]}
+{"id": "dev-neg_timestamp-0028", "hits": [{"start": 6, "end": 35, "entity": "DATE_TIME", "score": 0.6652}]}
+{"id": "dev-neg_timestamp-0029", "hits": []}
+{"id": "dev-neg_timestamp-0030", "hits": [{"start": 15, "end": 39, "entity": "DATE_TIME", "score": 0.7978}]}
+{"id": "dev-neg_timestamp-0031", "hits": [{"start": 15, "end": 44, "entity": "DATE_TIME", "score": 0.5065}]}
+{"id": "dev-neg_timestamp-0032", "hits": []}
+{"id": "dev-neg_timestamp-0033", "hits": [{"start": 6, "end": 35, "entity": "DATE_TIME", "score": 0.6532}]}
+{"id": "dev-neg_timestamp-0034", "hits": [{"start": 6, "end": 35, "entity": "DATE_TIME", "score": 0.6685}]}
+{"id": "dev-neg_timestamp-0035", "hits": []}
+{"id": "dev-neg_timestamp-0036", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.6173}]}
+{"id": "dev-neg_timestamp-0037", "hits": [{"start": 0, "end": 32, "entity": "DATE_TIME", "score": 0.5682}]}
+{"id": "dev-neg_timestamp-0038", "hits": []}
+{"id": "dev-neg_timestamp-0039", "hits": [{"start": 15, "end": 44, "entity": "DATE_TIME", "score": 0.5166}]}
+{"id": "dev-neg_timestamp-0040", "hits": [{"start": 0, "end": 24, "entity": "DATE_TIME", "score": 0.8571}]}
+{"id": "dev-neg_timestamp-0041", "hits": []}
+{"id": "dev-neg_timestamp-0042", "hits": [{"start": 15, "end": 44, "entity": "DATE_TIME", "score": 0.5528}]}
+{"id": "dev-neg_timestamp-0043", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.6712}]}
+{"id": "dev-neg_timestamp-0044", "hits": [{"start": 12, "end": 41, "entity": "DATE_TIME", "score": 0.8813}]}
+{"id": "dev-neg_timestamp-0045", "hits": []}
+{"id": "dev-neg_timestamp-0046", "hits": []}
+{"id": "dev-neg_timestamp-0047", "hits": [{"start": 15, "end": 39, "entity": "DATE_TIME", "score": 0.788}]}
+{"id": "dev-neg_timestamp-0048", "hits": []}
+{"id": "dev-neg_timestamp-0049", "hits": [{"start": 21, "end": 31, "entity": "DATE_TIME", "score": 0.6642}]}
+{"id": "dev-neg_timestamp-0050", "hits": [{"start": 15, "end": 39, "entity": "DATE_TIME", "score": 0.7259}]}
+{"id": "dev-neg_timestamp-0051", "hits": [{"start": 13, "end": 23, "entity": "DATE_TIME", "score": 0.7236}]}
+{"id": "dev-neg_timestamp-0052", "hits": []}
+{"id": "dev-neg_timestamp-0053", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.6996}]}
+{"id": "dev-neg_timestamp-0054", "hits": [{"start": 11, "end": 35, "entity": "DATE_TIME", "score": 0.832}]}
+{"id": "dev-neg_timestamp-0055", "hits": []}
+{"id": "dev-neg_timestamp-0056", "hits": []}
+{"id": "dev-neg_timestamp-0057", "hits": []}
+{"id": "dev-neg_timestamp-0058", "hits": []}
+{"id": "dev-neg_timestamp-0059", "hits": [{"start": 11, "end": 31, "entity": "DATE_TIME", "score": 0.5057}]}
+{"id": "dev-neg_timestamp-0060", "hits": [{"start": 15, "end": 35, "entity": "DATE_TIME", "score": 0.6433}]}
+{"id": "dev-neg_timestamp-0061", "hits": [{"start": 13, "end": 23, "entity": "DATE_TIME", "score": 0.8608}]}
+{"id": "dev-neg_timestamp-0062", "hits": [{"start": 20, "end": 40, "entity": "DATE_TIME", "score": 0.823}]}
+{"id": "dev-neg_timestamp-0063", "hits": [{"start": 0, "end": 15, "entity": "DATE_TIME", "score": 0.77}]}
+{"id": "dev-neg_timestamp-0064", "hits": [{"start": 13, "end": 23, "entity": "DATE_TIME", "score": 0.8562}]}
+{"id": "dev-neg_bait-0000", "hits": []}
+{"id": "dev-neg_bait-0001", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.769}, {"start": 29, "end": 39, "entity": "PERSON", "score": 0.9891}, {"start": 44, "end": 53, "entity": "PERSON", "score": 0.9371}]}
+{"id": "dev-neg_bait-0002", "hits": []}
+{"id": "dev-neg_bait-0003", "hits": []}
+{"id": "dev-neg_bait-0004", "hits": [{"start": 17, "end": 25, "entity": "PERSON", "score": 0.9707}]}
+{"id": "dev-neg_bait-0005", "hits": [{"start": 0, "end": 8, "entity": "PERSON", "score": 0.8463}]}
+{"id": "dev-neg_bait-0006", "hits": [{"start": 5, "end": 25, "entity": "DATE_TIME", "score": 0.7609}]}
+{"id": "dev-neg_bait-0007", "hits": []}
+{"id": "dev-neg_bait-0008", "hits": []}
+{"id": "dev-neg_bait-0009", "hits": []}
+{"id": "dev-neg_bait-0010", "hits": []}
+{"id": "dev-neg_bait-0011", "hits": []}
+{"id": "dev-neg_bait-0012", "hits": []}
+{"id": "dev-neg_bait-0013", "hits": []}
+{"id": "dev-neg_bait-0014", "hits": []}
+{"id": "dev-neg_bait-0015", "hits": []}
+{"id": "dev-neg_bait-0016", "hits": [{"start": 0, "end": 8, "entity": "PERSON", "score": 0.8463}]}
+{"id": "dev-neg_bait-0017", "hits": [{"start": 11, "end": 22, "entity": "IP_ADDRESS", "score": 0.5659}]}
+{"id": "dev-neg_bait-0018", "hits": []}
+{"id": "dev-neg_bait-0019", "hits": [{"start": 6, "end": 13, "entity": "USERNAME", "score": 0.5027}]}
+{"id": "dev-neg_bait-0020", "hits": []}
+{"id": "dev-neg_bait-0021", "hits": []}
+{"id": "dev-neg_bait-0022", "hits": []}
+{"id": "dev-neg_bait-0023", "hits": []}
+{"id": "dev-neg_bait-0024", "hits": [{"start": 6, "end": 30, "entity": "DATE_TIME", "score": 0.8484}, {"start": 47, "end": 55, "entity": "USERNAME", "score": 0.9337}]}
+{"id": "dev-neg_bait-0025", "hits": []}
+{"id": "dev-neg_bait-0026", "hits": []}
+{"id": "dev-neg_bait-0027", "hits": [{"start": 30, "end": 40, "entity": "USERNAME", "score": 0.7676}]}
+{"id": "dev-neg_bait-0028", "hits": []}
+{"id": "dev-neg_bait-0029", "hits": [{"start": 0, "end": 6, "entity": "DATE_TIME", "score": 0.6188}]}
+{"id": "dev-neg_bait-0030", "hits": []}
+{"id": "dev-neg_bait-0031", "hits": [{"start": 1, "end": 25, "entity": "DATE_TIME", "score": 0.9211}]}
+{"id": "dev-neg_bait-0032", "hits": []}
+{"id": "dev-neg_bait-0033", "hits": []}
+{"id": "dev-neg_bait-0034", "hits": []}
+{"id": "dev-neg_bait-0035", "hits": []}
+{"id": "dev-neg_bait-0036", "hits": []}
+{"id": "dev-neg_bait-0037", "hits": []}
+{"id": "dev-neg_bait-0038", "hits": []}
+{"id": "dev-neg_bait-0039", "hits": []}
+{"id": "dev-neg_bait-0040", "hits": []}
+{"id": "dev-neg_bait-0041", "hits": []}
+{"id": "dev-neg_bait-0042", "hits": [{"start": 5, "end": 25, "entity": "DATE_TIME", "score": 0.7121}]}
+{"id": "dev-neg_bait-0043", "hits": []}
+{"id": "dev-neg_bait-0044", "hits": []}
+{"id": "dev-neg_bait-0045", "hits": [{"start": 27, "end": 36, "entity": "PERSON", "score": 0.8301}]}
+{"id": "dev-neg_bait-0046", "hits": []}
+{"id": "dev-neg_bait-0047", "hits": []}
+{"id": "dev-neg_bait-0048", "hits": []}
+{"id": "dev-neg_bait-0049", "hits": [{"start": 0, "end": 17, "entity": "USERNAME", "score": 0.5659}]}
+{"id": "dev-neg_bait-0050", "hits": []}
+{"id": "dev-neg_bait-0051", "hits": []}
+{"id": "dev-neg_bait-0052", "hits": []}
+{"id": "dev-neg_bait-0053", "hits": []}
+{"id": "dev-neg_bait-0054", "hits": []}
+{"id": "dev-neg_bait-0055", "hits": []}
+{"id": "dev-neg_bait-0056", "hits": []}
+{"id": "dev-neg_bait-0057", "hits": []}
+{"id": "dev-neg_bait-0058", "hits": []}
+{"id": "dev-neg_bait-0059", "hits": [{"start": 6, "end": 13, "entity": "USERNAME", "score": 0.504}]}
+{"id": "dev-neg_bait-0060", "hits": [{"start": 5, "end": 25, "entity": "DATE_TIME", "score": 0.8025}]}
+{"id": "dev-neg_bait-0061", "hits": []}
+{"id": "dev-neg_bait-0062", "hits": [{"start": 0, "end": 10, "entity": "PERSON", "score": 0.971}, {"start": 15, "end": 24, "entity": "PERSON", "score": 0.7144}]}
+{"id": "dev-neg_bait-0063", "hits": []}
+{"id": "dev-neg_bait-0064", "hits": [{"start": 0, "end": 8, "entity": "PERSON", "score": 0.8463}]}
+{"id": "dev-neg_bait-0065", "hits": [{"start": 0, "end": 15, "entity": "DATE_TIME", "score": 0.6973}]}
+{"id": "dev-neg_bait-0066", "hits": []}
+{"id": "dev-neg_bait-0067", "hits": []}
+{"id": "dev-neg_bait-0068", "hits": []}
+{"id": "dev-neg_bait-0069", "hits": []}
+{"id": "dev-neg_bait-0070", "hits": [{"start": 0, "end": 15, "entity": "DATE_TIME", "score": 0.733}]}
+{"id": "dev-neg_bait-0071", "hits": [{"start": 0, "end": 32, "entity": "DATE_TIME", "score": 0.5793}]}
+{"id": "dev-neg_bait-0072", "hits": []}
+{"id": "dev-neg_bait-0073", "hits": []}
+{"id": "dev-neg_bait-0074", "hits": [{"start": 0, "end": 10, "entity": "DATE_TIME", "score": 0.6768}]}
+{"id": "dev-neg_bait-0075", "hits": []}
+{"id": "dev-neg_bait-0076", "hits": []}
+{"id": "dev-neg_bait-0077", "hits": []}
+{"id": "dev-neg_bait-0078", "hits": []}
+{"id": "dev-neg_bait-0079", "hits": []}
+{"id": "dev-neg_bait-0080", "hits": []}
+{"id": "dev-neg_bait-0081", "hits": []}
+{"id": "dev-neg_bait-0082", "hits": [{"start": 0, "end": 23, "entity": "DATE_TIME", "score": 0.6237}, {"start": 30, "end": 36, "entity": "PERSON", "score": 0.8978}]}
+{"id": "dev-neg_bait-0083", "hits": [{"start": 0, "end": 20, "entity": "DATE_TIME", "score": 0.7537}, {"start": 27, "end": 33, "entity": "PERSON", "score": 0.5137}]}
+{"id": "dev-neg_bait-0084", "hits": []}
+{"id": "dev-neg_bait-0085", "hits": []}
+{"id": "dev-neg_bait-0086", "hits": []}
+{"id": "dev-neg_bait-0087", "hits": []}
+{"id": "dev-neg_bait-0088", "hits": []}
+{"id": "dev-neg_bait-0089", "hits": []}

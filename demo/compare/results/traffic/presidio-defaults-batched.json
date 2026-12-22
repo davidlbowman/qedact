@@ -1,0 +1,7 @@
+{
+  "system": "presidio-defaults-batched",
+  "texts": 6338,
+  "cores": 4,
+  "texts_per_second": 782.44,
+  "texts_per_second_per_core": 195.61
+}

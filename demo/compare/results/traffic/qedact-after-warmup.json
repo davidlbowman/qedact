@@ -1,0 +1,7 @@
+{
+  "system": "qedact-after-warmup",
+  "texts": 31872,
+  "cores": 4,
+  "texts_per_second": 3353,
+  "texts_per_second_per_core": 838.25
+}

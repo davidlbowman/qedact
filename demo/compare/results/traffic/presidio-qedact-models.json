@@ -1,0 +1,7 @@
+{
+  "system": "presidio-qedact-models",
+  "texts": 6338,
+  "cores": 4,
+  "texts_per_second": 18.25,
+  "texts_per_second_per_core": 4.5625
+}
