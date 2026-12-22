@@ -1,4 +1,6 @@
+mod bridge;
 pub mod build;
+mod context;
 mod encode;
 pub mod field;
 pub mod json;
@@ -6,10 +8,11 @@ mod response;
 mod schema;
 mod walk;
 
+pub use context::Context;
 pub use encode::Message;
 pub use response::encode_response;
 pub use schema::Signal;
-pub use walk::{rewrite, Context, Error, KeyRule, Visitor, MAX_NESTING};
+pub use walk::{rewrite, Error, KeyRule, Visitor, MAX_NESTING};
 
 #[cfg(test)]
 mod tests {
@@ -216,6 +219,56 @@ mod tests {
         record.message(5, &value);
         assert_eq!(rewrite(Signal::Logs, &logs_request(&record, "api"), &mut recorder), Err(Error::TooDeep));
         assert_eq!(rewrite(Signal::Traces, &[], &mut recorder), Ok(Vec::new()));
+    }
+
+    #[test]
+    fn asks_about_names_and_other_identifiers_as_keys() {
+        let nested = |number: u64, inner: &Message| {
+            let mut outer = Message::new();
+            outer.message(number, inner);
+            outer
+        };
+        let mut entity = Message::new();
+        entity.string(1, "entity-url").string(2, "entity-type").string(3, "id-key").string(4, "description-key");
+        let mut scope = Message::new();
+        scope.string(1, "scope-name").string(2, "scope-version");
+        let request = |record: &Message| {
+            let mut scope_items = nested(1, &scope);
+            scope_items.message(2, record).string(3, "scope-url");
+            let mut resource_items = nested(1, &nested(3, &entity));
+            resource_items.message(2, &scope_items).string(3, "resource-url");
+            nested(1, &resource_items).into_bytes()
+        };
+        let mut link = Message::new();
+        link.string(3, "link-state");
+        let mut span = Message::new();
+        span.string(3, "span-state").message(13, &link);
+        let mut record = Message::new();
+        record.string(3, "severity");
+        let mut metric = Message::new();
+        metric.string(3, "unit");
+        for (signal, item, expected) in [
+            (Signal::Traces, &span, vec!["span.trace_state span-state", "span.trace_state link-state"]),
+            (Signal::Logs, &record, vec!["log.severity_text severity"]),
+            (Signal::Metrics, &metric, vec!["metric.unit unit"]),
+        ] {
+            let bytes = request(item);
+            let (rewritten, seen) = rewrite_and_record(signal, &bytes);
+            assert_eq!(rewritten, bytes);
+            let everywhere = [
+                "schema_url entity-url",
+                "resource.entity_refs.type entity-type",
+                "resource.entity_refs.key id-key",
+                "resource.entity_refs.key description-key",
+                "scope.name scope-name",
+                "scope.version scope-version",
+                "schema_url scope-url",
+                "schema_url resource-url",
+            ];
+            for asked in everywhere.into_iter().chain(expected) {
+                assert_eq!(seen.iter().filter(|line| **line == format!("key {asked}")).count(), 1, "{asked}: {seen:?}");
+            }
+        }
     }
 
     #[test]

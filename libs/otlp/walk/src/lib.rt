@@ -1,0 +1,997 @@
+#![targets("x86_64-linux")]
+#![total]
+
+use protobuf::Encoded;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Error {
+    BadWireFormat,
+    BadFieldNumber,
+    WrongWireType,
+    NotUtf8,
+    TooDeep,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MessageType {
+    TracesRequest,
+    LogsRequest,
+    MetricsRequest,
+    ResourceSpans,
+    ResourceLogs,
+    ResourceMetrics,
+    Resource,
+    EntityRef,
+    Scope,
+    ScopeSpans,
+    ScopeLogs,
+    ScopeMetrics,
+    Span,
+    Event,
+    Link,
+    Status,
+    LogRecord,
+    Metric,
+    Gauge,
+    Sum,
+    Histogram,
+    ExponentialHistogram,
+    Summary,
+    NumberPoint,
+    HistogramPoint,
+    ExponentialPoint,
+    Buckets,
+    SummaryPoint,
+    Quantile,
+    Exemplar,
+    KeyValue,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum TextField {
+    SpanName,
+    EventName,
+    StatusMessage,
+    LogEventName,
+    MetricName,
+    MetricDescription,
+    TraceState,
+    SeverityText,
+    MetricUnit,
+    ScopeName,
+    ScopeVersion,
+    SchemaUrl,
+    EntityType,
+    EntityKey,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    Number(u8),
+    Identifier,
+    ScannedText(TextField),
+    ScannedAnyValue,
+    Nested(MessageType),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Field {
+    pub number: u64,
+    pub repeated: bool,
+    pub kind: Kind,
+}
+
+const fn singular(number: u64, kind: Kind) -> Field {
+    Field { number, repeated: false, kind }
+}
+
+const fn repeated(number: u64, kind: Kind) -> Field {
+    Field { number, repeated: true, kind }
+}
+
+static TRACES_REQUEST: [Field; 1] = [
+    repeated(1, Kind::Nested(MessageType::ResourceSpans)),
+];
+static LOGS_REQUEST: [Field; 1] = [
+    repeated(1, Kind::Nested(MessageType::ResourceLogs)),
+];
+static METRICS_REQUEST: [Field; 1] = [
+    repeated(1, Kind::Nested(MessageType::ResourceMetrics)),
+];
+static RESOURCE_SPANS: [Field; 3] = [
+    singular(1, Kind::Nested(MessageType::Resource)),
+    repeated(2, Kind::Nested(MessageType::ScopeSpans)),
+    singular(3, Kind::ScannedText(TextField::SchemaUrl)),
+];
+static RESOURCE_LOGS: [Field; 3] = [
+    singular(1, Kind::Nested(MessageType::Resource)),
+    repeated(2, Kind::Nested(MessageType::ScopeLogs)),
+    singular(3, Kind::ScannedText(TextField::SchemaUrl)),
+];
+static RESOURCE_METRICS: [Field; 3] = [
+    singular(1, Kind::Nested(MessageType::Resource)),
+    repeated(2, Kind::Nested(MessageType::ScopeMetrics)),
+    singular(3, Kind::ScannedText(TextField::SchemaUrl)),
+];
+static RESOURCE: [Field; 3] = [
+    repeated(1, Kind::Nested(MessageType::KeyValue)),
+    singular(2, Kind::Number(0)),
+    repeated(3, Kind::Nested(MessageType::EntityRef)),
+];
+static ENTITY_REF: [Field; 4] = [
+    singular(1, Kind::ScannedText(TextField::SchemaUrl)),
+    singular(2, Kind::ScannedText(TextField::EntityType)),
+    repeated(3, Kind::ScannedText(TextField::EntityKey)),
+    repeated(4, Kind::ScannedText(TextField::EntityKey)),
+];
+static SCOPE: [Field; 4] = [
+    singular(1, Kind::ScannedText(TextField::ScopeName)),
+    singular(2, Kind::ScannedText(TextField::ScopeVersion)),
+    repeated(3, Kind::Nested(MessageType::KeyValue)),
+    singular(4, Kind::Number(0)),
+];
+static SCOPE_SPANS: [Field; 3] = [
+    singular(1, Kind::Nested(MessageType::Scope)),
+    repeated(2, Kind::Nested(MessageType::Span)),
+    singular(3, Kind::ScannedText(TextField::SchemaUrl)),
+];
+static SCOPE_LOGS: [Field; 3] = [
+    singular(1, Kind::Nested(MessageType::Scope)),
+    repeated(2, Kind::Nested(MessageType::LogRecord)),
+    singular(3, Kind::ScannedText(TextField::SchemaUrl)),
+];
+static SCOPE_METRICS: [Field; 3] = [
+    singular(1, Kind::Nested(MessageType::Scope)),
+    repeated(2, Kind::Nested(MessageType::Metric)),
+    singular(3, Kind::ScannedText(TextField::SchemaUrl)),
+];
+static SPAN: [Field; 16] = [
+    singular(1, Kind::Identifier),
+    singular(2, Kind::Identifier),
+    singular(3, Kind::ScannedText(TextField::TraceState)),
+    singular(4, Kind::Identifier),
+    singular(5, Kind::ScannedText(TextField::SpanName)),
+    singular(6, Kind::Number(0)),
+    singular(7, Kind::Number(1)),
+    singular(8, Kind::Number(1)),
+    repeated(9, Kind::Nested(MessageType::KeyValue)),
+    singular(10, Kind::Number(0)),
+    repeated(11, Kind::Nested(MessageType::Event)),
+    singular(12, Kind::Number(0)),
+    repeated(13, Kind::Nested(MessageType::Link)),
+    singular(14, Kind::Number(0)),
+    singular(15, Kind::Nested(MessageType::Status)),
+    singular(16, Kind::Number(5)),
+];
+static EVENT: [Field; 4] = [
+    singular(1, Kind::Number(1)),
+    singular(2, Kind::ScannedText(TextField::EventName)),
+    repeated(3, Kind::Nested(MessageType::KeyValue)),
+    singular(4, Kind::Number(0)),
+];
+static LINK: [Field; 6] = [
+    singular(1, Kind::Identifier),
+    singular(2, Kind::Identifier),
+    singular(3, Kind::ScannedText(TextField::TraceState)),
+    repeated(4, Kind::Nested(MessageType::KeyValue)),
+    singular(5, Kind::Number(0)),
+    singular(6, Kind::Number(5)),
+];
+static STATUS: [Field; 2] = [
+    singular(2, Kind::ScannedText(TextField::StatusMessage)),
+    singular(3, Kind::Number(0)),
+];
+static LOG_RECORD: [Field; 11] = [
+    singular(1, Kind::Number(1)),
+    singular(2, Kind::Number(0)),
+    singular(3, Kind::ScannedText(TextField::SeverityText)),
+    singular(5, Kind::ScannedAnyValue),
+    repeated(6, Kind::Nested(MessageType::KeyValue)),
+    singular(7, Kind::Number(0)),
+    singular(8, Kind::Number(5)),
+    singular(9, Kind::Identifier),
+    singular(10, Kind::Identifier),
+    singular(11, Kind::Number(1)),
+    singular(12, Kind::ScannedText(TextField::LogEventName)),
+];
+static METRIC: [Field; 9] = [
+    singular(1, Kind::ScannedText(TextField::MetricName)),
+    singular(2, Kind::ScannedText(TextField::MetricDescription)),
+    singular(3, Kind::ScannedText(TextField::MetricUnit)),
+    singular(5, Kind::Nested(MessageType::Gauge)),
+    singular(7, Kind::Nested(MessageType::Sum)),
+    singular(9, Kind::Nested(MessageType::Histogram)),
+    singular(10, Kind::Nested(MessageType::ExponentialHistogram)),
+    singular(11, Kind::Nested(MessageType::Summary)),
+    repeated(12, Kind::Nested(MessageType::KeyValue)),
+];
+static GAUGE: [Field; 1] = [
+    repeated(1, Kind::Nested(MessageType::NumberPoint)),
+];
+static SUM: [Field; 3] = [
+    repeated(1, Kind::Nested(MessageType::NumberPoint)),
+    singular(2, Kind::Number(0)),
+    singular(3, Kind::Number(0)),
+];
+static HISTOGRAM: [Field; 2] = [
+    repeated(1, Kind::Nested(MessageType::HistogramPoint)),
+    singular(2, Kind::Number(0)),
+];
+static EXPONENTIAL_HISTOGRAM: [Field; 2] = [
+    repeated(1, Kind::Nested(MessageType::ExponentialPoint)),
+    singular(2, Kind::Number(0)),
+];
+static SUMMARY: [Field; 1] = [
+    repeated(1, Kind::Nested(MessageType::SummaryPoint)),
+];
+static NUMBER_POINT: [Field; 7] = [
+    repeated(7, Kind::Nested(MessageType::KeyValue)),
+    singular(2, Kind::Number(1)),
+    singular(3, Kind::Number(1)),
+    singular(4, Kind::Number(1)),
+    singular(6, Kind::Number(1)),
+    repeated(5, Kind::Nested(MessageType::Exemplar)),
+    singular(8, Kind::Number(0)),
+];
+static HISTOGRAM_POINT: [Field; 11] = [
+    repeated(9, Kind::Nested(MessageType::KeyValue)),
+    singular(2, Kind::Number(1)),
+    singular(3, Kind::Number(1)),
+    singular(4, Kind::Number(1)),
+    singular(5, Kind::Number(1)),
+    repeated(6, Kind::Number(1)),
+    repeated(7, Kind::Number(1)),
+    repeated(8, Kind::Nested(MessageType::Exemplar)),
+    singular(10, Kind::Number(0)),
+    singular(11, Kind::Number(1)),
+    singular(12, Kind::Number(1)),
+];
+static EXPONENTIAL_POINT: [Field; 14] = [
+    repeated(1, Kind::Nested(MessageType::KeyValue)),
+    singular(2, Kind::Number(1)),
+    singular(3, Kind::Number(1)),
+    singular(4, Kind::Number(1)),
+    singular(5, Kind::Number(1)),
+    singular(6, Kind::Number(0)),
+    singular(7, Kind::Number(1)),
+    singular(8, Kind::Nested(MessageType::Buckets)),
+    singular(9, Kind::Nested(MessageType::Buckets)),
+    singular(10, Kind::Number(0)),
+    repeated(11, Kind::Nested(MessageType::Exemplar)),
+    singular(12, Kind::Number(1)),
+    singular(13, Kind::Number(1)),
+    singular(14, Kind::Number(1)),
+];
+static BUCKETS: [Field; 2] = [
+    singular(1, Kind::Number(0)),
+    repeated(2, Kind::Number(0)),
+];
+static SUMMARY_POINT: [Field; 7] = [
+    repeated(7, Kind::Nested(MessageType::KeyValue)),
+    singular(2, Kind::Number(1)),
+    singular(3, Kind::Number(1)),
+    singular(4, Kind::Number(1)),
+    singular(5, Kind::Number(1)),
+    repeated(6, Kind::Nested(MessageType::Quantile)),
+    singular(8, Kind::Number(0)),
+];
+static QUANTILE: [Field; 2] = [
+    singular(1, Kind::Number(1)),
+    singular(2, Kind::Number(1)),
+];
+static EXEMPLAR: [Field; 6] = [
+    repeated(7, Kind::Nested(MessageType::KeyValue)),
+    singular(2, Kind::Number(1)),
+    singular(3, Kind::Number(1)),
+    singular(6, Kind::Number(1)),
+    singular(4, Kind::Identifier),
+    singular(5, Kind::Identifier),
+];
+static KEY_VALUE: [Field; 0] = [];
+
+pub fn fields(message_type: MessageType) -> &'static [Field]
+    ensures { result.now ≡ specs.schema message_type }
+{
+    match message_type {
+        MessageType::TracesRequest => &TRACES_REQUEST,
+        MessageType::LogsRequest => &LOGS_REQUEST,
+        MessageType::MetricsRequest => &METRICS_REQUEST,
+        MessageType::ResourceSpans => &RESOURCE_SPANS,
+        MessageType::ResourceLogs => &RESOURCE_LOGS,
+        MessageType::ResourceMetrics => &RESOURCE_METRICS,
+        MessageType::Resource => &RESOURCE,
+        MessageType::EntityRef => &ENTITY_REF,
+        MessageType::Scope => &SCOPE,
+        MessageType::ScopeSpans => &SCOPE_SPANS,
+        MessageType::ScopeLogs => &SCOPE_LOGS,
+        MessageType::ScopeMetrics => &SCOPE_METRICS,
+        MessageType::Span => &SPAN,
+        MessageType::Event => &EVENT,
+        MessageType::Link => &LINK,
+        MessageType::Status => &STATUS,
+        MessageType::LogRecord => &LOG_RECORD,
+        MessageType::Metric => &METRIC,
+        MessageType::Gauge => &GAUGE,
+        MessageType::Sum => &SUM,
+        MessageType::Histogram => &HISTOGRAM,
+        MessageType::ExponentialHistogram => &EXPONENTIAL_HISTOGRAM,
+        MessageType::Summary => &SUMMARY,
+        MessageType::NumberPoint => &NUMBER_POINT,
+        MessageType::HistogramPoint => &HISTOGRAM_POINT,
+        MessageType::ExponentialPoint => &EXPONENTIAL_POINT,
+        MessageType::Buckets => &BUCKETS,
+        MessageType::SummaryPoint => &SUMMARY_POINT,
+        MessageType::Quantile => &QUANTILE,
+        MessageType::Exemplar => &EXEMPLAR,
+        MessageType::KeyValue => &KEY_VALUE,
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Record {
+    pub number: u64,
+    pub wire: u8,
+    pub varint: u64,
+    pub start: usize,
+    pub payload_start: usize,
+    pub end: usize,
+}
+
+pub fn read_records(input: &[u8]) -> Option<Vec<Record>>
+    ensures { result ≡ specs.records input.now }
+{
+    let mut records = Vec::new();
+    let mut at: usize = 0;
+    while at < input.len() {
+        let Some((number, wire, varint, payload_start, end)) = protobuf::read_field(&input[at..]) else {
+            return None;
+        };
+        records.push(Record { number, wire, varint, start: at, payload_start: at + payload_start, end: at + end });
+        at += end;
+    }
+    Some(records)
+}
+
+fn payload<'a>(input: &'a [u8], record: &Record) -> Result<&'a [u8], Error>
+    ensures { (bytes : _) → result ≡ Ok bytes → bytes.now ≡ specs.payload input.now record.now }
+{
+    if record.payload_start <= record.end && record.end <= input.len() {
+        Ok(&input[record.payload_start..record.end])
+    } else {
+        Err(Error::BadWireFormat)
+    }
+}
+
+fn whole<'a>(input: &'a [u8], record: &Record) -> Result<&'a [u8], Error>
+    ensures { (bytes : _) → result ≡ Ok bytes → bytes.now ≡ specs.whole input.now record.now }
+{
+    if record.start <= record.end && record.end <= input.len() {
+        Ok(&input[record.start..record.end])
+    } else {
+        Err(Error::BadWireFormat)
+    }
+}
+
+pub fn numbered(records: &[Record], number: u64) -> Vec<Record>
+    ensures { result ≡ specs.numbered number records.now }
+{
+    let mut found = Vec::new();
+    for record in records {
+        if record.number == number {
+            found.push(*record);
+        }
+    }
+    found
+}
+
+pub fn merged(input: &[u8], records: &[Record]) -> Result<Vec<u8>, Error>
+    ensures { (bytes : _) → result ≡ Ok bytes → bytes ≡ specs.merged input.now records.now }
+{
+    let mut bytes = Vec::new();
+    for record in records {
+        bytes.extend_from_slice(payload(input, record)?);
+    }
+    Ok(bytes)
+}
+
+fn last(records: &[Record]) -> Option<Record>
+    ensures { result ≡ specs.last records.now }
+{
+    let mut found = None;
+    for record in records {
+        found = Some(*record);
+    }
+    found
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum KeyRule {
+    Scan,
+    Skip,
+    Redact,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Slot {
+    Named(TextField),
+    Key,
+    Value,
+    Redaction,
+}
+
+#[derive(Clone, Copy)]
+pub enum Place<'a> {
+    InMessage(MessageType),
+    InAttribute(MessageType),
+    InAnyValue,
+    InValueOf(&'a str),
+    InElement,
+}
+
+pub trait Visitor {
+    ghost State: { Type 0 };
+    ghost view: { Self → State };
+    ghost asked: { State → types.Slot → List ℕ → Option (List ℕ) → State };
+    ghost ruled: { State → List ℕ → types.KeyRule → Type 0 };
+
+    fn enter(&mut self, place: Place, input: &[u8], records: &[Record])
+        ensures { view self.new ≡ view self.old };
+
+    fn leave(&mut self, place: Place)
+        ensures { view self.new ≡ view self.old };
+
+    fn key_rule(&mut self, key: &str) -> KeyRule
+        ensures kept { view self.new ≡ view self.old }
+        ensures ruled { ruled (view self.old) key.now result };
+
+    fn ask(&mut self, slot: Slot, text: &str) -> Option<String>
+        ensures { view self.new ≡ asked (view self.old) slot text.now result };
+}
+
+fn empty() -> Result<Encoded, Error>
+    ensures { (output : _) → result ≡ Ok output → output.bytes ≡ [] }
+{
+    let output = Encoded::new();
+    if output.as_bytes().is_empty() {
+        Ok(output)
+    } else {
+        Err(Error::BadWireFormat)
+    }
+}
+
+fn emit(output: &mut Encoded, number: u64, payload: &[u8]) -> Result<(), Error>
+    ensures { result ≡ Ok tt → output.new.bytes ≡ output.old.bytes ++ specs.wire.bytes_field number payload.now }
+{
+    if !protobuf::is_field_number(number) {
+        return Err(Error::BadFieldNumber);
+    }
+    output.push_bytes_field(number, payload);
+    Ok(())
+}
+
+fn copy(output: &mut Encoded, field: &[u8]) -> Result<(), Error>
+    ensures { result ≡ Ok tt → output.new.bytes ≡ output.old.bytes ++ field.now }
+{
+    if output.push_fields(field) {
+        Ok(())
+    } else {
+        Err(Error::BadWireFormat)
+    }
+}
+
+fn text(bytes: &[u8]) -> Result<&str, Error>
+    ensures { (read : _) → result ≡ Ok read → specs.utf8.IsUtf8 bytes.now × (read.now ≡ bytes.now) }
+{
+    match std::str::from_utf8(bytes) {
+        Ok(read) => Ok(read),
+        Err(_) => Err(Error::NotUtf8),
+    }
+}
+
+fn walk_text<V: Visitor>(visitor: &mut V, slot: Slot, number: u64, payload: &str, whole: &[u8], output: &mut Encoded) -> Result<(), Error>
+    ensures {
+        result ≡ Ok tt → specs.Adds
+          (specs.Scanned V-Visitor.asked slot number payload.now whole.now)
+          (V-Visitor.view visitor.old) (V-Visitor.view visitor.new) output.old.bytes output.new.bytes
+    }
+{
+    match visitor.ask(slot, payload) {
+        Some(answer) => emit(output, number, answer.as_bytes()),
+        None => copy(output, whole),
+    }
+}
+
+fn walk_scanned<V: Visitor>(visitor: &mut V, scan: bool, slot: Slot, number: u64, payload: &str, whole: &[u8], output: &mut Encoded) -> Result<(), Error>
+    ensures {
+        result ≡ Ok tt → specs.Adds
+          (specs.ScannedIf V-Visitor.asked scan slot number payload.now whole.now)
+          (V-Visitor.view visitor.old) (V-Visitor.view visitor.new) output.old.bytes output.new.bytes
+    }
+{
+    if scan {
+        return walk_text(visitor, slot, number, payload, whole, output);
+    }
+    copy(output, whole)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MemberKind {
+    StringMember,
+    BytesMember,
+    ArrayMember,
+    KeyValueListMember,
+    ScalarMember,
+    UnknownMember,
+}
+
+pub fn member_kind(number: u64) -> MemberKind
+    ensures { result ≡ specs.member_kind number }
+{
+    match number {
+        1 => MemberKind::StringMember,
+        2 | 3 | 4 | 8 => MemberKind::ScalarMember,
+        5 => MemberKind::ArrayMember,
+        6 => MemberKind::KeyValueListMember,
+        7 => MemberKind::BytesMember,
+        _ => MemberKind::UnknownMember,
+    }
+}
+
+fn member_wire(number: u64) -> u8 {
+    match number {
+        1 | 5 | 6 | 7 => 2,
+        4 => 1,
+        _ => 0,
+    }
+}
+
+fn is_member(number: u64) -> bool
+    ensures { result ≡ specs.is_member number }
+{
+    1 <= number && number <= 8
+}
+
+pub fn last_run(records: &[Record]) -> Result<Vec<Record>, Error>
+    ensures { (found : _) → result ≡ Ok found → found ≡ specs.last_run [] records.now }
+{
+    let mut run = Vec::new();
+    for record in records {
+        if is_member(record.number) {
+            if record.wire != member_wire(record.number) {
+                return Err(Error::WrongWireType);
+            }
+            if !continues(&run, record.number) {
+                run = Vec::new();
+            }
+            run.push(*record);
+        }
+    }
+    Ok(run)
+}
+
+fn continues(run: &[Record], number: u64) -> bool
+    ensures { result ≡ specs.continues run.now number }
+{
+    match run {
+        [first, ..] => first.number == number,
+        [] => false,
+    }
+}
+
+fn walk_value<V: Visitor>(visitor: &mut V, input: &[u8], scan: bool, nesting: usize) -> Result<Encoded, Error>
+    ensures {
+        (written : _) → result ≡ Ok written → specs.Value_in V-Visitor.asked V-Visitor.ruled nesting scan input.now
+          (V-Visitor.view visitor.old) written.bytes (V-Visitor.view visitor.new)
+    }
+{
+    if nesting == 0 {
+        return Err(Error::TooDeep);
+    }
+    let Some(records) = read_records(input) else {
+        return Err(Error::BadWireFormat);
+    };
+    let run = last_run(&records)?;
+    let mut output = empty()?;
+    let Some(chosen) = last(&run) else {
+        return Ok(output);
+    };
+    let content = payload(input, &chosen)?;
+    let original = whole(input, &chosen)?;
+    walk_member(visitor, member_kind(chosen.number), chosen.number, input, &run, content, original, scan, nesting - 1, &mut output)?;
+    Ok(output)
+}
+
+fn walk_member<V: Visitor>(
+    visitor: &mut V,
+    kind: MemberKind,
+    number: u64,
+    input: &[u8],
+    run: &[Record],
+    content: &[u8],
+    original: &[u8],
+    scan: bool,
+    nesting: usize,
+    output: &mut Encoded,
+) -> Result<(), Error>
+    ensures {
+        result ≡ Ok tt → specs.Adds
+          (specs.Member (specs.Value_in V-Visitor.asked V-Visitor.ruled nesting) V-Visitor.asked V-Visitor.ruled kind scan number content.now (specs.merged input.now run.now) original.now)
+          (V-Visitor.view visitor.old) (V-Visitor.view visitor.new) output.old.bytes output.new.bytes
+    }
+{
+    match kind {
+        MemberKind::StringMember => return walk_scanned(visitor, scan, Slot::Value, number, text(content)?, original, output),
+        MemberKind::BytesMember => return walk_bytes_member(visitor, number, content, original, scan, output),
+        MemberKind::ArrayMember => return walk_list_member(visitor, number, &merged(input, run)?, false, scan, nesting, output),
+        MemberKind::KeyValueListMember => return walk_list_member(visitor, number, &merged(input, run)?, true, scan, nesting, output),
+        MemberKind::ScalarMember => return copy(output, original),
+        MemberKind::UnknownMember => return copy(output, original),
+    }
+}
+
+fn walk_bytes_member<V: Visitor>(visitor: &mut V, number: u64, content: &[u8], original: &[u8], scan: bool, output: &mut Encoded) -> Result<(), Error>
+    ensures {
+        result ≡ Ok tt → specs.Adds
+          (specs.BytesMemberWalk V-Visitor.asked scan number content.now original.now)
+          (V-Visitor.view visitor.old) (V-Visitor.view visitor.new) output.old.bytes output.new.bytes
+    }
+{
+    match std::str::from_utf8(content) {
+        Ok(content) => return walk_scanned(visitor, scan, Slot::Value, number, content, original, output),
+        Err(_) => return copy(output, original),
+    }
+}
+
+fn walk_list_member<V: Visitor>(visitor: &mut V, number: u64, items: &[u8], holds_key_values: bool, scan: bool, nesting: usize, output: &mut Encoded) -> Result<(), Error>
+    ensures {
+        result ≡ Ok tt → specs.Adds
+          (specs.Nested_in number (specs.Items (specs.Value_in V-Visitor.asked V-Visitor.ruled nesting) V-Visitor.asked V-Visitor.ruled holds_key_values scan items.now))
+          (V-Visitor.view visitor.old) (V-Visitor.view visitor.new) output.old.bytes output.new.bytes
+    }
+{
+    let list = walk_list(visitor, items, holds_key_values, scan, nesting)?;
+    emit(output, number, list.as_bytes())
+}
+
+fn walk_list<V: Visitor>(visitor: &mut V, input: &[u8], holds_key_values: bool, scan: bool, nesting: usize) -> Result<Encoded, Error>
+    ensures {
+        (written : _) → result ≡ Ok written → specs.Items
+          (specs.Value_in V-Visitor.asked V-Visitor.ruled nesting) V-Visitor.asked V-Visitor.ruled holds_key_values scan input.now
+          (V-Visitor.view visitor.old) written.bytes (V-Visitor.view visitor.new)
+    }
+{
+    let Some(records) = read_records(input) else {
+        return Err(Error::BadWireFormat);
+    };
+    let items = numbered(&records, 1);
+    let mut output = empty()?;
+    for item in &items {
+        if item.wire != 2 {
+            return Err(Error::WrongWireType);
+        }
+        let content = payload(input, item)?;
+        let written = walk_item(visitor, content, holds_key_values, scan, nesting)?;
+        emit(&mut output, 1, written.as_bytes())?;
+    }
+    Ok(output)
+}
+
+fn walk_item<V: Visitor>(visitor: &mut V, input: &[u8], holds_key_values: bool, scan: bool, nesting: usize) -> Result<Encoded, Error>
+    ensures {
+        (written : _) → result ≡ Ok written → specs.Item
+          (specs.Value_in V-Visitor.asked V-Visitor.ruled nesting) V-Visitor.asked V-Visitor.ruled holds_key_values scan input.now
+          (V-Visitor.view visitor.old) written.bytes (V-Visitor.view visitor.new)
+    }
+{
+    if holds_key_values {
+        return walk_key_value(visitor, input, scan, nesting);
+    }
+    walk_element(visitor, input, scan, nesting)
+}
+
+fn walk_element<V: Visitor>(visitor: &mut V, input: &[u8], scan: bool, nesting: usize) -> Result<Encoded, Error>
+    ensures {
+        (written : _) → result ≡ Ok written → specs.Value_in V-Visitor.asked V-Visitor.ruled nesting scan input.now
+          (V-Visitor.view visitor.old) written.bytes (V-Visitor.view visitor.new)
+    }
+{
+    visitor.enter(Place::InElement, input, &[]);
+    let written = walk_value(visitor, input, scan, nesting)?;
+    visitor.leave(Place::InElement);
+    Ok(written)
+}
+
+fn all_length_delimited(records: &[Record]) -> bool {
+    for record in records {
+        if record.wire != 2 {
+            return false;
+        }
+    }
+    true
+}
+
+fn last_payload<'a>(input: &'a [u8], records: &[Record]) -> Result<&'a [u8], Error>
+    ensures { (bytes : _) → result ≡ Ok bytes → bytes.now ≡ specs.last_payload input.now records.now }
+{
+    match last(records) {
+        Some(record) => payload(input, &record),
+        None => Ok(&[]),
+    }
+}
+
+fn shown_key<'a>(answer: &'a Option<String>, key: &'a str) -> &'a str
+    ensures { result.now ≡ specs.shown answer.now key.now }
+{
+    match answer {
+        Some(shown) => return shown.as_str(),
+        None => return key,
+    }
+}
+
+fn walk_key_value<V: Visitor>(visitor: &mut V, input: &[u8], scan: bool, nesting: usize) -> Result<Encoded, Error>
+    ensures {
+        (written : _) → result ≡ Ok written → specs.Entry
+          (specs.Value_in V-Visitor.asked V-Visitor.ruled nesting) V-Visitor.asked V-Visitor.ruled scan input.now
+          (V-Visitor.view visitor.old) written.bytes (V-Visitor.view visitor.new)
+    }
+{
+    let Some(records) = read_records(input) else {
+        return Err(Error::BadWireFormat);
+    };
+    let keys = numbered(&records, 1);
+    let values = numbered(&records, 2);
+    if !all_length_delimited(&keys) || !all_length_delimited(&values) {
+        return Err(Error::WrongWireType);
+    }
+    let key = text(last_payload(input, &keys)?)?;
+    let rule = visitor.key_rule(key);
+    let answer = visitor.ask(Slot::Key, key);
+    let shown = shown_key(&answer, key);
+    let mut output = empty()?;
+    emit(&mut output, 1, shown.as_bytes())?;
+    visitor.enter(Place::InValueOf(shown), input, &records);
+    let written = walk_entry_value(visitor, input, &values, rule, scan, nesting)?;
+    visitor.leave(Place::InValueOf(shown));
+    output.push_encoded(&written);
+    Ok(output)
+}
+
+fn walk_entry_value<V: Visitor>(visitor: &mut V, input: &[u8], values: &[Record], rule: KeyRule, scan: bool, nesting: usize) -> Result<Encoded, Error>
+    ensures {
+        (written : _) → result ≡ Ok written → specs.EntryValue
+          (specs.Value_in V-Visitor.asked V-Visitor.ruled nesting) V-Visitor.asked rule scan input.now values.now
+          (V-Visitor.view visitor.old) written.bytes (V-Visitor.view visitor.new)
+    }
+{
+    match rule {
+        KeyRule::Redact => match visitor.ask(Slot::Redaction, "") {
+            Some(answer) => {
+                let mut replacement = empty()?;
+                emit(&mut replacement, 1, answer.as_bytes())?;
+                let mut output = empty()?;
+                emit(&mut output, 2, replacement.as_bytes())?;
+                Ok(output)
+            }
+            None => walk_held_value(visitor, input, values, false, nesting),
+        },
+        KeyRule::Skip => walk_held_value(visitor, input, values, false, nesting),
+        KeyRule::Scan => walk_held_value(visitor, input, values, scan, nesting),
+    }
+}
+
+fn walk_held_value<V: Visitor>(visitor: &mut V, input: &[u8], values: &[Record], scan: bool, nesting: usize) -> Result<Encoded, Error>
+    ensures {
+        (written : _) → result ≡ Ok written → specs.HeldValue
+          (specs.Value_in V-Visitor.asked V-Visitor.ruled nesting) scan input.now values.now
+          (V-Visitor.view visitor.old) written.bytes (V-Visitor.view visitor.new)
+    }
+{
+    let mut output = empty()?;
+    if values.is_empty() {
+        return Ok(output);
+    }
+    let content = merged(input, values)?;
+    let written = walk_value(visitor, &content, scan, nesting)?;
+    emit(&mut output, 2, written.as_bytes())?;
+    Ok(output)
+}
+
+fn wire_fits(kind: Kind, repeated: bool, wire: u8) -> bool {
+    match kind {
+        Kind::Number(expected) => wire == expected || (repeated && wire == 2),
+        _ => wire == 2,
+    }
+}
+
+fn all_fit(field: Field, records: &[Record]) -> bool {
+    for record in records {
+        if !wire_fits(field.kind, field.repeated, record.wire) {
+            return false;
+        }
+    }
+    true
+}
+
+fn is_merged(kind: Kind) -> bool
+    ensures { result ≡ specs.is_merged kind }
+{
+    match kind {
+        Kind::Nested(_) | Kind::ScannedAnyValue => true,
+        _ => false,
+    }
+}
+
+fn walk_message<V: Visitor>(visitor: &mut V, message_type: MessageType, input: &[u8], height: usize, nesting: usize) -> Result<Encoded, Error>
+    ensures {
+        (written : _) → result ≡ Ok written → specs.Message V-Visitor.asked V-Visitor.ruled nesting height message_type input.now
+          (V-Visitor.view visitor.old) written.bytes (V-Visitor.view visitor.new)
+    }
+{
+    if height == 0 {
+        return Err(Error::TooDeep);
+    }
+    let Some(records) = read_records(input) else {
+        return Err(Error::BadWireFormat);
+    };
+    visitor.enter(Place::InMessage(message_type), input, &records);
+    let mut output = empty()?;
+    for field in fields(message_type) {
+        walk_field(visitor, message_type, *field, input, &records, height - 1, nesting, &mut output)?;
+    }
+    visitor.leave(Place::InMessage(message_type));
+    Ok(output)
+}
+
+fn walk_field<V: Visitor>(
+    visitor: &mut V,
+    parent: MessageType,
+    field: Field,
+    input: &[u8],
+    records: &[Record],
+    height: usize,
+    nesting: usize,
+    output: &mut Encoded,
+) -> Result<(), Error>
+    ensures {
+        result ≡ Ok tt → specs.Adds
+          (specs.FieldIn (specs.Message V-Visitor.asked V-Visitor.ruled nesting height) V-Visitor.asked V-Visitor.ruled nesting input.now records.now field)
+          (V-Visitor.view visitor.old) (V-Visitor.view visitor.new) output.old.bytes output.new.bytes
+    }
+{
+    let found = numbered(records, field.number);
+    if !all_fit(field, &found) {
+        return Err(Error::WrongWireType);
+    }
+    if field.repeated {
+        return walk_repeated(visitor, parent, field, input, &found, height, nesting, output);
+    }
+    let Some(chosen) = last(&found) else {
+        return Ok(());
+    };
+    let original = whole(input, &chosen)?;
+    if is_merged(field.kind) {
+        let content = merged(input, &found)?;
+        return walk_occurrence(visitor, parent, field, &content, original, height, nesting, output);
+    }
+    walk_occurrence(visitor, parent, field, payload(input, &chosen)?, original, height, nesting, output)
+}
+
+fn walk_repeated<V: Visitor>(
+    visitor: &mut V,
+    parent: MessageType,
+    field: Field,
+    input: &[u8],
+    found: &[Record],
+    height: usize,
+    nesting: usize,
+    output: &mut Encoded,
+) -> Result<(), Error>
+    ensures {
+        result ≡ Ok tt → specs.Adds
+          (specs.Repeated (specs.Message V-Visitor.asked V-Visitor.ruled nesting height) V-Visitor.asked V-Visitor.ruled nesting input.now field found.now)
+          (V-Visitor.view visitor.old) (V-Visitor.view visitor.new) output.old.bytes output.new.bytes
+    }
+{
+    for record in found {
+        walk_occurrence(visitor, parent, field, payload(input, record)?, whole(input, record)?, height, nesting, output)?;
+    }
+    Ok(())
+}
+
+fn walk_occurrence<V: Visitor>(
+    visitor: &mut V,
+    parent: MessageType,
+    field: Field,
+    content: &[u8],
+    original: &[u8],
+    height: usize,
+    nesting: usize,
+    output: &mut Encoded,
+) -> Result<(), Error>
+    ensures {
+        result ≡ Ok tt → specs.Adds
+          (specs.Occurrence (specs.Message V-Visitor.asked V-Visitor.ruled nesting height) V-Visitor.asked V-Visitor.ruled nesting field.number field.kind content.now original.now)
+          (V-Visitor.view visitor.old) (V-Visitor.view visitor.new) output.old.bytes output.new.bytes
+    }
+{
+    match field.kind {
+        Kind::Number(_) => return copy(output, original),
+        Kind::Identifier => return copy(output, original),
+        Kind::ScannedText(name) => return walk_text(visitor, Slot::Named(name), field.number, text(content)?, original, output),
+        Kind::ScannedAnyValue => return walk_any_value(visitor, field.number, content, nesting, output),
+        Kind::Nested(inner) => return walk_submessage(visitor, parent, inner, field.number, content, height, nesting, output),
+    }
+}
+
+fn walk_any_value<V: Visitor>(visitor: &mut V, number: u64, content: &[u8], nesting: usize, output: &mut Encoded) -> Result<(), Error>
+    ensures {
+        result ≡ Ok tt → specs.Adds
+          (specs.Nested_in number (specs.Value_in V-Visitor.asked V-Visitor.ruled nesting true content.now))
+          (V-Visitor.view visitor.old) (V-Visitor.view visitor.new) output.old.bytes output.new.bytes
+    }
+{
+    visitor.enter(Place::InAnyValue, content, &[]);
+    let written = walk_value(visitor, content, true, nesting)?;
+    visitor.leave(Place::InAnyValue);
+    emit(output, number, written.as_bytes())
+}
+
+fn walk_attribute<V: Visitor>(visitor: &mut V, parent: MessageType, number: u64, content: &[u8], nesting: usize, output: &mut Encoded) -> Result<(), Error>
+    ensures {
+        result ≡ Ok tt → specs.Adds
+          (specs.Nested_in number (specs.Entry (specs.Value_in V-Visitor.asked V-Visitor.ruled nesting) V-Visitor.asked V-Visitor.ruled true content.now))
+          (V-Visitor.view visitor.old) (V-Visitor.view visitor.new) output.old.bytes output.new.bytes
+    }
+{
+    visitor.enter(Place::InAttribute(parent), content, &[]);
+    let written = walk_key_value(visitor, content, true, nesting)?;
+    visitor.leave(Place::InAttribute(parent));
+    emit(output, number, written.as_bytes())
+}
+
+fn is_attribute(message_type: MessageType) -> bool
+    ensures { result ≡ specs.is_attribute message_type }
+{
+    match message_type {
+        MessageType::KeyValue => true,
+        _ => false,
+    }
+}
+
+fn walk_submessage<V: Visitor>(
+    visitor: &mut V,
+    parent: MessageType,
+    inner: MessageType,
+    number: u64,
+    content: &[u8],
+    height: usize,
+    nesting: usize,
+    output: &mut Encoded,
+) -> Result<(), Error>
+    ensures {
+        result ≡ Ok tt → specs.Adds
+          (specs.Nested_in number (specs.Submessage (specs.Message V-Visitor.asked V-Visitor.ruled nesting height) (specs.Entry (specs.Value_in V-Visitor.asked V-Visitor.ruled nesting) V-Visitor.asked V-Visitor.ruled true) inner content.now))
+          (V-Visitor.view visitor.old) (V-Visitor.view visitor.new) output.old.bytes output.new.bytes
+    }
+{
+    if is_attribute(inner) {
+        return walk_attribute(visitor, parent, number, content, nesting, output);
+    }
+    let written = walk_message(visitor, inner, content, height, nesting)?;
+    emit(output, number, written.as_bytes())
+}
+
+pub const MAX_NESTING: usize = 64;
+
+pub const DEEPEST_MESSAGE: usize = 16;
+
+pub fn walk<V: Visitor>(visitor: &mut V, request: MessageType, input: &[u8]) -> Result<Encoded, Error>
+    ensures {
+        (written : _) → result ≡ Ok written → specs.Message V-Visitor.asked V-Visitor.ruled types.MAX_NESTING types.DEEPEST_MESSAGE request input.now
+          (V-Visitor.view visitor.old) written.bytes (V-Visitor.view visitor.new)
+    }
+    ensures well_formed { (written : _) → result ≡ Ok written → specs.wire.is_message written.bytes ≡ true }
+{
+    let written = walk_message(visitor, request, input, DEEPEST_MESSAGE, MAX_NESTING)?;
+    Ok(written)
+}

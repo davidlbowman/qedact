@@ -1,0 +1,128 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use
+    Bool, List, None, Ok, Option, Some, [], cond, drop, false, inl, inr, length, refl, take, true, ℕ, ⊤, ◌++◌, ◌+◌,
+    ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.otlp_walk.crate.needs use
+    last-loop-record-init-goal, read_records-loop-at-preserved-goal, read_records-returns-else-read_field-goal,
+    read_records-returns-goal, walk_list-loop-item-preserved-goal, walk_list-returns-goal, walk_message-returns-goal,
+    walk_repeated-returns-goal, walk_value-returns-goal
+from Rattle.otlp_walk.crate.proofs.Relations use each-advanced, each-finished, message-step, value-step
+from Rattle.std.contracts use string-String-read-Hidden
+from Rattle.otlp_walk.crate.proofs.Lists use
+    last_or-last, prepend_all-none, prepend_all-snoc, prepend_all-some, read_from, records-after-first, records-unread
+use Rattle.otlp_walk.specs as specs
+from native.List use drop-drop, drop_of_length-le, elements, lengths
+from std.List use append-nil, append_assoc
+from std.Path use ap, sym, ◌∙◌
+
+pub mod Lists
+pub mod Relations
+pub mod Wire
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc)
+
+pub read_records-returns-else-read_field {𝓁} : read_records-returns-else-read_field-goal {𝓁}
+read_records-returns-else-read_field known =
+  let bytes = known.args.input.now in
+  let at = known.loop-at.at in
+  let unread : specs.wire.field (drop at bytes) ≡ None = grind_qf in
+  let left : 0 < length (drop at bytes) = omega (lengths) in
+  let none = records-unread at (drop at bytes) unread left in
+  sym (known.loop-at.invariant.1 ∙ ap (λ rest. specs.prepend_all known.loop-at.records rest) none ∙ prepend_all-none known.loop-at.records)
+
+pub read_records-loop-at-preserved {𝓁} : read_records-loop-at-preserved-goal {𝓁}
+read_records-loop-at-preserved known =
+  let bytes = known.args.input.now in
+  let at = known.loop-at.at in
+  let done = known.loop-at.records in
+  let found = known.in-Some.field-0 in
+  let read : specs.wire.field (drop at bytes) ≡ Some found = grind_qf in
+  let within = known.read_field-number.ensures.within found.0 found.1 found.2 found.3 found.4 (grind_qf) in
+  let piece : known.index.result.now ≡ drop at bytes = grind_qf in
+  let size : length known.index.result.now ≡ length bytes - at = grind (piece, lengths) in
+  let sum : known.at.result ≡ at + found.4 = grind_qf in
+  let left : 0 < length (drop at bytes) = omega (lengths) in
+  let next = records-after-first at (drop at bytes) found read left in
+  let skipped : drop found.4 (drop at bytes) ≡ drop (at + found.4) bytes = drop-drop found.4 at bytes in
+  let later = specs.records_at (at + found.4) (drop (at + found.4) bytes) in
+  let moved : specs.records_at at (drop at bytes) ≡ specs.prepend (read_from at found) later =
+    next ∙ ap (λ rest. specs.prepend (read_from at found) (specs.records_at (at + found.4) rest)) skipped in
+  ( omega (within, size, sum, known.loop-at.invariant.0)
+  , rw (known.push.ensures.value, sum)
+      (known.loop-at.invariant.1 ∙ ap (λ rest. specs.prepend_all done rest) moved ∙ sym (prepend_all-snoc done (read_from at found) later))
+  )
+
+pub read_records-returns {𝓁} : read_records-returns-goal {𝓁}
+read_records-returns known =
+  let bytes = known.args.input.now in
+  let at = known.loop-at.at in
+  let done = known.loop-at.records in
+  let empty : drop at bytes ≡ [] = drop_of_length-le bytes (omega) in
+  let all : specs.records bytes ≡ Some done =
+    known.loop-at.invariant.1
+      ∙ ap (λ rest. specs.prepend_all done (specs.records_at at rest)) empty
+      ∙ prepend_all-some done []
+      ∙ ap (λ list. Some list) (append-nil done) in
+  sym all
+
+pub last-loop-record-init {𝓁} : last-loop-record-init-goal {𝓁}
+last-loop-record-init known = grind (known.into_iter.ensures.value, last_or-last known.args.records.now)
+
+pub walk_repeated-returns {𝓁} : ⦃the-string-String-read : string-String-read-Hidden {𝓁}⦄ → walk_repeated-returns-goal {𝓁}
+walk_repeated-returns generics known succeeded =
+  let kept = known.loop-record.invariant in
+  ( kept.0
+  , grind_qf (kept.1)
+  , each-finished _ _ _ _ _ _ kept.0 kept.2 (grind_qf) (ap (λ visitor. generics.V-Visitor.view visitor) known.end-visitor)
+  )
+
+pub walk_message-returns {𝓁} : ⦃the-string-String-read : string-String-read-Hidden {𝓁}⦄ → walk_message-returns-goal {𝓁}
+walk_message-returns generics known written is =
+  let asked = generics.V-Visitor.asked in
+  let ruled = generics.V-Visitor.ruled in
+  let same : written.bytes ≡ known.loop-field.output.bytes = grind_qf in
+  message-step asked ruled _ _ _ _ known.in-Some.field-0 _ _ _ known.if-height-eq0.is (grind_qf)
+    (rw same (each-finished _ _ _ _ _ _ _ known.loop-field.invariant (grind_qf) known.leave.ensures.value))
+
+pub walk_list-returns {𝓁} : ⦃the-string-String-read : string-String-read-Hidden {𝓁}⦄ → walk_list-returns-goal {𝓁}
+walk_list-returns generics known written is =
+  let same : written.bytes ≡ known.loop-item.output.bytes = grind_qf in
+  let listed : known.numbered-items.result ≡ specs.numbered 1 known.in-Some.field-0 = grind_qf in
+  ( known.in-Some.field-0
+  , grind_qf
+  , rw (same, ← listed)
+      (each-finished _ _ _ _ _ _ _ known.loop-item.invariant (grind_qf) (ap (λ visitor. generics.V-Visitor.view visitor) known.end-visitor))
+  )
+
+pub walk_list-loop-item-preserved {𝓁} : ⦃the-string-String-read : string-String-read-Hidden {𝓁}⦄ → walk_list-loop-item-preserved-goal {𝓁}
+walk_list-loop-item-preserved generics known =
+  let item = known.in-Some-next.field-0.now in
+  let content : known.in_ok-content.field-0.now ≡ specs.payload known.args.input.now item =
+    known.payload-content.ensures.value known.in_ok-content.field-0 known.in_ok-content.is in
+  let walked = known.walk_item-written.ensures.value known.in_ok-written.field-0 (grind_qf) in
+  let grown : known.borrow-emit.new.bytes ≡ known.loop-item.output.bytes ++ specs.wire.bytes_field 1 known.in_ok-written.field-0.bytes = grind_qf in
+  each-advanced _ _ known.loop-item.item-iterator item known.borrow-next.new _ _ _ _ (specs.wire.bytes_field 1 known.in_ok-written.field-0.bytes) _
+    known.loop-item.invariant (grind_qf) (known.in_ok-written.field-0.bytes, refl, rw (← content) walked) grown
+
+pub walk_value-returns {𝓁} : ⦃the-string-String-read : string-String-read-Hidden {𝓁}⦄ → walk_value-returns-goal {𝓁}
+walk_value-returns generics known written is =
+  let asked = generics.V-Visitor.asked in
+  let ruled = generics.V-Visitor.ruled in
+  let found = known.in-Some.field-0 in
+  let chosen = known.in-Some-last.field-0 in
+  let walked = known.walk_member.ensures.value (grind_qf) in
+  let bytes : written.bytes ≡ walked.0 = grind_qf (walked.1, known.empty-output.ensures.value known.in_ok-output.field-0 known.in_ok-output.is) in
+  let run : specs.last_run [] found ≡ known.in_ok-run.field-0 =
+    grind_qf (known.last_run-run.ensures.value known.in_ok-run.field-0 known.in_ok-run.is) in
+  let picked : specs.last known.in_ok-run.field-0 ≡ Some chosen = grind_qf in
+  let content : specs.payload known.args.input.now chosen ≡ known.in_ok-content.field-0.now =
+    sym (known.payload-content.ensures.value known.in_ok-content.field-0 known.in_ok-content.is) in
+  let original : specs.whole known.args.input.now chosen ≡ known.in_ok-original.field-0.now =
+    sym (known.whole-original.ensures.value known.in_ok-original.field-0 known.in_ok-original.is) in
+  let kind : specs.member_kind chosen.number ≡ known.member_kind.result = grind_qf in
+  let slice : known.in_ok-run.field-0 ≡ known.deref-3.result.now = grind_qf in
+  value-step asked ruled _ _ _ found _ _ _ known.if-nesting-eq0.is (grind_qf)
+    (rw (bytes, run, picked, content, original, kind, slice) walked.2)

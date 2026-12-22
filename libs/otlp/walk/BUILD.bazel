@@ -1,0 +1,7 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "otlp_walk",
+    visibility = ["//libs/otlp:__pkg__"],
+    deps = ["//libs/protobuf", "@rattle//library/std"],
+)

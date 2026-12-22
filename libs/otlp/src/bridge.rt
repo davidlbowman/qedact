@@ -1,0 +1,129 @@
+#![dialect(Rust)]
+
+use otlp_walk::{KeyRule, MessageType, Place, Record, Slot, TextField};
+
+use crate::context::{message_context, Context};
+use crate::walk::Visitor;
+
+pub struct Bridge<'v> {
+    visitor: &'v mut dyn Visitor,
+    context: Context,
+    outer_contexts: Vec<Option<Context>>,
+    field_names: Vec<String>,
+}
+
+impl<'v> Bridge<'v> {
+    pub fn new(visitor: &'v mut dyn Visitor, context: Context) -> Bridge<'v> {
+        Bridge { visitor, context, outer_contexts: Vec::new(), field_names: Vec::new() }
+    }
+
+    fn field_name(&self) -> &str {
+        self.field_names.last().map(String::as_str).unwrap_or_default()
+    }
+
+    fn ask_for_text(&mut self, field: TextField, text: &str) -> Option<String> {
+        if is_identifier(field) {
+            self.visitor.visit_key(&self.context, text_field_name(field), text)
+        } else {
+            self.visitor.visit_text(&self.context, text_field_name(field), text)
+        }
+    }
+}
+
+impl<'v> otlp_walk::Visitor for Bridge<'v> {
+    ghost State = { ⊤ };
+    ghost view = { λ _. tt };
+    ghost asked = { λ _ _ _ _. tt };
+    ghost ruled = { λ _ _ _. ⊤ };
+
+    fn enter(&mut self, place: Place, input: &[u8], records: &[Record]) {
+        match place {
+            Place::InMessage(message_type) => {
+                let inner = message_context(message_type, input, records, &self.context);
+                self.outer_contexts.push(inner.map(|inner| std::mem::replace(&mut self.context, inner)));
+            }
+            Place::InAttribute(parent) => self.field_names.push(attributes_field_name(parent).to_string()),
+            Place::InAnyValue => self.field_names.push(BODY.to_string()),
+            Place::InValueOf(key) => self.field_names.push(format!("{}[{key}]", self.field_name())),
+            Place::InElement => self.field_names.push(format!("{}[]", self.field_name())),
+        }
+    }
+
+    fn leave(&mut self, place: Place) {
+        match place {
+            Place::InMessage(_) => {
+                if let Some(Some(outer)) = self.outer_contexts.pop() {
+                    self.context = outer;
+                }
+            }
+            _ => {
+                self.field_names.pop();
+            }
+        }
+    }
+
+    fn key_rule(&mut self, key: &str) -> KeyRule {
+        self.visitor.key_rule(key)
+    }
+
+    fn ask(&mut self, slot: Slot, text: &str) -> Option<String> {
+        match slot {
+            Slot::Named(field) => self.ask_for_text(field, text),
+            Slot::Key => {
+                let field = format!("{}.key", self.field_name());
+                self.visitor.visit_key(&self.context, &field, text)
+            }
+            Slot::Value => self.visitor.visit_text(&self.context, self.field_names.last().map(String::as_str).unwrap_or_default(), text),
+            Slot::Redaction => self.visitor.redaction(&self.context, self.field_names.last().map(String::as_str).unwrap_or_default()),
+        }
+    }
+}
+
+const BODY: &str = "log.body";
+
+fn is_identifier(field: TextField) -> bool {
+    match field {
+        TextField::SpanName | TextField::EventName | TextField::StatusMessage | TextField::LogEventName | TextField::MetricName | TextField::MetricDescription => false,
+        TextField::TraceState
+        | TextField::SeverityText
+        | TextField::MetricUnit
+        | TextField::ScopeName
+        | TextField::ScopeVersion
+        | TextField::SchemaUrl
+        | TextField::EntityType
+        | TextField::EntityKey => true,
+    }
+}
+
+fn text_field_name(field: TextField) -> &'static str {
+    match field {
+        TextField::SpanName => "span.name",
+        TextField::EventName => "span.events.name",
+        TextField::StatusMessage => "span.status.message",
+        TextField::LogEventName => "log.event_name",
+        TextField::MetricName => "metric.name",
+        TextField::MetricDescription => "metric.description",
+        TextField::TraceState => "span.trace_state",
+        TextField::SeverityText => "log.severity_text",
+        TextField::MetricUnit => "metric.unit",
+        TextField::ScopeName => "scope.name",
+        TextField::ScopeVersion => "scope.version",
+        TextField::SchemaUrl => "schema_url",
+        TextField::EntityType => "resource.entity_refs.type",
+        TextField::EntityKey => "resource.entity_refs.key",
+    }
+}
+
+fn attributes_field_name(parent: MessageType) -> &'static str {
+    match parent {
+        MessageType::Resource => "resource.attributes",
+        MessageType::Scope => "scope.attributes",
+        MessageType::Span => "span.attributes",
+        MessageType::Event => "span.events.attributes",
+        MessageType::Link => "span.links.attributes",
+        MessageType::LogRecord => "log.attributes",
+        MessageType::Metric => "metric.metadata",
+        MessageType::Exemplar => "metric.exemplars.attributes",
+        _ => "metric.attributes",
+    }
+}

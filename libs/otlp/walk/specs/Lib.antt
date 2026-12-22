@@ -1,0 +1,306 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, length, leb, take, true, ℕ, ◌&&◌, ◌||◌,
+    ◌⊎◌, ◌++◌, ◌+◌, ◌-◌, ◌∷◌, ◌≡◌
+from Rattle.otlp_walk.types use
+    ArrayMember, Buckets, BytesMember, EntityRef, Event, Exemplar, ExponentialHistogram,
+    ExponentialPoint, Field, Gauge, Histogram, HistogramPoint, Identifier, Key, KeyRule, KeyValue,
+    KeyValueListMember, Kind, Link, LogRecord, LogsRequest, MemberKind, MessageType, Metric,
+    MetricsRequest, Named, Nested, Number, NumberPoint, Quantile, Record, Redact, Redaction,
+    Resource, ResourceLogs, ResourceMetrics, ResourceSpans, ScalarMember, Scan, ScannedAnyValue,
+    ScannedText, Scope, ScopeLogs, ScopeMetrics, ScopeSpans, Skip, Slot, Span, Status, StringMember,
+    Sum, Summary, SummaryPoint, TracesRequest, UnknownMember, Value
+pub from Rattle.otlp_walk.specs.Schema use repeated, schema, singular
+pub use Rattle.protobuf.specs as wire
+pub use Rattle.core.specs.Text.Utf8 as utf8
+
+pub mod Schema
+
+abbrev pub prepend : Record → Option (List Record) → Option (List Record)
+prepend first None = None
+prepend first (Some rest) = Some (first ∷ rest)
+
+abbrev pub records_from : ℕ → ℕ → List ℕ → Option (List Record)
+records_from fuel at [] = Some []
+records_from zero at (byte ∷ rest) = None
+records_from (suc fuel) at (byte ∷ rest) = elim (wire.field (byte ∷ rest)) [
+  | None ↦ None
+  | Some found ↦
+      prepend
+        (record { number = found.0; wire = found.1; varint = found.2; start = at; payload_start = at + found.3; «end» = at + found.4 })
+        (records_from fuel (at + found.4) (drop found.4 (byte ∷ rest)))
+]
+
+abbrev pub records : List ℕ → Option (List Record)
+records bytes = records_from (length bytes) 0 bytes
+
+abbrev pub payload : List ℕ → Record → List ℕ
+payload input found = drop found.payload_start (take found.«end» input)
+
+abbrev pub prepend_all : List Record → Option (List Record) → Option (List Record)
+prepend_all [] rest = rest
+prepend_all (first ∷ more) rest = prepend first (prepend_all more rest)
+
+abbrev pub records_at : ℕ → List ℕ → Option (List Record)
+records_at at bytes = records_from (length bytes) at bytes
+
+abbrev pub whole : List ℕ → Record → List ℕ
+whole input found = drop found.start (take found.«end» input)
+
+abbrev pub numbered : ℕ → List Record → List Record
+numbered number [] = []
+numbered number (first ∷ rest) = cond (eqb first.number number) (first ∷ numbered number rest) (numbered number rest)
+
+abbrev pub merged : List ℕ → List Record → List ℕ
+merged input [] = []
+merged input (first ∷ rest) = payload input first ++ merged input rest
+
+abbrev pub last : List Record → Option Record
+last [] = None
+last (first ∷ []) = Some first
+last (first ∷ second ∷ rest) = last (second ∷ rest)
+
+abbrev pub Walk : Type 0 → Type 1
+Walk State = State → List ℕ → State → Type 0
+
+abbrev pub Adds : {State : Type 0} → Walk State → State → State → List ℕ → List ℕ → Type 0
+Adds Walk before after old new = (added : List ℕ) × (new ≡ old ++ added) × Walk before added after
+
+abbrev pub written : ℕ → Option (List ℕ) → List ℕ → List ℕ
+written number None original = original
+written number (Some answer) original = wire.bytes_field number answer
+
+abbrev pub Scanned : {State : Type 0} → (State → Slot → List ℕ → Option (List ℕ) → State)
+    → Slot → ℕ → List ℕ → List ℕ → Walk State
+Scanned asked slot number payload whole before added after =
+  (answer : Option (List ℕ)) × (after ≡ asked before slot payload answer) × (added ≡ written number answer whole)
+
+abbrev pub Nothing : {State : Type 0} → Walk State
+Nothing before added after = (after ≡ before) × (added ≡ [])
+
+abbrev pub Copied : {State : Type 0} → List ℕ → Walk State
+Copied original before added after = (after ≡ before) × (added ≡ original)
+
+abbrev pub Nested_in : {State : Type 0} → ℕ → Walk State → Walk State
+Nested_in number Inner before added after = (written : List ℕ) × (added ≡ wire.bytes_field number written) × Inner before written after
+
+abbrev pub Each : {State : Type 0} {Item : Type 0} → (Item → Walk State) → List Item → Walk State
+Each Step [] before added after = Nothing before added after
+Each {State} Step (first ∷ rest) before added after =
+  (between : State) × (front : List ℕ) × (back : List ℕ)
+  × (added ≡ front ++ back) × Step first before front between × Each Step rest between back after
+
+abbrev pub ScannedIf : {State : Type 0} → (State → Slot → List ℕ → Option (List ℕ) → State)
+    → Bool → Slot → ℕ → List ℕ → List ℕ → Walk State
+ScannedIf asked true slot number payload whole = Scanned asked slot number payload whole
+ScannedIf asked false slot number payload whole = Copied whole
+
+abbrev pub member_kind : ℕ → MemberKind
+member_kind number =
+  cond (eqb number 1) StringMember
+  (cond (eqb number 5) ArrayMember
+  (cond (eqb number 6) KeyValueListMember
+  (cond (eqb number 7) BytesMember
+  (cond (eqb number 2 || eqb number 3 || eqb number 4 || eqb number 8) ScalarMember
+    UnknownMember))))
+
+abbrev pub is_member : ℕ → Bool
+is_member number = leb 1 number && leb number 8
+
+abbrev pub continues : List Record → ℕ → Bool
+continues [] number = false
+continues (first ∷ rest) number = eqb first.number number
+
+abbrev pub last_run : List Record → List Record → List Record
+last_run run [] = run
+last_run run (next ∷ rest) =
+  cond (is_member next.number) (last_run (cond (continues run next.number) run [] ++ [ next ]) rest) (last_run run rest)
+
+abbrev pub last_payload : List ℕ → List Record → List ℕ
+last_payload input records = elim (last records) [ None ↦ [] | Some found ↦ payload input found ]
+
+abbrev pub HeldValue : {State : Type 0} → (Bool → List ℕ → Walk State) → Bool → List ℕ → List Record → Walk State
+HeldValue Inner scan input [] = Nothing
+HeldValue Inner scan input (first ∷ rest) = Nested_in 2 (Inner scan (merged input (first ∷ rest)))
+
+abbrev pub Replaced : {State : Type 0} → Option (List ℕ) → Walk State → Walk State
+Replaced None Kept = Kept
+Replaced (Some answer) Kept = Copied (wire.bytes_field 2 (wire.bytes_field 1 answer))
+
+abbrev pub EntryValue : {State : Type 0} → (Bool → List ℕ → Walk State)
+    → (State → Slot → List ℕ → Option (List ℕ) → State)
+    → KeyRule → Bool → List ℕ → List Record → Walk State
+EntryValue Inner asked Scan scan input values before added after = HeldValue Inner scan input values before added after
+EntryValue Inner asked Skip scan input values before added after = HeldValue Inner false input values before added after
+EntryValue Inner asked Redact scan input values before added after =
+  (answer : Option (List ℕ))
+  × Replaced answer (HeldValue Inner false input values) (asked before Redaction [] answer) added after
+
+abbrev pub shown : Option (List ℕ) → List ℕ → List ℕ
+shown None key = key
+shown (Some answer) key = answer
+
+abbrev pub Entry : {State : Type 0} → (Bool → List ℕ → Walk State)
+    → (State → Slot → List ℕ → Option (List ℕ) → State) → (State → List ℕ → KeyRule → Type 0)
+    → Bool → List ℕ → Walk State
+Entry Inner asked ruled scan input before added after =
+  (found : List Record) × (records input ≡ Some found)
+  × (rule : KeyRule) × ruled before (last_payload input (numbered 1 found)) rule
+  × (answer : Option (List ℕ)) × (value : List ℕ)
+  × (added ≡ wire.bytes_field 1 (shown answer (last_payload input (numbered 1 found))) ++ value)
+  × EntryValue Inner asked rule scan input (numbered 2 found)
+      (asked before Key (last_payload input (numbered 1 found)) answer) value after
+
+abbrev pub Item : {State : Type 0} → (Bool → List ℕ → Walk State)
+    → (State → Slot → List ℕ → Option (List ℕ) → State) → (State → List ℕ → KeyRule → Type 0)
+    → Bool → Bool → List ℕ → Walk State
+Item Inner asked ruled true scan input = Entry Inner asked ruled scan input
+Item Inner asked ruled false scan input = Inner scan input
+
+abbrev pub ItemIn : {State : Type 0} → (Bool → List ℕ → Walk State)
+    → (State → Slot → List ℕ → Option (List ℕ) → State) → (State → List ℕ → KeyRule → Type 0)
+    → Bool → Bool → List ℕ → Record → Walk State
+ItemIn Inner asked ruled holds_key_values scan input item =
+  Nested_in 1 (Item Inner asked ruled holds_key_values scan (payload input item))
+
+abbrev pub Items : {State : Type 0} → (Bool → List ℕ → Walk State)
+    → (State → Slot → List ℕ → Option (List ℕ) → State) → (State → List ℕ → KeyRule → Type 0)
+    → Bool → Bool → List ℕ → Walk State
+Items Inner asked ruled holds_key_values scan input before added after =
+  (found : List Record) × (records input ≡ Some found)
+  × Each (ItemIn Inner asked ruled holds_key_values scan input) (numbered 1 found) before added after
+
+abbrev pub BytesMemberWalk : {State : Type 0} → (State → Slot → List ℕ → Option (List ℕ) → State)
+    → Bool → ℕ → (content original : List ℕ) → Walk State
+BytesMemberWalk asked scan number content original before added after =
+  ScannedIf asked scan Value number content original before added after
+  ⊎ ((¬ (utf8.IsUtf8 content)) × Copied original before added after)
+
+abbrev pub Member : {State : Type 0} → (Bool → List ℕ → Walk State)
+    → (State → Slot → List ℕ → Option (List ℕ) → State) → (State → List ℕ → KeyRule → Type 0)
+    → MemberKind → Bool → ℕ → (content all original : List ℕ) → Walk State
+Member Inner asked ruled StringMember scan number content all original before added after =
+  (ScannedIf asked scan Value number content original) before added after
+Member Inner asked ruled BytesMember scan number content all original before added after =
+  BytesMemberWalk asked scan number content original before added after
+Member Inner asked ruled ArrayMember scan number content all original before added after =
+  (Nested_in number (Items Inner asked ruled false scan all)) before added after
+Member Inner asked ruled KeyValueListMember scan number content all original before added after =
+  (Nested_in number (Items Inner asked ruled true scan all)) before added after
+Member Inner asked ruled ScalarMember scan number content all original before added after = (Copied original) before added after
+Member Inner asked ruled UnknownMember scan number content all original before added after = (Copied original) before added after
+
+abbrev pub Chosen : {State : Type 0} → (Bool → List ℕ → Walk State)
+    → (State → Slot → List ℕ → Option (List ℕ) → State) → (State → List ℕ → KeyRule → Type 0)
+    → Bool → List ℕ → List Record → Option Record → Walk State
+Chosen Inner asked ruled scan input run None = Nothing
+Chosen Inner asked ruled scan input run (Some chosen) =
+  Member Inner asked ruled (member_kind chosen.number) scan chosen.number
+    (payload input chosen) (merged input run) (whole input chosen)
+
+abbrev pub Value_in : {State : Type 0} → (State → Slot → List ℕ → Option (List ℕ) → State)
+    → (State → List ℕ → KeyRule → Type 0) → ℕ → Bool → List ℕ → Walk State
+Value_in asked ruled zero scan input before added after = ⊥
+Value_in asked ruled (suc nesting) scan input before added after =
+  (found : List Record) × (records input ≡ Some found)
+  × Chosen (Value_in asked ruled nesting) asked ruled scan input (last_run [] found) (last (last_run [] found)) before added after
+
+abbrev pub is_merged : Kind → Bool
+is_merged (Number _) = false
+is_merged Identifier = false
+is_merged (ScannedText _) = false
+is_merged ScannedAnyValue = true
+is_merged (Nested _) = true
+
+abbrev pub Either_walk : {State : Type 0} → Bool → Walk State → Walk State → Walk State
+Either_walk true Chosen_walk Other = Chosen_walk
+Either_walk false Chosen_walk Other = Other
+
+abbrev pub is_attribute : MessageType → Bool
+is_attribute KeyValue = true
+is_attribute TracesRequest = false
+is_attribute LogsRequest = false
+is_attribute MetricsRequest = false
+is_attribute ResourceSpans = false
+is_attribute ResourceLogs = false
+is_attribute ResourceMetrics = false
+is_attribute Resource = false
+is_attribute EntityRef = false
+is_attribute Scope = false
+is_attribute ScopeSpans = false
+is_attribute ScopeLogs = false
+is_attribute ScopeMetrics = false
+is_attribute Span = false
+is_attribute Event = false
+is_attribute Link = false
+is_attribute Status = false
+is_attribute LogRecord = false
+is_attribute Metric = false
+is_attribute Gauge = false
+is_attribute Sum = false
+is_attribute Histogram = false
+is_attribute ExponentialHistogram = false
+is_attribute Summary = false
+is_attribute NumberPoint = false
+is_attribute HistogramPoint = false
+is_attribute ExponentialPoint = false
+is_attribute Buckets = false
+is_attribute SummaryPoint = false
+is_attribute Quantile = false
+is_attribute Exemplar = false
+
+abbrev pub Submessage : {State : Type 0} → (MessageType → List ℕ → Walk State) → (List ℕ → Walk State)
+    → MessageType → List ℕ → Walk State
+Submessage Inner Attribute message_type content =
+  Either_walk (is_attribute message_type) (Attribute content) (Inner message_type content)
+
+abbrev pub Occurrence : {State : Type 0} → (MessageType → List ℕ → Walk State)
+    → (State → Slot → List ℕ → Option (List ℕ) → State) → (State → List ℕ → KeyRule → Type 0)
+    → ℕ → ℕ → Kind → (content original : List ℕ) → Walk State
+Occurrence Inner asked ruled nesting number (Number _) content original = Copied original
+Occurrence Inner asked ruled nesting number Identifier content original = Copied original
+Occurrence Inner asked ruled nesting number (ScannedText name) content original =
+  Scanned asked (Named name) number content original
+Occurrence Inner asked ruled nesting number ScannedAnyValue content original =
+  Nested_in number (Value_in asked ruled nesting true content)
+Occurrence Inner asked ruled nesting number (Nested message_type) content original =
+  Nested_in number (Submessage Inner (Entry (Value_in asked ruled nesting) asked ruled true) message_type content)
+
+abbrev pub RepeatedStep : {State : Type 0} → (MessageType → List ℕ → Walk State)
+    → (State → Slot → List ℕ → Option (List ℕ) → State) → (State → List ℕ → KeyRule → Type 0)
+    → ℕ → List ℕ → Field → Record → Walk State
+RepeatedStep Inner asked ruled nesting input field found =
+  Occurrence Inner asked ruled nesting field.number field.kind (payload input found) (whole input found)
+
+abbrev pub Repeated : {State : Type 0} → (MessageType → List ℕ → Walk State)
+    → (State → Slot → List ℕ → Option (List ℕ) → State) → (State → List ℕ → KeyRule → Type 0)
+    → ℕ → List ℕ → Field → List Record → Walk State
+Repeated Inner asked ruled nesting input field =
+  Each (RepeatedStep Inner asked ruled nesting input field)
+
+abbrev pub Single : {State : Type 0} → (MessageType → List ℕ → Walk State)
+    → (State → Slot → List ℕ → Option (List ℕ) → State) → (State → List ℕ → KeyRule → Type 0)
+    → ℕ → List ℕ → Field → List Record → Option Record → Walk State
+Single Inner asked ruled nesting input field found None = Nothing
+Single Inner asked ruled nesting input field found (Some chosen) =
+  Occurrence Inner asked ruled nesting field.number field.kind
+    (cond (is_merged field.kind) (merged input found) (payload input chosen)) (whole input chosen)
+
+abbrev pub FieldIn : {State : Type 0} → (MessageType → List ℕ → Walk State)
+    → (State → Slot → List ℕ → Option (List ℕ) → State) → (State → List ℕ → KeyRule → Type 0)
+    → ℕ → List ℕ → List Record → Field → Walk State
+FieldIn Inner asked ruled nesting input all field =
+  Either_walk field.repeated
+    (Repeated Inner asked ruled nesting input field (numbered field.number all))
+    (Single Inner asked ruled nesting input field (numbered field.number all) (last (numbered field.number all)))
+
+abbrev pub Message : {State : Type 0} → (State → Slot → List ℕ → Option (List ℕ) → State)
+    → (State → List ℕ → KeyRule → Type 0) → ℕ → ℕ → MessageType → List ℕ → Walk State
+Message asked ruled nesting zero message_type input before added after = ⊥
+Message asked ruled nesting (suc height) message_type input before added after =
+  (found : List Record) × (records input ≡ Some found)
+  × Each (FieldIn (Message asked ruled nesting height) asked ruled nesting input found) (schema message_type) before added after
+
+abbrev pub last_or : Option Record → List Record → Option Record
+last_or found [] = found
+last_or found (first ∷ rest) = last_or (Some first) rest

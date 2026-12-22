@@ -1,8 +1,9 @@
 use ::json::Value;
+use otlp_walk::{fields, Kind, MessageType};
 
 use crate::encode::Message;
 use crate::field::{any_value, key_value, list};
-use crate::schema::{wire_type, EnumType, Field, JsonForm, Kind, MessageType, Signal};
+use crate::schema::{json_fields, wire_type, EnumType, JsonField, JsonForm, Signal};
 use crate::walk::{Error, MAX_NESTING};
 
 const JSON_LEVELS_PER_ANY_VALUE: usize = 4;
@@ -114,23 +115,23 @@ fn expect_array(value: &Value) -> Result<&[Value], Error> {
 fn message(message_type: MessageType, value: &Value) -> Result<Message, Error> {
     let members = expect_object(value)?;
     let mut output = Message::new();
-    for field in message_type.fields() {
-        let Some(value) = last_member(members, field.proto_name) else {
+    for (field, name) in fields(message_type).iter().zip(json_fields(message_type)) {
+        let Some(value) = last_member(members, name.proto_name) else {
             continue;
         };
         if !field.repeated {
-            write_field(field, value, &mut output)?;
+            write_field(field.kind, name, value, &mut output)?;
             continue;
         }
         let items = expect_array(value)?;
         if let Kind::Number(wire) = field.kind {
-            output.bytes(field.number, &packed_numbers(field.json, wire, items)?);
+            output.bytes(field.number, &packed_numbers(name.json, wire, items)?);
         } else {
             for item in items {
                 if *item == Value::Null {
                     return Err(Error::Malformed("null in a repeated field"));
                 }
-                write_field(field, item, &mut output)?;
+                write_field(field.kind, name, item, &mut output)?;
             }
         }
     }
@@ -150,8 +151,8 @@ fn packed_numbers(json: JsonForm, wire: u8, items: &[Value]) -> Result<Vec<u8>, 
     Ok(packed)
 }
 
-fn write_field(field: &Field, value: &Value, output: &mut Message) -> Result<(), Error> {
-    match field.kind {
+fn write_field(kind: Kind, field: &JsonField, value: &Value, output: &mut Message) -> Result<(), Error> {
+    match kind {
         Kind::Number(wire) => {
             let bits = wire_bits(field.json, value)?;
             match wire {
@@ -160,21 +161,19 @@ fn write_field(field: &Field, value: &Value, output: &mut Message) -> Result<(),
                 _ => output.fixed32(field.number, bits as u32),
             };
         }
-        Kind::ScannedText(_) | Kind::UnscannedName => {
+        Kind::ScannedText(_) => {
             output.string(field.number, expect_string(value)?);
         }
-        Kind::Bytes => {
-            let text = expect_string(value)?;
-            let bytes = if field.json == JsonForm::HexBytes { hex::decode(text).ok_or(Error::Malformed("id is not hex"))? } else { base64::decode(text).ok_or(BAD_BASE64)? };
-            output.bytes(field.number, &bytes);
+        Kind::Identifier => {
+            output.bytes(field.number, &hex::decode(expect_string(value)?).ok_or(Error::Malformed("id is not hex"))?);
         }
-        Kind::Message(MessageType::KeyValue) => {
+        Kind::Nested(MessageType::KeyValue) => {
             output.message(field.number, &key_value(value, 0)?);
         }
-        Kind::Message(MessageType::AnyValue) | Kind::ScannedAnyValue(_) => {
+        Kind::ScannedAnyValue => {
             output.message(field.number, &any_value(value, 0)?);
         }
-        Kind::Message(inner) => {
+        Kind::Nested(inner) => {
             output.message(field.number, &message(inner, value)?);
         }
     }
@@ -384,7 +383,8 @@ fn enum_value(enum_type: EnumType, name: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::walk::{rewrite, Context, KeyRule, Visitor};
+    use crate::context::Context;
+    use crate::walk::{rewrite, KeyRule, Visitor};
 
     const OPENTELEMETRY_PROTO_TRACE_EXAMPLE: &str = include_str!("testdata/trace.json");
     const OPENTELEMETRY_PROTO_LOGS_EXAMPLE: &str = include_str!("testdata/logs.json");
