@@ -1,0 +1,77 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use drop, length, take, ℕ, ◌++◌, ◌+◌, ◌≡◌
+from Rattle.json.types use
+    Value-Object-pair-list-back, Value-Object-pair-list-view, Value-list-back, Value-list-view
+from Rattle.request_texts.crate.given use
+    append-given, collect-given, copy_path-given, fill-given, forward_each-given, is_listed-given,
+    needs_masking-given, to_scan-given, written_path-given
+use Rattle.request_texts.specs as specs
+
+abbrev pub copy_path {𝓁} : copy_path-given {𝓁, _}
+copy_path = record {
+  loop-step = λ now. now.copied ++ now.step-iterator ≡ now.path.now;
+}
+
+abbrev pub collect {𝓁} : collect-given {𝓁, _}
+collect = record {
+  loop-item = λ now.
+    (now.leaves.old ++ specs.leaves_of_items now.path.now now.index (Value-list-back now.item-iterator)
+      ≡ now.args.leaves.old ++ specs.leaves now.path.now now.value.now)
+    × (now.index + length now.item-iterator ≡ length now.items.now);
+  loop-member = λ now.
+    now.leaves.old ++ specs.leaves_of_members now.path.now (Value-Object-pair-list-back now.member-iterator)
+      ≡ now.args.leaves.old ++ specs.leaves now.path.now now.value.now;
+}
+
+abbrev pub needs_masking {𝓁} : needs_masking-given {𝓁, _}
+needs_masking = record {
+  loop-byte = λ now. specs.needs_masking now.byte-iterator ≡ specs.needs_masking now.key.now;
+}
+
+abbrev pub append {𝓁} : append-given {𝓁, _}
+append = record {
+  loop-byte = λ now. now.destination.old ++ now.byte-iterator ≡ now.args.destination.old ++ now.bytes.now;
+}
+
+abbrev pub written_path {𝓁} : written_path-given {𝓁, _}
+written_path = record {
+  loop-step = λ now. now.written ++ specs.written_path now.step-iterator ≡ specs.written_path now.path.now;
+}
+
+abbrev pub is_listed {𝓁} : is_listed-given {𝓁, _}
+is_listed = record {
+  loop-entry = λ now. specs.is_listed now.text.now now.entry-iterator ≡ specs.is_listed now.text.now now.list.now;
+}
+
+abbrev pub to_scan {𝓁} : to_scan-given {𝓁, _}
+to_scan = record {
+  loop-leaf = λ now.
+    (now.chosen ++ specs.to_scan now.index now.leaf-iterator now.exempt_paths.now now.harmless_words.now
+      ≡ specs.to_scan 0 now.leaves.now now.exempt_paths.now now.harmless_words.now)
+    × (now.index + length now.leaf-iterator ≡ length now.leaves.now);
+}
+
+abbrev pub forward_each {𝓁} : forward_each-given {𝓁, _}
+forward_each = record {
+  loop-leaf = λ now.
+    (now.leaf-iterator ≡ drop now.index now.leaves.now)
+    × (now.index + length now.leaf-iterator ≡ length now.leaves.now)
+    × specs.ForwardedEach (take now.index now.leaves.now) now.pieces.now now.forwarded;
+}
+
+abbrev pub fill {𝓁} : fill-given {𝓁, _}
+fill = record {
+  loop-item = λ now.
+    (now.filled ++ Value-list-view (specs.filled_items (Value-list-back now.item-iterator) (drop now.at.old now.texts.now))
+      ≡ Value-list-view (specs.filled_items (Value-list-back now.items.now) (drop now.args.at.old now.texts.now)))
+    × (specs.left_by_items (Value-list-back now.item-iterator) (drop now.at.old now.texts.now)
+      ≡ specs.left_by_items (Value-list-back now.items.now) (drop now.args.at.old now.texts.now));
+  loop-member = λ now.
+    (now.filled
+        ++ Value-Object-pair-list-view (specs.filled_members (Value-Object-pair-list-back now.member-iterator) (drop now.at.old now.texts.now))
+      ≡ Value-Object-pair-list-view (specs.filled_members (Value-Object-pair-list-back now.members.now) (drop now.args.at.old now.texts.now)))
+    × (specs.left_by_members (Value-Object-pair-list-back now.member-iterator) (drop now.at.old now.texts.now)
+      ≡ specs.left_by_members (Value-Object-pair-list-back now.members.now) (drop now.args.at.old now.texts.now));
+}

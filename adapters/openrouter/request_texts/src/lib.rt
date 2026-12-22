@@ -1,0 +1,232 @@
+#![targets("x86_64-linux")]
+#![never_panics]
+
+use json::Value;
+
+ghost { from native.List use get_elem? as item_at };
+
+const REDACTED: &str = "<REDACTED>";
+
+#[derive(Drop)]
+pub enum Step {
+    Member(String),
+    Item(usize),
+}
+
+#[derive(Drop)]
+pub struct Leaf {
+    pub path: Vec<Step>,
+    pub text: String,
+}
+
+fn copy_text(text: &str) -> String
+    ensures { result ≡ text.now }
+{
+    let mut copied = String::new();
+    copied.push_str(text);
+    copied
+}
+
+fn below(path: &[Step], last: Step) -> Vec<Step>
+    ensures { result ≡ path.now ++ [ last ] }
+{
+    let mut copied = copy_path(path);
+    copied.push(last);
+    copied
+}
+
+fn copy_path(path: &[Step]) -> Vec<Step>
+    ensures { result ≡ path.now }
+{
+    let mut copied = Vec::new();
+    for step in path {
+        match step {
+            Step::Member(key) => copied.push(Step::Member(copy_text(key))),
+            Step::Item(index) => copied.push(Step::Item(*index)),
+        }
+    }
+    copied
+}
+
+fn collect(value: &Value, path: &[Step], leaves: &mut Vec<Leaf>)
+    ensures { leaves.new ≡ leaves.old ++ specs.leaves path.now value.now }
+{
+    match value {
+        Value::String(text) => leaves.push(Leaf { path: copy_path(path), text: copy_text(text) }),
+        Value::Array(items) => {
+            let mut index = 0;
+            for item in items {
+                collect(item, &below(path, Step::Item(index)), leaves);
+                index += 1;
+            }
+        }
+        Value::Object(members) => {
+            for member in members {
+                collect(&member.1, &below(path, Step::Member(copy_text(&member.0))), leaves);
+            }
+        }
+        _ => {}
+    }
+}
+
+pub fn leaves_of(request: &Value) -> Vec<Leaf>
+    ensures { result ≡ specs.leaves [] request.now }
+{
+    let mut leaves = Vec::new();
+    collect(request, &[], &mut leaves);
+    leaves
+}
+
+fn needs_masking(key: &[u8]) -> bool
+    ensures { result ≡ specs.needs_masking key.now }
+{
+    for &byte in key {
+        if byte == b'.' || byte == b'[' {
+            return true;
+        }
+    }
+    false
+}
+
+fn append(destination: &mut Vec<u8>, bytes: &[u8])
+    ensures { destination.new ≡ destination.old ++ bytes.now }
+{
+    for &byte in bytes {
+        destination.push(byte);
+    }
+}
+
+pub fn written_path(path: &[Step]) -> Vec<u8>
+    ensures { result ≡ specs.written_path path.now }
+{
+    let mut written = Vec::new();
+    for step in path {
+        match step {
+            Step::Item(_) => {
+                written.push(b'[');
+                written.push(b']');
+            }
+            Step::Member(key) => {
+                written.push(b'.');
+                let key = key.as_bytes();
+                if needs_masking(key) {
+                    written.push(b'*');
+                } else {
+                    append(&mut written, key);
+                }
+            }
+        }
+    }
+    written
+}
+
+fn is_listed(text: &[u8], list: &[&str]) -> bool
+    ensures { result ≡ specs.is_listed text.now list.now }
+{
+    for &entry in list {
+        if stand_ins::same(text, entry.as_bytes()) {
+            return true;
+        }
+    }
+    false
+}
+
+pub fn is_exempt(leaf: &Leaf, exempt_paths: &[&str], harmless_words: &[&str]) -> bool
+    ensures { result ≡ specs.is_exempt leaf.now exempt_paths.now harmless_words.now }
+{
+    is_listed(leaf.text.as_bytes(), harmless_words) || is_listed(&written_path(&leaf.path), exempt_paths)
+}
+
+pub fn to_scan(leaves: &[Leaf], exempt_paths: &[&str], harmless_words: &[&str]) -> Vec<usize>
+    ensures { result ≡ specs.to_scan 0 leaves.now exempt_paths.now harmless_words.now }
+    ensures reaches_every_text_not_exempt {
+        (index : ℕ) (leaf : types.Leaf) → item_at leaves.now index ≡ Some leaf
+        → specs.is_exempt leaf exempt_paths.now harmless_words.now ≡ false
+        → specs.is_listed_index index result ≡ true
+    }
+{
+    let mut chosen = Vec::new();
+    let mut index = 0;
+    for leaf in leaves {
+        if !is_exempt(leaf, exempt_paths, harmless_words) {
+            chosen.push(index);
+        }
+        index += 1;
+    }
+    chosen
+}
+
+fn forward(text: &str, pieces: &[(usize, usize, Vec<u8>)]) -> String
+    ensures { specs.Forwarded text.now pieces.now result }
+    ensures hides_every_detected_byte { specs.Hidden text.now pieces.now result }
+{
+    let spliced = splice::redact(text.as_bytes(), pieces, REDACTED.as_bytes());
+    match core::str::from_utf8(&spliced) {
+        Ok(forwarded) => copy_text(forwarded),
+        Err(_) => copy_text(REDACTED),
+    }
+}
+
+fn forward_each(leaves: &[Leaf], pieces: &[Vec<(usize, usize, Vec<u8>)>]) -> Vec<String>
+    ensures { specs.ForwardedEach leaves.now pieces.now result }
+{
+    let mut forwarded = Vec::new();
+    let mut index = 0;
+    for leaf in leaves {
+        if index < pieces.len() {
+            forwarded.push(forward(&leaf.text, &pieces[index]));
+        } else {
+            forwarded.push(copy_text(REDACTED));
+        }
+        index += 1;
+    }
+    forwarded
+}
+
+fn fill(value: &Value, texts: &[String], at: &mut usize) -> Value
+    ensures { result ≡ specs.filled value.now (drop at.old texts.now) }
+    ensures moves_on { drop at.new texts.now ≡ specs.left value.now (drop at.old texts.now) }
+{
+    match value {
+        Value::Null => return Value::Null,
+        Value::Bool(truth) => return Value::Bool(*truth),
+        Value::Number(digits) => return Value::Number(copy_text(digits)),
+        Value::String(_) => {
+            if *at < texts.len() {
+                let text = copy_text(&texts[*at]);
+                *at += 1;
+                return Value::String(text);
+            }
+            return Value::String(copy_text(REDACTED));
+        }
+        Value::Array(items) => {
+            let mut filled = Vec::new();
+            for item in items {
+                filled.push(fill(item, texts, at));
+            }
+            return Value::Array(filled);
+        }
+        Value::Object(members) => {
+            let mut filled = Vec::new();
+            for member in members {
+                filled.push((copy_text(&member.0), fill(&member.1, texts, at)));
+            }
+            return Value::Object(filled);
+        }
+    }
+}
+
+pub fn rewrite(request: &Value, pieces: &[Vec<(usize, usize, Vec<u8>)>]) -> Value
+    ensures {
+        (forwarded : List (List ℕ)) × (specs.ForwardedEach (specs.leaves [] request.now) pieces.now forwarded)
+        × (specs.leaves [] result ≡ specs.relabelled (specs.leaves [] request.now) forwarded)
+    }
+{
+    let leaves = leaves_of(request);
+    let forwarded = forward_each(&leaves, pieces);
+    let mut at = 0;
+    fill(request, &forwarded, &mut at)
+}
+
+#[cfg(test)]
+mod tests;

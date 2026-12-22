@@ -1,0 +1,183 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    List, None, Option, Some, [], cond, drop, eqb, false, inl, inr, length, refl, take, true, ℕ,
+    ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from RattleOwnership.References use RefValue
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_front
+from native.List use drop-drop, elements, get_elem?, get_or, length-append, lengths
+from std.List use append-nil, append_assoc
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.json.types use
+    Array, Bool, Null, Number, Object, String, Value, Value-Object-pair-list, Value-Object-pair-list-cons,
+    Value-Object-pair-list-back, Value-Object-pair-list-nil, Value-Object-pair-list-view, Value-Object-pair-make,
+    Value-list, Value-list-back, Value-list-cons, Value-list-nil, Value-list-view
+from Rattle.request_texts.types use Item, Leaf, Member, Step
+use Rattle.splice.specs as splice
+from Rattle.request_texts.specs use
+    Forwarded, ForwardedEach, Hidden, filled, filled_items, filled_members, first_text, is_exempt, is_listed_index,
+    leaves, leaves_of_items, leaves_of_members, left, left_by_items, left_by_members, redacted_text, relabelled,
+    to_scan
+
+pub listed-in-append : (index : ℕ) (left_part right_part : List ℕ)
+    → is_listed_index index right_part ≡ true → is_listed_index index (left_part ++ right_part) ≡ true
+listed-in-append index [] right_part found = found
+listed-in-append index (other ∷ rest) right_part found =
+  let later = listed-in-append index rest right_part found in
+  grind only (later)
+
+pub chosen-when-not-exempt : (start index : ℕ) (all : List Leaf) (leaf : Leaf) (exempt_paths harmless_words : List (RefValue (List ℕ)))
+    → get_elem? all index ≡ Some leaf → is_exempt leaf exempt_paths harmless_words ≡ false
+    → is_listed_index (start + index) (to_scan start all exempt_paths harmless_words) ≡ true
+chosen-when-not-exempt start index [] leaf exempt_paths harmless_words found scanned = absurd (grind only (found))
+chosen-when-not-exempt start zero (first ∷ rest) leaf exempt_paths harmless_words found scanned =
+  let same : first ≡ leaf = grind only (found) in
+  rw (same, scanned) grind
+chosen-when-not-exempt start (suc index) (first ∷ rest) leaf exempt_paths harmless_words found scanned =
+  let later = chosen-when-not-exempt (start + 1) index rest leaf exempt_paths harmless_words found scanned in
+  let moved : (start + 1) + index ≡ start + suc index = omega in
+  listed-in-append (start + suc index) (cond (is_exempt first exempt_paths harmless_words) [] (start ∷ []))
+    (to_scan (start + 1) rest exempt_paths harmless_words)
+    (subst (λ n. is_listed_index n (to_scan (start + 1) rest exempt_paths harmless_words) ≡ true) moved later)
+
+pub relabelled-append : (before after : List Leaf) (texts : List (List ℕ))
+    → relabelled (before ++ after) texts ≡ relabelled before texts ++ relabelled after (drop (length before) texts)
+relabelled-append [] after texts = refl
+relabelled-append (leaf ∷ rest) after texts =
+  let shifted : drop (length rest) (drop 1 texts) ≡ drop (suc (length rest)) texts =
+    let next : 1 + length rest ≡ suc (length rest) = omega in
+    drop-drop (length rest) 1 texts ∙ ap (λ n. drop n texts) next in
+  ap (λ tail. record { path = leaf.path; text = first_text texts; } ∷ tail)
+    (relabelled-append rest after (drop 1 texts) ∙ ap (λ later. relabelled rest (drop 1 texts) ++ relabelled after later) shifted)
+
+mutual
+  pub left-is-drop : (path : List Step) (value : Value) (texts : List (List ℕ))
+      → left value texts ≡ drop (length (leaves path value)) texts
+  left-is-drop path (String text) texts = refl
+  left-is-drop path (Array items) texts = left-by-items-is-drop path 0 items texts
+  left-is-drop path (Object members) texts = left-by-members-is-drop path members texts
+  left-is-drop path Null texts = refl
+  left-is-drop path (Bool truth) texts = refl
+  left-is-drop path (Number digits) texts = refl
+
+  pub left-by-items-is-drop : (path : List Step) (index : ℕ) (items : Value-list) (texts : List (List ℕ))
+      → left_by_items items texts ≡ drop (length (leaves_of_items path index items)) texts
+  left-by-items-is-drop path index Value-list-nil texts = refl
+  left-by-items-is-drop path index (Value-list-cons item rest) texts =
+    let own = leaves (path ++ [ Item index ]) item in
+    let others = leaves_of_items path (index + 1) rest in
+    ap (left_by_items rest) (left-is-drop (path ++ [ Item index ]) item texts)
+      ∙ left-by-items-is-drop path (index + 1) rest (drop (length own) texts)
+      ∙ drop-drop (length others) (length own) texts
+      ∙ ap (λ n. drop n texts) (sym (length-append own others))
+
+  pub left-by-members-is-drop : (path : List Step) (members : Value-Object-pair-list) (texts : List (List ℕ))
+      → left_by_members members texts ≡ drop (length (leaves_of_members path members)) texts
+  left-by-members-is-drop path Value-Object-pair-list-nil texts = refl
+  left-by-members-is-drop path (Value-Object-pair-list-cons (Value-Object-pair-make key member) rest) texts =
+    let own = leaves (path ++ [ Member key ]) member in
+    let others = leaves_of_members path rest in
+    ap (left_by_members rest) (left-is-drop (path ++ [ Member key ]) member texts)
+      ∙ left-by-members-is-drop path rest (drop (length own) texts)
+      ∙ drop-drop (length others) (length own) texts
+      ∙ ap (λ n. drop n texts) (sym (length-append own others))
+
+mutual
+  pub filling-relabels : (path : List Step) (value : Value) (texts : List (List ℕ))
+      → leaves path (filled value texts) ≡ relabelled (leaves path value) texts
+  filling-relabels path (String text) texts = refl
+  filling-relabels path (Array items) texts = filling-items-relabels path 0 items texts
+  filling-relabels path (Object members) texts = filling-members-relabels path members texts
+  filling-relabels path Null texts = refl
+  filling-relabels path (Bool truth) texts = refl
+  filling-relabels path (Number digits) texts = refl
+
+  pub filling-items-relabels : (path : List Step) (index : ℕ) (items : Value-list) (texts : List (List ℕ))
+      → leaves_of_items path index (filled_items items texts) ≡ relabelled (leaves_of_items path index items) texts
+  filling-items-relabels path index Value-list-nil texts = refl
+  filling-items-relabels path index (Value-list-cons item rest) texts =
+    let below = path ++ [ Item index ] in
+    ap (λ own. own ++ leaves_of_items path (index + 1) (filled_items rest (left item texts))) (filling-relabels below item texts)
+      ∙ ap (λ others. relabelled (leaves below item) texts ++ others)
+          (filling-items-relabels path (index + 1) rest (left item texts)
+            ∙ ap (relabelled (leaves_of_items path (index + 1) rest)) (left-is-drop below item texts))
+      ∙ sym (relabelled-append (leaves below item) (leaves_of_items path (index + 1) rest) texts)
+
+  pub filling-members-relabels : (path : List Step) (members : Value-Object-pair-list) (texts : List (List ℕ))
+      → leaves_of_members path (filled_members members texts) ≡ relabelled (leaves_of_members path members) texts
+  filling-members-relabels path Value-Object-pair-list-nil texts = refl
+  filling-members-relabels path (Value-Object-pair-list-cons (Value-Object-pair-make key member) rest) texts =
+    let below = path ++ [ Member key ] in
+    ap (λ own. own ++ leaves_of_members path (filled_members rest (left member texts))) (filling-relabels below member texts)
+      ∙ ap (λ others. relabelled (leaves below member) texts ++ others)
+          (filling-members-relabels path rest (left member texts)
+            ∙ ap (relabelled (leaves_of_members path rest)) (left-is-drop below member texts))
+      ∙ sym (relabelled-append (leaves below member) (leaves_of_members path rest) texts)
+
+abbrev pub ForwardedOne : Leaf → List (List splice.Piece) → ℕ → List ℕ → Type 0
+ForwardedOne leaf pieces index text =
+  ((own : List splice.Piece) → get_elem? pieces index ≡ Some own → Forwarded leaf.text own text × Hidden leaf.text own text)
+  × (get_elem? pieces index ≡ None → text ≡ redacted_text)
+
+pub last-of : (before : List Leaf) (leaf : Leaf) → get_elem? (before ++ [ leaf ]) (length before) ≡ Some leaf
+last-of [] leaf = refl
+last-of (first ∷ rest) leaf = last-of rest leaf
+
+pub one-more-forwarded : (before : List Leaf) (leaf : Leaf) (pieces : List (List splice.Piece)) (texts : List (List ℕ)) (text : List ℕ)
+    → ForwardedEach before pieces texts → ForwardedOne leaf pieces (length before) text
+    → ForwardedEach (before ++ [ leaf ]) pieces (texts ++ [ text ])
+one-more-forwarded before leaf pieces texts text known own =
+  (simp (length-append, known.0), each, missing)
+  where
+    at_place : (index : ℕ) → (index < length before) ⊎ ((index ≡ length before) ⊎ (length before < index))
+    at_place index = omega
+    old : (index : ℕ) → index < length before → get_or (texts ++ [ text ]) index redacted_text ≡ get_or texts index redacted_text
+    old index within = grind (elements, lengths, known.0)
+    new : (index : ℕ) → index ≡ length before → get_or (texts ++ [ text ]) index redacted_text ≡ text
+    new index is = grind (elements, lengths, known.0)
+    past : (index : ℕ) → length before < index → get_or (texts ++ [ text ]) index redacted_text ≡ redacted_text
+    past index beyond = grind (elements, lengths, known.0)
+    each : (index : ℕ) (which : Leaf) (mine : List splice.Piece)
+      → get_elem? (before ++ [ leaf ]) index ≡ Some which → get_elem? pieces index ≡ Some mine
+      → Forwarded which.text mine (get_or (texts ++ [ text ]) index redacted_text)
+        × Hidden which.text mine (get_or (texts ++ [ text ]) index redacted_text)
+    each index which mine found given = elim (at_place index) [
+      inl within ↦
+        let earlier : get_elem? before index ≡ Some which = sym (at_front before [ leaf ] index within) ∙ found in
+        subst (λ t. Forwarded which.text mine t × Hidden which.text mine t) (sym (old index within))
+          (known.1 index which mine earlier given)
+      | inr (inl is) ↦
+        let here : get_elem? (before ++ [ leaf ]) index ≡ Some leaf =
+          ap (get_elem? (before ++ [ leaf ])) is ∙ last-of before leaf in
+        let same : leaf ≡ which = grind only (here, found) in
+        let given_here : get_elem? pieces (length before) ≡ Some mine = ap (get_elem? pieces) (sym is) ∙ given in
+        subst (λ t. Forwarded which.text mine t × Hidden which.text mine t) (sym (new index is))
+          (subst (λ l. Forwarded l.text mine text × Hidden l.text mine text) same (own.0 mine given_here))
+      | inr (inr beyond) ↦ absurd (grind (at_bound (before ++ [ leaf ]) index found, length-append, beyond)) ]
+    missing : (index : ℕ) → get_elem? pieces index ≡ None → get_or (texts ++ [ text ]) index redacted_text ≡ redacted_text
+    missing index none = elim (at_place index) [
+      inl within ↦ old index within ∙ known.2 index none
+      | inr (inl is) ↦ new index is ∙ own.1 (ap (get_elem? pieces) (sym is) ∙ none)
+      | inr (inr beyond) ↦ past index beyond ]
+
+pub head-of-drop : (all : List Leaf) (index : ℕ) (leaf : Leaf) (rest : List Leaf)
+    → drop index all ≡ leaf ∷ rest → get_elem? all index ≡ Some leaf
+head-of-drop [] zero leaf rest is = absurd (grind only (is))
+head-of-drop [] (suc index) leaf rest is = absurd (grind only (is))
+head-of-drop (first ∷ others) zero leaf rest is = grind only (is)
+head-of-drop (first ∷ others) (suc index) leaf rest is = head-of-drop others index leaf rest is
+
+pub items-there-and-back : (items : Value-list) → Value-list-back (Value-list-view items) ≡ items
+items-there-and-back Value-list-nil = refl
+items-there-and-back (Value-list-cons item rest) = ap (Value-list-cons item) (items-there-and-back rest)
+
+pub members-there-and-back : (members : Value-Object-pair-list)
+    → Value-Object-pair-list-back (Value-Object-pair-list-view members) ≡ members
+members-there-and-back Value-Object-pair-list-nil = refl
+members-there-and-back (Value-Object-pair-list-cons (Value-Object-pair-make key member) rest) =
+  ap (Value-Object-pair-list-cons (Value-Object-pair-make key member)) (members-there-and-back rest)
+
+pub some-is-one : {A : Type 0} {first second : A} → Some first ≡ Some second → first ≡ second
+some-is-one same = cc
+
+pub some-is-not-none : {A : Type 0} {value : A} → Some value ≡ None → ⊥
+some-is-not-none same = absurd (cc)

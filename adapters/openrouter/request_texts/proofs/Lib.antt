@@ -1,0 +1,117 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use
+    None, Some, [], drop, false, inl, inr, length, refl, take, ◌++◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, drop_next, take_next
+from Rattle.json.types use Array, Object, Value-Object-pair-list-back, Value-list-back
+from Rattle.request_texts.crate.needs use
+    fill-returns-in-Array-goal, fill-returns-in-Object-goal, fill-returns-then-at-len-clause-moves_on-goal,
+    fill-returns-then-at-len-goal, forward_each-loop-leaf-preserved-goal, forward_each-returns-goal,
+    rewrite-returns-goal, to_scan-returns-clause-reaches_every_text_not_exempt-goal
+from Rattle.request_texts.crate.proofs.Places use
+    ForwardedOne, chosen-when-not-exempt, filling-relabels, head-of-drop, items-there-and-back,
+    members-there-and-back, one-more-forwarded, some-is-not-none,
+    some-is-one
+use Rattle.request_texts.specs as specs
+from native.List use drop-drop, elements, get_elem?, get_elem?-eq-none, length-take, lengths, take_of_length-le
+from std.List use append-nil, append_assoc
+from std.Path use ap, subst, sym, ◌∙◌
+
+pub mod Places
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc)
+
+pub to_scan-returns-clause-reaches_every_text_not_exempt {𝓁} : to_scan-returns-clause-reaches_every_text_not_exempt-goal {𝓁}
+to_scan-returns-clause-reaches_every_text_not_exempt known index leaf found scanned =
+  let all : known.loop-leaf.chosen ≡ specs.to_scan 0 known.args.leaves.now known.args.exempt_paths.now known.args.harmless_words.now =
+    let ended : known.loop-leaf.leaf-iterator ≡ [] = grind (known.next.ensures.value, known.in-None.is) in
+    sym (append-nil known.loop-leaf.chosen) ∙ (rw ended at known.loop-leaf.invariant.0) in
+  let start : 0 + index ≡ index = omega in
+  let listed = chosen-when-not-exempt 0 index known.args.leaves.now leaf known.args.exempt_paths.now known.args.harmless_words.now found scanned in
+  rw (all, ← start) listed
+
+pub fill-returns-then-at-len {𝓁} : fill-returns-then-at-len-goal {𝓁}
+fill-returns-then-at-len known =
+  let next = drop_next known.args.texts.now known.args.at.old known.element-texts.is in
+  grind (next, known.in-String.is)
+
+pub fill-returns-then-at-len-clause-moves_on {𝓁} : fill-returns-then-at-len-clause-moves_on-goal {𝓁}
+fill-returns-then-at-len-clause-moves_on known =
+  rw (known.in-String.is, known.end-at) (sym (drop-drop 1 known.args.at.old known.args.texts.now))
+
+pub fill-returns-in-Array {𝓁} : fill-returns-in-Array-goal {𝓁}
+fill-returns-in-Array known =
+  let ended : known.loop-item.item-iterator ≡ [] = grind (known.next.ensures.value, known.in-None.is) in
+  let all = sym (append-nil known.loop-item.filled) ∙ (rw ended at known.loop-item.invariant.0) in
+  rw known.in-Array.is (ap Array (ap Value-list-back all ∙ items-there-and-back _))
+
+pub fill-returns-in-Object {𝓁} : fill-returns-in-Object-goal {𝓁}
+fill-returns-in-Object known =
+  let ended : known.loop-member.member-iterator ≡ [] = grind (known.next-in-Object.ensures.value, known.in-None-next.is) in
+  let all = sym (append-nil known.loop-member.filled) ∙ (rw ended at known.loop-member.invariant.0) in
+  rw known.in-Object.is (ap Object (ap Value-Object-pair-list-back all ∙ members-there-and-back _))
+
+pub forward_each-loop-leaf-preserved {𝓁} : forward_each-loop-leaf-preserved-goal {𝓁}
+forward_each-loop-leaf-preserved known =
+  let leaves = known.args.leaves.now in
+  let index = known.loop-leaf.index in
+  let leaf = known.in-Some.field-0.now in
+  let split : known.loop-leaf.leaf-iterator ≡ leaf ∷ known.borrow-next.new = grind (known.next.ensures.value, known.in-Some.is) in
+  let from_here : drop index leaves ≡ leaf ∷ known.borrow-next.new = sym known.loop-leaf.invariant.0 ∙ split in
+  let found : get_elem? leaves index ≡ Some leaf = head-of-drop leaves index leaf known.borrow-next.new from_here in
+  let after : known.borrow-next.new ≡ drop (index + 1) leaves = grind (drop_next leaves index found, from_here) in
+  let taken : take (index + 1) leaves ≡ take index leaves ++ [ leaf ] = take_next leaves index found in
+  let before_count : length (take index leaves) ≡ index = grind (length-take index leaves, at_bound leaves index found) in
+  let counted = known.loop-leaf.invariant.1 in
+  let each : specs.ForwardedEach (take index leaves ++ [ leaf ]) known.args.pieces.now known.if-index-len.forwarded =
+    elim known.if-index-len.branch [
+      inl within ↦
+        let one : ForwardedOne leaf known.args.pieces.now (length (take index leaves)) within.forward.result =
+          (λ own given.
+            let same_pieces : within.deref-then-index-len.result.now ≡ own =
+              within.deref-then-index-len.ensures.value ∙ some-is-one (sym within.element-pieces.is ∙ ap (get_elem? known.args.pieces.now) (sym before_count) ∙ given) in
+            subst (λ all. specs.Forwarded leaf.text all within.forward.result × specs.Hidden leaf.text all within.forward.result) same_pieces
+              (subst (λ text. specs.Forwarded text within.deref-then-index-len.result.now within.forward.result
+                  × specs.Hidden text within.deref-then-index-len.result.now within.forward.result) within.deref.ensures.value
+                (within.forward.ensures.value, within.forward.ensures.hides_every_detected_byte))
+            , λ none. absurd (some-is-not-none (sym within.element-pieces.is ∙ ap (get_elem? known.args.pieces.now) (sym before_count) ∙ none))) in
+        subst (λ all. specs.ForwardedEach (take index leaves ++ [ leaf ]) known.args.pieces.now all)
+          (sym within.push.ensures.value ∙ sym within.forwarded-is)
+          (one-more-forwarded (take index leaves) leaf known.args.pieces.now known.loop-leaf.forwarded within.forward.result
+            known.loop-leaf.invariant.2 one)
+      | inr beyond ↦
+        let nothing : get_elem? known.args.pieces.now (length (take index leaves)) ≡ None =
+          ap (get_elem? known.args.pieces.now) before_count
+            ∙ get_elem?-eq-none known.args.pieces.now {n = index} (grind only (beyond.if-index-len.is, known.len.ensures.value)) in
+        let one : ForwardedOne leaf known.args.pieces.now (length (take index leaves)) beyond.copy_text.result =
+          (λ own given. absurd (some-is-not-none (sym given ∙ nothing)), λ none. beyond.copy_text.ensures.value) in
+        subst (λ all. specs.ForwardedEach (take index leaves ++ [ leaf ]) known.args.pieces.now all)
+          (sym beyond.push-else-index-len.ensures.value ∙ sym beyond.forwarded-is)
+          (one-more-forwarded (take index leaves) leaf known.args.pieces.now known.loop-leaf.forwarded beyond.copy_text.result
+            known.loop-leaf.invariant.2 one) ] in
+  (after ∙ ap (λ n. drop n leaves) (sym known.index.is)
+    , grind only (counted, split, known.index.is)
+    , subst (λ all. specs.ForwardedEach all known.args.pieces.now known.if-index-len.forwarded)
+        (sym taken ∙ ap (λ n. take n leaves) (sym known.index.is)) each)
+
+pub forward_each-returns {𝓁} : forward_each-returns-goal {𝓁}
+forward_each-returns known =
+  let ended : known.loop-leaf.leaf-iterator ≡ [] = grind (known.next.ensures.value, known.in-None.is) in
+  let at_end : length known.args.leaves.now ≤ known.loop-leaf.index = grind only (ended, known.loop-leaf.invariant.1) in
+  subst (λ all. specs.ForwardedEach all known.args.pieces.now known.loop-leaf.forwarded)
+    (take_of_length-le known.args.leaves.now at_end) known.loop-leaf.invariant.2
+
+
+pub rewrite-returns {𝓁} : rewrite-returns-goal {𝓁}
+rewrite-returns known =
+  let request = known.args.request.now in
+  let forwarded = known.forward_each-forwarded.result in
+  let read : known.deref.result.now ≡ specs.leaves [] request =
+    known.deref.ensures.value ∙ known.leaves_of-leaves.ensures.value in
+  let refilled : known.fill.result ≡ specs.filled request forwarded =
+    known.fill.ensures.value ∙ ap (specs.filled request) known.deref-2.ensures.value in
+  (forwarded
+    , subst (λ leaves. specs.ForwardedEach leaves known.args.pieces.now forwarded) read known.forward_each-forwarded.ensures.value
+    , ap (specs.leaves []) refilled ∙ filling-relabels [] request forwarded)
