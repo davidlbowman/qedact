@@ -48,7 +48,7 @@ It **fails closed**. A request it can't read gets a 400, or INVALID_ARGUMENT ove
 
 **Two BERT NER models** find names, places and dates in free text. Each one catches names the other misses.
 - [Stanford's clinical de-identification model](https://huggingface.co/StanfordAIMI/stanford-deidentifier-base) was trained on radiology reports. It's the one Presidio's own config recommends.
-- [`dslim/bert-base-NER`](https://huggingface.co/dslim/bert-base-NER) is a general model, trained on news.
+- A multilingual model fine-tuned on telemetry: [`Davlan/bert-base-multilingual-cased-ner-hrl`](https://huggingface.co/Davlan/bert-base-multilingual-cased-ner-hrl), multilingual BERT trained on news in ten languages, which `detect/train` fine-tunes on synthetic logs. It reads names in scripts that the English vocabularies can't spell; see [the telemetry model](#the-telemetry-model).
 
 `detect/ner` runs them. It has the WordPiece tokenizer, the encoder on AVX2, Hugging Face's aggregation, and the spaCy token boundaries Presidio uses.
 - On 394 test texts its tokens match transformers exactly. At full precision (`f32`), its scores are within 1e-5.
@@ -128,7 +128,7 @@ Context words raise scores, as Presidio's enhancer does. The port was compared w
 - `[[detect.models]]`: the name models, which find what has no fixed shape: names, places, and loosely written dates and ids. Each catches names the other misses.
   - `path` is inside `QEDACT_MODELS`; `labels` maps the model's labels to entities; `low_scores` scales down labels the model over-uses, as Presidio does for the Stanford model's `ID`.
   - `precision` is `"int16"`, the default, which rounds the dense layers to 16-bit integers and is faster, or `"f32"`, exactly as trained.
-  - The shipped models are Stanford's clinical de-identification model, trained on radiology reports, and a general model trained on news, for names in prose that isn't clinical.
+  - The shipped models are Stanford's clinical de-identification model, trained on radiology reports, and a multilingual model fine-tuned on telemetry, for names in any script and in prose that isn't clinical. `dslim/bert-base-NER`, the general English model qedact shipped before, is still fetched and works with `labels = { PER = "PERSON", LOC = "LOCATION", ORG = "ORGANIZATION", MISC = "MISC" }`.
 
 ### How much it catches
 
@@ -136,31 +136,84 @@ Context words raise scores, as Presidio's enhancer does. The port was compared w
 
 | | |
 |---|---|
-| Labeled values that leak (not wholly redacted) | **5.0%**: 3.3% missed, 1.8% partly covered (11.9% before keyed values, addresses and usernames) |
-| Of names | 6.9% |
+| Labeled values that leak (not wholly redacted) | **1.9%**: 1.5% missed, 0.4% partly covered (5.0% with the English model shipped before, 11.9% before keyed values, addresses and usernames) |
+| Of names | 0.5% (6.9% before) |
+| Of names in non-Latin scripts | 0 of 67 (65.7% before) |
 | Of phone numbers, emails, SSNs, IPs, ZIP codes, cards, dates | under 1.2% |
 | Of locations | 2.7% |
 | Of prescription, claim and referral numbers | 0% |
-| Of MRNs and member ids | 21% and 10%, most of them with no key beside them |
-| False alarms | 296 per 1,000 texts (555 before), 37 of them dates |
+| Of MRNs and member ids | 19% and 10%, most of them with no key beside them |
+| False alarms | 297 per 1,000 texts (296 before, 555 before keyed values), 37 of them dates |
 
 Those texts are scored one by one, so nothing learned from templates shows. Real telemetry repeats, so `make_corpus --stream` writes 10,000 texts of the held-out templates, shuffled, each template coming back with new values, and the detector runs over them in order:
 
 | On the held-out stream | Leak | False alarms per 1,000 texts |
 |---|---:|---:|
-| without template slots | 4.9% | 300 |
-| with them, the default | **4.0%** | 304 |
-| strict mode | **0.2%**, all partly covered | 2,416 |
+| without template slots | 1.8% | 310 |
+| with them, the default | **1.5%** | 314 |
+| strict mode | **0.2%**, all partly covered | 2,421 |
 
-Slots cut leaks of MRNs from 13.8% to 10.5%, of names from 7.1% to 5.9%, and of member ids from 9.2% to 7.9%. Strict mode lets almost nothing through, at the cost of most free text: on the same texts one by one, with nothing learned, it leaks 0.3% (the number of a PO box, which is a short integer) with 2,974 false alarms per 1,000 texts.
+Slots cut leaks of MRNs from 13.1% to 10.1%, of names from 0.8% to 0.6%, and of member ids from 9.2% to 7.9%. Strict mode lets almost nothing through, at the cost of most free text: on the same texts one by one, with nothing learned, it leaks 0.3% (the number of a PO box, which is a short integer) with 2,976 false alarms per 1,000 texts.
 
 The weak spots are:
-- names in non-Latin scripts: nearly all of them leak;
 - identifiers with no key beside them and a shape the recognizers don't know, such as a bare `E1058347`;
-- names the models half find, and usernames in folders other than home folders;
+- usernames inside paths and names inside file names, such as `/var/uploads/mfuentes/`;
 - false alarms from the models on code: `java.lang`, `urllib3`, `kube-proxy` as names.
 
 Run `bazel run //demo/eval:eval -- --policy … --compare demo/eval/baseline-test.json` to see what a change does.
+
+### The telemetry model
+
+qedact used to run Stanford's model with `dslim/bert-base-NER`, and both have English vocabularies. A name in another script is mostly unknown tokens to them, so it leaked: 65.7% of the test set's 67. Before fine-tuning, the share of unknown word pieces in the dev set's non-Latin names was:
+
+| Script | Stanford's vocabulary | dslim's |
+|---|---:|---:|
+| Arabic, Devanagari | 100% | 0% |
+| Hebrew | 100% | 13% |
+| Chinese | 90% | 70% |
+| Japanese | 50% | 50% |
+| Cyrillic | 20% | 0% |
+| Korean, Thai | 100% | 100% |
+
+[`Davlan/bert-base-multilingual-cased-ner-hrl`](https://huggingface.co/Davlan/bert-base-multilingual-cased-ner-hrl) is multilingual BERT, with a 119,547-piece vocabulary covering 104 languages, trained for NER on news in ten languages. It's a WordPiece BERT, so `detect/ner` runs it as it is. Used as it comes, in place of dslim's model, it cut the test leak rate from 5.0% to 3.1%, but Thai names still leaked, and it calls code words names. So qedact fine-tunes it on telemetry.
+
+**Training is Rattle too.** `detect/train` has:
+- the backward pass of every layer: embeddings, LayerNorm, attention, GELU, the dense layers, and the classifier with cross-entropy;
+- AdamW with linear warmup and decay, gradient clipping and f32 master weights;
+- frozen layers, checkpoints that a run resumes from, and safetensors that `detect/ner` loads and runs in int16 like any other model.
+
+Its tests check every tensor's gradient against finite differences, and that its forward pass gives what `detect/ner` infers.
+
+**The training data is synthetic and disjoint from the evaluation.** `demo/trainset` writes 40,000 labeled telemetry lines with its own templates, names and places. A third of them are negatives: code identifiers, stack frames, enum states, SQL, drug names, eponyms, fonts and brands. Names come in fourteen non-Latin scripts and as Latin names with accents, lowercase and upper-case forms, lone surnames and given names, initials, family-name-first order, and usernames made from names.
+- Labels: `PER`, `LOC` and `ORG`, and `DATE` for birth and care dates, with B-/I- tags. Event timestamps are labeled as nothing.
+- Its tests check three things:
+  - no name or place word it labels is in `demo/eval`'s name lists or the demo's, matching words as written and with accents folded;
+  - no fragment of three words or more from `demo/eval`'s templates appears in its templates;
+  - none of its decoy terms appears in an eval template.
+
+**Method.** One epoch: 571 steps of about 2,048 tokens. The embeddings and the lowest 6 of the 12 layers are frozen, so 42.5 million parameters are trained.
+- AdamW: peak learning rate 3e-5, 10% warmup, then linear decay to 0; weight decay 0.01 on weights but not biases or norms; gradients clipped to norm 1.0; seed 1.
+- On 4 cores it reads about 770 tokens/s, and takes 30 minutes.
+- Training loss falls from 0.71 at step 20 to under 0.005 by step 240.
+
+To reproduce it:
+
+```sh
+./scripts/train-model.sh    # fetches the base model if needed; TRAIN_THREADS (4)
+```
+
+The script prints whether the model it made is bit for bit the one measured here. It resumes from its last checkpoint if stopped.
+
+**Results.** On the held-out test set, with every text read by the models, on four cores:
+
+| Models | Leak | Of names | Non-Latin names | False alarms per 1,000 | Texts/s |
+|---|---:|---:|---:|---:|---:|
+| Stanford + dslim, before | 5.0% | 6.9% | 65.7% | 296 | 55.6 |
+| Stanford + multilingual, as it comes | 3.1% | 2.8% | 10.4% | 282 | 55.4 |
+| Stanford + multilingual fine-tuned, **the default** | **1.9%** | **0.5%** | **0%** | 297 | 54.2 |
+| multilingual fine-tuned alone | 5.6% | 4.4% | 1.5% | 134 | 106.9 |
+
+The fine-tuned model alone is twice as fast, with half the false alarms, but it leaks more names, dates, phones and record numbers than the pair: Stanford's clinical model catches those. To use it, drop Stanford's `[[detect.models]]` entry from the policy. It was tuned only on dev: the hard negatives were added after dev showed it calling code words names. The test split was run once, to report.
 
 ### How it compares
 
@@ -168,21 +221,22 @@ Run `bazel run //demo/eval:eval -- --policy … --compare demo/eval/baseline-tes
 
 | On the held-out test set, four cores | Leak | False alarms per 1,000 | Texts/s |
 |---|---:|---:|---:|
-| qedact | **5.0%** | 296 | 55.0 |
-| qedact strict | **0.3%** | 2,974 | 54.4 |
-| Presidio 2.2 with qedact's two models | 11.9% | 617 | 14.6 |
+| qedact | **1.9%** | 297 | 54.9 |
+| qedact strict | **0.3%** | 2,976 | 56.3 |
+| Presidio 2.2 with Stanford's and dslim's models | 11.9% | 617 | 14.6 |
 | Presidio 2.2 defaults (spaCy), batched | 31.4% | 688 | 456.7 |
 | Philter 1.0.3 | 19.1% | 903 | 200.8 |
 | GLiNER multi-PII | 24.2% | 241 | 7.2 |
 | scrubadub 2.0.1 | 53.8% | 240 | 265.4 |
 | OTel Collector `redaction` processor | 91.2% | 4 | 42,516 |
 
-- **Speed with the same models as Presidio.** When every text goes through the models, qedact is 3.8× faster than Presidio running them. On realistic telemetry, once it has seen some traffic, it is 184× faster: 3,353 texts/s against 18.2.
-- **Against Presidio's defaults.** spaCy reads a text 8× faster than qedact's two BERT models, but leaks six times as much.
+- **Speed against Presidio running BERT models.** When every text goes through the models, qedact is 3.8× faster. On realistic telemetry, once it has seen some traffic, it is 236× faster: 4,314 texts/s against 18.2.
+- **Against Presidio's defaults.** spaCy reads a text 8× faster than qedact's two BERT models, but leaks sixteen times as much.
+- **Names in non-Latin scripts.** qedact leaks none of the test set's 67; GLiNER's multilingual model leaks 6%.
 - **Where others do better:**
-  - GLiNER's multilingual model finds names in non-Latin scripts that qedact misses: 6% leak against 66%.
+  - GLiNER raises fewer false alarms: 241 against 297.
   - Philter catches more of the record numbers that have no key beside them.
-- **The corpus is our own.** qedact's rules were tuned on its dev split, and the others ran untuned.
+- **The corpus is our own.** qedact's rules were tuned on its dev split, its model was fine-tuned on separate synthetic data, and the others ran untuned.
 
 ### What is proved
 
@@ -239,7 +293,8 @@ You need Docker, Bazel (`bazelisk`), and the Rattle compiler, built once by `scr
 `scripts/build.sh` copies the host's CA bundle into the image, as the roots an `https://` upstream is checked against; set `CA_BUNDLE` to use another.
 
 ```sh
-./scripts/fetch-models.sh         # the two models, about 830 MB, checked by sha256
+./scripts/fetch-models.sh         # the models, about 1.5 GB, checked by sha256
+./scripts/train-model.sh          # fine-tune the multilingual one on telemetry: half an hour on 4 cores
 ./scripts/build.sh                # build and prove everything, then the image
 docker compose up -d              # Grafana at http://localhost:3000
 ./scripts/leakcheck.sh            # one run through qedact, then a search for its PHI
@@ -437,7 +492,7 @@ Seconds may be fractional, as `0.5`.
 
 ## What it doesn't do
 
-- **It misses PHI.** On the evaluation's held-out set, 5.0% of labeled values aren't wholly redacted; see [how much it catches](#how-much-it-catches). NER models miss some names, especially in non-Latin scripts, lone surnames and lowercase fragments. Patterns miss identifiers with unexpected shapes when no key names them. Measure it on your own data: label samples of your telemetry the way `demo/eval` does.
+- **It misses PHI.** On the evaluation's held-out set, 1.9% of labeled values aren't wholly redacted; see [how much it catches](#how-much-it-catches). NER models miss some names, especially lone surnames, lowercase fragments and names inside file names. Patterns miss identifiers with unexpected shapes when no key names them. Measure it on your own data: label samples of your telemetry the way `demo/eval` does.
 - **It can redact things that aren't PHI.** Examples are a product named after a person, or a number that looks like an MRN. Flag mode exists to find these before enforcing. Strict mode redacts far more: most free text. It also lets short integers through as safe, so a four-digit PO box or house number can leak.
 - **What it learns from templates can be fooled by repetition.** A value that never changes within a template, such as one patient's name in a heartbeat logged every minute, becomes part of the template's static part. The detectors still read it, but strict mode no longer redacts it as unverified, and slot evidence can't see it.
 - **Its queue is in memory.** What it holds when qedact crashes or is killed is lost; see [when the upstream is down](#when-the-upstream-is-down).
@@ -529,7 +584,8 @@ qedact/          the service: takes OTLP, redacts, forwards, reports findings
   redaction/       one request's texts, their redaction and its findings, shared with loadtest
 detect/          what finds PHI
   patterns/        Presidio's recognizers, ported
-  ner/             BERT inference for the two models
+  ner/             BERT inference for the models
+  train/           fine-tuning them: backpropagation, AdamW, checkpoints
   regex/           the regex engine the patterns and the policy use
   splice/          the proved merge and redaction step
   engine/          detection as the service runs it: policy, recognizers, models, merge
@@ -549,12 +605,13 @@ demo/            the test harness
   eval/            a labeled, held-out corpus and scorer: leak rate, false alarms
   loadtest/        realistic traffic, against the engine or a running qedact
   compare/         Presidio, Philter, scrubadub, GLiNER and the Collector on the same corpus
+  trainset/        synthetic labeled telemetry to fine-tune on, disjoint from eval's
   random/          the seeded SplitMix64 every demo tool draws from
   cli/             flag parsing, settings and failure for the demo tools
 deploy/grafana/  the dashboard, and the alert routed by owning team
 deploy/helm/     the Helm chart, as a gateway or a sidecar
 deploy/demo/     the demo's CODEOWNERS
-scripts/         build, fetch the models, run the leak check and the comparison, build Rattle
+scripts/         build, fetch and train the models, run the leak check and the comparison, build Rattle
 compose.yaml     the demo stack
 third_party/rattle/   the Rattle compiler, a submodule
 editors/         Rattle support for Neovim (scripts/install-nvim.sh)

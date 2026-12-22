@@ -46,6 +46,6 @@ labels = { PATIENT = "PERSON", HCW = "PERSON", HOSPITAL = "LOCATION", VENDOR = "
 low_scores = { ID = 0.4 }
 
 [[detect.models]]
-name = "bert-base-NER"
-path = "dslim-bert-base-ner"
-labels = { PER = "PERSON", LOC = "LOCATION", ORG = "ORGANIZATION", MISC = "MISC" }
+name = "multilingual-bert-ner-telemetry"
+path = "multilingual-bert-ner-telemetry"
+labels = { PER = "PERSON", LOC = "LOCATION", ORG = "ORGANIZATION", DATE = "DATE_TIME" }

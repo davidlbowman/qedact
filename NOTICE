@@ -49,5 +49,9 @@ Rattle (Apache License 2.0)
   from Rattle, in third_party/rattle as a submodule.
 
 The name models are not part of this repository. scripts/fetch-models.sh downloads
-dslim/bert-base-NER and StanfordAIMI/stanford-deidentifier-base from Hugging Face; each model
-card states the model's license.
+dslim/bert-base-NER, StanfordAIMI/stanford-deidentifier-base and
+Davlan/bert-base-multilingual-cased-ner-hrl from Hugging Face; each model card states the model's
+license. Davlan/bert-base-multilingual-cased-ner-hrl is under the Academic Free License 3.0 and is
+fine-tuned from Google's bert-base-multilingual-cased (Apache License 2.0), whose vocabulary it uses.
+detect/train fine-tunes it on demo/trainset's synthetic telemetry; the weights it writes are derived
+from it and carry its license.

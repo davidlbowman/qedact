@@ -152,36 +152,36 @@ bazel build //demo/eval:label //demo/eval:eval
 
 ## Baseline
 
-These numbers are for the shipped policy and both models, with `--read-all`, as the committed engine runs. They're saved in `baseline-test.json` and `baseline-dev.json`.
+These numbers are for the shipped policy and both models, Stanford's and the multilingual one fine-tuned on telemetry, with `--read-all`, as the committed engine runs. They're saved in `baseline-test.json` and `baseline-dev.json`.
 
 | | test | dev |
 |---|---:|---:|
-| **leak rate** | **5.0%** (118 of 2341) | 3.1% (36 of 1165) |
-| missed outright | 3.3% | 2.0% |
-| partly covered | 1.8% | 1.1% |
-| character recall | 95.5% | 97.2% |
-| type accuracy | 87.2% | 86.6% |
-| false alarms per 1000 texts | 296.0 | 264.0 |
+| **leak rate** | **1.9%** (44 of 2341) | 0.6% (7 of 1165) |
+| missed outright | 1.5% | 0.3% |
+| partly covered | 0.4% | 0.3% |
+| character recall | 98.7% | 99.7% |
+| type accuracy | 88.1% | 87.5% |
+| false alarms per 1000 texts | 296.5 | 258.0 |
 | of them `DATE_TIME` | 36.5 | 23.0 |
-| negative texts with a hit | 41.9% | 41.8% |
-| the same, not counting `DATE_TIME` | 34.8% | 37.0% |
-| throughput, `NER_THREADS=8` | 79 texts/s | 80 texts/s |
+| negative texts with a hit | 40.0% | 42.4% |
+| the same, not counting `DATE_TIME` | 32.8% | 37.6% |
+| throughput, `NER_THREADS=4` on four pinned cores | 54 texts/s | 57 texts/s |
 
-Before keyed values, whole addresses, usernames and event timestamps, test leaked 11.9% with 550.5 false alarms per 1000 texts, and dev 12.7% with 544.0.
+With `dslim/bert-base-NER` in place of the multilingual model, test leaked 5.0% with 296.0 false alarms per 1000 texts, and dev 3.1% with 264.0. Before keyed values, whole addresses, usernames and event timestamps, test leaked 11.9% with 550.5, and dev 12.7% with 544.0.
 
 Leak rate on test, by entity:
 
 | Entity | Values | Leak | Partial |
 |---|---:|---:|---:|
-| PERSON | 1092 | 6.9% | 3.0% |
-| DATE_TIME | 291 | 0.7% | 0.7% |
+| PERSON | 1092 | 0.5% | 0.1% |
+| DATE_TIME | 291 | 0.3% | 0.3% |
 | LOCATION | 221 | 2.7% | 1.4% |
-| MEDICAL_RECORD_NUMBER | 126 | 21.4% | 1.6% |
+| MEDICAL_RECORD_NUMBER | 126 | 19.1% | 1.6% |
 | PHONE_NUMBER | 123 | 0.8% | 0 |
 | EMAIL_ADDRESS | 108 | 0 | 0 |
 | US_ZIP_CODE | 93 | 1.1% | 0 |
 | IP_ADDRESS | 61 | 0 | 0 |
-| US_HEALTH_INSURANCE_MEMBER_ID | 60 | 10.0% | 1.7% |
+| US_HEALTH_INSURANCE_MEMBER_ID | 60 | 10.0% | 3.3% |
 | US_SSN | 49 | 0 | 0 |
 | CREDIT_CARD | 36 | 0 | 0 |
 | US_PRESCRIPTION_NUMBER | 23 | 0 | 0 |
@@ -194,37 +194,34 @@ Leak rate on test, by category:
 
 | Category | Leak | | Category | False alarms per 1000 texts |
 |---|---:|---|---|---:|
-| script | 65.7% | | neg_bait | 906 |
-| printf | 6.6% | | neg_infra | 606 |
-| json | 6.0% | | neg_timestamp | 539 |
-| url | 5.2% | | clinical | 292 |
-| fragment | 4.9% | | ids | 267 |
-| exception | 3.6% | | logfmt | 264 |
-| address | 3.2% | | username | 250 |
-| username | 2.2% | | url | 238 |
-| clinical | 1.8% | | sql | 200 |
-| ids | 1.8% | | neg_service | 194 |
-| name_forms | 1.5% | | json | 190 |
-| dates | 1.0% | | header | 160 |
-| logfmt | 0.8% | | name_forms | 118 |
-| sql | 0.7% | | exception | 111 |
+| printf | 5.9% | | neg_bait | 794 |
+| url | 3.9% | | neg_infra | 617 |
+| address | 3.2% | | neg_timestamp | 538 |
+| json | 2.0% | | username | 362 |
+| ids | 1.8% | | ids | 356 |
+| exception | 1.2% | | logfmt | 282 |
+| fragment | 1.0% | | exception | 256 |
+| clinical | 0.9% | | url | 238 |
+| name_forms | 0.8% | | sql | 212 |
+| sql | 0.7% | | json | 210 |
+| logfmt | 0.4% | | clinical | 200 |
+| script | 0 | | neg_service | 178 |
+| username | 0 | | header | 160 |
+| dates | 0 | | name_forms | 100 |
 | header | 0 | | address | 100 |
 
 For names, the leak rate by origin on test is:
-- names in a non-Latin script: 100%, except Chinese at 88%;
-- vietnamese 9.7%, south_asian 5.0%, arabic 4.6%, african 4.3%;
-- chinese 3.0%, slavic 2.6%, korean 2.6%, hispanic 1.7%, anglo 1.3%, japanese 0%.
+- names in a non-Latin script: 0 of 50 in every script (with dslim's model, 100% except Chinese at 88%);
+- vietnamese 3.2%, african 1.7%, arabic 0.9%, anglo 0.4%;
+- chinese, hispanic, japanese, korean, slavic, south_asian and the rest 0%.
 
 ### Where it is weakest
 
-- **Names in their own script** are missed almost completely. Both models are English WordPiece models: they tag the first Cyrillic, Greek or Arabic letter and leave the rest.
-  - `patient ⟦Γιώργος Γεωργίου⟧ registered` gets a hit on `Γ` alone.
-  - `⟦张敏⟧ (MRN 786270619) checked in` gets no hit on the name.
-- **Identifiers with no key beside them.** With a key, prescription, claim, referral and license numbers no longer leak, but an MRN or member id named only by the sentence still does: 22% of MRNs and 10% of member ids leak on test.
+- **Identifiers with no key beside them.** With a key, prescription, claim, referral and license numbers no longer leak, but an MRN or member id named only by the sentence still does: 19% of MRNs and 10% of member ids leak on test.
   - `Loading chart for YAN YANG (⟦MR121160⟧)`, `viewed record ⟦H90303283⟧`, `emergency contact for ⟦MR412041⟧`, `"reference":"Patient/⟦H61361911⟧"`, and `has two active coverages (⟦UZD558991198⟧)` all leak.
   - The MRN recognizer is site-specific by design: give it your MRN's shape.
 - **Bare fragments,** such as a lone `⟦E1058347⟧` or `by ⟦Niamh⟧`.
-- **Names the models half find,** like `pt ⟦Ama Nkosi⟧`, and usernames outside home folders, like `/var/uploads/⟦mfuentes⟧/`.
+- **Usernames outside home folders and names in file names,** like `/var/uploads/⟦mfuentes⟧/` and `filename="Chikwanha_Akosua_labs_⟦20250507⟧.pdf"`.
 - **JSON as one text.** The Stanford model often tags a run like `LAN","birthDate":"1980-03-08"},"eligible":false` as one `DATE_TIME`. That leaves `HE, ` of the name `HE, LAN` exposed. The service splits JSON, which avoids most of this.
 - **False alarms the models make on code and bait:**
   - Java package prefixes and tool names: `java.lang`, `urllib3`, `kube-proxy`, `kerberos`, `jackson` as `PERSON`;
