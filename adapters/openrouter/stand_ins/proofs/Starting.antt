@@ -1,0 +1,40 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, length, ltb, refl, true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from native.List use elements, get_elem?, lengths, set
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_other, at_set_same
+from native.Decide use ℕ_discrete
+from std.Path use ap, subst, sym, ◌∙◌
+use Rattle.stand_ins.specs as specs
+
+pub nothing-matches : (tags : List specs.Tag) (byte : ℕ) (rest : List ℕ)
+    → specs.may_start tags byte ≡ false → specs.first_match tags (byte ∷ rest) ≡ None
+nothing-matches [] byte rest free = refl
+nothing-matches (([], original) ∷ tags) byte rest free = nothing-matches tags byte rest free
+nothing-matches ((first ∷ tag, original) ∷ tags) byte rest free =
+  grind (nothing-matches tags byte rest)
+
+pub nothing-continues : (tags : List specs.Tag) (byte : ℕ) (rest : List ℕ)
+    → specs.may_start tags byte ≡ false → specs.may_continue tags (byte ∷ rest) ≡ false
+nothing-continues [] byte rest free = refl
+nothing-continues (([], original) ∷ tags) byte rest free =
+  grind (nothing-continues tags byte rest free)
+nothing-continues ((first ∷ tag, original) ∷ tags) byte rest free =
+  grind (nothing-continues tags byte rest)
+
+pub starts-with-its-first : (tag : List ℕ) (first byte : ℕ)
+    → get_elem? tag 0 ≡ Some first → first ≢ byte → specs.starts_with byte tag ≡ false
+starts-with-its-first [] first byte is differs = refl
+starts-with-its-first (head ∷ tag) first byte is differs = grind
+
+pub an-empty-tag-starts-nothing : (tag : List ℕ) (byte : ℕ) → length tag ≤ 0 → specs.starts_with byte tag ≡ false
+an-empty-tag-starts-nothing [] byte empty = refl
+an-empty-tag-starts-nothing (head ∷ tag) byte empty = absurd omega
+
+pub still-unmarked : (starts : List Bool) (first byte : ℕ) → get_elem? starts first ≡ Some false ⊎ get_elem? starts first ≡ Some true
+    → get_elem? (set starts first true) byte ≡ Some false → (first ≢ byte) × (get_elem? starts byte ≡ Some false)
+still-unmarked starts first byte inside unmarked = grind (at_set_same, at_set_other, elements)
+
+pub either : {found : Option Bool} (value : Bool) → found ≡ Some value → (found ≡ Some false) ⊎ (found ≡ Some true)
+either false is = inl is
+either true is = inr is

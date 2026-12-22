@@ -54,6 +54,8 @@ Rattle checks proofs as part of the build, so a build that succeeds has proved t
 - **gzip's compression** is Rattle's verified zlib. `libs/gzip` adds the header, CRC and size checks around it.
 - **`libs/tls/frame`: TLS's byte framing.** The readers for records, handshake messages, length-prefixed vectors and DER elements never fail to return. Each gives exactly its spec, and each part it finds lies inside its parent. All of TLS's parsing goes through them.
 
+- **`adapters/openrouter/request_texts` and `stand_ins`: chat requests and replies.** Every string of a request reaches the scanner unless a listed field exempts it; two values never share a stand-in; a reply, whole or streamed, gets exactly the originals back; and none of it can panic. [The adapter's document](adapters/openrouter.md#what-is-proved) has the details.
+
 What the proofs don't cover:
 - **The walk over a request** decides which fields are text to scan and which are copied. It is in Rattle's Rust dialect, as is the step in `detect/engine` that turns detections into pieces.
   - Both are tested, by the OTLP golden and hostile-protobuf tests and by the leak checker, not proved.

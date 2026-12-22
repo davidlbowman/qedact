@@ -1,0 +1,85 @@
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, length, ltb, true, ℕ, ⊤, ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌||◌, ◌∷◌, ◌≡◌
+from Prim.Native.Nat use suc, zero
+
+abbrev pub Tag : Type 0
+Tag = List ℕ × List ℕ
+
+abbrev pub Taken : Type 0
+Taken = List ℕ × List ℕ × List ℕ
+
+abbrev pub is_prefix : List ℕ → List ℕ → Bool
+is_prefix [] text = true
+is_prefix (byte ∷ rest) [] = false
+is_prefix (byte ∷ rest) (first ∷ text) = eqb first byte && is_prefix rest text
+
+abbrev pub starts_with : ℕ → List ℕ → Bool
+starts_with byte [] = false
+starts_with byte (first ∷ rest) = eqb first byte
+
+abbrev pub may_start : List Tag → ℕ → Bool
+may_start [] byte = false
+may_start (tag ∷ rest) byte = starts_with byte tag.0 || may_start rest byte
+
+abbrev pub may_continue : List Tag → List ℕ → Bool
+may_continue [] text = false
+may_continue (tag ∷ rest) text = (ltb (length text) (length tag.0) && is_prefix text tag.0) || may_continue rest text
+
+abbrev pub first_match : List Tag → List ℕ → Option Tag
+first_match [] text = None
+first_match (tag ∷ rest) text = cond (ltb 0 (length tag.0) && is_prefix tag.0 text) (Some tag) (first_match rest text)
+
+abbrev pub before : Option Tag → ℕ → List ℕ
+before None byte = byte ∷ []
+before (Some tag) byte = tag.1
+
+abbrev pub skipped : Option Tag → ℕ
+skipped None = 0
+skipped (Some tag) = length tag.0 - 1
+
+abbrev pub restored : List Tag → ℕ → List ℕ → List ℕ
+restored tags to_skip [] = []
+restored tags (suc to_skip) (byte ∷ rest) = restored tags to_skip rest
+restored tags zero (byte ∷ rest) =
+  before (first_match tags (byte ∷ rest)) byte ++ restored tags (skipped (first_match tags (byte ∷ rest))) rest
+
+pub data Segment : Type 0 where
+  kept : ℕ → Segment
+  stand_in : Tag → Segment
+
+abbrev pub written : List Segment → List ℕ
+written [] = []
+written (kept byte ∷ rest) = byte ∷ written rest
+written (stand_in tag ∷ rest) = tag.0 ++ written rest
+
+abbrev pub meant : List Segment → List ℕ
+meant [] = []
+meant (kept byte ∷ rest) = byte ∷ meant rest
+meant (stand_in tag ∷ rest) = tag.1 ++ meant rest
+
+abbrev pub recognized : List Tag → List Segment → Type 0
+recognized tags [] = ⊤
+recognized tags (kept byte ∷ rest) = (first_match tags (byte ∷ written rest) ≡ None) × recognized tags rest
+recognized tags (stand_in tag ∷ rest) = (first_match tags (tag.0 ++ written rest) ≡ Some tag) × recognized tags rest
+
+abbrev pub same : List ℕ → List ℕ → Bool
+same left right = eqb (length left) (length right) && is_prefix right left
+
+abbrev pub tag_of : List ℕ → List ℕ → List Taken → Option (List ℕ)
+tag_of entity original [] = None
+tag_of entity original (entry ∷ rest) =
+  cond (same entry.0 entity && same entry.1 original) (Some entry.2) (tag_of entity original rest)
+
+abbrev pub is_taken : List ℕ → List Taken → Bool
+is_taken tag [] = false
+is_taken tag (entry ∷ rest) = same entry.2 tag || is_taken tag rest
+
+abbrev pub longest : List Taken → ℕ
+longest [] = 0
+longest (entry ∷ rest) = length entry.2 + longest rest
+
+abbrev pub never_shared : List Taken → Type 0
+never_shared taken =
+  (entity original other_entity other_original tag : List ℕ)
+  → tag_of entity original taken ≡ Some tag → tag_of other_entity other_original taken ≡ Some tag
+  → (entity ≡ other_entity) × (original ≡ other_original)

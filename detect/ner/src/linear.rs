@@ -1,9 +1,7 @@
-use crate::parallel;
-use std::ops::Range;
 use std::simd::{f32x8, StdFloat};
 
-pub const PANEL_WIDTH: usize = 16;
-pub const TILE_ROWS: usize = 6;
+const PANEL_WIDTH: usize = 16;
+const TILE_ROWS: usize = 6;
 const LANES: usize = 8;
 const INT16_TILE_ROWS: usize = 4;
 const INT16_TILE_COLUMNS: usize = 2;
@@ -75,108 +73,43 @@ impl Linear {
         layer
     }
 
-    pub fn apply(&self, x: &[f32], rows: usize) -> Vec<f32> {
-        self.part(x, rows, 0, 1, &|_| {})
-    }
-
-    pub fn part<F: Fn(&mut [f32])>(&self, x: &[f32], rows: usize, member: usize, members: usize, then: &F) -> Vec<f32> {
-        let Some((rows, panels)) = self.member_block(rows, member, members) else { return Vec::new() };
-        let width = self.panel_columns(&panels).len();
-        let mut block = vec![0.0; rows.len() * width];
+    pub fn apply(&self, x: &[f32]) -> Vec<f32> {
+        let rows = x.len() / self.inputs;
+        let mut y = vec![0.0; rows * self.outputs];
         match self.precision {
-            Precision::F32 => self.f32_block(x, rows, panels, &mut block, width),
-            Precision::Int16 => self.int16_block(x, rows, panels, &mut block, width),
+            Precision::F32 => self.apply_f32(x, rows, &mut y),
+            Precision::Int16 => self.apply_int16(x, rows, &mut y),
         }
-        then(&mut block);
-        block
+        y
     }
 
-    fn grid(&self, rows: usize, members: usize) -> (usize, usize) {
-        let panels = self.outputs.div_ceil(PANEL_WIDTH).max(1);
-        let tiles = rows.div_ceil(TILE_ROWS).max(1);
-        let mut best = (1, members.min(panels).max(1));
-        let mut least_work = usize::MAX;
-        for row_blocks in 1..=members.min(tiles).max(1) {
-            let panel_blocks = (members / row_blocks).min(panels).max(1);
-            let work = tiles.div_ceil(row_blocks) * panels.div_ceil(panel_blocks);
-            if work < least_work {
-                least_work = work;
-                best = (row_blocks, panel_blocks);
-            }
-        }
-        best
-    }
-
-    fn member_block(&self, rows: usize, member: usize, members: usize) -> Option<(Range<usize>, Range<usize>)> {
-        let (row_blocks, panel_blocks) = self.grid(rows, members);
-        if member >= row_blocks * panel_blocks {
-            return None;
-        }
-        let tiles = parallel::share(rows.div_ceil(TILE_ROWS), member / panel_blocks, row_blocks);
-        let block_rows = (tiles.start * TILE_ROWS).min(rows)..(tiles.end * TILE_ROWS).min(rows);
-        Some((block_rows, parallel::share(self.outputs.div_ceil(PANEL_WIDTH), member % panel_blocks, panel_blocks)))
-    }
-
-    pub fn join(&self, parts: &[&[f32]], rows: usize) -> Vec<f32> {
-        if parts.len() == 1 {
-            return parts[0].to_vec();
-        }
-        let mut joined = vec![0.0; rows * self.outputs];
-        for (member, part) in parts.iter().enumerate() {
-            let Some((block_rows, panels)) = self.member_block(rows, member, parts.len()) else { continue };
-            let columns = self.panel_columns(&panels);
-            let width = columns.len();
-            for (i, row) in block_rows.enumerate() {
-                let start = row * self.outputs;
-                joined[start + columns.start..start + columns.end].copy_from_slice(&part[i * width..(i + 1) * width]);
-            }
-        }
-        joined
-    }
-
-    fn panel_columns(&self, panels: &Range<usize>) -> Range<usize> {
-        self.outputs.min(panels.start * PANEL_WIDTH)..self.outputs.min(panels.end * PANEL_WIDTH)
-    }
-
-    fn f32_block(&self, x: &[f32], rows: Range<usize>, panels: Range<usize>, block: &mut [f32], stride: usize) {
+    fn apply_f32(&self, x: &[f32], rows: usize, y: &mut [f32]) {
         let inputs = self.inputs;
         let zeros = vec![0.0f32; inputs];
-        let row_count = rows.end - rows.start;
-        for panel_index in panels.clone() {
-            let panel = &self.f32_panels[panel_index * inputs * PANEL_WIDTH..(panel_index + 1) * inputs * PANEL_WIDTH];
-            let bias = &self.padded_bias[panel_index * PANEL_WIDTH..(panel_index + 1) * PANEL_WIDTH];
-            let first_column = (panel_index - panels.start) * PANEL_WIDTH;
-            let columns = PANEL_WIDTH.min(self.outputs - panel_index * PANEL_WIDTH);
-            let mut tile_start = 0;
-            while tile_start < row_count {
-                let tile_rows = TILE_ROWS.min(row_count - tile_start);
-                let row = |t: usize| {
-                    let row = rows.start + tile_start + t;
-                    if t < tile_rows { &x[row * inputs..(row + 1) * inputs] } else { &zeros[..] }
-                };
+        for (panel_index, panel) in self.f32_panels.chunks(inputs * PANEL_WIDTH).enumerate() {
+            let first_column = panel_index * PANEL_WIDTH;
+            let bias = &self.padded_bias[first_column..first_column + PANEL_WIDTH];
+            let columns = PANEL_WIDTH.min(self.outputs - first_column);
+            for tile_start in (0..rows).step_by(TILE_ROWS) {
+                let tile_rows = TILE_ROWS.min(rows - tile_start);
+                let row = |t: usize| if t < tile_rows { &x[(tile_start + t) * inputs..(tile_start + t + 1) * inputs] } else { &zeros[..] };
                 let tile = [row(0), row(1), row(2), row(3), row(4), row(5)];
-                f32_tile(tile, panel, bias, &mut block[tile_start * stride + first_column..], stride, tile_rows, columns);
-                tile_start += TILE_ROWS;
+                f32_tile(tile, panel, bias, &mut y[tile_start * self.outputs + first_column..], self.outputs, tile_rows, columns);
             }
         }
     }
 
-    fn int16_block(&self, x: &[f32], rows: Range<usize>, panels: Range<usize>, block: &mut [f32], stride: usize) {
+    fn apply_int16(&self, x: &[f32], row_count: usize, y: &mut [f32]) {
         let inputs = self.inputs;
-        let row_count = rows.end - rows.start;
         let padded_rows = row_count.div_ceil(INT16_TILE_ROWS) * INT16_TILE_ROWS;
         let mut rounded = vec![0i16; padded_rows * inputs];
         let mut row_scales = vec![0.0f32; padded_rows];
-        for i in 0..row_count {
-            let row = rows.start + i;
-            row_scales[i] = round_row_to_int16(&x[row * inputs..(row + 1) * inputs], &mut rounded[i * inputs..(i + 1) * inputs]);
+        for row in 0..row_count {
+            row_scales[row] = round_row_to_int16(&x[row * inputs..(row + 1) * inputs], &mut rounded[row * inputs..(row + 1) * inputs]);
         }
-        let first_column = panels.start * PANEL_WIDTH;
-        let end_column = self.outputs.min(panels.end * PANEL_WIDTH);
         let rounded_row = |row: usize| &rounded[row * inputs..(row + 1) * inputs];
         let weights_of = |output: usize| &self.int16_weights[output * inputs..(output + 1) * inputs];
-        for panel_index in panels {
-            let panel_start = panel_index * PANEL_WIDTH;
+        for panel_start in (0..self.outputs).step_by(PANEL_WIDTH) {
             let panel_end = self.outputs.min(panel_start + PANEL_WIDTH);
             let mut tile_start = 0;
             while tile_start < row_count {
@@ -201,10 +134,10 @@ impl Linear {
                     for row in 0..INT16_TILE_ROWS.min(row_count - tile_start) {
                         for column in 0..INT16_TILE_COLUMNS {
                             let output = output + column;
-                            if output < end_column {
+                            if output < self.outputs {
                                 let scale = row_scales[tile_start + row] * self.int16_weight_scales[output];
                                 let value = sums[row * INT16_TILE_COLUMNS + column] as f32 * scale + self.padded_bias[output];
-                                block[(tile_start + row) * stride + output - first_column] = value;
+                                y[(tile_start + row) * self.outputs + output] = value;
                             }
                         }
                     }
@@ -304,34 +237,32 @@ mod tests {
         y
     }
 
-    fn assert_matches_plain_sum(rows: usize, outputs: usize, inputs: usize, members: usize, precision: Precision) {
+    fn assert_matches_plain_sum(rows: usize, outputs: usize, inputs: usize, precision: Precision) {
         let x: Vec<f32> = (0..rows * inputs).map(|i| ((i * 7 % 13) as f32 - 6.0) * 0.1).collect();
         let weight: Vec<f32> = (0..outputs * inputs).map(|i| ((i * 5 % 11) as f32 - 5.0) * 0.05).collect();
         let bias: Vec<f32> = (0..outputs).map(|output| output as f32 * 0.01).collect();
         let layer = Linear::with_precision(&weight, &bias, outputs, inputs, precision);
-        let parts: Vec<Vec<f32>> = (0..members).map(|member| layer.part(&x, rows, member, members, &|_| {})).collect();
-        let parts: Vec<&[f32]> = parts.iter().map(Vec::as_slice).collect();
-        let found = layer.join(&parts, rows);
+        let found = layer.apply(&x);
         let expected = plain_sum(&x, &weight, &bias, rows, outputs, inputs);
         assert_eq!(found.len(), expected.len());
         let tolerance = if precision == Precision::F32 { 1e-4 } else { 2e-4 * inputs as f32 + 1e-3 };
         for (found, wanted) in found.iter().zip(&expected) {
-            assert!((found - wanted).abs() < tolerance, "{found} vs {wanted} ({rows} {outputs} {inputs} {members} {precision:?})");
+            assert!((found - wanted).abs() < tolerance, "{found} vs {wanted} ({rows} {outputs} {inputs} {precision:?})");
         }
     }
 
     #[test]
-    fn matches_the_plain_sum_however_the_members_split_it() {
+    fn matches_the_plain_sum() {
         for precision in [Precision::F32, Precision::Int16] {
-            assert_matches_plain_sum(1, 9, 5, 1, precision);
-            assert_matches_plain_sum(7, 16, 3, 2, precision);
-            assert_matches_plain_sum(13, 40, 17, 3, precision);
-            assert_matches_plain_sum(200, 33, 8, 2, precision);
-            assert_matches_plain_sum(5, 32, 4, 4, precision);
-            assert_matches_plain_sum(0, 16, 4, 2, precision);
-            assert_matches_plain_sum(75, 768, 64, 32, precision);
-            assert_matches_plain_sum(75, 96, 1100, 7, precision);
-            assert_matches_plain_sum(800, 48, 16, 5, precision);
+            assert_matches_plain_sum(1, 9, 5, precision);
+            assert_matches_plain_sum(7, 16, 3, precision);
+            assert_matches_plain_sum(13, 40, 17, precision);
+            assert_matches_plain_sum(200, 33, 8, precision);
+            assert_matches_plain_sum(5, 32, 4, precision);
+            assert_matches_plain_sum(0, 16, 4, precision);
+            assert_matches_plain_sum(75, 768, 64, precision);
+            assert_matches_plain_sum(75, 96, 1100, precision);
+            assert_matches_plain_sum(800, 48, 16, precision);
         }
     }
 
@@ -341,15 +272,7 @@ mod tests {
         let weight = vec![1.0f32; inputs];
         let x = vec![-2.0f32; inputs];
         let layer = Linear::with_precision(&weight, &[0.0], 1, inputs, Precision::Int16);
-        let y = layer.apply(&x, 1);
+        let y = layer.apply(&x);
         assert!((y[0] + 2.0 * inputs as f32).abs() < 1e-2, "{}", y[0]);
-    }
-
-    #[test]
-    fn then_runs_on_the_part() {
-        let layer = Linear::new(&[1.0, 2.0], &[0.5], 1, 2);
-        let part = layer.part(&[1.0, 1.0, 2.0, 0.0], 2, 0, 1, &|block| block.iter_mut().for_each(|value| *value *= 2.0));
-        assert_eq!(part, vec![7.0, 5.0]);
-        assert_eq!(layer.apply(&[1.0, 1.0], 1), vec![3.5]);
     }
 }

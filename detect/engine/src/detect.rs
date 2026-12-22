@@ -278,8 +278,9 @@ impl Detector {
 
     fn read_with_models(&self, texts: &[&str]) -> Vec<Vec<Hit>> {
         let mut hits: Vec<Vec<Hit>> = vec![Vec::new(); texts.len()];
-        for loaded in &self.models {
-            for (text_hits, entities) in hits.iter_mut().zip(loaded.model.entities_batch(texts)) {
+        let models: Vec<&ner::Model> = self.models.iter().map(|loaded| &loaded.model).collect();
+        for (loaded, entities_by_text) in self.models.iter().zip(ner::entities_of_each(&models, texts)) {
+            for (text_hits, entities) in hits.iter_mut().zip(entities_by_text) {
                 text_hits.extend(entities.into_iter().filter_map(|entity| entity_hit(&loaded.config, entity)));
             }
         }

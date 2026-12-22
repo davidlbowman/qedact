@@ -1,0 +1,128 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    List, None, Option, Some, [], cond, drop, eqb, false, length, true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌||◌, ◌∷◌, ◌≡◌, ◌⊎◌
+from RattleGenerated.Prelude use Bool as Truth
+from RattleOwnership.References use RefValue
+from Rattle.core.specs.Text.Utf8 use IsUtf8
+from Rattle.stand_ins.specs use same
+use Rattle.splice.specs as splice
+from native.List use get_elem?, get_or
+from Rattle.json.types use
+    Array, Bool, Null, Number, Object, String, Value, Value-Object-pair-list, Value-Object-pair-list-cons, Value-Object-pair-list-nil,
+    Value-Object-pair-make, Value-list, Value-list-cons, Value-list-nil
+from Rattle.request_texts.types use Item, Leaf, Member, Step
+
+abbrev mutual
+  pub leaves : List Step → Value → List Leaf
+  leaves path (String text) = record { path = path; text = text; } ∷ []
+  leaves path (Array items) = leaves_of_items path 0 items
+  leaves path (Object members) = leaves_of_members path members
+  leaves path _ = []
+
+  pub leaves_of_items : List Step → ℕ → Value-list → List Leaf
+  leaves_of_items path index Value-list-nil = []
+  leaves_of_items path index (Value-list-cons item rest) =
+    leaves (path ++ [ Item index ]) item ++ leaves_of_items path (index + 1) rest
+
+  pub leaves_of_members : List Step → Value-Object-pair-list → List Leaf
+  leaves_of_members path Value-Object-pair-list-nil = []
+  leaves_of_members path (Value-Object-pair-list-cons (Value-Object-pair-make key member) rest) =
+    leaves (path ++ [ Member key ]) member ++ leaves_of_members path rest
+
+abbrev pub needs_masking : List ℕ → Truth
+needs_masking [] = false
+needs_masking (byte ∷ rest) = (eqb byte 46 || eqb byte 91) || needs_masking rest
+
+abbrev pub written_step : Step → List ℕ
+written_step (Item index) = 91 ∷ 93 ∷ []
+written_step (Member key) = 46 ∷ cond (needs_masking key) (42 ∷ []) key
+
+abbrev pub written_path : List Step → List ℕ
+written_path [] = []
+written_path (step ∷ rest) = written_step step ++ written_path rest
+
+abbrev pub is_listed : List ℕ → List (RefValue (List ℕ)) → Truth
+is_listed text [] = false
+is_listed text (entry ∷ rest) = same text entry.now || is_listed text rest
+
+abbrev pub is_exempt : Leaf → List (RefValue (List ℕ)) → List (RefValue (List ℕ)) → Truth
+is_exempt leaf exempt_paths harmless_words =
+  is_listed leaf.text harmless_words || is_listed (written_path leaf.path) exempt_paths
+
+abbrev pub to_scan : ℕ → List Leaf → List (RefValue (List ℕ)) → List (RefValue (List ℕ)) → List ℕ
+to_scan index [] exempt_paths harmless_words = []
+to_scan index (leaf ∷ rest) exempt_paths harmless_words =
+  cond (is_exempt leaf exempt_paths harmless_words) [] (index ∷ []) ++ to_scan (index + 1) rest exempt_paths harmless_words
+
+abbrev pub is_listed_index : ℕ → List ℕ → Truth
+is_listed_index index [] = false
+is_listed_index index (other ∷ rest) = eqb other index || is_listed_index index rest
+
+abbrev pub redacted_text : List ℕ
+redacted_text = 60 ∷ 82 ∷ 69 ∷ 68 ∷ 65 ∷ 67 ∷ 84 ∷ 69 ∷ 68 ∷ 62 ∷ []
+
+abbrev pub spliced : List ℕ → List splice.Piece → List ℕ
+spliced text pieces = cond (splice.fits 0 (length text) pieces) (splice.splice_from text 0 pieces) redacted_text
+
+abbrev pub Forwarded : List ℕ → List splice.Piece → List ℕ → Type 0
+Forwarded text pieces result =
+  ((result ≡ spliced text pieces) × IsUtf8 (spliced text pieces))
+  ⊎ ((result ≡ redacted_text) × (IsUtf8 (spliced text pieces) → ⊥))
+
+abbrev pub Hidden : List ℕ → List splice.Piece → List ℕ → Type 0
+Hidden text pieces result =
+  (detections : List (ℕ × ℕ)) → splice.sorted_from 0 detections ≡ true → splice.spans_of pieces ≡ splice.merge detections
+  → (other : List ℕ) → length other ≡ length text
+  → ((position : ℕ) → splice.detected position detections ≡ false → get_or other position 0 ≡ get_or text position 0)
+  → Forwarded other pieces result
+
+abbrev pub ForwardedEach : List Leaf → List (List splice.Piece) → List (List ℕ) → Type 0
+ForwardedEach leaves pieces forwarded =
+  (length forwarded ≡ length leaves)
+  × ((index : ℕ) (leaf : Leaf) (own : List splice.Piece)
+    → get_elem? leaves index ≡ Some leaf → get_elem? pieces index ≡ Some own
+    → Forwarded leaf.text own (get_or forwarded index redacted_text) × Hidden leaf.text own (get_or forwarded index redacted_text))
+  × ((index : ℕ) → get_elem? pieces index ≡ None → get_or forwarded index redacted_text ≡ redacted_text)
+
+abbrev pub first_text : List (List ℕ) → List ℕ
+first_text [] = redacted_text
+first_text (text ∷ rest) = text
+
+abbrev pub relabelled : List Leaf → List (List ℕ) → List Leaf
+relabelled [] texts = []
+relabelled (leaf ∷ rest) texts = record { path = leaf.path; text = first_text texts; } ∷ relabelled rest (drop 1 texts)
+
+abbrev mutual
+  pub left : Value → List (List ℕ) → List (List ℕ)
+  left (String text) texts = drop 1 texts
+  left (Array items) texts = left_by_items items texts
+  left (Object members) texts = left_by_members members texts
+  left _ texts = texts
+
+  pub left_by_items : Value-list → List (List ℕ) → List (List ℕ)
+  left_by_items Value-list-nil texts = texts
+  left_by_items (Value-list-cons item rest) texts = left_by_items rest (left item texts)
+
+  pub left_by_members : Value-Object-pair-list → List (List ℕ) → List (List ℕ)
+  left_by_members Value-Object-pair-list-nil texts = texts
+  left_by_members (Value-Object-pair-list-cons (Value-Object-pair-make key member) rest) texts =
+    left_by_members rest (left member texts)
+
+abbrev mutual
+  pub filled : Value → List (List ℕ) → Value
+  filled (String text) texts = String (first_text texts)
+  filled (Array items) texts = Array (filled_items items texts)
+  filled (Object members) texts = Object (filled_members members texts)
+  filled Null texts = Null
+  filled (Bool truth) texts = Bool truth
+  filled (Number digits) texts = Number digits
+
+  pub filled_items : Value-list → List (List ℕ) → Value-list
+  filled_items Value-list-nil texts = Value-list-nil
+  filled_items (Value-list-cons item rest) texts =
+    Value-list-cons (filled item texts) (filled_items rest (left item texts))
+
+  pub filled_members : Value-Object-pair-list → List (List ℕ) → Value-Object-pair-list
+  filled_members Value-Object-pair-list-nil texts = Value-Object-pair-list-nil
+  filled_members (Value-Object-pair-list-cons (Value-Object-pair-make key member) rest) texts =
+    Value-Object-pair-list-cons (Value-Object-pair-make key (filled member texts)) (filled_members rest (left member texts))

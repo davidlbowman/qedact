@@ -18,26 +18,23 @@ pub fn positive_env_or(name: &str, default: usize) -> usize {
     std::env::var(name).ok().and_then(|text| text.trim().parse::<usize>().ok()).filter(|&count| count > 0).unwrap_or(default)
 }
 
-pub fn map<T: Send, F: Fn(usize) -> T + Sync>(tasks: usize, threads: usize, work: &F) -> Vec<T> {
-    let threads = threads.min(tasks).max(1);
-    if threads == 1 {
-        return (0..tasks).map(work).collect();
-    }
+pub fn map<T: Send, F: Fn(usize, usize) -> T + Sync>(tasks: usize, workers: usize, work: &F) -> Vec<T> {
+    let workers = workers.min(tasks).max(1);
+    let next_task = AtomicUsize::new(0);
+    let take_tasks = |worker: usize| {
+        let mut results = Vec::new();
+        loop {
+            let task = next_task.fetch_add(1, Ordering::Relaxed);
+            if task >= tasks {
+                return results;
+            }
+            results.push((task, work(worker, task)));
+        }
+    };
+    let take_tasks = &take_tasks;
     let mut done: Vec<(usize, T)> = std::thread::scope(|scope| {
-        let handles: Vec<_> = (0..threads)
-            .map(|first_task| {
-                scope.spawn(move || {
-                    let mut results = Vec::new();
-                    let mut task = first_task;
-                    while task < tasks {
-                        results.push((task, work(task)));
-                        task += threads;
-                    }
-                    results
-                })
-            })
-            .collect();
-        let mut all = Vec::with_capacity(tasks);
+        let handles: Vec<_> = (1..workers).map(|worker| scope.spawn(move || take_tasks(worker))).collect();
+        let mut all = take_tasks(0);
         for handle in handles {
             all.extend(handle.join().unwrap());
         }
@@ -75,14 +72,9 @@ pub fn run_team<T, F: Fn(&Team) -> T + Sync>(members: usize, work: &F) -> T {
 }
 
 impl Team<'_> {
-    pub fn gather<P, J>(&self, part: P, join: J) -> Vec<f32>
-    where
-        P: FnOnce(usize, usize) -> Vec<f32>,
-        J: FnOnce(&[&[f32]]) -> Vec<f32>,
-    {
-        let mine = part(self.member, self.members);
+    pub fn exchange<T, F: FnOnce(&[&[f32]]) -> T>(&self, mine: Vec<f32>, with_every_part: F) -> T {
         if self.members == 1 {
-            return join(&[&mine]);
+            return with_every_part(&[&mine]);
         }
         let set = &self.shared.alternating_part_sets[self.steps_taken.get() % 2];
         self.steps_taken.set(self.steps_taken.get() + 1);
@@ -90,7 +82,7 @@ impl Team<'_> {
         self.shared.barrier.wait();
         let guards: Vec<_> = set.iter().map(|part| part.read().unwrap()).collect();
         let parts: Vec<&[f32]> = guards.iter().map(|guard| guard.as_slice()).collect();
-        join(&parts)
+        with_every_part(&parts)
     }
 }
 
@@ -131,8 +123,12 @@ impl SpinBarrier {
 }
 
 pub fn share(count: usize, member: usize, members: usize) -> Range<usize> {
-    let per_member = count.div_ceil(members.max(1));
-    (member * per_member).min(count)..((member + 1) * per_member).min(count)
+    let members = members.max(1);
+    count * member / members..count * (member + 1) / members
+}
+
+pub fn share_size(count: usize, member: usize, members: usize) -> usize {
+    share(count, member, members).len()
 }
 
 #[cfg(test)]
@@ -141,17 +137,17 @@ mod tests {
 
     #[test]
     fn maps_in_task_order() {
-        assert_eq!(map(10, 3, &|i| i * i), (0..10).map(|i| i * i).collect::<Vec<_>>());
-        assert_eq!(map(0, 4, &|i| i), Vec::<usize>::new());
+        assert_eq!(map(10, 3, &|_, i| i * i), (0..10).map(|i| i * i).collect::<Vec<_>>());
+        assert_eq!(map(0, 4, &|_, i| i), Vec::<usize>::new());
     }
 
     #[test]
-    fn teams_join_every_members_part_in_member_order() {
+    fn teams_see_every_members_part_in_member_order() {
         for members in [1, 3] {
             let total = run_team(members, &|team: &Team| {
-                let first = team.gather(|member, _| vec![member as f32; 2], |parts| parts.concat());
-                let second = team.gather(|member, members| vec![first.iter().sum::<f32>() * (member + members) as f32], |parts| parts.concat());
-                let third = team.gather(|member, _| vec![member as f32], |parts| parts.concat());
+                let first = team.exchange(vec![team.member as f32; 2], |parts| parts.concat());
+                let second = team.exchange(vec![first.iter().sum::<f32>() * (team.member + members) as f32], |parts| parts.concat());
+                let third = team.exchange(vec![team.member as f32], |parts| parts.concat());
                 second.iter().sum::<f32>() + third.iter().sum::<f32>()
             });
             assert_eq!(total, if members == 1 { 0.0 } else { 75.0 });
@@ -160,7 +156,7 @@ mod tests {
 
     #[test]
     fn shares_cover_everything_in_order() {
-        assert_eq!((0..3).map(|member| share(7, member, 3)).collect::<Vec<_>>(), vec![0..3, 3..6, 6..7]);
-        assert_eq!(share(2, 2, 3), 2..2);
+        assert_eq!((0..3).map(|member| share(7, member, 3)).collect::<Vec<_>>(), vec![0..2, 2..4, 4..7]);
+        assert_eq!((0..4).map(|member| share_size(2, member, 4)).sum::<usize>(), 2);
     }
 }

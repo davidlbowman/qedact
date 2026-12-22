@@ -9,97 +9,66 @@ pub enum Escaping {
 
 #[derive(Clone, Debug, Default)]
 pub struct Restoration {
-    written_tags: Vec<(String, String)>,
+    plain: Vec<(Vec<u8>, Vec<u8>)>,
+    inside_json_strings: Vec<(Vec<u8>, Vec<u8>)>,
+}
+
+fn text_of(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
 }
 
 impl Restoration {
     pub fn from_stand_ins(stand_ins: &StandIns) -> Restoration {
-        let mut written_tags = Vec::new();
-        for (tag, original) in stand_ins.originals_by_tag() {
+        let mut plain = Vec::new();
+        for (tag, original) in stand_ins.tags_and_originals() {
             for form in [TagForm::Bracketed, TagForm::Bare] {
-                written_tags.push((written(tag, form), original.clone()));
+                plain.push((written(&text_of(tag), form).into_bytes(), original.to_vec()));
             }
         }
-        written_tags.sort_by(|left, right| right.0.len().cmp(&left.0.len()).then(left.0.cmp(&right.0)));
-        Restoration { written_tags }
+        plain.sort_by(|left, right| right.0.len().cmp(&left.0.len()).then(left.0.cmp(&right.0)));
+        let inside_json_strings = plain.iter().map(|(tag, original)| (tag.clone(), escape_for_literal(&text_of(original)).into_bytes())).collect();
+        Restoration { plain, inside_json_strings }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.written_tags.is_empty()
+        self.plain.is_empty()
     }
 
-    fn tag_at(&self, text: &str, at: usize) -> Option<&(String, String)> {
-        let first = text.as_bytes()[at];
-        if first != b'[' && !first.is_ascii_uppercase() {
-            return None;
+    fn tags(&self, escaping: Escaping) -> &[(Vec<u8>, Vec<u8>)] {
+        match escaping {
+            Escaping::Plain => &self.plain,
+            Escaping::InsideJsonString => &self.inside_json_strings,
         }
-        self.written_tags.iter().find(|(tag, _)| text[at..].starts_with(tag.as_str()))
     }
 
     pub fn restore(&self, text: &str, escaping: Escaping) -> String {
-        if self.is_empty() {
-            return text.to_string();
-        }
-        let mut restored = String::with_capacity(text.len());
-        let mut at = 0;
-        let mut copied_to = 0;
-        while at < text.len() {
-            if let Some((tag, original)) = self.tag_at(text, at) {
-                restored.push_str(&text[copied_to..at]);
-                match escaping {
-                    Escaping::Plain => restored.push_str(original),
-                    Escaping::InsideJsonString => restored.push_str(&escape_for_literal(original)),
-                }
-                at += tag.len();
-                copied_to = at;
-            } else {
-                at += text[at..].chars().next().map_or(1, char::len_utf8);
-            }
-        }
-        restored.push_str(&text[copied_to..]);
-        restored
-    }
-
-    fn held_back_length(&self, text: &str) -> usize {
-        let longest = self.written_tags.first().map_or(0, |(tag, _)| tag.len());
-        let mut length = longest.saturating_sub(1).min(text.len());
-        while length > 0 {
-            let start = text.len() - length;
-            if text.is_char_boundary(start) {
-                let suffix = &text[start..];
-                if self.written_tags.iter().any(|(tag, _)| tag.len() > suffix.len() && tag.starts_with(suffix)) {
-                    return length;
-                }
-            }
-            length -= 1;
-        }
-        0
+        text_of(&stand_ins::restore(self.tags(escaping), text.as_bytes(), false).0)
     }
 }
 
 pub struct StreamRestorer {
     escaping: Escaping,
-    pending: String,
+    pending: Vec<u8>,
 }
 
 impl StreamRestorer {
     pub fn new(escaping: Escaping) -> StreamRestorer {
-        StreamRestorer { escaping, pending: String::new() }
+        StreamRestorer { escaping, pending: Vec::new() }
+    }
+
+    fn restore_pending(&mut self, restoration: &Restoration, more_follows: bool) -> String {
+        let (ready, used) = stand_ins::restore(restoration.tags(self.escaping), &self.pending, more_follows);
+        self.pending.drain(..used);
+        text_of(&ready)
     }
 
     pub fn push(&mut self, restoration: &Restoration, fragment: &str) -> String {
-        self.pending.push_str(fragment);
-        let held = restoration.held_back_length(&self.pending);
-        let ready_end = self.pending.len() - held;
-        let ready = restoration.restore(&self.pending[..ready_end], self.escaping);
-        self.pending = self.pending[ready_end..].to_string();
-        ready
+        self.pending.extend_from_slice(fragment.as_bytes());
+        self.restore_pending(restoration, true)
     }
 
     pub fn finish(&mut self, restoration: &Restoration) -> String {
-        let rest = restoration.restore(&self.pending, self.escaping);
-        self.pending.clear();
-        rest
+        self.restore_pending(restoration, false)
     }
 
     pub fn has_pending(&self) -> bool {
@@ -146,5 +115,20 @@ mod tests {
         assert_eq!(restorer.push(&restoration, "ends with [PERS"), "ends with ");
         assert!(restorer.has_pending());
         assert_eq!(restorer.finish(&restoration), "[PERS");
+    }
+
+    #[test]
+    fn a_bare_stand_in_is_never_cut_where_another_could_start() {
+        let entities = ["AGE", "CREDIT_CARD", "DATE_TIME", "EMAIL_ADDRESS", "FAX", "BANK_ACCOUNT"];
+        let values: Vec<(&str, String)> = entities.iter().flat_map(|entity| (0..8).map(move |i| (*entity, format!("value {i}")))).collect();
+        let borrowed: Vec<(&str, &str)> = values.iter().map(|(entity, value)| (*entity, value.as_str())).collect();
+        let (restoration, tags) = restoration_for(&borrowed);
+        for (tag, (_, value)) in tags.iter().zip(&values) {
+            let mut restorer = StreamRestorer::new(Escaping::Plain);
+            let mut streamed = restorer.push(&restoration, &format!("it is {tag}"));
+            streamed.push_str(&restorer.push(&restoration, ", ok"));
+            streamed.push_str(&restorer.finish(&restoration));
+            assert_eq!(streamed, format!("it is {value}, ok"));
+        }
     }
 }

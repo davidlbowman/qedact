@@ -172,3 +172,12 @@ fn names_the_calling_app_from_its_title_or_referer() {
     headers.add("X-Title", "Intake Assistant");
     assert_eq!(crate::proxy::calling_app(&headers), "Intake Assistant");
 }
+
+#[test]
+fn forwards_only_the_origin_of_a_referer() {
+    let origin = |referer: &str| crate::proxy::origin_of(referer);
+    assert_eq!(origin("https://intake.example.org/patients/Ada-Okafor?ssn=1").as_deref(), Some("https://intake.example.org"));
+    assert_eq!(origin("http://ada:secret@localhost:3000#x").as_deref(), Some("http://localhost:3000"));
+    assert_eq!(origin("Ada Okafor"), None);
+    assert_eq!(origin("https:///patients"), None);
+}

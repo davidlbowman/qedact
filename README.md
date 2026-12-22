@@ -55,6 +55,8 @@ adapters/             one per kind of input
     redaction/            one request's texts, their redaction and its findings, shared with the tools
   openrouter/           an inline proxy for OpenRouter-style chat completions, with stand-ins
     redaction/            a chat request's texts, their stand-ins, and the reply put back
+    request_texts/        the proved walk over a request's texts, and their rewriting
+    stand_ins/            the proved naming of stand-ins and their restoring
 core/                 shared by every adapter
   service/              the running service: mode, health, metrics, findings reports, reloads, draining
   detection/            the policy and models in use, reloaded whole

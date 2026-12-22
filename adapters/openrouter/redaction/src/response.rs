@@ -4,6 +4,9 @@ use crate::restore::{Escaping, Restoration, StreamRestorer};
 use crate::values::{index_of, member_mut, number, object};
 
 const ARGUMENTS_KEY: &str = "arguments";
+const DELTA_TEXTS: [&str; 3] = ["content", "reasoning", "refusal"];
+const REASONING_DETAIL_TEXTS: [(&str, &str); 4] =
+    [("text", "reasoning.text"), ("summary", "reasoning.summary"), (ARGUMENTS_KEY, "reasoning.server_tool_call"), ("result", "reasoning.server_tool_call")];
 const CHUNK_IDENTITY_KEYS: [&str; 4] = ["id", "object", "created", "model"];
 
 fn restore_value(value: &mut Value, restoration: &Restoration, escaping: Escaping) {
@@ -36,16 +39,17 @@ pub fn restore_body(body: &[u8], restoration: &Restoration) -> Vec<u8> {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum DeltaField {
-    Content,
-    Reasoning,
+    Text(&'static str),
+    Transcript,
+    ReasoningDetail(u64, &'static str),
     ToolArguments(u64),
 }
 
 impl DeltaField {
     fn escaping(self) -> Escaping {
         match self {
-            DeltaField::ToolArguments(_) => Escaping::InsideJsonString,
-            DeltaField::Content | DeltaField::Reasoning => Escaping::Plain,
+            DeltaField::ToolArguments(_) | DeltaField::ReasoningDetail(_, ARGUMENTS_KEY) => Escaping::InsideJsonString,
+            _ => Escaping::Plain,
         }
     }
 }
@@ -126,19 +130,38 @@ impl<'a> SseRestorer<'a> {
     }
 
     fn restore_chunk(&mut self, chunk: &mut Value) {
+        if let Some(error) = member_mut(chunk, "error") {
+            restore_value(error, self.restoration, Escaping::Plain);
+        }
         let Some(Value::Array(choices)) = member_mut(chunk, "choices") else { return };
         for choice in choices.iter_mut() {
             let index = index_of(choice);
             let finishes = matches!(choice.get("finish_reason"), Some(Value::String(_)));
             let Some(delta) = member_mut(choice, "delta") else { continue };
-            for (key, field) in [("content", DeltaField::Content), ("reasoning", DeltaField::Reasoning)] {
+            for key in DELTA_TEXTS {
                 if let Some(Value::String(fragment)) = member_mut(delta, key) {
-                    self.push_fragment(index, field, fragment);
+                    self.push_fragment(index, DeltaField::Text(key), fragment);
+                }
+            }
+            if let Some(Value::String(fragment)) = member_mut(delta, "audio").and_then(|audio| member_mut(audio, "transcript")) {
+                self.push_fragment(index, DeltaField::Transcript, fragment);
+            }
+            if let Some(Value::Array(details)) = member_mut(delta, "reasoning_details") {
+                for detail in details.iter_mut() {
+                    let detail_index = index_of(detail);
+                    for (key, _) in REASONING_DETAIL_TEXTS {
+                        if let Some(Value::String(fragment)) = member_mut(detail, key) {
+                            self.push_fragment(index, DeltaField::ReasoningDetail(detail_index, key), fragment);
+                        }
+                    }
                 }
             }
             if let Some(Value::Array(calls)) = member_mut(delta, "tool_calls") {
                 for call in calls.iter_mut() {
                     let call_index = index_of(call);
+                    if let Some(name) = member_mut(call, "function").and_then(|function| member_mut(function, "name")) {
+                        restore_value(name, self.restoration, Escaping::Plain);
+                    }
                     if let Some(Value::String(fragment)) = member_mut(call, "function").and_then(|function| member_mut(function, ARGUMENTS_KEY)) {
                         self.push_fragment(index, DeltaField::ToolArguments(call_index), fragment);
                     }
@@ -205,20 +228,38 @@ fn append_text(value: &mut Value, key: &str, rest: &str) {
     }
 }
 
+fn append_item(delta: &mut Value, key: &str, item: Value) {
+    match member_mut(delta, key) {
+        Some(Value::Array(items)) => items.push(item),
+        _ => {
+            if let Value::Object(members) = delta {
+                members.retain(|(name, _)| name != key);
+                members.push((key.to_string(), Value::Array(vec![item])));
+            }
+        }
+    }
+}
+
 fn append_to_delta(delta: &mut Value, field: DeltaField, rest: &str) {
     match field {
-        DeltaField::Content => append_text(delta, "content", rest),
-        DeltaField::Reasoning => append_text(delta, "reasoning", rest),
-        DeltaField::ToolArguments(call_index) => {
-            let call = object(vec![("index", number(call_index)), ("function", object(vec![(ARGUMENTS_KEY, Value::String(rest.to_string()))]))]);
-            match member_mut(delta, "tool_calls") {
-                Some(Value::Array(calls)) => calls.push(call),
-                _ => {
-                    if let Value::Object(members) = delta {
-                        members.push(("tool_calls".to_string(), Value::Array(vec![call])));
-                    }
+        DeltaField::Text(key) => append_text(delta, key, rest),
+        DeltaField::Transcript => match member_mut(delta, "audio") {
+            Some(audio @ Value::Object(_)) => append_text(audio, "transcript", rest),
+            _ => {
+                if let Value::Object(members) = delta {
+                    members.retain(|(name, _)| name != "audio");
+                    members.push(("audio".to_string(), object(vec![("transcript", Value::String(rest.to_string()))])));
                 }
             }
+        },
+        DeltaField::ReasoningDetail(index, key) => {
+            let detail_type = REASONING_DETAIL_TEXTS.iter().find(|(name, _)| *name == key).map_or("reasoning.text", |(_, detail_type)| detail_type);
+            let detail = object(vec![("type", Value::String(detail_type.to_string())), ("index", number(index)), (key, Value::String(rest.to_string()))]);
+            append_item(delta, "reasoning_details", detail);
+        }
+        DeltaField::ToolArguments(index) => {
+            let function = object(vec![(ARGUMENTS_KEY, Value::String(rest.to_string()))]);
+            append_item(delta, "tool_calls", object(vec![("index", number(index)), ("function", function)]));
         }
     }
 }
