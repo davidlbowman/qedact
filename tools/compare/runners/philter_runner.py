@@ -3,7 +3,7 @@ import sys
 import tempfile
 import time
 
-from common import masked_spans, read_corpus, write_detections
+from common import masked_hits, read_corpus, write_and_report_detections
 
 PHILTER_HOME = "/usr/local/lib/python3.10/site-packages/philter_ucsf"
 CONFIGURATION = "configs/philter_delta.json"
@@ -34,9 +34,8 @@ def main():
         philter.map_coordinates()
         philter.transform()
         seconds = time.perf_counter() - started
-        hits_by_item = [[(start, end, "REDACTED", 1.0) for start, end in masked_spans(item["text"], read_output(outputs, index))] for index, item in enumerate(items)]
-    write_detections(output_path, "philter-ucsf", items, hits_by_item, seconds)
-    print(f"philter-ucsf: {len(items)} texts in {seconds:.1f} s, {len(items) / seconds:.1f} texts/s", file=sys.stderr)
+        hits_by_item = [masked_hits(item["text"], read_output(outputs, index)) for index, item in enumerate(items)]
+    write_and_report_detections(output_path, "philter-ucsf", items, hits_by_item, seconds)
 
 
 if __name__ == "__main__":

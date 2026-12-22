@@ -3,9 +3,9 @@ import sys
 import time
 import urllib.request
 
-from common import masked_spans, read_corpus, write_detections
+from common import masked_hits, read_corpus, write_detections
 
-BATCH = 64
+BATCH_SIZE = 64
 MASK = "****"
 PIPELINES = {
     "redaction": {"port": 14501, "system": "otel-collector-redaction"},
@@ -66,8 +66,8 @@ def main():
     items = read_corpus(corpus_path)
     wait_until_listening(port)
     started = time.perf_counter()
-    for first in range(0, len(items), BATCH):
-        send(port, export_request(items[first:first + BATCH], pipeline))
+    for first in range(0, len(items), BATCH_SIZE):
+        send(port, export_request(items[first:first + BATCH_SIZE], pipeline))
     seconds = time.perf_counter() - started
     time.sleep(2)
     texts = processed_texts(collector_output_path, pipeline)
@@ -75,7 +75,7 @@ def main():
     for item in items:
         if item["id"] not in texts:
             raise SystemExit(f"the collector's output has no {item['id']}")
-        hits_by_item.append([(start, end, "REDACTED", 1.0) for start, end in masked_spans(item["text"], texts[item["id"]])])
+        hits_by_item.append(masked_hits(item["text"], texts[item["id"]]))
     write_detections(output_path, PIPELINES[pipeline]["system"], items, hits_by_item, seconds)
     print(f"{pipeline}: {len(items)} texts in {seconds:.2f} s", file=sys.stderr)
 

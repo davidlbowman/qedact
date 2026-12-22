@@ -39,6 +39,10 @@ def masked_spans(original, masked):
     return joined_across_punctuation(original, changed)
 
 
+def masked_hits(original, masked):
+    return [(start, end, "REDACTED", 1.0) for start, end in masked_spans(original, masked)]
+
+
 def write_detections(path, system, items, hits_by_item, seconds):
     with open(path, "w", encoding="utf-8") as output:
         output.write(json.dumps({"system": system, "texts_per_second": round(len(items) / seconds, 2)}) + "\n")
@@ -47,16 +51,20 @@ def write_detections(path, system, items, hits_by_item, seconds):
             output.write(json.dumps({"id": item["id"], "hits": recorded}, ensure_ascii=False) + "\n")
 
 
-def run(system, detect, arguments=None):
-    run_batched(system, lambda texts: [detect(text) for text in texts], arguments)
+def write_and_report_detections(path, system, items, hits_by_item, seconds):
+    write_detections(path, system, items, hits_by_item, seconds)
+    print(f"{system}: {len(items)} texts in {seconds:.1f} s, {len(items) / seconds:.1f} texts/s", file=sys.stderr)
 
 
-def run_batched(system, detect_all, arguments=None):
-    corpus_path, output_path = (arguments or sys.argv)[1:3]
+def run(system, detect, paths=None):
+    run_batched(system, lambda texts: [detect(text) for text in texts], paths)
+
+
+def run_batched(system, detect_all, paths=None):
+    corpus_path, output_path = (paths or sys.argv[1:])[:2]
     items = read_corpus(corpus_path)
     detect_all([item["text"] for item in items[:WARMUP_TEXTS]])
     started = time.perf_counter()
     hits_by_item = detect_all([item["text"] for item in items])
     seconds = time.perf_counter() - started
-    write_detections(output_path, system, items, hits_by_item, seconds)
-    print(f"{system}: {len(items)} texts in {seconds:.1f} s, {len(items) / seconds:.1f} texts/s", file=sys.stderr)
+    write_and_report_detections(output_path, system, items, hits_by_item, seconds)

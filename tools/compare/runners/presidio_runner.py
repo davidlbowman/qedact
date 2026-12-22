@@ -11,7 +11,7 @@ BATCH_SIZE = 64
 BATCHED_SUFFIX = "-batched"
 
 
-def as_hits(results, kept=lambda result: True):
+def as_hits(results, kept):
     return [(result.start, result.end, result.entity_type, result.score) for result in results if kept(result)]
 
 
@@ -39,10 +39,10 @@ def with_qedact_models_and_policy(policy_path):
 
 
 def main():
-    variant, *arguments = sys.argv[1:]
+    variant, *paths = sys.argv[1:]
     batched = variant.endswith(BATCHED_SUFFIX)
     variant = variant.removesuffix(BATCHED_SUFFIX)
-    system, engine, kept, minimum_length = defaults() if variant == "defaults" else with_qedact_models_and_policy(arguments.pop())
+    system, engine, kept, minimum_length = defaults() if variant == "defaults" else with_qedact_models_and_policy(paths.pop())
 
     def long_enough(text):
         return len(text.encode("utf-8")) >= minimum_length
@@ -54,9 +54,9 @@ def main():
             results = batch_engine.analyze_iterator(texts, language="en", batch_size=BATCH_SIZE)
             return [as_hits(found, kept) if long_enough(text) else [] for text, found in zip(texts, results)]
 
-        run_batched(system + BATCHED_SUFFIX, detect_all, [sys.argv[0], *arguments])
+        run_batched(system + BATCHED_SUFFIX, detect_all, paths)
     else:
-        run(system, lambda text: as_hits(engine.analyze(text=text, language="en"), kept) if long_enough(text) else [], [sys.argv[0], *arguments])
+        run(system, lambda text: as_hits(engine.analyze(text=text, language="en"), kept) if long_enough(text) else [], paths)
 
 
 if __name__ == "__main__":
