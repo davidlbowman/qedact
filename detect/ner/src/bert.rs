@@ -263,14 +263,19 @@ pub fn logits_of_each(models: &[(&Bert, Vec<Vec<u32>>)], threads: usize) -> Vec<
 
 impl LayerNorm {
     fn apply(&self, row: &mut [f32], eps: f32) {
-        let count = row.len() as f64;
-        let mean = row.iter().map(|&value| value as f64).sum::<f64>() / count;
-        let variance = row.iter().map(|&value| (value as f64 - mean) * (value as f64 - mean)).sum::<f64>() / count;
-        let scale = 1.0 / (variance + eps as f64).sqrt();
-        for i in 0..row.len() {
-            row[i] = ((row[i] as f64 - mean) * scale) as f32 * self.weight[i] + self.bias[i];
+        let count = row.len() as f32;
+        let mean = sum_of(row, |lanes| lanes) / count;
+        let lanes_mean = f32x8::splat(mean);
+        let variance = sum_of(row, |lanes| (lanes - lanes_mean) * (lanes - lanes_mean)) / count;
+        let scale = 1.0 / (variance + eps).sqrt();
+        for ((value, weight), bias) in row.iter_mut().zip(&self.weight).zip(&self.bias) {
+            *value = ((*value - mean) * scale) * weight + bias;
         }
     }
+}
+
+fn sum_of<F: Fn(f32x8) -> f32x8>(row: &[f32], term: F) -> f32 {
+    row.chunks_exact(LANES).fold(f32x8::splat(0.0), |sum, lanes| sum + term(f32x8::from_slice(lanes))).reduce_sum()
 }
 
 const NUMERICAL_RECIPES_ERFC_COEFFICIENTS: [f32; 10] =
@@ -358,10 +363,10 @@ mod tests {
 
     #[test]
     fn layer_norm_centers_scales_and_shifts() {
-        let norm = LayerNorm { weight: vec![2.0, 2.0], bias: vec![1.0, 1.0] };
-        let mut row = [3.0f32, 5.0];
+        let norm = LayerNorm { weight: vec![2.0; 16], bias: vec![1.0; 16] };
+        let mut row: Vec<f32> = (0..16).map(|i| if i % 2 == 0 { 3.0 } else { 5.0 }).collect();
         norm.apply(&mut row, 1e-12);
-        assert!((row[0] + 1.0).abs() < 1e-6 && (row[1] - 3.0).abs() < 1e-6);
+        assert!(row.chunks(2).all(|pair| (pair[0] + 1.0).abs() < 1e-6 && (pair[1] - 3.0).abs() < 1e-6), "{row:?}");
     }
 
     #[test]
