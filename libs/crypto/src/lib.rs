@@ -7,7 +7,7 @@ pub mod curve25519;
 pub mod digest;
 pub mod ec;
 pub mod hmac;
-pub mod rng;
+pub mod random;
 pub mod rsa;
 pub mod secret;
 pub mod sha2;

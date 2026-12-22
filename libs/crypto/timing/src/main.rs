@@ -16,8 +16,8 @@ classes, on all measurements and on those under several percentiles. |t| under 4
 leak was detected; over 10 means the two classes are told apart by time.";
 
 const CROP_PERCENTILES: [f64; 6] = [1.0, 0.99, 0.95, 0.9, 0.75, 0.5];
-const SUSPICIOUS_T: f64 = 4.5;
-const LEAKING_T: f64 = 10.0;
+const SUSPICIOUS_STATISTIC: f64 = 4.5;
+const LEAKING_STATISTIC: f64 = 10.0;
 const POOL_SIZE: usize = 256;
 const WARMUP_FRACTION: usize = 100;
 const MESSAGE: &[u8; 64] = b"a record's worth of plaintext, as a TLS record would carry it...";
@@ -40,7 +40,7 @@ impl Welch {
         self.squared_deviations[class] += delta * (value - self.mean[class]);
     }
 
-    fn t(&self) -> f64 {
+    fn statistic(&self) -> f64 {
         if self.count[0] < 2.0 || self.count[1] < 2.0 {
             return 0.0;
         }
@@ -60,7 +60,7 @@ struct Measurement {
 
 fn random_bytes<const LENGTH: usize>() -> [u8; LENGTH] {
     let mut bytes = [0u8; LENGTH];
-    crypto::rng::fill(&mut bytes);
+    crypto::random::fill(&mut bytes);
     bytes
 }
 
@@ -68,7 +68,7 @@ fn measure<Input>(samples: usize, fixed_input: impl Fn() -> Input, random_input:
     let fixed_pool: Vec<Input> = (0..POOL_SIZE).map(|_| fixed_input()).collect();
     let random_pool: Vec<Input> = (0..POOL_SIZE).map(|_| random_input()).collect();
     let mut classes = vec![0u8; samples];
-    crypto::rng::fill(&mut classes);
+    crypto::random::fill(&mut classes);
     let mut measurements = Vec::with_capacity(samples);
     for (index, class_byte) in classes.iter().enumerate() {
         let class = (*class_byte & 1) as usize;
@@ -83,9 +83,14 @@ fn measure<Input>(samples: usize, fixed_input: impl Fn() -> Input, random_input:
     measurements
 }
 
-fn largest_t(measurements: &[Measurement]) -> (f64, f64) {
+fn sorted_nanoseconds(measurements: &[Measurement]) -> Vec<f64> {
     let mut sorted: Vec<f64> = measurements.iter().map(|measurement| measurement.nanoseconds).collect();
-    sorted.sort_by(|a, b| a.partial_cmp(b).expect("times are numbers"));
+    sorted.sort_by(|left, right| left.partial_cmp(right).expect("times are numbers"));
+    sorted
+}
+
+fn largest_statistic(measurements: &[Measurement]) -> (f64, f64) {
+    let sorted = sorted_nanoseconds(measurements);
     let mut largest = (0.0f64, 1.0f64);
     for percentile in CROP_PERCENTILES {
         let index = ((sorted.len() as f64 * percentile) as usize).min(sorted.len() - 1);
@@ -94,23 +99,23 @@ fn largest_t(measurements: &[Measurement]) -> (f64, f64) {
         for measurement in measurements.iter().filter(|measurement| measurement.nanoseconds <= ceiling) {
             welch.add(measurement.class, measurement.nanoseconds);
         }
-        if welch.t().abs() > largest.0.abs() {
-            largest = (welch.t(), percentile);
+        let statistic = welch.statistic();
+        if statistic.abs() > largest.0.abs() {
+            largest = (statistic, percentile);
         }
     }
     largest
 }
 
 fn median(measurements: &[Measurement]) -> f64 {
-    let mut sorted: Vec<f64> = measurements.iter().map(|measurement| measurement.nanoseconds).collect();
-    sorted.sort_by(|a, b| a.partial_cmp(b).expect("times are numbers"));
+    let sorted = sorted_nanoseconds(measurements);
     sorted[sorted.len() / 2]
 }
 
-fn verdict(t: f64) -> &'static str {
-    if t.abs() >= LEAKING_T {
+fn verdict(statistic: f64) -> &'static str {
+    if statistic.abs() >= LEAKING_STATISTIC {
         "LEAK"
-    } else if t.abs() >= SUSPICIOUS_T {
+    } else if statistic.abs() >= SUSPICIOUS_STATISTIC {
         "suspicious"
     } else {
         "no leak detected"
@@ -118,8 +123,8 @@ fn verdict(t: f64) -> &'static str {
 }
 
 fn report(name: &str, measurements: Vec<Measurement>) {
-    let (t, percentile) = largest_t(&measurements);
-    println!("{name:<44} {:>8} {:>10.0} {:>8.2} {:>6.0}%  {}", measurements.len(), median(&measurements), t, percentile * 100.0, verdict(t));
+    let (statistic, percentile) = largest_statistic(&measurements);
+    println!("{name:<44} {:>8} {:>10.0} {:>8.2} {:>6.0}%  {}", measurements.len(), median(&measurements), statistic, percentile * 100.0, verdict(statistic));
 }
 
 fn with_tag_differing_at(sealed: &[u8], tag_byte: usize) -> Vec<u8> {
@@ -130,13 +135,13 @@ fn with_tag_differing_at(sealed: &[u8], tag_byte: usize) -> Vec<u8> {
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|arg| arg == "--help") {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    if arguments.iter().any(|argument| argument == "--help") {
         println!("{USAGE}");
         return;
     }
-    let scale: f64 = args.windows(2).find(|pair| pair[0] == "--scale").and_then(|pair| pair[1].parse().ok()).unwrap_or(1.0);
-    let only = args.windows(2).find(|pair| pair[0] == "--only").map(|pair| pair[1].clone());
+    let scale: f64 = arguments.windows(2).find(|pair| pair[0] == "--scale").and_then(|pair| pair[1].parse().ok()).unwrap_or(1.0);
+    let only = arguments.windows(2).find(|pair| pair[0] == "--only").map(|pair| pair[1].clone());
     let samples = |base: usize| ((base as f64 * scale) as usize).max(1000);
     let wanted = |name: &str| only.as_ref().map_or(true, |filter| name.contains(filter.as_str()));
     let nonce = [7u8; 12];
@@ -145,19 +150,14 @@ fn main() {
 
     if wanted("constant_time::equal") {
         let expected = random_bytes::<32>();
-        let differing_first = {
+        let differing_at = |position: usize| {
             let mut bytes = expected;
-            bytes[0] ^= 1;
-            bytes
-        };
-        let differing_last = {
-            let mut bytes = expected;
-            bytes[31] ^= 1;
+            bytes[position] ^= 1;
             bytes
         };
         report(
             "constant_time::equal, first vs last byte differs",
-            measure(samples(400_000), || differing_first, || differing_last, |candidate| {
+            measure(samples(400_000), || differing_at(0), || differing_at(31), |candidate| {
                 black_box(constant_time::equal(black_box(&expected), candidate));
             }),
         );

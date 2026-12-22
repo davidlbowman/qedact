@@ -5,12 +5,20 @@ use crate::hmac::{hkdf_expand, hkdf_extract, Hmac};
 use crate::sha2::{Digest, Sha256, Sha384, Sha512};
 use crate::wycheproof::{check_all, Verdict};
 
-fn from_hex(text: &str) -> Vec<u8> {
+pub(crate) fn from_hex(text: &str) -> Vec<u8> {
     hex::decode(text).unwrap()
 }
 
-fn hex_of(bytes: &[u8]) -> String {
+pub(crate) fn hex_of(bytes: &[u8]) -> String {
     hex::encode(bytes)
+}
+
+pub(crate) fn array_from<const LENGTH: usize>(bytes: &[u8]) -> [u8; LENGTH] {
+    bytes.try_into().unwrap()
+}
+
+pub(crate) fn array_from_hex<const LENGTH: usize>(text: &str) -> [u8; LENGTH] {
+    array_from(&from_hex(text))
 }
 
 #[test]
@@ -84,15 +92,15 @@ fn constant_time_comparisons_agree_with_equality() {
 
 #[test]
 fn chacha20_keystream_matches_rfc_8439_section_2_3_2() {
-    let key: [u8; 32] = from_hex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f").try_into().unwrap();
-    let nonce: [u8; 12] = from_hex("000000090000004a00000000").try_into().unwrap();
+    let key = array_from_hex::<32>("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
+    let nonce = array_from_hex::<12>("000000090000004a00000000");
     assert_eq!(hex_of(&keystream_block(&key, 1, &nonce)[..16]), "10f1e7e4d13b5915500fdd1fa32071c4");
 }
 
 #[test]
 fn chacha20_poly1305_matches_rfc_8439_section_2_8_2() {
-    let key: [u8; 32] = from_hex("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f").try_into().unwrap();
-    let nonce: [u8; 12] = from_hex("070000004041424344454647").try_into().unwrap();
+    let key = array_from_hex::<32>("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f");
+    let nonce = array_from_hex::<12>("070000004041424344454647");
     let aad = from_hex("50515253c0c1c2c3c4c5c6c7");
     let plaintext = b"Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it.";
     let sealed = seal(&key, &nonce, &aad, plaintext);
@@ -103,7 +111,7 @@ fn chacha20_poly1305_matches_rfc_8439_section_2_8_2() {
 
 #[test]
 fn poly1305_matches_rfc_8439_section_2_5_2() {
-    let key: [u8; 32] = from_hex("85d6be7857556d337f4452fe42d506a80103808afb0db2fd4abff6af4149f51b").try_into().unwrap();
+    let key = array_from_hex::<32>("85d6be7857556d337f4452fe42d506a80103808afb0db2fd4abff6af4149f51b");
     let mut mac = Poly1305::new(&key);
     mac.update(b"Cryptographic Forum Research Group");
     assert_eq!(hex_of(&mac.finish()), "a8061dc1305136c6c22b8baf0c0127a9");
@@ -130,19 +138,19 @@ fn chacha20_poly1305_passes_wycheproof() {
     ];
     check_all(&parts, 316, |_, case| {
         let fields = &case.fields;
-        let key: [u8; 32] = fields[0].clone().try_into().unwrap();
-        let nonce: [u8; 12] = fields[1].clone().try_into().unwrap();
+        let key: [u8; 32] = array_from(&fields[0]);
+        let nonce: [u8; 12] = array_from(&fields[1]);
         check_aead(case.verdict, "chacha20-poly1305", |sealed| open(&key, &nonce, &fields[2], sealed), || seal(&key, &nonce, &fields[2], &fields[3]), fields);
     });
 }
 
 #[test]
 fn aes_matches_fips_197() {
-    let block: [u8; 16] = from_hex("00112233445566778899aabbccddeeff").try_into().unwrap();
-    let key128: [u8; 16] = from_hex("000102030405060708090a0b0c0d0e0f").try_into().unwrap();
+    let block = array_from_hex::<16>("00112233445566778899aabbccddeeff");
+    let key128 = array_from_hex::<16>("000102030405060708090a0b0c0d0e0f");
     let aes128 = Aes::new(&key128);
     assert_eq!(hex_of(&aes128.encrypt_block(&block)), "69c4e0d86a7b0430d8cdb78070b4c55a");
-    let key256: [u8; 32] = from_hex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f").try_into().unwrap();
+    let key256 = array_from_hex::<32>("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f");
     let aes256 = Aes::new(&key256);
     assert_eq!(hex_of(&aes256.encrypt_block(&block)), "8ea2b7ca516745bfeafc49904b496089");
 }
@@ -154,7 +162,7 @@ fn aes_gcm_passes_wycheproof() {
         let key: &[u8] = &fields[0];
         assert!(key.len() == 16 || key.len() == 24 || key.len() == 32);
         let gcm = AesGcm::new(key);
-        let nonce: [u8; 12] = fields[1].clone().try_into().unwrap();
+        let nonce: [u8; 12] = array_from(&fields[1]);
         check_aead(case.verdict, "aes-gcm", |sealed| gcm.open(&nonce, &fields[2], sealed), || gcm.seal(&nonce, &fields[2], &fields[3]), fields);
     });
 }

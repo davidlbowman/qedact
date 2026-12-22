@@ -54,7 +54,7 @@ pub enum Role {
 
 pub fn random() -> [u8; RANDOM_LENGTH] {
     let mut random = [0u8; RANDOM_LENGTH];
-    crypto::rng::fill(&mut random);
+    crypto::random::fill(&mut random);
     random
 }
 
@@ -103,12 +103,12 @@ impl EphemeralSecret {
         match group {
             X25519 => {
                 let mut secret = [0u8; 32];
-                crypto::rng::fill(&mut secret);
+                crypto::random::fill(&mut secret);
                 let public = x25519_base(&secret).to_vec();
                 Some((EphemeralSecret::X25519(secret), public))
             }
             SECP256R1 => loop {
-                let secret = crypto::rng::random_bytes(32);
+                let secret = crypto::random::random_bytes(32);
                 if let Some(public) = Curve::p256().public_key(&secret) {
                     return Some((EphemeralSecret::P256(secret), public));
                 }

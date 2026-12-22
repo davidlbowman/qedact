@@ -8,7 +8,7 @@ from Rattle.crypto.crate.given use
     block_buffer-impl-BlockBuffer-State-SIZE-absorb-given, bignum-bit_length_of_public-given, bignum-from_big_endian-given, bignum-to_big_endian-given,
     bignum-impl-Modulus-double_repeatedly-given, bignum-impl-Modulus-power_by_public_exponent-given,
     bignum-impl-Modulus-reduce_big_endian-given,
-    ec-impl-Curve-lookup-given, ec-impl-Curve-multiply-given, ec-encode_der_integer-given, rsa-impl-RsaPublicKey-verify_pss-given, rsa-mgf1-given, rsa-strip_leading_zeros-given, constant_time-equal-given, hmac-hkdf_expand-given, hmac-masked-given,
+    ec-impl-Curve-lookup-given, ec-impl-Curve-multiply-given, ec-encode_der_integer-given, rsa-mgf1-given, rsa-strip_leading_zeros-given, constant_time-equal-given, hmac-hkdf_expand-given, hmac-masked-given,
     hmac-impl-Hmac-D-mac_parts-given,
     sha2-compress_sha256-given, sha2-impl-Digest-for-Sha256-finish-given, sha2-impl-Sha512State-finish-given
 from Rattle.crypto.specs.Blocks use Absorbed, Consumed
@@ -22,8 +22,8 @@ from RattleGenerated.Prelude use
 
 abbrev pub aes-expand_key_schedule {𝓁} : aes-expand_key_schedule-given {𝓁, _}
 aes-expand_key_schedule = record {
-  loop-i = λ now. length now.schedule ≡ 4 * (now.args.rounds + 1);
-  loop-i-2 = λ now. length now.schedule ≡ 4 * (now.args.rounds + 1);
+  loop-index = λ now. length now.schedule ≡ 4 * (now.args.rounds + 1);
+  loop-index-2 = λ now. length now.schedule ≡ 4 * (now.args.rounds + 1);
 }
 
 abbrev pub aes-impl-Aes-new {𝓁} : aes-impl-Aes-new-given {𝓁, _}
@@ -35,7 +35,6 @@ abbrev pub aes-impl-AesGcm-apply_keystream_returning_tag_mask {𝓁} : aes-impl-
 aes-impl-AesGcm-apply_keystream_returning_tag_mask = record {
   loop-first_batch = λ now. now.offset ≤ length now.data.old;
   loop-block = λ _. ⊤;
-  loop-byte = λ _. ⊤;
   loop-key_block = λ now. now.offset ≤ length now.data.old;
 }
 
@@ -54,17 +53,18 @@ block_buffer-impl-BlockBuffer-State-SIZE-absorb generics = record {
 
 abbrev pub constant_time-equal {𝓁} : constant_time-equal-given {𝓁, _}
 constant_time-equal = record {
-  loop-i = λ now. (now.i ≤ length now.a.now) × (length now.a.now ≡ length now.b.now) × (now.difference < 256)
-    × (now.difference ≡ 0 ↔ take now.i now.a.now ≡ take now.i now.b.now);
+  loop-index = λ now. (now.index ≤ length now.left.now) × (length now.left.now ≡ length now.right.now) × (now.difference < 256)
+    × (now.difference ≡ 0 ↔ take now.index now.left.now ≡ take now.index now.right.now);
 }
 
 abbrev pub sha2-compress_sha256 {𝓁} : sha2-compress_sha256-given {𝓁, _}
 sha2-compress_sha256 = record {
-  loop-i = λ now. (length now.w ≡ 64) × (now.i ≤ 16) × (take now.i now.w ≡ block_words now.i now.block.now);
-  loop-i-2 = λ now. (length now.w ≡ 64) × (16 ≤ now.i) × (now.i ≤ 64)
-    × (take now.i now.w ≡ extended (now.i - 16) (block_words 16 now.block.now));
-  loop-i-3 = λ now. (now.i ≤ 64) × (now.w ≡ schedule now.block.now)
-    × ((now.a, now.b, now.c, now.d, now.e, now.f, now.g, now.h) ≡ rounds now.i now.w (working_of now.state.old));
+  loop-index = λ now. (length now.words ≡ 64) × (now.index ≤ 16) × (take now.index now.words ≡ block_words now.index now.block.now);
+  compress!schedule! = λ now. (length now.words ≡ 64) × (16 ≤ now.index!) × (now.index! ≤ 64)
+    × (take now.index! now.words ≡ extended (now.index! - 16) (block_words 16 now.block.now));
+  compress!rounds! = λ now. (now.round! ≤ 64) × (now.words ≡ schedule now.block.now)
+    × ((now.working_0!, now.working_1!, now.working_2!, now.working_3!, now.working_4!, now.working_5!, now.working_6!, now.working_7!)
+      ≡ rounds now.round! now.words (working_of now.state.old));
 }
 
 abbrev pub sha2-impl-Digest-for-Sha256-finish {𝓁} : sha2-impl-Digest-for-Sha256-finish-given {𝓁, _}
@@ -100,7 +100,7 @@ bignum-to_big_endian = record {
 
 abbrev pub bignum-bit_length_of_public {𝓁} : bignum-bit_length_of_public-given {𝓁, _}
 bignum-bit_length_of_public = record {
-  loop-i = λ now. now.i ≤ length now.value.now;
+  loop-index = λ now. now.index ≤ length now.value.now;
 }
 
 abbrev pub bignum-impl-Modulus-double_repeatedly {𝓁} : bignum-impl-Modulus-double_repeatedly-given {𝓁, _}
@@ -122,16 +122,16 @@ bignum-impl-Modulus-reduce_big_endian = record {
 
 abbrev pub ec-impl-Curve-lookup {𝓁} : ec-impl-Curve-lookup-given {𝓁, _}
 ec-impl-Curve-lookup = record {
-  loop-position = λ now. Coordinates (length now.self.now.field.value) now.chosen.x now.chosen.y now.chosen.z;
+  loop-position = λ now. Coordinates (length now.self.now.field.value) now.chosen.horizontal now.chosen.vertical now.chosen.scale;
 }
 
 abbrev pub ec-impl-Curve-multiply {𝓁} : ec-impl-Curve-multiply-given {𝓁, _}
 ec-impl-Curve-multiply = record {
-  loop-i = λ now. (length now.table ≡ now.i)
-    × ((position : ℕ) → (point : _) → get_elem? now.table position ≡ Some point → Coordinates (length now.self.now.field.value) point.x point.y point.z);
-  loop-byte = λ now. Coordinates (length now.self.now.field.value) now.result.x now.result.y now.result.z;
-  loop-nibble = λ now. Coordinates (length now.self.now.field.value) now.result.x now.result.y now.result.z;
-  loop-result = λ now. Coordinates (length now.self.now.field.value) now.result.x now.result.y now.result.z;
+  loop-multiple = λ now. (length now.table ≡ now.multiple)
+    × ((position : ℕ) → (point : _) → get_elem? now.table position ≡ Some point → Coordinates (length now.self.now.field.value) point.horizontal point.vertical point.scale);
+  loop-byte = λ now. Coordinates (length now.self.now.field.value) now.result.horizontal now.result.vertical now.result.scale;
+  loop-nibble = λ now. Coordinates (length now.self.now.field.value) now.result.horizontal now.result.vertical now.result.scale;
+  loop-result = λ now. Coordinates (length now.self.now.field.value) now.result.horizontal now.result.vertical now.result.scale;
 }
 
 abbrev pub rsa-strip_leading_zeros {𝓁} : rsa-strip_leading_zeros-given {𝓁, _}
@@ -147,9 +147,4 @@ rsa-mgf1 = record {
 abbrev pub ec-encode_der_integer {𝓁} : ec-encode_der_integer-given {𝓁, _}
 ec-encode_der_integer = record {
   loop-start = λ now. now.start < length now.big_endian.now;
-}
-
-abbrev pub rsa-impl-RsaPublicKey-verify_pss {𝓁} : rsa-impl-RsaPublicKey-verify_pss-given {𝓁, _}
-rsa-impl-RsaPublicKey-verify_pss = record {
-  loop-i = λ now. length now.data_block ≡ length now.masked_data_block.now;
 }

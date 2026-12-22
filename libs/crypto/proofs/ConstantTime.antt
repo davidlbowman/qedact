@@ -4,7 +4,7 @@ mod ConstantTime ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use zero
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_take, take_next
 from Rattle.crypto.crate.needs use
-    constant_time-equal-loop-i-preserved-goal, constant_time-equal-returns-goal,
+    constant_time-equal-loop-index-preserved-goal, constant_time-equal-returns-goal,
     constant_time-equal_mask-returns-clause-different-goal, constant_time-equal_mask-returns-clause-same-goal,
     constant_time-nonzero_bit-returns-clause-nonzero-goal
 from RattleGenerated.Prelude use
@@ -32,17 +32,17 @@ no_bits difference x y =
     ( λ none. let parts = (bit_or-eq-zero_iff difference (bit_xor x y)).0 none in (parts.0, (bit_xor-eq-zero_iff x y).0 parts.1)
     , λ both. (bit_or-eq-zero_iff difference (bit_xor x y)).1 (both.0, (bit_xor-eq-zero_iff x y).1 both.1))
 
-pub constant_time-equal-loop-i-preserved {𝓁} : constant_time-equal-loop-i-preserved-goal {𝓁}
-constant_time-equal-loop-i-preserved known =
-    let a : List ℕ = known.args.a.now in
-    let b : List ℕ = known.args.b.now in
-    let i : ℕ = known.loop-i.i in
-    let invariant = known.loop-i.invariant in
-    let next : (i + 1) % address_space known.target ≡ i + 1 = grind (known.loop-i-test.is, known.len-3.range) in
-    let step = prefix_step a b i known.element-a.value known.element-b.value known.element-a.is known.element-b.is in
-    let bits = no_bits known.loop-i.difference known.element-a.value known.element-b.value in
+pub constant_time-equal-loop-index-preserved {𝓁} : constant_time-equal-loop-index-preserved-goal {𝓁}
+constant_time-equal-loop-index-preserved known =
+    let a : List ℕ = known.args.left.now in
+    let b : List ℕ = known.args.right.now in
+    let i : ℕ = known.loop-index.index in
+    let invariant = known.loop-index.invariant in
+    let next : (i + 1) % address_space known.target ≡ i + 1 = grind (known.loop-index-test.is, known.len-3.range) in
+    let step = prefix_step a b i known.element-left.value known.element-right.value known.element-left.is known.element-right.is in
+    let bits = no_bits known.loop-index.difference known.element-left.value known.element-right.value in
     rw next
-      ( omega (known.loop-i-test.is, known.len-3.ensures.value), invariant.1, known.difference.range
+      ( omega (known.loop-index-test.is, known.len-3.ensures.value), invariant.1, known.difference.range
       , ( λ none.
             let parts = bits.0 (sym known.difference.is ∙ none) in
             step.1 (invariant.3.0 parts.0, parts.1)
@@ -52,13 +52,13 @@ constant_time-equal-loop-i-preserved known =
 
 pub constant_time-equal-returns {𝓁} : constant_time-equal-returns-goal {𝓁}
 constant_time-equal-returns known =
-    let a : List ℕ = known.args.a.now in
-    let b : List ℕ = known.args.b.now in
+    let a : List ℕ = known.args.left.now in
+    let b : List ℕ = known.args.right.now in
     let difference : ℕ = known.difference.result in
-    let invariant = known.loop-i.invariant in
-    let end : length a ≤ known.loop-i.i = omega (known.loop-i-test.is, known.len-3.ensures.value) in
-    let whole_a : take known.loop-i.i a ≡ a = take_of_length-le a end in
-    let whole_b : take known.loop-i.i b ≡ b = take_of_length-le b (omega (end, invariant.1)) in
+    let invariant = known.loop-index.invariant in
+    let end : length a ≤ known.loop-index.index = omega (known.loop-index-test.is, known.len-3.ensures.value) in
+    let whole_a : take known.loop-index.index a ≡ a = take_of_length-le a end in
+    let whole_b : take known.loop-index.index b ≡ b = take_of_length-le b (omega (end, invariant.1)) in
     let small : difference < 256 = grind_qf only (known.difference.is, invariant.2) in
     let word : ℕ = known.wrapping_sub.result in
     ( λ accepted.
@@ -75,11 +75,11 @@ constant_time-equal-returns known =
 
 pub constant_time-equal_mask-returns-clause-same {𝓁} : constant_time-equal_mask-returns-clause-same-goal {𝓁}
 constant_time-equal_mask-returns-clause-same known same =
-    grind (known.nonzero_bit.ensures.zero ((bit_xor-eq-zero_iff known.args.a known.args.b).1 same), known.wrapping_sub.ensures.value)
+    grind (known.nonzero_bit.ensures.zero ((bit_xor-eq-zero_iff known.args.left known.args.right).1 same), known.wrapping_sub.ensures.value)
 
 pub constant_time-equal_mask-returns-clause-different {𝓁} : constant_time-equal_mask-returns-clause-different-goal {𝓁}
 constant_time-equal_mask-returns-clause-different known differ =
-    grind (known.nonzero_bit.ensures.nonzero (λ none. differ ((bit_xor-eq-zero_iff known.args.a known.args.b).0 none)), known.wrapping_sub.ensures.value)
+    grind (known.nonzero_bit.ensures.nonzero (λ none. differ ((bit_xor-eq-zero_iff known.args.left known.args.right).0 none)), known.wrapping_sub.ensures.value)
 
 pub constant_time-nonzero_bit-returns-clause-nonzero {𝓁} : constant_time-nonzero_bit-returns-clause-nonzero-goal {𝓁}
 constant_time-nonzero_bit-returns-clause-nonzero known nonzero =

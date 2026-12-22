@@ -2,27 +2,16 @@ use crate::curve25519::{ed25519_verify, x25519, x25519_base, Ed25519Key};
 use crate::ec::{ecdsa_verify_der, Curve, Hash, P256Key};
 use crate::rsa::RsaPublicKey;
 use crate::sha2::Sha256;
+use crate::tests::{array_from, array_from_hex, from_hex, hex_of};
 use crate::wycheproof::{assert_verdict, check_all, groups, Verdict};
-
-fn from_hex(text: &str) -> Vec<u8> {
-    hex::decode(text).unwrap()
-}
-
-fn hex_of(bytes: &[u8]) -> String {
-    hex::encode(bytes)
-}
-
-fn array32(bytes: &[u8]) -> [u8; 32] {
-    bytes.try_into().unwrap()
-}
 
 #[test]
 fn x25519_matches_rfc_7748() {
-    let scalar = array32(&from_hex("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4"));
-    let u = array32(&from_hex("e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c"));
-    assert_eq!(hex_of(&x25519(&scalar, &u)), "c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552");
-    let alice = array32(&from_hex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a"));
-    let bob = array32(&from_hex("5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb"));
+    let scalar = array_from_hex("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4");
+    let point = array_from_hex("e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c");
+    assert_eq!(hex_of(&x25519(&scalar, &point)), "c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552");
+    let alice = array_from_hex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a");
+    let bob = array_from_hex("5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb");
     assert_eq!(hex_of(&x25519_base(&alice)), "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a");
     assert_eq!(hex_of(&x25519_base(&bob)), "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f");
     assert_eq!(hex_of(&x25519(&alice, &x25519_base(&bob))), "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742");
@@ -32,10 +21,10 @@ fn x25519_matches_rfc_7748() {
 fn x25519_matches_rfc_7748_after_a_thousand_iterations() {
     let mut scalar = [0u8; 32];
     scalar[0] = 9;
-    let mut u = scalar;
+    let mut point = scalar;
     for _ in 0..1000 {
-        let next = x25519(&scalar, &u);
-        u = scalar;
+        let next = x25519(&scalar, &point);
+        point = scalar;
         scalar = next;
     }
     assert_eq!(hex_of(&scalar), "684cf59ba83309552800ef566f2f4d3c1c3887c49360e3875f2eb94d99532c51");
@@ -45,7 +34,7 @@ fn x25519_matches_rfc_7748_after_a_thousand_iterations() {
 fn x25519_passes_wycheproof() {
     let parts = [include_str!("vectors/x25519_0.txt"), include_str!("vectors/x25519_1.txt")];
     check_all(&parts, 518, |_, case| {
-        let shared = x25519(&array32(&case.fields[1]), &array32(&case.fields[0]));
+        let shared = x25519(&array_from(&case.fields[1]), &array_from(&case.fields[0]));
         if case.verdict != Verdict::Invalid {
             assert_eq!(hex_of(&shared), hex_of(&case.fields[2]), "x25519");
         }
@@ -54,7 +43,7 @@ fn x25519_passes_wycheproof() {
 
 #[test]
 fn ed25519_matches_rfc_8032() {
-    let key = Ed25519Key::from_seed(&array32(&from_hex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")));
+    let key = Ed25519Key::from_seed(&array_from_hex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"));
     assert_eq!(hex_of(&key.public), "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a");
     let signature = key.sign(b"");
     assert_eq!(
@@ -62,7 +51,7 @@ fn ed25519_matches_rfc_8032() {
         "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
     );
     assert!(ed25519_verify(&key.public, b"", &signature));
-    let key = Ed25519Key::from_seed(&array32(&from_hex("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb")));
+    let key = Ed25519Key::from_seed(&array_from_hex("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb"));
     let signature = key.sign(&[0x72]);
     assert_eq!(
         hex_of(&signature),
@@ -150,12 +139,12 @@ fn ecdsa_p256_signing_matches_rfc_6979() {
         hex_of(&key.public),
         "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299"
     );
-    let (r, s) = curve.ecdsa_sign::<Sha256>(&secret, &Hash::Sha256.digest(b"sample")).unwrap();
-    assert_eq!(hex_of(&r), "efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716");
-    assert_eq!(hex_of(&s), "f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8");
-    let (r, s) = curve.ecdsa_sign::<Sha256>(&secret, &Hash::Sha256.digest(b"test")).unwrap();
-    assert_eq!(hex_of(&r), "f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d38367");
-    assert_eq!(hex_of(&s), "019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083");
+    let (commitment, proof) = curve.ecdsa_sign::<Sha256>(&secret, &Hash::Sha256.digest(b"sample")).unwrap();
+    assert_eq!(hex_of(&commitment), "efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716");
+    assert_eq!(hex_of(&proof), "f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8");
+    let (commitment, proof) = curve.ecdsa_sign::<Sha256>(&secret, &Hash::Sha256.digest(b"test")).unwrap();
+    assert_eq!(hex_of(&commitment), "f1abb023518351cd71d881567b1ea663ed3efcf6c5132b354f28d3b0b7d38367");
+    assert_eq!(hex_of(&proof), "019f4113742a2b14bd25926b49c649155f267e60d3814b4c0cc84250e46f0083");
     let signature = key.sign_sha256(b"sample");
     assert!(ecdsa_verify_der(curve, Hash::Sha256, &key.public, b"sample", &signature));
     assert!(!ecdsa_verify_der(curve, Hash::Sha256, &key.public, b"samplf", &signature));
@@ -261,8 +250,8 @@ fn rsa_pss_passes_wycheproof() {
 
 #[test]
 fn random_bytes_come_in_the_requested_length_and_differ() {
-    let first = crate::rng::random_bytes(48);
-    let second = crate::rng::random_bytes(48);
+    let first = crate::random::random_bytes(48);
+    let second = crate::random::random_bytes(48);
     assert_ne!(first, second);
     assert_eq!(first.len(), 48);
 }

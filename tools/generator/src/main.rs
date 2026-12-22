@@ -4,7 +4,7 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use cli::{environment, environment_number, environment_or, environment_switch, fail, Flags};
-use crypto::rng::random_bytes;
+use crypto::random::random_bytes;
 use http::{Client, Headers, Url};
 use otlp::build::{logs_request, traces_request, Attributes, Event, LogRecord, Resource, Scope, Severity, Span, SpanKind, StatusCode, Value};
 use synth::Patient;

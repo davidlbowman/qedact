@@ -2,6 +2,7 @@
 
 use crate::bignum::{self, Modulus};
 use crate::sha2::Hash;
+use crate::words::xor_into;
 
 const MIN_MODULUS_BITS: usize = 1024;
 const MAX_MODULUS_BITS: usize = 8192;
@@ -146,11 +147,8 @@ impl RsaPublicKey {
         if unused_top_bits > 0 && masked_data_block[0] >> (8 - unused_top_bits) != 0 {
             return false;
         }
-        let mask = mgf1(hash, encoded_hash, data_block_length);
         let mut data_block = masked_data_block.to_vec();
-        for i in 0..data_block.len() {
-            data_block[i] ^= mask[i];
-        }
+        xor_into(&mut data_block, &mgf1(hash, encoded_hash, data_block_length));
         if unused_top_bits > 0 {
             data_block[0] &= 0xff >> unused_top_bits;
         }

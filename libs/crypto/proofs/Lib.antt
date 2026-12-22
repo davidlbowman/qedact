@@ -17,18 +17,18 @@ from Rattle.crypto.crate.needs use
     block_buffer-impl-BlockBuffer-State-SIZE-absorb-returns-goal,
     block_buffer-impl-BlockBuffer-State-SIZE-absorb-returns-then-add-goal
 pub from Rattle.crypto.crate.proofs.ConstantTime use
-    constant_time-equal-loop-i-preserved, constant_time-equal-returns, constant_time-equal_mask-returns-clause-different,
+    constant_time-equal-loop-index-preserved, constant_time-equal-returns, constant_time-equal_mask-returns-clause-different,
     constant_time-equal_mask-returns-clause-same, constant_time-nonzero_bit-returns-clause-nonzero
 pub from Rattle.crypto.crate.proofs.Compression use
-    sha2-compress_sha256-loop-i-2-init, sha2-compress_sha256-loop-i-2-preserved, sha2-compress_sha256-loop-i-3-init,
-    sha2-compress_sha256-loop-i-3-preserved, sha2-compress_sha256-loop-i-init, sha2-compress_sha256-loop-i-preserved,
+    sha2-compress_sha256-compress!schedule!-init, sha2-compress_sha256-compress!schedule!-preserved, sha2-compress_sha256-compress!rounds!-init,
+    sha2-compress_sha256-compress!rounds!-preserved, sha2-compress_sha256-loop-index-init, sha2-compress_sha256-loop-index-preserved,
     sha2-compress_sha256-returns
 pub from Rattle.crypto.crate.proofs.Authentication use
     hmac-block_key-returns, hmac-impl-Hash-mac-returns-clause-of_sha256, hmac-impl-Hmac-D-mac_parts-loop-part-preserved, hmac-impl-Hmac-D-new-returns, hmac-impl-Hmac-D-update-returns
 pub from Rattle.crypto.crate.proofs.Hashing use
     sha2-impl-Digest-for-Sha256-finish-loop-word-preserved, sha2-impl-Digest-for-Sha256-finish-returns,
     sha2-padding-returns-clause-of_sha256
-pub from Rattle.crypto.crate.proofs.Tables use ec-impl-Curve-multiply-loop-i-preserved
+pub from Rattle.crypto.crate.proofs.Tables use ec-impl-Curve-multiply-loop-multiple-preserved
 from Rattle.crypto.crate.proofs.Blocks use with_block, with_data, with_rest, written_front
 from RattleGenerated.Prelude use inl, inr, length, min, take, drop, ℕ, ◌++◌, ◌+◌, ◌≡◌, ◌<◌, ◌≤◌, List, refl, []
 from native.List use lengths, take-append, take-append-drop, take_of_length-le, drop_of_length-le, take_left

@@ -4,6 +4,7 @@ ghost { from Rattle.crypto.specs.Blocks use Absorbed };
 ghost { from Rattle.crypto.specs.Sha256 use compressed, initial_hash, padding, sha256 };
 
 use crate::block_buffer::{BlockBuffer, Compression};
+use crate::words::load_u64_big_endian;
 
 pub use crate::digest::Digest;
 
@@ -108,48 +109,68 @@ pub struct Sha256 {
     length: u64,
 }
 
+macro_rules! compress {
+    (
+        $state:ident, $words:ident, $rounds:literal, $round_constants:ident,
+        lower_sigma_0: ($lower_0_first:literal, $lower_0_second:literal, >> $lower_0_shift:literal),
+        lower_sigma_1: ($lower_1_first:literal, $lower_1_second:literal, >> $lower_1_shift:literal),
+        upper_sigma_0: ($upper_0_first:literal, $upper_0_second:literal, $upper_0_third:literal),
+        upper_sigma_1: ($upper_1_first:literal, $upper_1_second:literal, $upper_1_third:literal)
+    ) => {
+        'schedule: for index in 16..$rounds {
+            let two_back = $words[index - 2];
+            let fifteen_back = $words[index - 15];
+            let lower_sigma_0 = fifteen_back.rotate_right($lower_0_first) ^ fifteen_back.rotate_right($lower_0_second) ^ (fifteen_back >> $lower_0_shift);
+            let lower_sigma_1 = two_back.rotate_right($lower_1_first) ^ two_back.rotate_right($lower_1_second) ^ (two_back >> $lower_1_shift);
+            $words[index] = lower_sigma_1.wrapping_add($words[index - 7]).wrapping_add(lower_sigma_0).wrapping_add($words[index - 16]);
+        }
+        let [mut working_0, mut working_1, mut working_2, mut working_3, mut working_4, mut working_5, mut working_6, mut working_7] = *$state;
+        'rounds: for round in 0..$rounds {
+            let upper_sigma_1 = working_4.rotate_right($upper_1_first) ^ working_4.rotate_right($upper_1_second) ^ working_4.rotate_right($upper_1_third);
+            let choice = (working_4 & working_5) ^ (!working_4 & working_6);
+            let tail_sum = working_7.wrapping_add(upper_sigma_1).wrapping_add(choice).wrapping_add($round_constants[round]).wrapping_add($words[round]);
+            let upper_sigma_0 = working_0.rotate_right($upper_0_first) ^ working_0.rotate_right($upper_0_second) ^ working_0.rotate_right($upper_0_third);
+            let majority = (working_0 & working_1) ^ (working_0 & working_2) ^ (working_1 & working_2);
+            let head_sum = upper_sigma_0.wrapping_add(majority);
+            working_7 = working_6;
+            working_6 = working_5;
+            working_5 = working_4;
+            working_4 = working_3.wrapping_add(tail_sum);
+            working_3 = working_2;
+            working_2 = working_1;
+            working_1 = working_0;
+            working_0 = tail_sum.wrapping_add(head_sum);
+        }
+        let [state_0, state_1, state_2, state_3, state_4, state_5, state_6, state_7] = *$state;
+        *$state = [
+            working_0.wrapping_add(state_0),
+            working_1.wrapping_add(state_1),
+            working_2.wrapping_add(state_2),
+            working_3.wrapping_add(state_3),
+            working_4.wrapping_add(state_4),
+            working_5.wrapping_add(state_5),
+            working_6.wrapping_add(state_6),
+            working_7.wrapping_add(state_7),
+        ];
+    };
+}
+
 #[never_panics]
 fn compress_sha256(state: &mut [u32; 8], block: &[u8])
     requires { length block.now ≡ 64 }
     ensures { state.new ≡ compressed state.old block.now }
 {
-    let mut w = [0u32; 64];
-    for i in 0..16 {
-        w[i] = u32::from_be_bytes([block[4 * i], block[4 * i + 1], block[4 * i + 2], block[4 * i + 3]]);
+    let mut words = [0u32; 64];
+    for index in 0..16 {
+        words[index] = u32::from_be_bytes([block[4 * index], block[4 * index + 1], block[4 * index + 2], block[4 * index + 3]]);
     }
-    for i in 16..64 {
-        let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
-        let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
-        w[i] = s1.wrapping_add(w[i - 7]).wrapping_add(s0).wrapping_add(w[i - 16]);
-    }
-    let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
-    for i in 0..64 {
-        let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
-        let ch = (e & f) ^ (!e & g);
-        let t1 = h.wrapping_add(s1).wrapping_add(ch).wrapping_add(SHA256_ROUND_CONSTANTS[i]).wrapping_add(w[i]);
-        let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
-        let maj = (a & b) ^ (a & c) ^ (b & c);
-        let t2 = s0.wrapping_add(maj);
-        h = g;
-        g = f;
-        f = e;
-        e = d.wrapping_add(t1);
-        d = c;
-        c = b;
-        b = a;
-        a = t1.wrapping_add(t2);
-    }
-    let [h0, h1, h2, h3, h4, h5, h6, h7] = *state;
-    *state = [
-        a.wrapping_add(h0),
-        b.wrapping_add(h1),
-        c.wrapping_add(h2),
-        d.wrapping_add(h3),
-        e.wrapping_add(h4),
-        f.wrapping_add(h5),
-        g.wrapping_add(h6),
-        h.wrapping_add(h7),
-    ];
+    compress!(
+        state, words, 64, SHA256_ROUND_CONSTANTS,
+        lower_sigma_0: (7, 18, >> 3),
+        lower_sigma_1: (17, 19, >> 10),
+        upper_sigma_0: (2, 13, 22),
+        upper_sigma_1: (6, 11, 25)
+    );
 }
 
 impl Compression<64> for [u32; 8] {
@@ -204,38 +225,17 @@ struct Sha512State {
 fn compress_sha512(state: &mut [u64; 8], block: &[u8])
     requires { length block.now ≡ 128 }
 {
-    let mut w = [0u64; 80];
-    for i in 0..16 {
-        let mut word = [0u8; 8];
-        word.copy_from_slice(&block[8 * i..8 * i + 8]);
-        w[i] = u64::from_be_bytes(word);
+    let mut words = [0u64; 80];
+    for index in 0..16 {
+        words[index] = load_u64_big_endian(&block[8 * index..]);
     }
-    for i in 16..80 {
-        let s0 = w[i - 15].rotate_right(1) ^ w[i - 15].rotate_right(8) ^ (w[i - 15] >> 7);
-        let s1 = w[i - 2].rotate_right(19) ^ w[i - 2].rotate_right(61) ^ (w[i - 2] >> 6);
-        w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1);
-    }
-    let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
-    for i in 0..80 {
-        let s1 = e.rotate_right(14) ^ e.rotate_right(18) ^ e.rotate_right(41);
-        let ch = (e & f) ^ (!e & g);
-        let t1 = h.wrapping_add(s1).wrapping_add(ch).wrapping_add(SHA512_ROUND_CONSTANTS[i]).wrapping_add(w[i]);
-        let s0 = a.rotate_right(28) ^ a.rotate_right(34) ^ a.rotate_right(39);
-        let maj = (a & b) ^ (a & c) ^ (b & c);
-        let t2 = s0.wrapping_add(maj);
-        h = g;
-        g = f;
-        f = e;
-        e = d.wrapping_add(t1);
-        d = c;
-        c = b;
-        b = a;
-        a = t1.wrapping_add(t2);
-    }
-    let compressed = [a, b, c, d, e, f, g, h];
-    for i in 0..8 {
-        state[i] = state[i].wrapping_add(compressed[i]);
-    }
+    compress!(
+        state, words, 80, SHA512_ROUND_CONSTANTS,
+        lower_sigma_0: (1, 8, >> 7),
+        lower_sigma_1: (19, 61, >> 6),
+        upper_sigma_0: (28, 34, 39),
+        upper_sigma_1: (14, 18, 41)
+    );
 }
 
 impl Compression<128> for [u64; 8] {
@@ -274,52 +274,34 @@ impl Sha512State {
     }
 }
 
-#[derive(Clone)]
-pub struct Sha384(Sha512State);
+macro_rules! sha512_variant {
+    ($name:ident, $output_size:literal, $initial_state:ident) => {
+        #[derive(Clone)]
+        pub struct $name(Sha512State);
 
-impl Digest for Sha384 {
-    const OUTPUT_SIZE: usize = 48;
-    const BLOCK_SIZE: usize = 128;
-    ghost Holds = { λ _ _. ⊤ };
-    ghost IsHash = { λ _ _. ⊤ };
+        impl Digest for $name {
+            const OUTPUT_SIZE: usize = $output_size;
+            const BLOCK_SIZE: usize = 128;
+            ghost Holds = { λ _ _. ⊤ };
+            ghost IsHash = { λ _ _. ⊤ };
 
-    #[never_panics]
-    fn new() -> Sha384 {
-        Sha384(Sha512State::new(SHA384_INITIAL_STATE))
-    }
+            #[never_panics]
+            fn new() -> $name {
+                $name(Sha512State::new($initial_state))
+            }
 
-    #[never_panics]
-    fn update(&mut self, data: &[u8]) {
-        self.0.update(data)
-    }
+            #[never_panics]
+            fn update(&mut self, data: &[u8]) {
+                self.0.update(data)
+            }
 
-    #[never_panics]
-    fn finish(self) -> Vec<u8> {
-        self.0.finish(Self::OUTPUT_SIZE / 8)
-    }
+            #[never_panics]
+            fn finish(self) -> Vec<u8> {
+                self.0.finish(Self::OUTPUT_SIZE / 8)
+            }
+        }
+    };
 }
 
-#[derive(Clone)]
-pub struct Sha512(Sha512State);
-
-impl Digest for Sha512 {
-    const OUTPUT_SIZE: usize = 64;
-    const BLOCK_SIZE: usize = 128;
-    ghost Holds = { λ _ _. ⊤ };
-    ghost IsHash = { λ _ _. ⊤ };
-
-    #[never_panics]
-    fn new() -> Sha512 {
-        Sha512(Sha512State::new(SHA512_INITIAL_STATE))
-    }
-
-    #[never_panics]
-    fn update(&mut self, data: &[u8]) {
-        self.0.update(data)
-    }
-
-    #[never_panics]
-    fn finish(self) -> Vec<u8> {
-        self.0.finish(Self::OUTPUT_SIZE / 8)
-    }
-}
+sha512_variant!(Sha384, 48, SHA384_INITIAL_STATE);
+sha512_variant!(Sha512, 64, SHA512_INITIAL_STATE);

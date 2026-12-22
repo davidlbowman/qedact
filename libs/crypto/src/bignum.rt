@@ -2,7 +2,7 @@
 
 ghost { from native.List use get_or };
 
-use crate::constant_time::nonzero_bit;
+use crate::constant_time::{self, all_ones_if};
 
 pub const MAX_LIMBS: usize = 128;
 const SMALL_LIMBS: usize = 8;
@@ -11,93 +11,88 @@ const LARGE_SCRATCH: usize = MAX_LIMBS + 2;
 
 #[never_panics]
 #[inline]
-fn add_with_carry(a: u64, b: u64, carry: u64) -> (u64, u64) {
-    let sum = (a as u128).wrapping_add(b as u128).wrapping_add(carry as u128);
+fn add_with_carry(left: u64, right: u64, carry: u64) -> (u64, u64) {
+    let sum = (left as u128).wrapping_add(right as u128).wrapping_add(carry as u128);
     (sum as u64, (sum >> 64) as u64)
 }
 
 #[never_panics]
 #[inline]
-fn subtract_with_borrow(a: u64, b: u64, borrow: u64) -> (u64, u64) {
-    let difference = (a as u128).wrapping_sub(b as u128).wrapping_sub(borrow as u128);
+fn subtract_with_borrow(left: u64, right: u64, borrow: u64) -> (u64, u64) {
+    let difference = (left as u128).wrapping_sub(right as u128).wrapping_sub(borrow as u128);
     (difference as u64, ((difference >> 64) as u64) & 1)
 }
 
 #[never_panics]
 #[inline]
-fn multiply_add(a: u64, b: u64, c: u64, d: u64) -> (u64, u64) {
-    let product = (a as u128).wrapping_mul(b as u128).wrapping_add(c as u128).wrapping_add(d as u128);
-    (product as u64, (product >> 64) as u64)
+fn multiply_add(left: u64, right: u64, addend: u64, carry: u64) -> (u64, u64) {
+    let sum = (left as u128).wrapping_mul(right as u128).wrapping_add(addend as u128).wrapping_add(carry as u128);
+    (sum as u64, (sum >> 64) as u64)
 }
 
 #[never_panics]
-fn all_ones_if(bit: u64) -> u64 {
-    0u64.wrapping_sub(bit)
-}
-
-#[never_panics]
-pub fn add(output: &mut [u64], a: &[u64], b: &[u64]) -> u64
-    requires { (length a.now ≡ length output.old) × (length b.now ≡ length output.old) }
+pub fn add(output: &mut [u64], left: &[u64], right: &[u64]) -> u64
+    requires { (length left.now ≡ length output.old) × (length right.now ≡ length output.old) }
     ensures { length output.new ≡ length output.old }
 {
     let mut carry = 0;
-    for i in 0..output.len() {
-        (output[i], carry) = add_with_carry(a[i], b[i], carry);
+    for index in 0..output.len() {
+        (output[index], carry) = add_with_carry(left[index], right[index], carry);
     }
     carry
 }
 
 #[never_panics]
-pub fn subtract(output: &mut [u64], a: &[u64], b: &[u64]) -> u64
-    requires { (length a.now ≡ length output.old) × (length b.now ≡ length output.old) }
+pub fn subtract(output: &mut [u64], left: &[u64], right: &[u64]) -> u64
+    requires { (length left.now ≡ length output.old) × (length right.now ≡ length output.old) }
     ensures { length output.new ≡ length output.old }
 {
     let mut borrow = 0;
-    for i in 0..output.len() {
-        (output[i], borrow) = subtract_with_borrow(a[i], b[i], borrow);
+    for index in 0..output.len() {
+        (output[index], borrow) = subtract_with_borrow(left[index], right[index], borrow);
     }
     borrow
 }
 
 #[never_panics]
-pub fn select(output: &mut [u64], mask: u64, a: &[u64], b: &[u64])
-    requires { (length a.now ≡ length output.old) × (length b.now ≡ length output.old) }
+pub fn select(output: &mut [u64], mask: u64, if_set: &[u64], if_clear: &[u64])
+    requires { (length if_set.now ≡ length output.old) × (length if_clear.now ≡ length output.old) }
     ensures { length output.new ≡ length output.old }
 {
-    for i in 0..output.len() {
-        output[i] = (a[i] & mask) | (b[i] & !mask);
+    for index in 0..output.len() {
+        output[index] = (if_set[index] & mask) | (if_clear[index] & !mask);
     }
 }
 
 #[never_panics]
-pub fn less_than_mask(a: &[u64], b: &[u64]) -> u64
-    requires { length b.now ≡ length a.now }
+pub fn less_than_mask(left: &[u64], right: &[u64]) -> u64
+    requires { length right.now ≡ length left.now }
 {
     let mut borrow = 0;
-    for i in 0..a.len() {
-        (_, borrow) = subtract_with_borrow(a[i], b[i], borrow);
+    for index in 0..left.len() {
+        (_, borrow) = subtract_with_borrow(left[index], right[index], borrow);
     }
     all_ones_if(borrow)
 }
 
 #[never_panics]
-pub fn zero_mask(a: &[u64]) -> u64 {
-    let mut any = 0;
-    for &limb in a {
-        any |= limb;
+pub fn zero_mask(limbs: &[u64]) -> u64 {
+    let mut combined = 0;
+    for &limb in limbs {
+        combined |= limb;
     }
-    nonzero_bit(any).wrapping_sub(1)
+    constant_time::equal_mask(combined, 0)
 }
 
 #[never_panics]
-pub fn equal_mask(a: &[u64], b: &[u64]) -> u64
-    requires { length b.now ≡ length a.now }
+pub fn equal_mask(left: &[u64], right: &[u64]) -> u64
+    requires { length right.now ≡ length left.now }
 {
     let mut difference = 0;
-    for i in 0..a.len() {
-        difference |= a[i] ^ b[i];
+    for index in 0..left.len() {
+        difference |= left[index] ^ right[index];
     }
-    nonzero_bit(difference).wrapping_sub(1)
+    constant_time::equal_mask(difference, 0)
 }
 
 #[never_panics]
@@ -158,11 +153,11 @@ pub fn bit_length_of_public(value: &[u64]) -> usize
     requires { length value.now ≤ 128 }
     ensures bounded { result ≤ 64 * length value.now }
 {
-    let mut i = value.len();
-    while i > 0 {
-        i -= 1;
-        if value[i] != 0 {
-            return 64 * i + 64 - value[i].leading_zeros() as usize;
+    let mut index = value.len();
+    while index > 0 {
+        index -= 1;
+        if value[index] != 0 {
+            return 64 * index + 64 - value[index].leading_zeros() as usize;
         }
     }
     0
@@ -181,10 +176,10 @@ fn negated_inverse_mod_word(odd: u64) -> u64 {
 pub struct Modulus {
     pub value: Vec<u64>,
     negated_inverse: u64,
-    montgomery_r_squared: Vec<u64>,
+    montgomery_radix_squared: Vec<u64>,
     pub montgomery_one: Vec<u64>,
     ghost shaped: {
-        (1 ≤ length value) × (length value ≤ 128) × (length montgomery_r_squared ≡ length value) × (length montgomery_one ≡ length value)
+        (1 ≤ length value) × (length value ≤ 128) × (length montgomery_radix_squared ≡ length value) × (length montgomery_one ≡ length value)
     },
 }
 
@@ -198,13 +193,13 @@ impl Modulus {
         let mut modulus = Modulus {
             value: value.to_vec(),
             negated_inverse: negated_inverse_mod_word(value[0]),
-            montgomery_r_squared: vec![0; limbs],
+            montgomery_radix_squared: vec![0; limbs],
             montgomery_one: vec![0; limbs],
         };
         let mut one = vec![0u64; limbs];
         one[0] = 1;
         modulus.montgomery_one = modulus.double_repeatedly(&one, 64 * limbs);
-        modulus.montgomery_r_squared = modulus.double_repeatedly(&modulus.montgomery_one, 64 * limbs);
+        modulus.montgomery_radix_squared = modulus.double_repeatedly(&modulus.montgomery_one, 64 * limbs);
         modulus
     }
 
@@ -229,23 +224,23 @@ impl Modulus {
     }
 
     #[never_panics]
-    pub fn add(&self, output: &mut [u64], a: &[u64], b: &[u64])
+    pub fn add(&self, output: &mut [u64], left: &[u64], right: &[u64])
         requires {
-            (length a.now ≡ length self.now.value) × (length b.now ≡ length self.now.value) × (length output.old ≡ length self.now.value)
+            (length left.now ≡ length self.now.value) × (length right.now ≡ length self.now.value) × (length output.old ≡ length self.now.value)
         }
         ensures { length output.new ≡ length self.now.value }
     {
         if self.limbs() <= SMALL_LIMBS {
-            self.add_in::<SMALL_SCRATCH>(output, a, b);
+            self.add_in::<SMALL_SCRATCH>(output, left, right);
         } else {
-            self.add_in::<LARGE_SCRATCH>(output, a, b);
+            self.add_in::<LARGE_SCRATCH>(output, left, right);
         }
     }
 
     #[never_panics]
-    fn add_in<const SIZE: usize>(&self, output: &mut [u64], a: &[u64], b: &[u64])
+    fn add_in<const SIZE: usize>(&self, output: &mut [u64], left: &[u64], right: &[u64])
         requires {
-            (length self.now.value + 2 ≤ SIZE) × (length a.now ≡ length self.now.value) × (length b.now ≡ length self.now.value)
+            (length self.now.value + 2 ≤ SIZE) × (length left.now ≡ length self.now.value) × (length right.now ≡ length self.now.value)
             × (length output.old ≡ length self.now.value)
         }
         ensures { length output.new ≡ length self.now.value }
@@ -253,30 +248,30 @@ impl Modulus {
         let limbs = self.limbs();
         let mut sum = [0u64; SIZE];
         let mut reduced = [0u64; SIZE];
-        let carry = add(&mut sum[..limbs], a, b);
+        let carry = add(&mut sum[..limbs], left, right);
         let borrow = subtract(&mut reduced[..limbs], &sum[..limbs], &self.value);
         let sum_is_below_modulus = all_ones_if(borrow & (carry ^ 1));
         select(output, sum_is_below_modulus, &sum[..limbs], &reduced[..limbs]);
     }
 
     #[never_panics]
-    pub fn subtract(&self, output: &mut [u64], a: &[u64], b: &[u64])
+    pub fn subtract(&self, output: &mut [u64], left: &[u64], right: &[u64])
         requires {
-            (length a.now ≡ length self.now.value) × (length b.now ≡ length self.now.value) × (length output.old ≡ length self.now.value)
+            (length left.now ≡ length self.now.value) × (length right.now ≡ length self.now.value) × (length output.old ≡ length self.now.value)
         }
         ensures { length output.new ≡ length self.now.value }
     {
         if self.limbs() <= SMALL_LIMBS {
-            self.subtract_in::<SMALL_SCRATCH>(output, a, b);
+            self.subtract_in::<SMALL_SCRATCH>(output, left, right);
         } else {
-            self.subtract_in::<LARGE_SCRATCH>(output, a, b);
+            self.subtract_in::<LARGE_SCRATCH>(output, left, right);
         }
     }
 
     #[never_panics]
-    fn subtract_in<const SIZE: usize>(&self, output: &mut [u64], a: &[u64], b: &[u64])
+    fn subtract_in<const SIZE: usize>(&self, output: &mut [u64], left: &[u64], right: &[u64])
         requires {
-            (length self.now.value + 2 ≤ SIZE) × (length a.now ≡ length self.now.value) × (length b.now ≡ length self.now.value)
+            (length self.now.value + 2 ≤ SIZE) × (length left.now ≡ length self.now.value) × (length right.now ≡ length self.now.value)
             × (length output.old ≡ length self.now.value)
         }
         ensures { length output.new ≡ length self.now.value }
@@ -284,32 +279,32 @@ impl Modulus {
         let limbs = self.limbs();
         let mut difference = [0u64; SIZE];
         let mut correction = [0u64; SIZE];
-        let borrow = subtract(&mut difference[..limbs], a, b);
+        let borrow = subtract(&mut difference[..limbs], left, right);
         let went_negative = all_ones_if(borrow);
-        for i in 0..limbs {
-            correction[i] = self.value[i] & went_negative;
+        for index in 0..limbs {
+            correction[index] = self.value[index] & went_negative;
         }
         add(output, &difference[..limbs], &correction[..limbs]);
     }
 
     #[never_panics]
-    pub fn montgomery_multiply(&self, output: &mut [u64], a: &[u64], b: &[u64])
+    pub fn montgomery_multiply(&self, output: &mut [u64], left: &[u64], right: &[u64])
         requires {
-            (length a.now ≡ length self.now.value) × (length b.now ≡ length self.now.value) × (length output.old ≡ length self.now.value)
+            (length left.now ≡ length self.now.value) × (length right.now ≡ length self.now.value) × (length output.old ≡ length self.now.value)
         }
         ensures { length output.new ≡ length self.now.value }
     {
         if self.limbs() <= SMALL_LIMBS {
-            self.montgomery_multiply_in::<SMALL_SCRATCH>(output, a, b);
+            self.montgomery_multiply_in::<SMALL_SCRATCH>(output, left, right);
         } else {
-            self.montgomery_multiply_in::<LARGE_SCRATCH>(output, a, b);
+            self.montgomery_multiply_in::<LARGE_SCRATCH>(output, left, right);
         }
     }
 
     #[never_panics]
-    fn montgomery_multiply_in<const SIZE: usize>(&self, output: &mut [u64], a: &[u64], b: &[u64])
+    fn montgomery_multiply_in<const SIZE: usize>(&self, output: &mut [u64], left: &[u64], right: &[u64])
         requires {
-            (length self.now.value + 2 ≤ SIZE) × (length a.now ≡ length self.now.value) × (length b.now ≡ length self.now.value)
+            (length self.now.value + 2 ≤ SIZE) × (length left.now ≡ length self.now.value) × (length right.now ≡ length self.now.value)
             × (length output.old ≡ length self.now.value)
         }
         ensures { length output.new ≡ length self.now.value }
@@ -317,56 +312,57 @@ impl Modulus {
         let limbs = self.limbs();
         let mut product = [0u64; SIZE];
         let mut reduced = [0u64; SIZE];
-        self.montgomery_multiply_into(a, b, &mut product);
+        self.montgomery_multiply_into(left, right, &mut product);
         let borrow = subtract(&mut reduced[..limbs], &product[..limbs], &self.value);
         let product_is_below_modulus = all_ones_if(borrow & (product[limbs] ^ 1));
         select(output, product_is_below_modulus, &product[..limbs], &reduced[..limbs]);
     }
 
     #[never_panics]
-    fn montgomery_multiply_into(&self, a: &[u64], b: &[u64], t: &mut [u64])
+    fn montgomery_multiply_into(&self, left: &[u64], right: &[u64], accumulator: &mut [u64])
         requires {
-            (length a.now ≡ length self.now.value) × (length b.now ≡ length self.now.value) × (length self.now.value + 2 ≤ length t.old)
+            (length left.now ≡ length self.now.value) × (length right.now ≡ length self.now.value)
+            × (length self.now.value + 2 ≤ length accumulator.old)
         }
     {
-        let n = self.limbs();
-        let m = &self.value;
-        for i in 0..n {
+        let limbs = self.limbs();
+        let modulus = &self.value;
+        for right_index in 0..limbs {
             let mut carry = 0;
-            for j in 0..n {
-                (t[j], carry) = multiply_add(a[j], b[i], t[j], carry);
+            for left_index in 0..limbs {
+                (accumulator[left_index], carry) = multiply_add(left[left_index], right[right_index], accumulator[left_index], carry);
             }
-            (t[n], t[n + 1]) = add_with_carry(t[n], carry, 0);
-            let q = t[0].wrapping_mul(self.negated_inverse);
-            let (_, mut carry) = multiply_add(q, m[0], t[0], 0);
-            for j in 1..n {
-                (t[j - 1], carry) = multiply_add(q, m[j], t[j], carry);
+            (accumulator[limbs], accumulator[limbs + 1]) = add_with_carry(accumulator[limbs], carry, 0);
+            let modulus_multiple = accumulator[0].wrapping_mul(self.negated_inverse);
+            let (_, mut carry) = multiply_add(modulus_multiple, modulus[0], accumulator[0], 0);
+            for index in 1..limbs {
+                (accumulator[index - 1], carry) = multiply_add(modulus_multiple, modulus[index], accumulator[index], carry);
             }
-            let (sum, top_carry) = add_with_carry(t[n], carry, 0);
-            t[n - 1] = sum;
-            t[n] = t[n + 1].wrapping_add(top_carry);
+            let (sum, top_carry) = add_with_carry(accumulator[limbs], carry, 0);
+            accumulator[limbs - 1] = sum;
+            accumulator[limbs] = accumulator[limbs + 1].wrapping_add(top_carry);
         }
     }
 
     #[never_panics]
-    pub fn to_montgomery(&self, a: &[u64]) -> Vec<u64>
-        requires { length a.now ≡ length self.now.value }
+    pub fn to_montgomery(&self, value: &[u64]) -> Vec<u64>
+        requires { length value.now ≡ length self.now.value }
         ensures { length result ≡ length self.now.value }
     {
         let mut result = vec![0; self.limbs()];
-        self.montgomery_multiply(&mut result, a, &self.montgomery_r_squared);
+        self.montgomery_multiply(&mut result, value, &self.montgomery_radix_squared);
         result
     }
 
     #[never_panics]
-    pub fn from_montgomery(&self, a: &[u64]) -> Vec<u64>
-        requires { length a.now ≡ length self.now.value }
+    pub fn from_montgomery(&self, value: &[u64]) -> Vec<u64>
+        requires { length value.now ≡ length self.now.value }
         ensures { length result ≡ length self.now.value }
     {
         let mut one = vec![0; self.limbs()];
         one[0] = 1;
         let mut result = vec![0; self.limbs()];
-        self.montgomery_multiply(&mut result, a, &one);
+        self.montgomery_multiply(&mut result, value, &one);
         result
     }
 
@@ -391,15 +387,15 @@ impl Modulus {
     }
 
     #[never_panics]
-    pub fn invert_modulo_prime(&self, a: &[u64]) -> Vec<u64>
-        requires { length a.now ≡ length self.now.value }
+    pub fn invert_modulo_prime(&self, base: &[u64]) -> Vec<u64>
+        requires { length base.now ≡ length self.now.value }
         ensures { length result ≡ length self.now.value }
     {
         let mut two = vec![0u64; self.limbs()];
         two[0] = 2;
         let mut exponent = vec![0u64; self.limbs()];
         subtract(&mut exponent, &self.value, &two);
-        self.power_by_public_exponent(a, &to_big_endian(&exponent, self.limbs() * 8))
+        self.power_by_public_exponent(base, &to_big_endian(&exponent, self.limbs() * 8))
     }
 
     #[never_panics]

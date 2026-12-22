@@ -23,7 +23,7 @@ impl StandInKey {
     }
 
     pub fn generate() -> StandInKey {
-        StandInKey { bytes: crypto::rng::random_bytes(GENERATED_KEY_BYTES) }
+        StandInKey { bytes: crypto::random::random_bytes(GENERATED_KEY_BYTES) }
     }
 }
 

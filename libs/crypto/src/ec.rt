@@ -21,32 +21,32 @@ pub struct Curve {
     field: Modulus,
     order: Modulus,
     pub field_size: usize,
-    b: Vec<u64>,
+    constant_term: Vec<u64>,
     generator: Point,
     ghost shaped: {
-        (length field.value ≤ 8) × (length order.value ≡ length field.value) × (length b ≡ length field.value)
-        × (field_size ≡ 8 * length field.value) × Coordinates (length field.value) generator.x generator.y generator.z
+        (length field.value ≤ 8) × (length order.value ≡ length field.value) × (length constant_term ≡ length field.value)
+        × (field_size ≡ 8 * length field.value) × Coordinates (length field.value) generator.horizontal generator.vertical generator.scale
     },
 }
 
 #[derive(Clone)]
 pub struct Point {
-    x: Vec<u64>,
-    y: Vec<u64>,
-    z: Vec<u64>,
+    horizontal: Vec<u64>,
+    vertical: Vec<u64>,
+    scale: Vec<u64>,
 }
 
 struct CurveParameters {
     name: &'static str,
     field_prime: &'static [u64],
     order: &'static [u64],
-    b: &'static [u64],
-    generator_x: &'static [u64],
-    generator_y: &'static [u64],
+    constant_term: &'static [u64],
+    generator_horizontal: &'static [u64],
+    generator_vertical: &'static [u64],
     ghost shaped: {
         (1 ≤ length field_prime.now) × (length field_prime.now ≤ 8)
-        × (length order.now ≡ length field_prime.now) × (length b.now ≡ length field_prime.now)
-        × (length generator_x.now ≡ length field_prime.now) × (length generator_y.now ≡ length field_prime.now)
+        × (length order.now ≡ length field_prime.now) × (length constant_term.now ≡ length field_prime.now)
+        × (length generator_horizontal.now ≡ length field_prime.now) × (length generator_vertical.now ≡ length field_prime.now)
         × (bit_and (get_or field_prime.now 0 0) 1 ≡ 1) × (bit_and (get_or order.now 0 0) 1 ≡ 1)
     },
 }
@@ -55,18 +55,18 @@ const P256: CurveParameters = CurveParameters {
     name: "P-256",
     field_prime: &[0xffffffffffffffff, 0x00000000ffffffff, 0x0000000000000000, 0xffffffff00000001],
     order: &[0xf3b9cac2fc632551, 0xbce6faada7179e84, 0xffffffffffffffff, 0xffffffff00000000],
-    b: &[0x3bce3c3e27d2604b, 0x651d06b0cc53b0f6, 0xb3ebbd55769886bc, 0x5ac635d8aa3a93e7],
-    generator_x: &[0xf4a13945d898c296, 0x77037d812deb33a0, 0xf8bce6e563a440f2, 0x6b17d1f2e12c4247],
-    generator_y: &[0xcbb6406837bf51f5, 0x2bce33576b315ece, 0x8ee7eb4a7c0f9e16, 0x4fe342e2fe1a7f9b],
+    constant_term: &[0x3bce3c3e27d2604b, 0x651d06b0cc53b0f6, 0xb3ebbd55769886bc, 0x5ac635d8aa3a93e7],
+    generator_horizontal: &[0xf4a13945d898c296, 0x77037d812deb33a0, 0xf8bce6e563a440f2, 0x6b17d1f2e12c4247],
+    generator_vertical: &[0xcbb6406837bf51f5, 0x2bce33576b315ece, 0x8ee7eb4a7c0f9e16, 0x4fe342e2fe1a7f9b],
 };
 
 const P384: CurveParameters = CurveParameters {
     name: "P-384",
     field_prime: &[0x00000000ffffffff, 0xffffffff00000000, 0xfffffffffffffffe, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff],
     order: &[0xecec196accc52973, 0x581a0db248b0a77a, 0xc7634d81f4372ddf, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff],
-    b: &[0x2a85c8edd3ec2aef, 0xc656398d8a2ed19d, 0x0314088f5013875a, 0x181d9c6efe814112, 0x988e056be3f82d19, 0xb3312fa7e23ee7e4],
-    generator_x: &[0x3a545e3872760ab7, 0x5502f25dbf55296c, 0x59f741e082542a38, 0x6e1d3b628ba79b98, 0x8eb1c71ef320ad74, 0xaa87ca22be8b0537],
-    generator_y: &[0x7a431d7c90ea0e5f, 0x0a60b1ce1d7e819d, 0xe9da3113b5f0b8c0, 0xf8f41dbd289a147c, 0x5d9e98bf9292dc29, 0x3617de4a96262c6f],
+    constant_term: &[0x2a85c8edd3ec2aef, 0xc656398d8a2ed19d, 0x0314088f5013875a, 0x181d9c6efe814112, 0x988e056be3f82d19, 0xb3312fa7e23ee7e4],
+    generator_horizontal: &[0x3a545e3872760ab7, 0x5502f25dbf55296c, 0x59f741e082542a38, 0x6e1d3b628ba79b98, 0x8eb1c71ef320ad74, 0xaa87ca22be8b0537],
+    generator_vertical: &[0x7a431d7c90ea0e5f, 0x0a60b1ce1d7e819d, 0xe9da3113b5f0b8c0, 0xf8f41dbd289a147c, 0x5d9e98bf9292dc29, 0x3617de4a96262c6f],
 };
 
 impl Curve {
@@ -74,14 +74,14 @@ impl Curve {
     fn from_parameters(parameters: &CurveParameters) -> Curve {
         let field = Modulus::new(parameters.field_prime);
         let order = Modulus::new(parameters.order);
-        let b = field.to_montgomery(parameters.b);
+        let constant_term = field.to_montgomery(parameters.constant_term);
         let generator = Point {
-            x: field.to_montgomery(parameters.generator_x),
-            y: field.to_montgomery(parameters.generator_y),
-            z: field.montgomery_one.clone(),
+            horizontal: field.to_montgomery(parameters.generator_horizontal),
+            vertical: field.to_montgomery(parameters.generator_vertical),
+            scale: field.montgomery_one.clone(),
         };
         let field_size = field.limbs() * 8;
-        Curve { name: parameters.name, field, order, field_size, b, generator }
+        Curve { name: parameters.name, field, order, field_size, constant_term, generator }
     }
 
     #[never_panics]
@@ -97,97 +97,124 @@ impl Curve {
     }
 
     #[never_panics]
-    fn field_multiply(&self, a: &[u64], b: &[u64]) -> Vec<u64>
-        requires { (length a.now ≡ length self.now.field.value) × (length b.now ≡ length self.now.field.value) }
+    fn field_multiply(&self, left: &[u64], right: &[u64]) -> Vec<u64>
+        requires { (length left.now ≡ length self.now.field.value) × (length right.now ≡ length self.now.field.value) }
         ensures { length result ≡ length self.now.field.value }
     {
-        let mut product = vec![0; a.len()];
-        self.field.montgomery_multiply(&mut product, a, b);
+        let mut product = vec![0; left.len()];
+        self.field.montgomery_multiply(&mut product, left, right);
         product
     }
 
     #[never_panics]
-    fn field_add(&self, a: &[u64], b: &[u64]) -> Vec<u64>
-        requires { (length a.now ≡ length self.now.field.value) × (length b.now ≡ length self.now.field.value) }
+    fn field_add(&self, left: &[u64], right: &[u64]) -> Vec<u64>
+        requires { (length left.now ≡ length self.now.field.value) × (length right.now ≡ length self.now.field.value) }
         ensures { length result ≡ length self.now.field.value }
     {
-        let mut sum = vec![0; a.len()];
-        self.field.add(&mut sum, a, b);
+        let mut sum = vec![0; left.len()];
+        self.field.add(&mut sum, left, right);
         sum
     }
 
     #[never_panics]
-    fn field_subtract(&self, a: &[u64], b: &[u64]) -> Vec<u64>
-        requires { (length a.now ≡ length self.now.field.value) × (length b.now ≡ length self.now.field.value) }
+    fn field_subtract(&self, left: &[u64], right: &[u64]) -> Vec<u64>
+        requires { (length left.now ≡ length self.now.field.value) × (length right.now ≡ length self.now.field.value) }
         ensures { length result ≡ length self.now.field.value }
     {
-        let mut difference = vec![0; a.len()];
-        self.field.subtract(&mut difference, a, b);
+        let mut difference = vec![0; left.len()];
+        self.field.subtract(&mut difference, left, right);
         difference
     }
 
     #[never_panics]
-    fn field_triple(&self, a: &[u64]) -> Vec<u64>
-        requires { length a.now ≡ length self.now.field.value }
+    fn field_triple(&self, value: &[u64]) -> Vec<u64>
+        requires { length value.now ≡ length self.now.field.value }
         ensures { length result ≡ length self.now.field.value }
     {
-        self.field_add(&self.field_add(a, a), a)
+        self.field_add(&self.field_add(value, value), value)
     }
 
     #[never_panics]
     fn identity(&self) -> Point
-        ensures { Coordinates (length self.now.field.value) result.x result.y result.z }
+        ensures { Coordinates (length self.now.field.value) result.horizontal result.vertical result.scale }
     {
         let zero = vec![0; self.field.limbs()];
-        Point { x: zero.clone(), y: self.field.montgomery_one.clone(), z: zero }
+        Point { horizontal: zero.clone(), vertical: self.field.montgomery_one.clone(), scale: zero }
     }
 
     #[never_panics]
-    fn cross_terms(&self, left_a: &[u64], left_b: &[u64], right_a: &[u64], right_b: &[u64], diagonal_sum: &[u64]) -> Vec<u64>
+    fn cross_terms(&self, left_first: &[u64], left_second: &[u64], right_first: &[u64], right_second: &[u64], diagonal_sum: &[u64]) -> Vec<u64>
         requires {
-            (length left_a.now ≡ length self.now.field.value) × (length left_b.now ≡ length self.now.field.value)
-            × (length right_a.now ≡ length self.now.field.value) × (length right_b.now ≡ length self.now.field.value)
+            (length left_first.now ≡ length self.now.field.value) × (length left_second.now ≡ length self.now.field.value)
+            × (length right_first.now ≡ length self.now.field.value) × (length right_second.now ≡ length self.now.field.value)
             × (length diagonal_sum.now ≡ length self.now.field.value)
         }
         ensures { length result ≡ length self.now.field.value }
     {
-        self.field_subtract(&self.field_multiply(&self.field_add(left_a, left_b), &self.field_add(right_a, right_b)), diagonal_sum)
+        self.field_subtract(&self.field_multiply(&self.field_add(left_first, left_second), &self.field_add(right_first, right_second)), diagonal_sum)
     }
 
     #[never_panics]
     fn add(&self, left: &Point, right: &Point) -> Point
-        requires { Coordinates (length self.now.field.value) left.now.x left.now.y left.now.z × Coordinates (length self.now.field.value) right.now.x right.now.y right.now.z }
-        ensures { Coordinates (length self.now.field.value) result.x result.y result.z }
+        requires {
+            Coordinates (length self.now.field.value) left.now.horizontal left.now.vertical left.now.scale
+            × Coordinates (length self.now.field.value) right.now.horizontal right.now.vertical right.now.scale
+        }
+        ensures { Coordinates (length self.now.field.value) result.horizontal result.vertical result.scale }
     {
-        let xx = self.field_multiply(&left.x, &right.x);
-        let yy = self.field_multiply(&left.y, &right.y);
-        let zz = self.field_multiply(&left.z, &right.z);
-        let xy_pairs = self.cross_terms(&left.x, &left.y, &right.x, &right.y, &self.field_add(&xx, &yy));
-        let yz_pairs = self.cross_terms(&left.y, &left.z, &right.y, &right.z, &self.field_add(&yy, &zz));
-        let xz_pairs = self.cross_terms(&left.x, &left.z, &right.x, &right.z, &self.field_add(&xx, &zz));
-        let bzz3 = self.field_triple(&self.field_subtract(&xz_pairs, &self.field_multiply(&self.b, &zz)));
-        let yy_minus_bzz3 = self.field_subtract(&yy, &bzz3);
-        let yy_plus_bzz3 = self.field_add(&yy, &bzz3);
-        let zz3 = self.field_triple(&zz);
-        let bxz3 = self.field_triple(&self.field_subtract(&self.field_multiply(&self.b, &xz_pairs), &self.field_add(&zz3, &xx)));
-        let xx3_minus_zz3 = self.field_subtract(&self.field_triple(&xx), &zz3);
+        let horizontal_product = self.field_multiply(&left.horizontal, &right.horizontal);
+        let vertical_product = self.field_multiply(&left.vertical, &right.vertical);
+        let scale_product = self.field_multiply(&left.scale, &right.scale);
+        let horizontal_vertical_terms = self.cross_terms(
+            &left.horizontal,
+            &left.vertical,
+            &right.horizontal,
+            &right.vertical,
+            &self.field_add(&horizontal_product, &vertical_product),
+        );
+        let vertical_scale_terms =
+            self.cross_terms(&left.vertical, &left.scale, &right.vertical, &right.scale, &self.field_add(&vertical_product, &scale_product));
+        let horizontal_scale_terms =
+            self.cross_terms(&left.horizontal, &left.scale, &right.horizontal, &right.scale, &self.field_add(&horizontal_product, &scale_product));
+        let scale_correction =
+            self.field_triple(&self.field_subtract(&horizontal_scale_terms, &self.field_multiply(&self.constant_term, &scale_product)));
+        let lower_vertical = self.field_subtract(&vertical_product, &scale_correction);
+        let upper_vertical = self.field_add(&vertical_product, &scale_correction);
+        let tripled_scale = self.field_triple(&scale_product);
+        let constant_correction = self.field_triple(&self.field_subtract(
+            &self.field_multiply(&self.constant_term, &horizontal_scale_terms),
+            &self.field_add(&tripled_scale, &horizontal_product),
+        ));
+        let slope_term = self.field_subtract(&self.field_triple(&horizontal_product), &tripled_scale);
         Point {
-            x: self.field_subtract(&self.field_multiply(&yy_plus_bzz3, &xy_pairs), &self.field_multiply(&yz_pairs, &bxz3)),
-            y: self.field_add(&self.field_multiply(&yy_plus_bzz3, &yy_minus_bzz3), &self.field_multiply(&xx3_minus_zz3, &bxz3)),
-            z: self.field_add(&self.field_multiply(&yy_minus_bzz3, &yz_pairs), &self.field_multiply(&xy_pairs, &xx3_minus_zz3)),
+            horizontal: self.field_subtract(
+                &self.field_multiply(&upper_vertical, &horizontal_vertical_terms),
+                &self.field_multiply(&vertical_scale_terms, &constant_correction),
+            ),
+            vertical: self.field_add(
+                &self.field_multiply(&upper_vertical, &lower_vertical),
+                &self.field_multiply(&slope_term, &constant_correction),
+            ),
+            scale: self.field_add(
+                &self.field_multiply(&lower_vertical, &vertical_scale_terms),
+                &self.field_multiply(&horizontal_vertical_terms, &slope_term),
+            ),
         }
     }
 
     #[never_panics]
-    fn select(&self, mask: u64, a: &Point, b: &Point) -> Point
-        requires { Coordinates (length self.now.field.value) a.now.x a.now.y a.now.z × Coordinates (length self.now.field.value) b.now.x b.now.y b.now.z }
-        ensures { Coordinates (length self.now.field.value) result.x result.y result.z }
+    fn select(&self, mask: u64, if_set: &Point, if_clear: &Point) -> Point
+        requires {
+            Coordinates (length self.now.field.value) if_set.now.horizontal if_set.now.vertical if_set.now.scale
+            × Coordinates (length self.now.field.value) if_clear.now.horizontal if_clear.now.vertical if_clear.now.scale
+        }
+        ensures { Coordinates (length self.now.field.value) result.horizontal result.vertical result.scale }
     {
         let limbs = self.field.limbs();
-        let mut chosen = Point { x: vec![0; limbs], y: vec![0; limbs], z: vec![0; limbs] };
-        bignum::select(&mut chosen.x, mask, &a.x, &b.x);
-        bignum::select(&mut chosen.y, mask, &a.y, &b.y);
-        bignum::select(&mut chosen.z, mask, &a.z, &b.z);
+        let mut chosen = Point { horizontal: vec![0; limbs], vertical: vec![0; limbs], scale: vec![0; limbs] };
+        bignum::select(&mut chosen.horizontal, mask, &if_set.horizontal, &if_clear.horizontal);
+        bignum::select(&mut chosen.vertical, mask, &if_set.vertical, &if_clear.vertical);
+        bignum::select(&mut chosen.scale, mask, &if_set.scale, &if_clear.scale);
         chosen
     }
 
@@ -195,9 +222,10 @@ impl Curve {
     fn lookup(&self, table: &[Point], index: u64) -> Point
         requires {
             (0 < length table.now)
-            × ((position : ℕ) → (point : _) → get_elem? table.now position ≡ Some point → Coordinates (length self.now.field.value) point.x point.y point.z)
+            × ((position : ℕ) → (point : _) → get_elem? table.now position ≡ Some point
+                → Coordinates (length self.now.field.value) point.horizontal point.vertical point.scale)
         }
-        ensures { Coordinates (length self.now.field.value) result.x result.y result.z }
+        ensures { Coordinates (length self.now.field.value) result.horizontal result.vertical result.scale }
     {
         let mut chosen = table[0].clone();
         for position in 0..table.len() {
@@ -208,12 +236,12 @@ impl Curve {
 
     #[never_panics]
     fn multiply(&self, scalar: &[u8], point: &Point) -> Point
-        requires { Coordinates (length self.now.field.value) point.now.x point.now.y point.now.z }
-        ensures { Coordinates (length self.now.field.value) result.x result.y result.z }
+        requires { Coordinates (length self.now.field.value) point.now.horizontal point.now.vertical point.now.scale }
+        ensures { Coordinates (length self.now.field.value) result.horizontal result.vertical result.scale }
     {
         let mut table = vec![self.identity()];
-        for i in 1..16 {
-            let next = self.add(&table[i - 1], point);
+        for multiple in 1..16 {
+            let next = self.add(&table[multiple - 1], point);
             table.push(next);
         }
         let mut result = self.identity();
@@ -231,57 +259,67 @@ impl Curve {
 
     #[never_panics]
     fn to_affine(&self, point: &Point) -> Option<(Vec<u64>, Vec<u64>)>
-        requires { Coordinates (length self.now.field.value) point.now.x point.now.y point.now.z }
-        ensures { (x y : List ℕ) → result ≡ Some (x, y) → (length x ≡ length self.now.field.value) × (length y ≡ length self.now.field.value) }
+        requires { Coordinates (length self.now.field.value) point.now.horizontal point.now.vertical point.now.scale }
+        ensures {
+            (horizontal vertical : List ℕ) → result ≡ Some (horizontal, vertical)
+            → (length horizontal ≡ length self.now.field.value) × (length vertical ≡ length self.now.field.value)
+        }
     {
-        if bignum::zero_mask(&point.z) != 0 {
+        if bignum::zero_mask(&point.scale) != 0 {
             return None;
         }
-        let z_inverse = self.field.invert_modulo_prime(&point.z);
-        let x = self.field.from_montgomery(&self.field_multiply(&point.x, &z_inverse));
-        let y = self.field.from_montgomery(&self.field_multiply(&point.y, &z_inverse));
-        Some((x, y))
+        let inverse_scale = self.field.invert_modulo_prime(&point.scale);
+        let horizontal = self.field.from_montgomery(&self.field_multiply(&point.horizontal, &inverse_scale));
+        let vertical = self.field.from_montgomery(&self.field_multiply(&point.vertical, &inverse_scale));
+        Some((horizontal, vertical))
     }
 
     #[never_panics]
     pub fn encode(&self, point: &Point) -> Option<Vec<u8>>
-        requires { Coordinates (length self.now.field.value) point.now.x point.now.y point.now.z }
+        requires { Coordinates (length self.now.field.value) point.now.horizontal point.now.vertical point.now.scale }
     {
-        let (x, y) = self.to_affine(point)?;
+        let (horizontal, vertical) = self.to_affine(point)?;
         let mut encoded = vec![UNCOMPRESSED_POINT];
-        encoded.extend(bignum::to_big_endian(&x, self.field_size));
-        encoded.extend(bignum::to_big_endian(&y, self.field_size));
+        encoded.extend(bignum::to_big_endian(&horizontal, self.field_size));
+        encoded.extend(bignum::to_big_endian(&vertical, self.field_size));
         Some(encoded)
     }
 
     #[never_panics]
     pub fn decode(&self, bytes: &[u8]) -> Option<Point>
-        ensures { (point : _) → result ≡ Some point → Coordinates (length self.now.field.value) point.x point.y point.z }
+        ensures { (point : _) → result ≡ Some point → Coordinates (length self.now.field.value) point.horizontal point.vertical point.scale }
     {
         let size = self.field_size;
         if bytes.len() != 1 + 2 * size || bytes[0] != UNCOMPRESSED_POINT {
             return None;
         }
-        let x = bignum::from_big_endian(&bytes[1..1 + size], self.field.limbs())?;
-        let y = bignum::from_big_endian(&bytes[1 + size..], self.field.limbs())?;
-        if bignum::less_than_mask(&x, &self.field.value) == 0 || bignum::less_than_mask(&y, &self.field.value) == 0 {
+        let horizontal = bignum::from_big_endian(&bytes[1..1 + size], self.field.limbs())?;
+        let vertical = bignum::from_big_endian(&bytes[1 + size..], self.field.limbs())?;
+        if bignum::less_than_mask(&horizontal, &self.field.value) == 0 || bignum::less_than_mask(&vertical, &self.field.value) == 0 {
             return None;
         }
-        let x = self.field.to_montgomery(&x);
-        let y = self.field.to_montgomery(&y);
-        let y_squared = self.field_multiply(&y, &y);
-        let x_cubed = self.field_multiply(&self.field_multiply(&x, &x), &x);
-        let x_cubed_minus_3x_plus_b = self.field_add(&self.field_subtract(&x_cubed, &self.field_triple(&x)), &self.b);
-        if bignum::equal_mask(&y_squared, &x_cubed_minus_3x_plus_b) == 0 {
+        let horizontal = self.field.to_montgomery(&horizontal);
+        let vertical = self.field.to_montgomery(&vertical);
+        let vertical_squared = self.field_multiply(&vertical, &vertical);
+        let horizontal_cubed = self.field_multiply(&self.field_multiply(&horizontal, &horizontal), &horizontal);
+        let curve_equation_value = self.field_add(&self.field_subtract(&horizontal_cubed, &self.field_triple(&horizontal)), &self.constant_term);
+        if bignum::equal_mask(&vertical_squared, &curve_equation_value) == 0 {
             return None;
         }
-        Some(Point { x, y, z: self.field.montgomery_one.clone() })
+        Some(Point { horizontal, vertical, scale: self.field.montgomery_one.clone() })
+    }
+
+    #[never_panics]
+    fn is_nonzero_below_order(&self, value: &[u64]) -> bool
+        requires { length value.now ≡ length self.now.field.value }
+    {
+        bignum::zero_mask(value) == 0 && bignum::less_than_mask(value, &self.order.value) != 0
     }
 
     #[never_panics]
     fn is_valid_scalar(&self, scalar: &[u8]) -> bool {
         match bignum::from_big_endian(scalar, self.order.limbs()) {
-            Some(value) => bignum::zero_mask(&value) == 0 && bignum::less_than_mask(&value, &self.order.value) != 0,
+            Some(value) => self.is_nonzero_below_order(&value),
             None => false,
         }
     }
@@ -289,8 +327,8 @@ impl Curve {
     #[never_panics]
     pub fn ecdh(&self, secret: &[u8], peer: &[u8]) -> Option<Vec<u8>> {
         let peer_point = self.decode(peer)?;
-        let (x, _) = self.to_affine(&self.multiply(secret, &peer_point))?;
-        Some(bignum::to_big_endian(&x, self.field_size))
+        let (horizontal, _) = self.to_affine(&self.multiply(secret, &peer_point))?;
+        Some(bignum::to_big_endian(&horizontal, self.field_size))
     }
 
     #[never_panics]
@@ -323,64 +361,57 @@ impl Curve {
     }
 
     #[never_panics]
-    fn reduce_field_element_modulo_order(&self, x: &[u64]) -> Vec<u64>
-        requires { length x.now ≡ length self.now.field.value }
+    fn reduce_field_element_modulo_order(&self, element: &[u64]) -> Vec<u64>
+        requires { length element.now ≡ length self.now.field.value }
         ensures { length result ≡ length self.now.field.value }
     {
         let limbs = self.order.limbs();
         let mut reduced = vec![0; limbs];
-        let borrow = bignum::subtract(&mut reduced, x, &self.order.value);
+        let borrow = bignum::subtract(&mut reduced, element, &self.order.value);
         let mut result = vec![0; limbs];
-        bignum::select(&mut result, 0u64.wrapping_sub(borrow), x, &reduced);
+        bignum::select(&mut result, constant_time::all_ones_if(borrow), element, &reduced);
         result
     }
 
     #[never_panics]
-    fn is_valid_signature_component(&self, value: &[u64]) -> bool
-        requires { length value.now ≡ length self.now.field.value }
-    {
-        bignum::zero_mask(value) == 0 && bignum::less_than_mask(value, &self.order.value) != 0
-    }
-
-    #[never_panics]
-    pub fn ecdsa_verify(&self, public: &[u8], hash: &[u8], r: &[u8], s: &[u8]) -> bool {
+    pub fn ecdsa_verify(&self, public: &[u8], hash: &[u8], commitment: &[u8], proof: &[u8]) -> bool {
         let Some(public_point) = self.decode(public) else {
             return false;
         };
         let limbs = self.order.limbs();
-        let (Some(r), Some(s)) = (bignum::from_big_endian(r, limbs), bignum::from_big_endian(s, limbs)) else {
+        let (Some(commitment), Some(proof)) = (bignum::from_big_endian(commitment, limbs), bignum::from_big_endian(proof, limbs)) else {
             return false;
         };
-        if !self.is_valid_signature_component(&r) || !self.is_valid_signature_component(&s) {
+        if !self.is_nonzero_below_order(&commitment) || !self.is_nonzero_below_order(&proof) {
             return false;
         }
         let order = &self.order;
-        let e = self.hash_to_scalar(hash);
-        let s_inverse = order.invert_modulo_prime(&order.to_montgomery(&s));
-        let mut u1 = vec![0; limbs];
-        let mut u2 = vec![0; limbs];
-        order.montgomery_multiply(&mut u1, &s_inverse, &e);
-        order.montgomery_multiply(&mut u2, &s_inverse, &r);
-        let u1_g = self.multiply(&bignum::to_big_endian(&u1, self.field_size), &self.generator);
-        let u2_q = self.multiply(&bignum::to_big_endian(&u2, self.field_size), &public_point);
-        let Some((x, _)) = self.to_affine(&self.add(&u1_g, &u2_q)) else {
+        let message_scalar = self.hash_to_scalar(hash);
+        let inverse_proof = order.invert_modulo_prime(&order.to_montgomery(&proof));
+        let mut generator_multiple = vec![0; limbs];
+        let mut public_multiple = vec![0; limbs];
+        order.montgomery_multiply(&mut generator_multiple, &inverse_proof, &message_scalar);
+        order.montgomery_multiply(&mut public_multiple, &inverse_proof, &commitment);
+        let generator_part = self.multiply(&bignum::to_big_endian(&generator_multiple, self.field_size), &self.generator);
+        let public_part = self.multiply(&bignum::to_big_endian(&public_multiple, self.field_size), &public_point);
+        let Some((horizontal, _)) = self.to_affine(&self.add(&generator_part, &public_part)) else {
             return false;
         };
-        self.reduce_field_element_modulo_order(&x) == r
+        self.reduce_field_element_modulo_order(&horizontal) == commitment
     }
 
     #[never_panics]
     pub fn ecdsa_sign<D: Digest>(&self, secret: &[u8], hash: &[u8]) -> Option<(Vec<u8>, Vec<u8>)>
-        ensures { (r s : List ℕ) → result ≡ Some (r, s) → (length r ≡ self.now.field_size) × (length s ≡ self.now.field_size) }
+        ensures { (commitment proof : List ℕ) → result ≡ Some (commitment, proof) → (length commitment ≡ self.now.field_size) × (length proof ≡ self.now.field_size) }
     {
         if !self.is_valid_scalar(secret) || secret.len() != self.field_size {
             return None;
         }
-        let e = self.hash_to_scalar(hash);
-        let mut nonces = DeterministicNonces::<D>::new(secret, &bignum::to_big_endian(&e, self.field_size));
+        let message_scalar = self.hash_to_scalar(hash);
+        let mut nonces = DeterministicNonces::<D>::new(secret, &bignum::to_big_endian(&message_scalar, self.field_size));
         loop {
             let nonce = nonces.next(self.field_size);
-            if let Some(signature) = self.sign_with_nonce(secret, &e, &nonce) {
+            if let Some(signature) = self.sign_with_nonce(secret, &message_scalar, &nonce) {
                 return Some(signature);
             }
             nonces.reject();
@@ -388,33 +419,33 @@ impl Curve {
     }
 
     #[never_panics]
-    fn sign_with_nonce(&self, secret: &[u8], e: &[u64], nonce: &[u8]) -> Option<(Vec<u8>, Vec<u8>)>
-        requires { length e.now ≡ length self.now.field.value }
-        ensures { (r s : List ℕ) → result ≡ Some (r, s) → (length r ≡ self.now.field_size) × (length s ≡ self.now.field_size) }
+    fn sign_with_nonce(&self, secret: &[u8], message_scalar: &[u64], nonce: &[u8]) -> Option<(Vec<u8>, Vec<u8>)>
+        requires { length message_scalar.now ≡ length self.now.field.value }
+        ensures { (commitment proof : List ℕ) → result ≡ Some (commitment, proof) → (length commitment ≡ self.now.field_size) × (length proof ≡ self.now.field_size) }
     {
         if !self.is_valid_scalar(nonce) {
             return None;
         }
         let order = &self.order;
         let limbs = order.limbs();
-        let (x, _) = self.to_affine(&self.multiply(nonce, &self.generator))?;
-        let r = self.reduce_field_element_modulo_order(&x);
-        if bignum::zero_mask(&r) != 0 {
+        let (horizontal, _) = self.to_affine(&self.multiply(nonce, &self.generator))?;
+        let commitment = self.reduce_field_element_modulo_order(&horizontal);
+        if bignum::zero_mask(&commitment) != 0 {
             return None;
         }
-        let k = bignum::from_big_endian(nonce, limbs)?;
-        let d = bignum::from_big_endian(secret, limbs)?;
-        let k_inverse = order.invert_modulo_prime(&order.to_montgomery(&k));
-        let mut r_d = vec![0; limbs];
-        order.montgomery_multiply(&mut r_d, &order.to_montgomery(&r), &d);
-        let mut e_plus_r_d = vec![0; limbs];
-        order.add(&mut e_plus_r_d, e, &r_d);
-        let mut s = vec![0; limbs];
-        order.montgomery_multiply(&mut s, &k_inverse, &e_plus_r_d);
-        if bignum::zero_mask(&s) != 0 {
+        let nonce_scalar = bignum::from_big_endian(nonce, limbs)?;
+        let secret_scalar = bignum::from_big_endian(secret, limbs)?;
+        let inverse_nonce = order.invert_modulo_prime(&order.to_montgomery(&nonce_scalar));
+        let mut commitment_times_secret = vec![0; limbs];
+        order.montgomery_multiply(&mut commitment_times_secret, &order.to_montgomery(&commitment), &secret_scalar);
+        let mut unscaled_proof = vec![0; limbs];
+        order.add(&mut unscaled_proof, message_scalar, &commitment_times_secret);
+        let mut proof = vec![0; limbs];
+        order.montgomery_multiply(&mut proof, &inverse_nonce, &unscaled_proof);
+        if bignum::zero_mask(&proof) != 0 {
             return None;
         }
-        Some((bignum::to_big_endian(&r, self.field_size), bignum::to_big_endian(&s, self.field_size)))
+        Some((bignum::to_big_endian(&commitment, self.field_size), bignum::to_big_endian(&proof, self.field_size)))
     }
 }
 
@@ -473,11 +504,11 @@ fn encode_der_integer(big_endian: &[u8]) -> Vec<u8>
 }
 
 #[never_panics]
-pub fn encode_der_signature(r: &[u8], s: &[u8]) -> Vec<u8>
-    requires { (0 < length r.now) × (0 < length s.now) }
+pub fn encode_der_signature(commitment: &[u8], proof: &[u8]) -> Vec<u8>
+    requires { (0 < length commitment.now) × (0 < length proof.now) }
 {
-    let mut body = encode_der_integer(r);
-    body.extend(encode_der_integer(s));
+    let mut body = encode_der_integer(commitment);
+    body.extend(encode_der_integer(proof));
     let mut encoded = vec![DER_SEQUENCE];
     if body.len() >= 128 {
         encoded.push(DER_ONE_LENGTH_BYTE);
@@ -546,20 +577,20 @@ pub fn decode_der_signature(signature: &[u8], size: usize) -> Option<(Vec<u8>, V
     if at.checked_add(length)? != signature.len() {
         return None;
     }
-    let r = read_der_positive_integer(signature, &mut at, size)?;
-    let s = read_der_positive_integer(signature, &mut at, size)?;
+    let commitment = read_der_positive_integer(signature, &mut at, size)?;
+    let proof = read_der_positive_integer(signature, &mut at, size)?;
     if at != signature.len() {
         return None;
     }
-    Some((r, s))
+    Some((commitment, proof))
 }
 
 #[never_panics]
 pub fn ecdsa_verify_der(curve: &Curve, hash: Hash, public: &[u8], message: &[u8], signature: &[u8]) -> bool {
-    let Some((r, s)) = decode_der_signature(signature, curve.field_size) else {
+    let Some((commitment, proof)) = decode_der_signature(signature, curve.field_size) else {
         return false;
     };
-    curve.ecdsa_verify(public, &hash.digest(message), &r, &s)
+    curve.ecdsa_verify(public, &hash.digest(message), &commitment, &proof)
 }
 
 #[derive(Clone)]
@@ -586,7 +617,7 @@ impl P256Key {
     }
 
     pub fn sign_sha256(&self, message: &[u8]) -> Vec<u8> {
-        let (r, s) = Curve::p256().ecdsa_sign::<Sha256>(&self.secret, &Sha256::digest(message)).unwrap();
-        encode_der_signature(&r, &s)
+        let (commitment, proof) = Curve::p256().ecdsa_sign::<Sha256>(&self.secret, &Sha256::digest(message)).unwrap();
+        encode_der_signature(&commitment, &proof)
     }
 }

@@ -11,29 +11,29 @@ add x y = (x + y) % 2 ^ 32
 abbrev pub complement : ℕ → ℕ
 complement x = 2 ^ 32 - 1 - x
 
-abbrev pub rotr : (amount x : ℕ) → ℕ
-rotr amount x = rotate_right 32 x amount
+abbrev pub rotated_right : (amount x : ℕ) → ℕ
+rotated_right amount x = rotate_right 32 x amount
 
-abbrev pub shr : (amount x : ℕ) → ℕ
-shr amount x = x / 2 ^ amount
+abbrev pub shifted_right : (amount x : ℕ) → ℕ
+shifted_right amount x = x / 2 ^ amount
 
-abbrev pub ch : (x y z : ℕ) → ℕ
-ch x y z = bit_xor (bit_and x y) (bit_and (complement x) z)
+abbrev pub choice : (x y z : ℕ) → ℕ
+choice x y z = bit_xor (bit_and x y) (bit_and (complement x) z)
 
-abbrev pub maj : (x y z : ℕ) → ℕ
-maj x y z = bit_xor (bit_xor (bit_and x y) (bit_and x z)) (bit_and y z)
+abbrev pub majority : (x y z : ℕ) → ℕ
+majority x y z = bit_xor (bit_xor (bit_and x y) (bit_and x z)) (bit_and y z)
 
 abbrev pub upper_sigma_0 : ℕ → ℕ
-upper_sigma_0 x = bit_xor (bit_xor (rotr 2 x) (rotr 13 x)) (rotr 22 x)
+upper_sigma_0 x = bit_xor (bit_xor (rotated_right 2 x) (rotated_right 13 x)) (rotated_right 22 x)
 
 abbrev pub upper_sigma_1 : ℕ → ℕ
-upper_sigma_1 x = bit_xor (bit_xor (rotr 6 x) (rotr 11 x)) (rotr 25 x)
+upper_sigma_1 x = bit_xor (bit_xor (rotated_right 6 x) (rotated_right 11 x)) (rotated_right 25 x)
 
 abbrev pub lower_sigma_0 : ℕ → ℕ
-lower_sigma_0 x = bit_xor (bit_xor (rotr 7 x) (rotr 18 x)) (shr 3 x)
+lower_sigma_0 x = bit_xor (bit_xor (rotated_right 7 x) (rotated_right 18 x)) (shifted_right 3 x)
 
 abbrev pub lower_sigma_1 : ℕ → ℕ
-lower_sigma_1 x = bit_xor (bit_xor (rotr 17 x) (rotr 19 x)) (shr 10 x)
+lower_sigma_1 x = bit_xor (bit_xor (rotated_right 17 x) (rotated_right 19 x)) (shifted_right 10 x)
 
 abbrev pub round_constants : List ℕ
 round_constants = [
@@ -81,9 +81,9 @@ Working = ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ
 
 unfoldable pub round : (constant word : ℕ) → Working → Working
 round constant word (a, b, c, d, e, f, g, h) =
-  let t1 = add (add (add (add h (upper_sigma_1 e)) (ch e f g)) constant) word in
-  let t2 = add (upper_sigma_0 a) (maj a b c) in
-  (add t1 t2, a, b, c, add d t1, e, f, g)
+  let tail_sum = add (add (add (add h (upper_sigma_1 e)) (choice e f g)) constant) word in
+  let head_sum = add (upper_sigma_0 a) (majority a b c) in
+  (add tail_sum head_sum, a, b, c, add d tail_sum, e, f, g)
 
 unfoldable pub rounds : (count : ℕ) → (words : List ℕ) → Working → Working
 rounds zero _ working = working

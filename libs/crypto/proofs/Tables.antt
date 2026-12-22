@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod Tables ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_back, at_front
-from Rattle.crypto.crate.needs use ec-impl-Curve-multiply-loop-i-preserved-goal
+from Rattle.crypto.crate.needs use ec-impl-Curve-multiply-loop-multiple-preserved-goal
 from Rattle.crypto.specs.Shapes use Coordinates
 from RattleGenerated.Prelude use List, None, Some, [], inl, inr, length, refl, ℕ, ◌%◌, ◌++◌, ◌+◌, ◌∷◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
 from RattleLanguage.Target use address_space
@@ -27,13 +27,13 @@ all_after_push Fits table item all fits position entry found =
             let after : get_elem? (table ++ [ item ]) position ≡ None = get_elem?-eq-none (table ++ [ item ]) (grind only (lengths, past)) in
             absurd (cc only (after, found)) ] ]
 
-pub ec-impl-Curve-multiply-loop-i-preserved {𝓁} : ec-impl-Curve-multiply-loop-i-preserved-goal {𝓁}
-ec-impl-Curve-multiply-loop-i-preserved known =
-    let i : ℕ = known.loop-i.i in
-    let invariant = known.loop-i.invariant in
+pub ec-impl-Curve-multiply-loop-multiple-preserved {𝓁} : ec-impl-Curve-multiply-loop-multiple-preserved-goal {𝓁}
+ec-impl-Curve-multiply-loop-multiple-preserved known =
+    let i : ℕ = known.loop-multiple.multiple in
+    let invariant = known.loop-multiple.invariant in
     let pushed = known.push.ensures.value in
     let size : ℕ = length known.args.self.now.field.value in
-    let next : (i + 1) % address_space known.target ≡ i + 1 = grind (known.loop-i-test.is) in
+    let next : (i + 1) % address_space known.target ≡ i + 1 = grind (known.loop-multiple-test.is) in
     rw (next, pushed)
       ( grind (lengths, invariant.0)
-      , all_after_push (λ point. Coordinates size point.x point.y point.z) known.loop-i.table known.add-next.result invariant.1 known.add-next.ensures.value)
+      , all_after_push (λ point. Coordinates size point.horizontal point.vertical point.scale) known.loop-multiple.table known.add-next.result invariant.1 known.add-next.ensures.value)

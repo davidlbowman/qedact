@@ -1,30 +1,30 @@
 #![dialect(Rust)]
 
 #[never_panics]
-pub fn equal(a: &[u8], b: &[u8]) -> bool
-    ensures { result ≡ true ↔ a.now ≡ b.now }
+pub fn equal(left: &[u8], right: &[u8]) -> bool
+    ensures { result ≡ true ↔ left.now ≡ right.now }
 {
-    if a.len() != b.len() {
+    if left.len() != right.len() {
         return false;
     }
     let mut difference = 0u8;
-    for i in 0..a.len() {
-        difference |= a[i] ^ b[i];
+    for index in 0..left.len() {
+        difference |= left[index] ^ right[index];
     }
     let difference = difference as u32;
     ((difference.wrapping_sub(1) >> 8) & 1) == 1
 }
 
 #[never_panics]
-pub fn equal_mask(a: u64, b: u64) -> u64
-    ensures same { a ≡ b → result ≡ 2 ^ 64 - 1 }
-    ensures different { a ≢ b → result ≡ 0 }
+pub fn equal_mask(left: u64, right: u64) -> u64
+    ensures same { left ≡ right → result ≡ 2 ^ 64 - 1 }
+    ensures different { left ≢ right → result ≡ 0 }
 {
-    nonzero_bit(a ^ b).wrapping_sub(1)
+    nonzero_bit(left ^ right).wrapping_sub(1)
 }
 
 #[never_panics]
-pub(crate) fn nonzero_bit(word: u64) -> u64
+fn nonzero_bit(word: u64) -> u64
     ensures zero { word ≡ 0 → result ≡ 0 }
     ensures nonzero { word ≢ 0 → result ≡ 1 }
 {
@@ -32,7 +32,12 @@ pub(crate) fn nonzero_bit(word: u64) -> u64
 }
 
 #[never_panics]
-pub(crate) fn lookup<T: Clone>(table: &[T], index: u64, select: impl Fn(u64, &T, &T) -> T) -> T
+pub(crate) fn all_ones_if(bit: u64) -> u64 {
+    0u64.wrapping_sub(bit)
+}
+
+#[never_panics]
+pub(crate) fn lookup<Entry: Clone>(table: &[Entry], index: u64, select: impl Fn(u64, &Entry, &Entry) -> Entry) -> Entry
     requires { 0 < length table.now }
 {
     let mut chosen = table[0].clone();

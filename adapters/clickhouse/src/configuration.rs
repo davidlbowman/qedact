@@ -45,7 +45,7 @@ fn typed_columns() -> Result<TypedColumns, String> {
 
 fn key() -> Result<Vec<u8>, String> {
     let Some(text) = settings::text("QEDACT_CLICKHOUSE_KEY") else {
-        return Ok(crypto::rng::random_bytes(32));
+        return Ok(crypto::random::random_bytes(32));
     };
     let key = hex::decode(text.trim()).filter(|key| key.len() >= SMALLEST_KEY);
     key.ok_or_else(|| format!("QEDACT_CLICKHOUSE_KEY must be hex, {SMALLEST_KEY} bytes or more"))

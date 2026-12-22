@@ -290,7 +290,7 @@ pub fn parse_run_id(text: &str) -> Result<u32, String> {
 
 pub fn random_run_id() -> String {
     let mut bytes = [0u8; 4];
-    crypto::rng::fill(&mut bytes);
+    crypto::random::fill(&mut bytes);
     format!("{:08x}", u32::from_le_bytes(bytes))
 }
 

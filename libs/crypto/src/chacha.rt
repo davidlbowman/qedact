@@ -2,37 +2,40 @@
 
 use crate::block_buffer::{BlockBuffer, Compression};
 use crate::constant_time;
-use crate::words::{load_u32_le, load_u64_le};
+use crate::words::{load_u32_little_endian, load_u64_little_endian, xor_into};
 
-const EXPAND_32_BYTE_K: [u32; 4] = [0x61707865, 0x3320646e, 0x79622d32, 0x6b206574];
+const STATE_CONSTANTS: [u32; 4] = [0x61707865, 0x3320646e, 0x79622d32, 0x6b206574];
 const KEYSTREAM_BLOCK_SIZE: usize = 64;
 const TAG_SIZE: usize = 16;
 const FIRST_PAYLOAD_BLOCK: u32 = 1;
+const POLY1305_BLOCK_SIZE: usize = 16;
+const LOW_42_BITS: u64 = (1 << 42) - 1;
+const LOW_44_BITS: u64 = (1 << 44) - 1;
 
 #[never_panics]
-fn quarter_round(state: &mut [u32; 16], a: usize, b: usize, c: usize, d: usize)
-    requires { (a < 16) × (b < 16) × (c < 16) × (d < 16) }
+fn quarter_round(state: &mut [u32; 16], first: usize, second: usize, third: usize, fourth: usize)
+    requires { (first < 16) × (second < 16) × (third < 16) × (fourth < 16) }
 {
-    state[a] = state[a].wrapping_add(state[b]);
-    state[d] = (state[d] ^ state[a]).rotate_left(16);
-    state[c] = state[c].wrapping_add(state[d]);
-    state[b] = (state[b] ^ state[c]).rotate_left(12);
-    state[a] = state[a].wrapping_add(state[b]);
-    state[d] = (state[d] ^ state[a]).rotate_left(8);
-    state[c] = state[c].wrapping_add(state[d]);
-    state[b] = (state[b] ^ state[c]).rotate_left(7);
+    state[first] = state[first].wrapping_add(state[second]);
+    state[fourth] = (state[fourth] ^ state[first]).rotate_left(16);
+    state[third] = state[third].wrapping_add(state[fourth]);
+    state[second] = (state[second] ^ state[third]).rotate_left(12);
+    state[first] = state[first].wrapping_add(state[second]);
+    state[fourth] = (state[fourth] ^ state[first]).rotate_left(8);
+    state[third] = state[third].wrapping_add(state[fourth]);
+    state[second] = (state[second] ^ state[third]).rotate_left(7);
 }
 
 #[never_panics]
 pub fn keystream_block(key: &[u8; 32], counter: u32, nonce: &[u8; 12]) -> [u8; KEYSTREAM_BLOCK_SIZE] {
     let mut input = [0u32; 16];
-    input[..4].copy_from_slice(&EXPAND_32_BYTE_K);
-    for i in 0..8 {
-        input[4 + i] = load_u32_le(&key[4 * i..]);
+    input[..4].copy_from_slice(&STATE_CONSTANTS);
+    for index in 0..8 {
+        input[4 + index] = load_u32_little_endian(&key[4 * index..]);
     }
     input[12] = counter;
-    for i in 0..3 {
-        input[13 + i] = load_u32_le(&nonce[4 * i..]);
+    for index in 0..3 {
+        input[13 + index] = load_u32_little_endian(&nonce[4 * index..]);
     }
     let mut state = input;
     for _ in 0..10 {
@@ -46,8 +49,8 @@ pub fn keystream_block(key: &[u8; 32], counter: u32, nonce: &[u8; 12]) -> [u8; K
         quarter_round(&mut state, 3, 4, 9, 14);
     }
     let mut block = [0u8; KEYSTREAM_BLOCK_SIZE];
-    for i in 0..16 {
-        block[4 * i..4 * i + 4].copy_from_slice(&state[i].wrapping_add(input[i]).to_le_bytes());
+    for index in 0..16 {
+        block[4 * index..4 * index + 4].copy_from_slice(&state[index].wrapping_add(input[index]).to_le_bytes());
     }
     block
 }
@@ -56,103 +59,97 @@ pub fn keystream_block(key: &[u8; 32], counter: u32, nonce: &[u8; 12]) -> [u8; K
 pub fn apply_keystream(key: &[u8; 32], first_counter: u32, nonce: &[u8; 12], data: &mut [u8]) {
     let mut counter = first_counter;
     for chunk in data.chunks_mut(KEYSTREAM_BLOCK_SIZE) {
-        let keystream = keystream_block(key, counter, nonce);
-        for (byte, key_byte) in chunk.iter_mut().zip(keystream.iter()) {
-            *byte ^= key_byte;
-        }
+        xor_into(chunk, &keystream_block(key, counter, nonce));
         counter = counter.wrapping_add(1);
     }
 }
 
-const LOW_42_BITS: u64 = (1 << 42) - 1;
-const LOW_44_BITS: u64 = (1 << 44) - 1;
-
 struct Accumulator {
-    r: [u64; 3],
+    multiplier: [u64; 3],
     value: [u64; 3],
 }
 
-impl Compression<16> for Accumulator {
+impl Compression<POLY1305_BLOCK_SIZE> for Accumulator {
     ghost Step = { λ _ _ _. ⊤ };
 
     #[never_panics]
     fn compress(&mut self, block: &[u8]) {
-        absorb_block(&mut self.value, &self.r, block, 1);
+        absorb_block(&mut self.value, &self.multiplier, block, 1);
     }
 }
 
 pub struct Poly1305 {
-    s: [u64; 2],
-    buffer: BlockBuffer<Accumulator, 16>,
+    final_addend: [u64; 2],
+    buffer: BlockBuffer<Accumulator, POLY1305_BLOCK_SIZE>,
 }
 
 #[never_panics]
-fn clamp_r(low: u64, high: u64) -> [u64; 3] {
+fn clamped_multiplier(low: u64, high: u64) -> [u64; 3] {
     [low & 0xffc0fffffff, ((low >> 44) | (high << 20)) & 0xfffffc0ffff, (high >> 24) & 0x00ffffffc0f]
 }
 
 #[never_panics]
-fn absorb_block(accumulator: &mut [u64; 3], r: &[u64; 3], block: &[u8], top_bit: u64)
+fn absorb_block(accumulator: &mut [u64; 3], multiplier: &[u64; 3], block: &[u8], top_bit: u64)
     requires { length block.now ≡ 16 }
 {
-    let low = load_u64_le(&block[0..8]);
-    let high = load_u64_le(&block[8..16]);
-    let [r0, r1, r2] = *r;
-    let s1 = r1.wrapping_mul(5 << 2);
-    let s2 = r2.wrapping_mul(5 << 2);
-    let h0 = accumulator[0].wrapping_add(low & LOW_44_BITS);
-    let h1 = accumulator[1].wrapping_add(((low >> 44) | (high << 20)) & LOW_44_BITS);
-    let h2 = accumulator[2].wrapping_add(((high >> 24) & LOW_42_BITS) | (top_bit << 40));
-    let wide = |a: u64, b: u64| (a as u128).wrapping_mul(b as u128);
-    let d0 = wide(h0, r0).wrapping_add(wide(h1, s2)).wrapping_add(wide(h2, s1));
-    let d1 = wide(h0, r1).wrapping_add(wide(h1, r0)).wrapping_add(wide(h2, s2));
-    let d2 = wide(h0, r2).wrapping_add(wide(h1, r1)).wrapping_add(wide(h2, r0));
-    let mut carry = (d0 >> 44) as u64;
-    let mut h0 = (d0 as u64) & LOW_44_BITS;
-    let d1 = d1.wrapping_add(carry as u128);
-    carry = (d1 >> 44) as u64;
-    let mut h1 = (d1 as u64) & LOW_44_BITS;
-    let d2 = d2.wrapping_add(carry as u128);
-    carry = (d2 >> 42) as u64;
-    let h2 = (d2 as u64) & LOW_42_BITS;
-    h0 = h0.wrapping_add(carry.wrapping_mul(5));
-    carry = h0 >> 44;
-    h0 &= LOW_44_BITS;
-    h1 = h1.wrapping_add(carry);
-    *accumulator = [h0, h1, h2];
+    let low = load_u64_little_endian(&block[0..8]);
+    let high = load_u64_little_endian(&block[8..16]);
+    let [multiplier_0, multiplier_1, multiplier_2] = *multiplier;
+    let folded_1 = multiplier_1.wrapping_mul(5 << 2);
+    let folded_2 = multiplier_2.wrapping_mul(5 << 2);
+    let limb_0 = accumulator[0].wrapping_add(low & LOW_44_BITS);
+    let limb_1 = accumulator[1].wrapping_add(((low >> 44) | (high << 20)) & LOW_44_BITS);
+    let limb_2 = accumulator[2].wrapping_add(((high >> 24) & LOW_42_BITS) | (top_bit << 40));
+    let product = |left: u64, right: u64| (left as u128).wrapping_mul(right as u128);
+    let wide_0 = product(limb_0, multiplier_0).wrapping_add(product(limb_1, folded_2)).wrapping_add(product(limb_2, folded_1));
+    let wide_1 = product(limb_0, multiplier_1).wrapping_add(product(limb_1, multiplier_0)).wrapping_add(product(limb_2, folded_2));
+    let wide_2 = product(limb_0, multiplier_2).wrapping_add(product(limb_1, multiplier_1)).wrapping_add(product(limb_2, multiplier_0));
+    let mut carry = (wide_0 >> 44) as u64;
+    let mut limb_0 = (wide_0 as u64) & LOW_44_BITS;
+    let wide_1 = wide_1.wrapping_add(carry as u128);
+    carry = (wide_1 >> 44) as u64;
+    let mut limb_1 = (wide_1 as u64) & LOW_44_BITS;
+    let wide_2 = wide_2.wrapping_add(carry as u128);
+    carry = (wide_2 >> 42) as u64;
+    let limb_2 = (wide_2 as u64) & LOW_42_BITS;
+    limb_0 = limb_0.wrapping_add(carry.wrapping_mul(5));
+    carry = limb_0 >> 44;
+    limb_0 &= LOW_44_BITS;
+    limb_1 = limb_1.wrapping_add(carry);
+    *accumulator = [limb_0, limb_1, limb_2];
 }
 
 #[never_panics]
 fn propagate_carries(accumulator: [u64; 3]) -> [u64; 3] {
-    let [mut h0, mut h1, mut h2] = accumulator;
-    let mut carry = h1 >> 44;
-    h1 &= LOW_44_BITS;
-    h2 = h2.wrapping_add(carry);
-    carry = h2 >> 42;
-    h2 &= LOW_42_BITS;
-    h0 = h0.wrapping_add(carry.wrapping_mul(5));
-    carry = h0 >> 44;
-    h0 &= LOW_44_BITS;
-    h1 = h1.wrapping_add(carry);
-    [h0, h1, h2]
+    let [mut limb_0, mut limb_1, mut limb_2] = accumulator;
+    let mut carry = limb_1 >> 44;
+    limb_1 &= LOW_44_BITS;
+    limb_2 = limb_2.wrapping_add(carry);
+    carry = limb_2 >> 42;
+    limb_2 &= LOW_42_BITS;
+    limb_0 = limb_0.wrapping_add(carry.wrapping_mul(5));
+    carry = limb_0 >> 44;
+    limb_0 &= LOW_44_BITS;
+    limb_1 = limb_1.wrapping_add(carry);
+    [limb_0, limb_1, limb_2]
 }
 
 #[never_panics]
 fn reduce_below_prime(accumulator: [u64; 3]) -> [u64; 3] {
-    let [h0, h1, h2] = accumulator;
-    let mut g0 = h0.wrapping_add(5);
-    let mut carry = g0 >> 44;
-    g0 &= LOW_44_BITS;
-    let mut g1 = h1.wrapping_add(carry);
-    carry = g1 >> 44;
-    g1 &= LOW_44_BITS;
-    let g2 = h2.wrapping_add(carry).wrapping_sub(1 << 42);
-    let keep_reduced = (g2 >> 63).wrapping_sub(1);
-    let g2 = g2 & LOW_42_BITS;
+    let [limb_0, limb_1, limb_2] = accumulator;
+    let mut reduced_0 = limb_0.wrapping_add(5);
+    let mut carry = reduced_0 >> 44;
+    reduced_0 &= LOW_44_BITS;
+    let mut reduced_1 = limb_1.wrapping_add(carry);
+    carry = reduced_1 >> 44;
+    reduced_1 &= LOW_44_BITS;
+    let reduced_2 = limb_2.wrapping_add(carry).wrapping_sub(1 << 42);
+    let use_reduced = (reduced_2 >> 63).wrapping_sub(1);
+    let reduced_2 = reduced_2 & LOW_42_BITS;
     [
-        (h0 & !keep_reduced) | (g0 & keep_reduced),
-        (h1 & !keep_reduced) | (g1 & keep_reduced),
-        (h2 & !keep_reduced) | (g2 & keep_reduced),
+        (limb_0 & !use_reduced) | (reduced_0 & use_reduced),
+        (limb_1 & !use_reduced) | (reduced_1 & use_reduced),
+        (limb_2 & !use_reduced) | (reduced_2 & use_reduced),
     ]
 }
 
@@ -160,8 +157,11 @@ impl Poly1305 {
     #[never_panics]
     pub fn new(key: &[u8; 32]) -> Poly1305 {
         Poly1305 {
-            s: [load_u64_le(&key[16..24]), load_u64_le(&key[24..32])],
-            buffer: BlockBuffer::new(Accumulator { r: clamp_r(load_u64_le(&key[0..8]), load_u64_le(&key[8..16])), value: [0; 3] }),
+            final_addend: [load_u64_little_endian(&key[16..24]), load_u64_little_endian(&key[24..32])],
+            buffer: BlockBuffer::new(Accumulator {
+                multiplier: clamped_multiplier(load_u64_little_endian(&key[0..8]), load_u64_little_endian(&key[8..16])),
+                value: [0; 3],
+            }),
         }
     }
 
@@ -174,18 +174,18 @@ impl Poly1305 {
     pub fn finish(mut self) -> [u8; TAG_SIZE] {
         let pending = self.buffer.pending();
         if !pending.is_empty() {
-            let mut last = [0u8; 16];
+            let mut last = [0u8; POLY1305_BLOCK_SIZE];
             last[..pending.len()].copy_from_slice(pending);
             last[pending.len()] = 1;
-            let Accumulator { r, value } = &mut self.buffer.state;
-            absorb_block(value, r, &last, 0);
+            let Accumulator { multiplier, value } = &mut self.buffer.state;
+            absorb_block(value, multiplier, &last, 0);
         }
-        let [h0, h1, h2] = reduce_below_prime(propagate_carries(propagate_carries(self.buffer.state.value)));
-        let [s0, s1] = self.s;
-        let low = h0 | (h1 << 44);
-        let high = (h1 >> 20) | (h2 << 24);
-        let (low, carry) = low.overflowing_add(s0);
-        let high = high.wrapping_add(s1).wrapping_add(carry as u64);
+        let [limb_0, limb_1, limb_2] = reduce_below_prime(propagate_carries(propagate_carries(self.buffer.state.value)));
+        let [addend_low, addend_high] = self.final_addend;
+        let low = limb_0 | (limb_1 << 44);
+        let high = (limb_1 >> 20) | (limb_2 << 24);
+        let (low, carry) = low.overflowing_add(addend_low);
+        let high = high.wrapping_add(addend_high).wrapping_add(carry as u64);
         let mut tag = [0u8; TAG_SIZE];
         tag[..8].copy_from_slice(&low.to_le_bytes());
         tag[8..].copy_from_slice(&high.to_le_bytes());
@@ -195,8 +195,8 @@ impl Poly1305 {
 
 #[never_panics]
 fn pad_to_block(mac: &mut Poly1305, length: usize) {
-    if length % 16 != 0 {
-        mac.update(&[0u8; 16][..16 - length % 16]);
+    if length % POLY1305_BLOCK_SIZE != 0 {
+        mac.update(&[0u8; POLY1305_BLOCK_SIZE][..POLY1305_BLOCK_SIZE - length % POLY1305_BLOCK_SIZE]);
     }
 }
 

@@ -1,4 +1,5 @@
 use crate::chacha::keystream_block;
+use crate::words::xor_into;
 use std::cell::RefCell;
 
 const SEED_SIZE: usize = 32;
@@ -40,10 +41,7 @@ impl ForwardSecureGenerator {
     fn fill(&mut self, output: &mut [u8], process: u32) {
         let is_forked_copy = process != self.seeded_in_process;
         if is_forked_copy || self.bytes_since_seed > RESEED_AFTER_BYTES {
-            let fresh = kernel_seed();
-            for i in 0..SEED_SIZE {
-                self.key[i] ^= fresh[i];
-            }
+            xor_into(&mut self.key, &kernel_seed());
             self.bytes_since_seed = 0;
             self.seeded_in_process = process;
         }
