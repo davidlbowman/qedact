@@ -1,21 +1,18 @@
-use crate::linear::{Linear, Precision, PANEL_WIDTH, TILE_ROWS};
+use crate::attention::{head_attention, LANES};
+use crate::linear::{Linear, Precision};
 use crate::parallel::{self, positive_env_or, Team};
 use crate::safetensors::Tensors;
+use std::ops::Range;
 use std::simd::{cmp::SimdPartialOrd, f32x8, num::SimdFloat, Select, StdFloat};
 
-const DEFAULT_TOKENS_PER_TEAM: usize = 16;
 const MOST_ROWS_PER_PASS: usize = 512;
-const DEFAULT_MOST_TEAM_MEMBERS: usize = 4;
+const DEFAULT_FEWEST_TEAM_MEMBERS: usize = 4;
+const FEWEST_ROWS_PER_MEMBER: usize = 8;
 const HEAD_SIZE_MULTIPLE: usize = 16;
-const LANES: usize = 8;
 const DEFAULT_LAYER_NORM_EPS: f64 = 1e-12;
 
-fn most_team_members() -> usize {
-    positive_env_or("NER_TEAM", DEFAULT_MOST_TEAM_MEMBERS)
-}
-
-fn tokens_per_team() -> usize {
-    positive_env_or("NER_GROUP_ROWS", DEFAULT_TOKENS_PER_TEAM)
+fn fewest_team_members() -> usize {
+    positive_env_or("NER_TEAM", DEFAULT_FEWEST_TEAM_MEMBERS)
 }
 
 pub struct Config {
@@ -102,7 +99,7 @@ impl Bert {
             let weight = tensor(&format!("{prefix}.weight"), &[outputs, inputs])?;
             Ok(Linear::with_precision(&weight, &tensor(&format!("{prefix}.bias"), &[outputs])?, outputs, inputs, precision))
         };
-        let layers = parallel::map(config.layer_count, threads, &|index| -> Result<EncoderLayer, String> {
+        let layers = parallel::map(config.layer_count, threads, &|_, index| -> Result<EncoderLayer, String> {
             let prefix = format!("bert.encoder.layer.{index}");
             let mut projections = Vec::new();
             for projection in ["query", "key", "value"] {
@@ -148,37 +145,7 @@ impl Bert {
         self.config.max_positions
     }
 
-    pub fn logits(&self, sequences: &[Vec<u32>], threads: usize) -> Vec<Vec<f32>> {
-        let threads = threads.max(1);
-        let total_tokens: usize = sequences.iter().map(Vec::len).sum();
-        let team_count = (total_tokens / tokens_per_team()).max(threads.div_ceil(most_team_members())).clamp(1, threads).min(sequences.len().max(1));
-        let teams = balance_longest_first(sequences, team_count);
-        let logits_by_team = parallel::map(team_count, team_count, &|team| {
-            let extra_thread = if team < threads % team_count { 1 } else { 0 };
-            let members = (threads / team_count + extra_thread).clamp(1, most_team_members());
-            let mut logits = Vec::new();
-            let mut pass: Vec<Vec<u32>> = Vec::new();
-            for &i in &teams[team] {
-                let pass_rows: usize = pass.iter().map(Vec::len).sum();
-                if pass_rows + sequences[i].len() > MOST_ROWS_PER_PASS && !pass.is_empty() {
-                    logits.extend(self.logits_in_one_pass(&pass, members));
-                    pass.clear();
-                }
-                pass.push(sequences[i].clone());
-            }
-            logits.extend(self.logits_in_one_pass(&pass, members));
-            logits
-        });
-        let mut logits = vec![Vec::new(); sequences.len()];
-        for (team, team_logits) in teams.iter().zip(logits_by_team) {
-            for (&i, sequence_logits) in team.iter().zip(team_logits) {
-                logits[i] = sequence_logits;
-            }
-        }
-        logits
-    }
-
-    fn logits_in_one_pass(&self, sequences: &[Vec<u32>], members: usize) -> Vec<Vec<f32>> {
+    fn logits_in_one_pass(&self, sequences: &[&[u32]], members: usize) -> Vec<Vec<f32>> {
         let mut spans = Vec::with_capacity(sequences.len());
         let mut rows = Vec::new();
         for sequence in sequences {
@@ -189,10 +156,11 @@ impl Bert {
         }
         let total = rows.len();
         let hidden = self.config.hidden_size;
-        let members = members.min((total.div_ceil(TILE_ROWS) * (hidden / PANEL_WIDTH)).max(1));
-        let x = parallel::run_team(members, &|team: &Team| {
-            let mut x = Vec::with_capacity(total * hidden);
-            for &(id, position) in &rows {
+        let label_count = self.config.labels.len();
+        let logits = parallel::run_team(members.min(total / FEWEST_ROWS_PER_MEMBER), &|team: &Team| {
+            let own_rows = parallel::share(total, team.member, team.members);
+            let mut x = Vec::with_capacity(own_rows.len() * hidden);
+            for &(id, position) in &rows[own_rows.clone()] {
                 let word = &self.word_embeddings[id * hidden..(id + 1) * hidden];
                 let place = &self.position_embeddings[position * hidden..(position + 1) * hidden];
                 x.extend((0..hidden).map(|i| (word[i] + self.token_type_embedding[i]) + place[i]));
@@ -201,33 +169,24 @@ impl Bert {
                 self.embedding_norm.apply(row, self.config.layer_norm_eps);
             }
             for layer in &self.layers {
-                x = self.encoder_layer(layer, &x, &spans, team);
+                x = self.encoder_layer(layer, &x, own_rows.clone(), &spans, team);
             }
-            x
+            team.exchange(self.classifier.apply(&x), |parts| parts.concat())
         });
-        let logits = self.classifier.apply(&x, total);
-        let label_count = self.config.labels.len();
         spans.iter().map(|&(start, length)| logits[start * label_count..(start + length) * label_count].to_vec()).collect()
     }
 
-    fn encoder_layer(&self, layer: &EncoderLayer, x: &[f32], spans: &[(usize, usize)], team: &Team) -> Vec<f32> {
-        let total = x.len() / self.config.hidden_size;
-        let projection = &layer.queries_keys_values_by_head;
-        let queries_keys_values = team.gather(|member, members| projection.part(x, total, member, members, &|_| {}), |parts| projection.join(parts, total));
-        let context = team.gather(
-            |member, members| self.attention_part(&queries_keys_values, spans, member, members),
-            |parts| self.join_attention_parts(parts, spans, total),
-        );
-        let attended = self.dense_add_norm(team, &layer.attention_output, &context, x, &layer.attention_norm);
-        let intermediate = &layer.intermediate;
-        let activated = team.gather(|member, members| intermediate.part(&attended, total, member, members, &|part| gelu(part)), |parts| intermediate.join(parts, total));
-        self.dense_add_norm(team, &layer.output, &activated, &attended, &layer.output_norm)
+    fn encoder_layer(&self, layer: &EncoderLayer, x: &[f32], own_rows: Range<usize>, spans: &[(usize, usize)], team: &Team) -> Vec<f32> {
+        let context = team.exchange(layer.queries_keys_values_by_head.apply(x), |parts| self.attention(parts, own_rows, spans));
+        let attended = self.dense_add_norm(&layer.attention_output, &context, x, &layer.attention_norm);
+        let mut activated = layer.intermediate.apply(&attended);
+        gelu(&mut activated);
+        self.dense_add_norm(&layer.output, &activated, &attended, &layer.output_norm)
     }
 
-    fn dense_add_norm(&self, team: &Team, dense: &Linear, input: &[f32], residual: &[f32], norm: &LayerNorm) -> Vec<f32> {
+    fn dense_add_norm(&self, dense: &Linear, input: &[f32], residual: &[f32], norm: &LayerNorm) -> Vec<f32> {
         let hidden = self.config.hidden_size;
-        let total = residual.len() / hidden;
-        let mut y = team.gather(|member, members| dense.part(input, total, member, members, &|_| {}), |parts| dense.join(parts, total));
+        let mut y = dense.apply(input);
         for (row, residual_row) in y.chunks_mut(hidden).zip(residual.chunks(hidden)) {
             for (value, residual_value) in row.iter_mut().zip(residual_row) {
                 *value += residual_value;
@@ -237,34 +196,22 @@ impl Bert {
         y
     }
 
-    fn attention_part(&self, queries_keys_values: &[f32], spans: &[(usize, usize)], member: usize, members: usize) -> Vec<f32> {
-        let head_size = self.config.head_size();
-        let row_width = 3 * self.config.hidden_size;
-        let mut part = Vec::new();
-        if spans.is_empty() {
-            return part;
-        }
-        for item in parallel::share(self.config.attention_heads * spans.len(), member, members) {
-            let (head, span) = (item / spans.len(), spans[item % spans.len()]);
-            part.extend(head_attention(queries_keys_values, row_width, head * 3 * head_size, head_size, span));
-        }
-        part
-    }
-
-    fn join_attention_parts(&self, parts: &[&[f32]], spans: &[(usize, usize)], total: usize) -> Vec<f32> {
+    fn attention(&self, queries_keys_values: &[&[f32]], own_rows: Range<usize>, spans: &[(usize, usize)]) -> Vec<f32> {
         let (hidden, head_size) = (self.config.hidden_size, self.config.head_size());
-        let mut context = vec![0.0f32; total * hidden];
-        if spans.is_empty() {
-            return context;
-        }
-        for (member, part) in parts.iter().enumerate() {
-            let mut read = 0;
-            for item in parallel::share(self.config.attention_heads * spans.len(), member, parts.len()) {
-                let (head, (start, length)) = (item / spans.len(), spans[item % spans.len()]);
-                for i in 0..length {
-                    let row = (start + i) * hidden + head * head_size;
-                    context[row..row + head_size].copy_from_slice(&part[read..read + head_size]);
-                    read += head_size;
+        let row_width = 3 * hidden;
+        let rows: Vec<&[f32]> = queries_keys_values.iter().flat_map(|part| part.chunks(row_width)).collect();
+        let mut context = vec![0.0f32; own_rows.len() * hidden];
+        for &(start, length) in spans {
+            let queries = own_rows.start.max(start)..own_rows.end.min(start + length);
+            if queries.start >= queries.end {
+                continue;
+            }
+            let span_rows = &rows[start..start + length];
+            for head in 0..self.config.attention_heads {
+                let attended = head_attention(span_rows, head * 3 * head_size, head_size, queries.start - start..queries.end - start);
+                for (row, attended) in queries.clone().zip(attended.chunks(head_size)) {
+                    let from = (row - own_rows.start) * hidden + head * head_size;
+                    context[from..from + head_size].copy_from_slice(attended);
                 }
             }
         }
@@ -272,66 +219,46 @@ impl Bert {
     }
 }
 
-fn balance_longest_first(sequences: &[Vec<u32>], team_count: usize) -> Vec<Vec<usize>> {
+struct Pass {
+    model: usize,
+    sequences: Vec<usize>,
+    rows: usize,
+}
+
+fn passes_of(model: usize, sequences: &[Vec<u32>]) -> Vec<Pass> {
     let mut longest_first: Vec<usize> = (0..sequences.len()).collect();
     longest_first.sort_by_key(|&i| std::cmp::Reverse(sequences[i].len()));
-    let mut teams = vec![(0, Vec::new()); team_count];
+    let mut passes: Vec<Pass> = Vec::new();
     for i in longest_first {
-        let lightest = (0..team_count).min_by_key(|&team| teams[team].0).unwrap_or(0);
-        teams[lightest].0 += sequences[i].len();
-        teams[lightest].1.push(i);
-    }
-    teams.into_iter().map(|(_, members)| members).collect()
-}
-
-fn head_attention(queries_keys_values: &[f32], row_width: usize, column: usize, head_size: usize, (start, length): (usize, usize)) -> Vec<f32> {
-    const QUERY: usize = 0;
-    const KEY: usize = 1;
-    const VALUE: usize = 2;
-    let vector = |row: usize, which: usize| {
-        let from = (start + row) * row_width + column + which * head_size;
-        &queries_keys_values[from..from + head_size]
-    };
-    let scale = 1.0 / (head_size as f32).sqrt();
-    let mut scores = vec![0.0f32; length];
-    let mut attended = vec![0.0f32; length * head_size];
-    for i in 0..length {
-        let query = vector(i, QUERY);
-        for j in 0..length {
-            scores[j] = dot(query, vector(j, KEY)) * scale;
-        }
-        softmax(&mut scores);
-        let row = &mut attended[i * head_size..(i + 1) * head_size];
-        for j in 0..length {
-            let weight = f32x8::splat(scores[j]);
-            let value = vector(j, VALUE);
-            for lane in (0..head_size).step_by(LANES) {
-                let sum = weight.mul_add(f32x8::from_slice(&value[lane..lane + LANES]), f32x8::from_slice(&row[lane..lane + LANES]));
-                sum.copy_to_slice(&mut row[lane..lane + LANES]);
+        let length = sequences[i].len();
+        match passes.last_mut() {
+            Some(pass) if pass.rows + length <= MOST_ROWS_PER_PASS => {
+                pass.sequences.push(i);
+                pass.rows += length;
             }
+            _ => passes.push(Pass { model, sequences: vec![i], rows: length }),
         }
     }
-    attended
+    passes
 }
 
-fn dot(a: &[f32], b: &[f32]) -> f32 {
-    let mut sum = f32x8::splat(0.0);
-    for lane in (0..a.len()).step_by(LANES) {
-        sum = f32x8::from_slice(&a[lane..lane + LANES]).mul_add(f32x8::from_slice(&b[lane..lane + LANES]), sum);
+pub fn logits_of_each(models: &[(&Bert, Vec<Vec<u32>>)], threads: usize) -> Vec<Vec<Vec<f32>>> {
+    let mut passes: Vec<Pass> = models.iter().enumerate().flat_map(|(model, (_, sequences))| passes_of(model, sequences)).collect();
+    passes.sort_by_key(|pass| std::cmp::Reverse(pass.rows));
+    let team_count = passes.len().min(threads.div_ceil(fewest_team_members())).max(1);
+    let logits_by_pass = parallel::map(passes.len(), team_count, &|worker, pass| {
+        let members = parallel::share_size(threads, worker, team_count);
+        let (bert, sequences) = &models[passes[pass].model];
+        let sequences: Vec<&[u32]> = passes[pass].sequences.iter().map(|&i| sequences[i].as_slice()).collect();
+        bert.logits_in_one_pass(&sequences, members)
+    });
+    let mut logits: Vec<Vec<Vec<f32>>> = models.iter().map(|(_, sequences)| vec![Vec::new(); sequences.len()]).collect();
+    for (pass, pass_logits) in passes.iter().zip(logits_by_pass) {
+        for (&i, sequence_logits) in pass.sequences.iter().zip(pass_logits) {
+            logits[pass.model][i] = sequence_logits;
+        }
     }
-    sum.reduce_sum()
-}
-
-pub fn softmax(values: &mut [f32]) {
-    let max = values.iter().fold(f32::NEG_INFINITY, |max, &value| max.max(value));
-    let mut sum = 0.0f32;
-    for value in values.iter_mut() {
-        *value = (*value - max).exp();
-        sum += *value;
-    }
-    for value in values.iter_mut() {
-        *value /= sum;
-    }
+    logits
 }
 
 impl LayerNorm {
@@ -435,14 +362,6 @@ mod tests {
         let mut row = [3.0f32, 5.0];
         norm.apply(&mut row, 1e-12);
         assert!((row[0] + 1.0).abs() < 1e-6 && (row[1] - 3.0).abs() < 1e-6);
-    }
-
-    #[test]
-    fn softmax_sums_to_one() {
-        let mut values = [1.0f32, 2.0, 3.0];
-        softmax(&mut values);
-        assert!((values.iter().sum::<f32>() - 1.0).abs() < 1e-6);
-        assert!((values[2] - 0.66524096).abs() < 1e-6);
     }
 
     #[test]

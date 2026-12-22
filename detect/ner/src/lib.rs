@@ -1,4 +1,5 @@
 mod aggregate;
+mod attention;
 mod bert;
 mod linear;
 mod parallel;
@@ -7,8 +8,9 @@ mod spacy;
 mod tables;
 mod tokenizer;
 
+pub use attention::softmax;
 use bert::Bert;
-pub use bert::{gelu, normal_cdf, softmax, Config};
+pub use bert::{gelu, normal_cdf, Config};
 pub use linear::Precision;
 pub use safetensors::{write_safetensors, Tensors};
 pub use tokenizer::{Piece, Tokenizer};
@@ -90,17 +92,19 @@ impl Model {
     }
 
     pub fn entities_batch(&self, texts: &[&str]) -> Vec<Vec<Entity>> {
-        let pieces: Vec<Vec<Piece>> = texts.iter().map(|text| self.tokenizer.tokenize(text)).collect();
-        let logits = self.token_logits(&pieces);
+        entities_of_each(&[self], texts).pop().unwrap_or_default()
+    }
+
+    fn entities_from_logits(&self, texts: &[&str], pieces: &[Vec<Piece>], logits: Vec<Vec<f32>>) -> Vec<Vec<Entity>> {
         let labels = self.bert.labels();
         let label_count = labels.len();
         texts
             .iter()
-            .zip(&pieces)
+            .zip(pieces)
             .zip(logits)
             .map(|((text, pieces), mut probabilities)| {
                 for row in probabilities.chunks_mut(label_count) {
-                    bert::softmax(row);
+                    softmax(row);
                 }
                 let scored: Vec<aggregate::Scored> = pieces
                     .iter()
@@ -117,7 +121,7 @@ impl Model {
 
     pub fn tokens(&self, text: &str) -> Vec<Token> {
         let pieces = vec![self.tokenizer.tokenize(text)];
-        let logits = self.token_logits(&pieces).pop().unwrap_or_default();
+        let logits = logits_of_each(&[self], &[&pieces]).pop().and_then(|mut logits| logits.pop()).unwrap_or_default();
         let label_count = self.bert.labels().len();
         pieces[0]
             .iter()
@@ -126,10 +130,10 @@ impl Model {
             .collect()
     }
 
-    fn token_logits(&self, texts: &[Vec<Piece>]) -> Vec<Vec<f32>> {
+    fn windows(&self, texts: &[Vec<Piece>]) -> Windows {
         let window_length = self.bert.max_positions() - CLS_AND_SEP;
         let mut sequences = Vec::new();
-        let mut windows_of_texts = Vec::new();
+        let mut by_text = Vec::new();
         for pieces in texts {
             let mut windows = Vec::new();
             for start in window_starts(pieces.len(), window_length) {
@@ -141,13 +145,16 @@ impl Model {
                 windows.push(Window { sequence: sequences.len(), start, length });
                 sequences.push(ids);
             }
-            windows_of_texts.push(windows);
+            by_text.push(windows);
         }
-        let outputs = self.bert.logits(&sequences, self.threads);
+        Windows { sequences, by_text }
+    }
+
+    fn token_logits(&self, texts: &[Vec<Piece>], windows_by_text: &[Vec<Window>], outputs: &[Vec<f32>]) -> Vec<Vec<f32>> {
         let label_count = self.bert.labels().len();
         texts
             .iter()
-            .zip(&windows_of_texts)
+            .zip(windows_by_text)
             .map(|(pieces, windows)| {
                 let mut logits = Vec::with_capacity(pieces.len() * label_count);
                 for i in 0..pieces.len() {
@@ -159,6 +166,31 @@ impl Model {
             })
             .collect()
     }
+}
+
+pub fn entities_of_each(models: &[&Model], texts: &[&str]) -> Vec<Vec<Vec<Entity>>> {
+    let pieces: Vec<Vec<Vec<Piece>>> = models.iter().map(|model| texts.iter().map(|text| model.tokenizer.tokenize(text)).collect()).collect();
+    let pieces_by_model: Vec<&[Vec<Piece>]> = pieces.iter().map(Vec::as_slice).collect();
+    let logits = logits_of_each(models, &pieces_by_model);
+    models.iter().zip(&pieces).zip(logits).map(|((model, pieces), logits)| model.entities_from_logits(texts, pieces, logits)).collect()
+}
+
+fn logits_of_each(models: &[&Model], pieces_by_model: &[&[Vec<Piece>]]) -> Vec<Vec<Vec<f32>>> {
+    let mut sequences = Vec::new();
+    let mut windows = Vec::new();
+    for (model, pieces) in models.iter().zip(pieces_by_model) {
+        let split = model.windows(pieces);
+        sequences.push((&model.bert, split.sequences));
+        windows.push(split.by_text);
+    }
+    let threads = models.iter().map(|model| model.threads).max().unwrap_or(1);
+    let outputs = bert::logits_of_each(&sequences, threads);
+    models.iter().zip(pieces_by_model).zip(windows.iter().zip(&outputs)).map(|((model, pieces), (windows, outputs))| model.token_logits(pieces, windows, outputs)).collect()
+}
+
+struct Windows {
+    sequences: Vec<Vec<u32>>,
+    by_text: Vec<Vec<Window>>,
 }
 
 struct Window {
