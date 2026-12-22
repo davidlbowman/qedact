@@ -107,11 +107,13 @@ The Grafana dashboard has a row for them. Logs give counts, outcomes and timings
 
 | | |
 |---|---|
-| leak rate | 0.8% of values not fully covered (0.7% missed, 0.1% partly) |
-| false alarms | 67 per 1000 texts |
+| leak rate | 0.2% of values not fully covered (0.1% missed, 0.1% partly) |
+| false alarms | 68 per 1000 texts |
 | tool results | 0.0% leak, 65 false alarms per 1000 |
 | tool definitions, schemas, metadata | 2.1% leak, 119 false alarms per 1000, on `corpus/tools-test.jsonl` |
-| what leaks | datetimes at the start of a line, read as log timestamps |
+| what leaks | two street or city names, and parts of a few phone numbers and member IDs |
+
+A short answer is read with the question before it. When the assistant asks "What is the patient's SSN?" and the next message is only `536228814`, the number is found, where alone it would pass. A value cut in pieces across messages or content parts is only partly covered: of an SSN sent as `536-22` and `-8814`, the last four digits get through.
 
 `make eval-prompts` compares against `baseline-prompts-test.json`, and `make eval-tools` does the same for tool definitions, metadata and machine-written tool results.
 

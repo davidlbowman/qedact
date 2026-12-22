@@ -1,10 +1,12 @@
-use engine::{Detector, Hit, Policy, Stats, TextOrigin};
+use engine::{Detector, Hit, Policy, Rewritten, Stats, TextOrigin};
 
-use crate::json_shape::{decode_with_escapes, shape_of, DecodedLiteral, JsonShape, ScalarKind};
+use crate::json_shape::{decode_with_escapes, shape_of, JsonShape, ScalarKind};
 
 pub const SENSITIVE_KEY_ENTITY: &str = "SENSITIVE_KEY";
 pub const SENSITIVE_KEY_DETECTOR: &str = "policy.keys.redact";
 const LONGEST_PIECE: usize = 1536;
+const LONGEST_BARE_ANSWER: usize = 64;
+const LONGEST_QUESTION: usize = 160;
 
 #[derive(Clone, Debug)]
 pub struct ScannedText {
@@ -12,10 +14,35 @@ pub struct ScannedText {
     pub shape: Option<JsonShape>,
 }
 
-struct Piece {
+struct Piece<'a> {
     text: usize,
     start: usize,
     end: usize,
+    question: &'a str,
+}
+
+fn question_answered<'a>(previous: Option<&'a str>, answer: &str) -> &'a str {
+    let asked = previous.map_or("", str::trim_end);
+    if !asked.ends_with(['?', ':', '？', '：']) || answer.len() > LONGEST_BARE_ANSWER || answer.contains('\n') {
+        return "";
+    }
+    let sentence_start = asked.trim_end_matches(['?', ':', '？', '：']).rfind(['.', '!', '?', '\n']).map_or(0, |end| end + 1);
+    let question = asked[sentence_start..].trim_start();
+    if question.len() > LONGEST_QUESTION { "" } else { question }
+}
+
+impl Piece<'_> {
+    fn as_read(&self, text: &str) -> String {
+        let separator = if self.question.is_empty() { "" } else { " " };
+        format!("{}{separator}{}", self.question, &text[self.start..self.end])
+    }
+
+    fn in_text(&self, hit: Hit) -> Option<Hit> {
+        let lead = if self.question.is_empty() { 0 } else { self.question.len() + 1 };
+        let start = hit.start.max(lead) - lead;
+        let end = hit.end.max(lead) - lead;
+        (start < end).then(|| Hit { start: start + self.start, end: end + self.start, ..hit })
+    }
 }
 
 fn char_boundary_at_or_before(text: &str, at: usize) -> usize {
@@ -102,7 +129,7 @@ struct FlatView {
 struct Segment {
     view_start: usize,
     original_start: usize,
-    literal: DecodedLiteral,
+    literal: Rewritten,
     is_key: bool,
 }
 
@@ -132,7 +159,7 @@ impl FlatView {
                 let start = hit.start.max(segment.view_start);
                 let end = hit.end.min(segment_end);
                 if start < end {
-                    let (start, end) = segment.literal.to_raw(start - segment.view_start, end - segment.view_start);
+                    let (start, end) = segment.literal.to_original(start - segment.view_start, end - segment.view_start);
                     mapped.push(Hit { start: segment.original_start + start, end: segment.original_start + end, ..hit.clone() });
                 }
             }
@@ -147,16 +174,17 @@ pub fn analyze(policy: &Policy, detector: &Detector, texts: &[String], origins: 
     let read: Vec<&str> = texts.iter().zip(&views).map(|(text, view)| view.as_ref().map_or(text.as_str(), |view| view.text.as_str())).collect();
     let mut pieces = Vec::new();
     for (index, text) in read.iter().enumerate() {
+        let question = question_answered(index.checked_sub(1).map(|previous| texts[previous].as_str()), text);
         for (start, end) in piece_spans(text) {
-            pieces.push(Piece { text: index, start, end });
+            pieces.push(Piece { text: index, start, end, question });
         }
     }
-    let piece_texts: Vec<String> = pieces.iter().map(|piece| read[piece.text][piece.start..piece.end].to_string()).collect();
+    let piece_texts: Vec<String> = pieces.iter().map(|piece| piece.as_read(read[piece.text])).collect();
     let piece_origins: Vec<TextOrigin> = pieces.iter().map(|piece| origins.get(piece.text).cloned().unwrap_or_default()).collect();
     let (piece_hits, stats) = detector.analyze_from(&piece_texts, &piece_origins, policy);
     let mut hits_by_text: Vec<Vec<Hit>> = vec![Vec::new(); texts.len()];
     for (piece, hits) in pieces.iter().zip(piece_hits) {
-        hits_by_text[piece.text].extend(hits.into_iter().map(|hit| Hit { start: hit.start + piece.start, end: hit.end + piece.start, ..hit }));
+        hits_by_text[piece.text].extend(hits.into_iter().filter_map(|hit| piece.in_text(hit)));
     }
     let scanned = shapes
         .into_iter()
@@ -185,6 +213,21 @@ mod tests {
         assert!(spans.windows(2).all(|pair| pair[0].1 == pair[1].0));
         assert!(spans.iter().take(3).all(|&(_, end)| text[..end].ends_with('\n') || text[..end].ends_with(' ')));
         assert_eq!(piece_spans("short"), vec![(0, 5)]);
+    }
+
+    #[test]
+    fn reads_a_bare_answer_with_the_question_before_it() {
+        let detector = Detector::patterns_only(100);
+        let policy = Policy::parse("").unwrap();
+        let answers = |question: &str, answer: &str| {
+            let (scanned, _) = analyze(&policy, &detector, &[question.to_string(), answer.to_string()], &[]);
+            assert!(scanned[0].hits.is_empty());
+            scanned[1].hits.iter().map(|hit| answer[hit.start..hit.end].to_string()).collect::<Vec<_>>()
+        };
+        assert_eq!(answers("Thanks. What is the patient's SSN?", "536228814"), vec!["536228814"]);
+        assert_eq!(answers("What is the order total?", "536228814"), Vec::<String>::new());
+        assert_eq!(question_answered(Some("Hi! Your SSN？ "), "1"), "Your SSN？");
+        assert_eq!(question_answered(Some("I noted your SSN."), "1"), "");
     }
 
     #[test]

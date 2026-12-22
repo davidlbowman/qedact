@@ -9,6 +9,8 @@ rattle_library(
         "//detect/patterns",
         "//detect/regex",
         "//detect/strict",
+        "//libs/base64",
+        "//libs/hex",
         "//libs/json",
         "//libs/toml",
         "@rattle//library/std",

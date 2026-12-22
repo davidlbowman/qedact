@@ -12,6 +12,8 @@ const PERSONAL_DATE_WORDS: &[&str] = &[
     "encounter", "procedure", "schedul", "seen", "servic", "surg", "visit",
 ];
 
+const WORDS_AFTER_A_TIME_OF_CARE: &[&str] = &["admitted", "arrived", "assessed", "called", "discharged", "evaluated", "examined", "phoned", "presented", "seen", "visited"];
+
 const MIDNIGHT_DATE_TIME: &str = r"\d{4}-\d{2}-\d{2}[T ]00:00(?::00(?:[.,]0{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})?(?![\d.,:])";
 
 pub struct EventTimes {
@@ -42,18 +44,28 @@ impl EventTimes {
     }
 
     pub fn spans(&self, text: &str) -> Vec<Span> {
-        let mut spans: Vec<Span> = self.log_header.find_all(text).into_iter().filter(|&span| !self.holds_a_date_at_midnight(text, span)).collect();
+        let mut spans: Vec<Span> = self.log_header.find_all(text).into_iter().filter(|&span| !self.is_personal(text, span)).collect();
         for (start, end) in self.machine_timestamp.find_all(text) {
-            if !follows_personal_date_word(&text[..start]) && !self.holds_a_date_at_midnight(text, (start, end)) {
+            if !follows_personal_date_word(&text[..start]) && !self.is_personal(text, (start, end)) {
                 spans.push((start, end));
             }
         }
         spans
     }
 
+    fn is_personal(&self, text: &str, span: Span) -> bool {
+        self.holds_a_date_at_midnight(text, span) || precedes_a_word_of_care(&text[span.1..])
+    }
+
     fn holds_a_date_at_midnight(&self, text: &str, (start, end): Span) -> bool {
         self.date_at_midnight.is_match(&text[start..end])
     }
+}
+
+fn precedes_a_word_of_care(after: &str) -> bool {
+    let after = after.trim_start_matches(' ');
+    let word = &after[..after.find(|character: char| !character.is_ascii_alphabetic()).unwrap_or(after.len())];
+    WORDS_AFTER_A_TIME_OF_CARE.contains(&word)
 }
 
 fn follows_personal_date_word(before: &str) -> bool {
@@ -105,6 +117,8 @@ mod tests {
             "call 4255550143",
             "EDD 2024-04-27T00:00:00Z",
             "2019-10-06 00:00:00",
+            "2025-01-09 08:30 called by the patient",
+            "Note\n2025-01-09T08:30:00 seen in clinic",
         ] {
             assert_eq!(event_times(text), Vec::<&str>::new(), "{text}");
         }

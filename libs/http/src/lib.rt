@@ -74,6 +74,43 @@ mod tests {
         assert!(plain.send("GET", "/", &Headers::new(), b"").is_err());
     }
 
+    fn requests_seen_when_the_second_goes_unanswered(method: &str, closes_while_idle: bool) -> (bool, usize) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = Url::parse(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+        let seen = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = seen.clone();
+        std::thread::spawn(move || {
+            for (at, stream) in listener.incoming().enumerate() {
+                let mut stream = stream.unwrap();
+                let mut request = [0; 4096];
+                let answered = if at == 0 { 1 } else { usize::MAX };
+                for _ in 0..answered {
+                    if stream.read(&mut request).unwrap_or(0) == 0 {
+                        break;
+                    }
+                    counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok").unwrap();
+                }
+                if at == 0 && !closes_while_idle && stream.read(&mut request).unwrap_or(0) > 0 {
+                    counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                }
+            }
+        });
+        let client = Client::new(&url, Duration::from_secs(5));
+        assert_eq!(client.send(method, "/", &Headers::new(), b"").unwrap().status, 200);
+        std::thread::sleep(Duration::from_millis(100));
+        let succeeded = client.send(method, "/", &Headers::new(), b"").is_ok();
+        (succeeded, seen.load(std::sync::atomic::Ordering::SeqCst))
+    }
+
+    #[test]
+    fn a_post_is_never_sent_twice_and_a_closed_connection_is_replaced() {
+        assert_eq!(requests_seen_when_the_second_goes_unanswered("POST", false), (false, 2));
+        assert_eq!(requests_seen_when_the_second_goes_unanswered("GET", false), (true, 3));
+        assert_eq!(requests_seen_when_the_second_goes_unanswered("POST", true), (true, 2));
+    }
+
     #[test]
     fn closes_the_connection_when_the_handler_says_so() {
         use std::io::{Read, Write};

@@ -131,24 +131,36 @@ impl Client {
     }
 
     pub fn send(&self, method: &str, path: &str, headers: &Headers, body: &[u8]) -> io::Result<Response> {
-        let kept = self.idle.lock().unwrap().pop();
-        if let Some(mut connection) = kept {
-            if let Ok((response, reusable)) = self.exchange(&mut connection, method, path, headers, body) {
-                if reusable {
-                    self.idle.lock().unwrap().push(connection);
+        if let Some(mut connection) = self.kept_connection() {
+            match self.exchange(&mut connection, method, path, headers, body) {
+                Ok((response, reusable)) => {
+                    self.keep(connection, reusable);
+                    return Ok(response);
                 }
-                return Ok(response);
+                Err(error) if !may_be_repeated(method) => return Err(error),
+                Err(_) => {}
             }
         }
         let mut connection = self.connect()?;
         let (response, reusable) = self.exchange(&mut connection, method, path, headers, body)?;
-        if reusable {
-            let mut idle = self.idle.lock().unwrap();
-            if idle.len() < MAX_IDLE_CONNECTIONS {
-                idle.push(connection);
+        self.keep(connection, reusable);
+        Ok(response)
+    }
+
+    fn kept_connection(&self) -> Option<Connection> {
+        loop {
+            let connection = self.idle.lock().unwrap().pop()?;
+            if connection.reader.buffer().is_empty() && connection.reader.get_ref().is_open_and_quiet() {
+                return Some(connection);
             }
         }
-        Ok(response)
+    }
+
+    fn keep(&self, connection: Connection, reusable: bool) {
+        let mut idle = self.idle.lock().unwrap();
+        if reusable && idle.len() < MAX_IDLE_CONNECTIONS {
+            idle.push(connection);
+        }
     }
 
     fn connect(&self) -> io::Result<Connection> {
@@ -239,6 +251,11 @@ struct ResponseHead {
     status: u16,
     headers: Headers,
     is_http_1_1: bool,
+}
+
+#[never_panics]
+fn may_be_repeated(method: &str) -> bool {
+    matches!(method, "GET" | "HEAD" | "OPTIONS" | "PUT" | "DELETE")
 }
 
 #[never_panics]

@@ -10,6 +10,18 @@ pub(crate) enum Stream {
 }
 
 impl Stream {
+    pub(crate) fn is_open_and_quiet(&self) -> bool {
+        let (tcp, has_unread_records) = match self {
+            Stream::Plain(tcp) => (tcp, false),
+            Stream::Tls(tls) => (tls.get_ref(), tls.has_unread_records()),
+        };
+        if has_unread_records || tcp.set_nonblocking(true).is_err() {
+            return false;
+        }
+        let would_wait = matches!(tcp.peek(&mut [0; 1]), Err(error) if error.kind() == io::ErrorKind::WouldBlock);
+        tcp.set_nonblocking(false).is_ok() && would_wait
+    }
+
     pub(crate) fn close(&mut self) {
         if let Stream::Tls(tls) = self {
             let _ = tls.close();

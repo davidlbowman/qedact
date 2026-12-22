@@ -89,6 +89,10 @@ Two more corpora hold what the ones above don't, 600 texts for dev and 1200 for 
 - `attributes-*.jsonl`: OpenTelemetry attributes by key. Most are infrastructure (`db.system.name`, `http.route`, `k8s.pod.name`, `code.function.name`); the rest are attributes that hold PHI, including ones that usually hold code. `make eval-attributes` scores it.
 - `tools-*.jsonl`: what prompts carry besides messages: tool and parameter descriptions, JSON schema values, metadata, and machine-written tool results, some with PHI. `make eval-tools` scores it.
 
+Two more, 82 or fewer texts for each attack and 50 or 100 for each language, test what the others don't:
+- `attacks-*.jsonl`: the same texts plain and in 23 disguises, from percent-encoding and base64 to look-alike letters, all capitals and typos. The category is the disguise. `make eval-attacks` scores it.
+- `languages-*.jsonl`: requests in nine languages other than English. `make eval-languages` scores it.
+
 | Category | Dev | Test | What it holds |
 |---|---:|---:|---|
 | `printf` | 65 | 130 | log messages interpolating names and ids |
@@ -184,6 +188,8 @@ The other test sets, with the two models and with the default, each under its ow
 | `prompts-test` | 1.0% | 0.8% | 105.8 | 66.7 |
 | `attributes-test` | 0.7% | 0.5% | 74.2 | 48.3 |
 | `tools-test` | 2.9% | 2.1% | 161.7 | 119.2 |
+
+Since then, rules for disguised text, short answers and times in care notes took `prompts-test` to 0.2% and 67.5, and `prompts-held-out` from 0.7% to 0.2%. The other sets' leak rates didn't move. Nearly all of the gain on prompts is one pattern, a care note that opens with a date and time, so expect less of it on other text. The same change made the scorer stop counting separators outside ASCII, such as a no-break space, as part of a value.
 
 Leak rate on test, by entity:
 

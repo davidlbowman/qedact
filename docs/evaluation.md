@@ -35,3 +35,55 @@ The weak spots are:
 Run `bazel run //tools/eval:eval -- --policy … --compare tools/eval/baseline-test.json` to see what a change does.
 
 The corpus, the scorer and every flag are described in [tools/eval](../tools/eval/README.md).
+
+## Disguised values
+
+Values don't always arrive as plain text: a form encodes them, a web page escapes them, a PDF spaces them out. Before scanning, `detect/engine` undoes the common disguises, and maps what it finds back to the original bytes. `tools/eval/corpus/attacks-test.jsonl` holds the same 82 or fewer texts plain and in 23 disguises. Rules were tuned on its dev half, and the test half's labels and scores weren't used for tuning.
+
+| Disguise | Leak on dev, before | Leak on dev, now | Leak on test | False alarms per 1,000, test |
+|---|---:|---:|---:|---:|
+| none | 0.5% | 0.0% | 0.5% | 73 |
+| HTML entities | 42.2% | 0.0% | 2.0% | 73 |
+| percent-encoding | 30.2% | 0.0% | 2.0% | 73 |
+| form encoding | 4.0% | 0.0% | 0.5% | 73 |
+| `\uXXXX` escapes | 5.5% | 0.0% | 0.5% | 73 |
+| full-width characters | 19.1% | 0.0% | 1.0% | 73 |
+| curly quotes and long dashes | 12.1% | 0.0% | 0.5% | 73 |
+| zero-width characters | 3.0% | 0.0% | 0.5% | 73 |
+| soft hyphens | 2.5% | 0.0% | 0.5% | 73 |
+| look-alike letters | 1.0% | 0.0% | 0.5% | 73 |
+| l e t t e r s spaced out | 72.4% | 7.0% | 7.0% | 85 |
+| all lowercase | 3.0% | 3.0% | **6.5%** | 207 |
+| underscores for spaces | 2.5% | 2.0% | 5.5% | 85 |
+| ALL CAPITALS | 2.0% | 0.5% | 0.0% | **1,829** |
+| base64 | 0.0% | 2.4% | 1.2% | 0 |
+| hexadecimal | 0.0% | 2.4% | 0.0% | 0 |
+
+The "before" column was scored when the scorer still counted invisible characters and no-break spaces as part of a value, which made up a little of it.
+
+The other eight, such as line breaks inside a value, typos in names and dots in numbers, leak 1.0% or less on test.
+
+- **base64 and hexadecimal** are now decoded and read, and redacted whole if they hold something. Before, the name model flagged nearly any such block, whatever was in it.
+- **What gets through** is mostly part of an address in lowercase, or part of a long value whose letters are spaced out.
+- **All capitals** costs false alarms, not leaks: the name model takes ordinary words for names.
+- `make eval-attacks` scores it again.
+
+## Other languages
+
+`tools/eval/corpus/languages-test.jsonl` has 100 short requests in each of nine languages. The sentences are ours, few, and not checked by native speakers.
+
+| Language | Leak | False alarms per 1,000 |
+|---|---:|---:|
+| Spanish | 0.0% | 30 |
+| French | 0.5% | 20 |
+| German | 0.5% | 410 |
+| Portuguese | 0.0% | 330 |
+| Vietnamese | 0.0% | 410 |
+| Russian | 0.0% | 430 |
+| Arabic | 0.0% | 1,060 |
+| Tagalog | 0.0% | 1,380 |
+| Chinese | 3.6% | 0 |
+
+- **The false alarms** are ordinary words taken for names.
+- **Chinese** leaks names written straight against the text around them, which a rule for common surnames after words such as 患者 only partly covers. It has no rule for Korean or Japanese names.
+- `make eval-languages` scores it again.

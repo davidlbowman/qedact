@@ -4,12 +4,14 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use crate::batcher::Batcher;
+use crate::encoded::{encoded_texts, Encoded};
 use crate::gate::Vocabulary;
 use crate::keyed::{is_placeholder, keyed_value_hits};
 use crate::known_terms::is_a_known_term;
 use crate::log_templates::{Gap, TemplateMatch, TemplateMiner};
 use crate::machine_names::{is_titlecase, with_whole_numbers, MachineShapes};
 use crate::policy::{Model, Policy};
+use crate::readable::Readable;
 use crate::recency::RecentCache;
 use crate::record_numbers::{member_ids_after_people_and_places, numbers_after_names, with_prefix_letters};
 use crate::slot_evidence::SlotEvidence;
@@ -152,6 +154,35 @@ impl Detector {
     }
 
     pub fn analyze_from(&self, texts: &[String], origins: &[TextOrigin], policy: &Policy) -> (Vec<Vec<Hit>>, Stats) {
+        let encoded: Vec<Vec<Encoded>> = texts.iter().map(|text| encoded_texts(text)).collect();
+        let (mut hits, stats) = self.analyze_as_read(texts, origins, policy);
+        let decoded: Vec<String> = encoded.iter().flatten().map(|encoded| encoded.decoded.clone()).collect();
+        if decoded.is_empty() {
+            return (hits, stats);
+        }
+        let mut hits_inside = self.analyze(&decoded, policy).0.into_iter();
+        for (hits, encoded) in hits.iter_mut().zip(&encoded).filter(|(_, encoded)| !encoded.is_empty()) {
+            hits.extend(encoded.iter().zip(&mut hits_inside).filter_map(|(encoded, inside)| encoded.covered_by(&inside)));
+            *hits = merge(std::mem::take(hits));
+        }
+        (hits, stats)
+    }
+
+    fn analyze_as_read(&self, texts: &[String], origins: &[TextOrigin], policy: &Policy) -> (Vec<Vec<Hit>>, Stats) {
+        let readable: Vec<Option<Readable>> = texts.iter().map(|text| Readable::of(text)).collect();
+        if readable.iter().all(Option::is_none) {
+            return self.analyze_readable(texts, origins, policy);
+        }
+        let as_read: Vec<String> = texts.iter().zip(&readable).map(|(text, readable)| readable.as_ref().map_or(text.as_str(), |readable| readable.text(text)).to_string()).collect();
+        let (hits, stats) = self.analyze_readable(&as_read, origins, policy);
+        let in_original = |(hits, readable): (Vec<Hit>, &Option<Readable>)| match readable {
+            Some(readable) => hits.into_iter().map(|hit| readable.to_original(hit)).collect(),
+            None => hits,
+        };
+        (hits.into_iter().zip(&readable).map(in_original).collect(), stats)
+    }
+
+    fn analyze_readable(&self, texts: &[String], origins: &[TextOrigin], policy: &Policy) -> (Vec<Vec<Hit>>, Stats) {
         let started = Instant::now();
         let mut answers: Vec<Option<Vec<Hit>>> = vec![None; texts.len()];
         let mut stats = Stats::default();

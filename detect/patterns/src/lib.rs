@@ -1,5 +1,6 @@
 mod address;
 mod bitcoin;
+mod chinese_names;
 mod context;
 mod generic;
 mod iban;
@@ -53,6 +54,7 @@ impl Recognizers {
             timestamps::iso_date_times(),
             records::lettered_or_hyphenated_record_number(),
             us::member_id_near_coverage(),
+            chinese_names::chinese_name(),
         ]);
         built_in
     }

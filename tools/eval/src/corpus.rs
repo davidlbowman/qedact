@@ -3,10 +3,14 @@ use std::collections::BTreeMap;
 use random::SplitMix64;
 
 use crate::names::{self, Origin};
+use crate::attacks::attack_all;
 use crate::attributes::{self, FIELD_SEPARATOR};
+use crate::languages;
 use crate::prompts;
 use crate::templates::{self, Category};
 use crate::tool_definitions;
+
+const ATTACKED_OF_EACH: usize = 3;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Span {
@@ -1022,6 +1026,17 @@ pub fn generate_attributes(split: Split, seed: u64, total: usize) -> Vec<Item> {
 
 pub fn generate_tool_definitions(split: Split, seed: u64, total: usize) -> Vec<Item> {
     generate_from(tool_definitions::CATEGORIES, split, seed, total).into_iter().map(split_off_field).collect()
+}
+
+pub fn generate_languages(split: Split, seed: u64, total: usize) -> Vec<Item> {
+    generate_from(languages::CATEGORIES, split, seed, total)
+}
+
+pub fn generate_attacks(split: Split, seed: u64, texts_per_attack: usize) -> Vec<Item> {
+    let half = texts_per_attack * ATTACKED_OF_EACH;
+    let mut items = generate(split, seed, half);
+    items.extend(generate_prompts(split, seed + 1, half));
+    attack_all(&items, seed + 2, texts_per_attack)
 }
 
 fn split_off_field(item: Item) -> Item {

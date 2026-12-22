@@ -4,8 +4,8 @@ use engine::Hit;
 
 use crate::corpus::{Item, Span};
 
-pub fn counts_toward_coverage(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || byte >= 0x80
+pub fn counts_toward_coverage(character: char) -> bool {
+    character.is_alphanumeric()
 }
 
 pub fn overlaps(hit: &Hit, span: &Span) -> bool {
@@ -13,15 +13,16 @@ pub fn overlaps(hit: &Hit, span: &Span) -> bool {
 }
 
 pub fn coverage(text: &str, span: &Span, hits: &[Hit]) -> (usize, usize) {
-    let bytes = text.as_bytes();
     let (mut covered, mut total) = (0, 0);
-    for offset in span.start..span.end.min(bytes.len()) {
-        if !counts_toward_coverage(bytes[offset]) {
+    let end = span.end.min(text.len());
+    for (offset, character) in text[span.start.min(end)..end].char_indices() {
+        if !counts_toward_coverage(character) {
             continue;
         }
-        total += 1;
-        if hits.iter().any(|hit| hit.start <= offset && offset < hit.end) {
-            covered += 1;
+        let at = span.start + offset;
+        total += character.len_utf8();
+        if hits.iter().any(|hit| hit.start <= at && at < hit.end) {
+            covered += character.len_utf8();
         }
     }
     (covered, total)

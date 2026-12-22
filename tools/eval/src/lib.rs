@@ -1,5 +1,7 @@
+pub mod attacks;
 pub mod attributes;
 pub mod corpus;
+pub mod languages;
 pub mod names;
 pub mod prompts;
 pub mod recorded;
