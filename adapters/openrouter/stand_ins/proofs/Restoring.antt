@@ -1,0 +1,102 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, inl, inr, length, ltb, refl, true, ℕ, ⊤,
+    ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from native.List use drop-append_of_le, drop-length
+from std.List use append-nil, append_assoc
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.stand_ins.specs use
+    Segment, Tag, first_match, is_prefix, kept, may_continue, meant, recognized, restored, skipped, stand_in, written
+
+pub prefix-fits : (prefix text : List ℕ) → is_prefix prefix text ≡ true → length prefix ≤ length text
+prefix-fits [] text found = grind
+prefix-fits (byte ∷ rest) [] found = grind
+prefix-fits (byte ∷ rest) (first ∷ text) found =
+  let shorter : is_prefix rest text ≡ true = grind_qf in
+  omega (prefix-fits rest text shorter)
+
+pub prefix-is-settled : (prefix text more : List ℕ)
+    → (ltb (length text) (length prefix) && is_prefix text prefix) ≡ false
+    → is_prefix prefix (text ++ more) ≡ is_prefix prefix text
+prefix-is-settled [] text more settled = refl
+prefix-is-settled (byte ∷ rest) [] more settled = absurd (grind only (settled))
+prefix-is-settled (byte ∷ rest) (first ∷ text) more settled =
+    go (prefix-is-settled rest text more) (eqb first byte) refl
+  where
+    go : ((ltb (length text) (length rest) && is_prefix text rest) ≡ false → is_prefix rest (text ++ more) ≡ is_prefix rest text)
+       → (equal : Bool) → eqb first byte ≡ equal
+       → (eqb first byte && is_prefix rest (text ++ more)) ≡ (eqb first byte && is_prefix rest text)
+    go again false differs = rw differs refl
+    go again true agrees =
+      let shorter : (ltb (length text) (length rest) && is_prefix text rest) ≡ false = grind only (settled, agrees) in
+      rw (again shorter) refl
+
+pub match-is-settled : (tags : List Tag) (text more : List ℕ)
+    → may_continue tags text ≡ false → first_match tags (text ++ more) ≡ first_match tags text
+match-is-settled [] text more settled = refl
+match-is-settled (tag ∷ rest) text more settled =
+  let first : (ltb (length text) (length tag.0) && is_prefix text tag.0) ≡ false = grind_qf in
+  let others : may_continue rest text ≡ false = grind_qf in
+  rw (prefix-is-settled tag.0 text more first, match-is-settled rest text more others) refl
+
+pub match-with-what-follows : (tags : List Tag) (text more : List ℕ) (more_follows : Bool)
+    → (more_follows ≡ false) ⊎ (may_continue tags text ≡ false) → (more_follows ≡ true) ⊎ (more ≡ [])
+    → first_match tags (text ++ more) ≡ first_match tags text
+match-with-what-follows tags text more more_follows (inr settled) _ = match-is-settled tags text more settled
+match-with-what-follows tags text more more_follows (inl last) (inr none) = rw none (rw (append-nil text) refl)
+match-with-what-follows tags text more more_follows (inl last) (inl follows) = absurd (grind only (last, follows))
+
+pub match-is-a-prefix : (tags : List Tag) (text : List ℕ) (tag : Tag)
+    → first_match tags text ≡ Some tag → (0 < length tag.0) × (length tag.0 ≤ length text)
+match-is-a-prefix [] text tag found = absurd (grind only (found))
+match-is-a-prefix (first ∷ rest) text tag found =
+    go (match-is-a-prefix rest text tag) (ltb 0 (length first.0) && is_prefix first.0 text) refl
+  where
+    go : (first_match rest text ≡ Some tag → (0 < length tag.0) × (length tag.0 ≤ length text))
+       → (matches : Bool) → (ltb 0 (length first.0) && is_prefix first.0 text) ≡ matches
+       → (0 < length tag.0) × (length tag.0 ≤ length text)
+    go again false fails =
+      let later : first_match rest text ≡ Some tag = grind_qf only (found, fails) in
+      again later
+    go again true holds =
+      let same : first ≡ tag = grind_qf only (found, holds) in
+      let begins : is_prefix first.0 text ≡ true = grind_qf only (holds) in
+      let some : 0 < length first.0 = grind only (holds) in
+      subst (λ which. (0 < length which.0) × (length which.0 ≤ length text)) same
+        (some, prefix-fits first.0 text begins)
+
+pub skips : (tags : List Tag) (count : ℕ) (text : List ℕ) → restored tags count text ≡ restored tags 0 (drop count text)
+skips tags zero text = refl
+skips tags (suc count) [] = refl
+skips tags (suc count) (byte ∷ rest) = skips tags count rest
+
+pub after-match : (tags : List Tag) (text more : List ℕ) (tag : Tag)
+    → first_match tags (text ++ more) ≡ Some tag → 0 < length tag.0 → length tag.0 ≤ length text
+    → restored tags 0 (text ++ more) ≡ tag.1 ++ restored tags 0 (drop (length tag.0) text ++ more)
+after-match tags [] more tag found some fits = absurd omega
+after-match tags (byte ∷ rest) more tag found some fits = go (length tag.0) refl
+  where
+    go : (count : ℕ) → length tag.0 ≡ count
+       → restored tags 0 (byte ∷ rest ++ more) ≡ tag.1 ++ restored tags 0 (drop (length tag.0) (byte ∷ rest) ++ more)
+    go zero none = absurd omega
+    go (suc count) is =
+      let one_less : length tag.0 - 1 ≡ count = omega in
+      let within : count ≤ length rest = grind only (is, fits) in
+      rw (found, one_less, is) (ap (λ tail. tag.1 ++ tail)
+        (skips tags count (rest ++ more) ∙ ap (restored tags 0) (drop-append_of_le count rest more within)))
+
+pub after-no-match : (tags : List Tag) (byte : ℕ) (rest more : List ℕ)
+    → first_match tags (byte ∷ rest ++ more) ≡ None
+    → restored tags 0 (byte ∷ rest ++ more) ≡ byte ∷ restored tags 0 (rest ++ more)
+after-no-match tags byte rest more none = rw none refl
+
+pub puts-back : (tags : List Tag) (reply : List Segment)
+    → recognized tags reply → restored tags 0 (written reply) ≡ meant reply
+puts-back tags [] known = refl
+puts-back tags (kept byte ∷ rest) known = rw (known.0) (ap (λ tail. byte ∷ tail) (puts-back tags rest known.1))
+puts-back tags (stand_in tag ∷ rest) known =
+  let bounds = match-is-a-prefix tags (tag.0 ++ written rest) tag known.0 in
+  let whole = after-match tags tag.0 (written rest) tag known.0 bounds.0 omega in
+  let gone : drop (length tag.0) tag.0 ++ written rest ≡ written rest =
+    ap (λ head. head ++ written rest) (drop-length tag.0) in
+  whole ∙ ap (λ tail. tag.1 ++ tail) (ap (restored tags 0) gone ∙ puts-back tags rest known.1)

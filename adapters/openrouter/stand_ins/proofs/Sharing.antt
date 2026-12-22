@@ -1,0 +1,117 @@
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, length, refl, true, ℕ,
+    ◌&&◌, ◌++◌, ◌+◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.stand_ins.specs use Taken, is_prefix, is_taken, longest, never_shared, same, tag_of
+
+pub same-means-equal : (left right : List ℕ) → same left right ≡ true → left ≡ right
+same-means-equal [] [] agrees = refl
+same-means-equal [] (byte ∷ rest) agrees = absurd (grind only (agrees))
+same-means-equal (byte ∷ rest) [] agrees = absurd (grind only (agrees))
+same-means-equal (byte ∷ rest) (other ∷ others) agrees =
+  let first : byte ≡ other = grind only (agrees) in
+  let tails : same rest others ≡ true = grind only (agrees) in
+  rw (first, same-means-equal rest others tails) refl
+
+pub same-as-itself : (bytes : List ℕ) → same bytes bytes ≡ true
+same-as-itself [] = grind
+same-as-itself (byte ∷ rest) = grind only (same-as-itself rest)
+
+pub taken-is-no-longer : (tag : List ℕ) (taken : List Taken) → is_taken tag taken ≡ true → length tag ≤ longest taken
+taken-is-no-longer tag [] found = absurd (grind only (found))
+taken-is-no-longer tag (entry ∷ rest) found =
+    go (taken-is-no-longer tag rest) (same entry.2 tag) refl
+  where
+    go : (is_taken tag rest ≡ true → length tag ≤ longest rest)
+       → (here : Bool) → same entry.2 tag ≡ here → length tag ≤ length entry.2 + longest rest
+    go again true yes_here = let equal = same-means-equal entry.2 tag yes_here in rw (sym equal) omega
+    go again false elsewhere =
+      let later : is_taken tag rest ≡ true = grind_qf only (found, elsewhere) in
+      omega (again later)
+
+pub tag-is-taken : (entity original tag : List ℕ) (taken : List Taken)
+    → tag_of entity original taken ≡ Some tag → is_taken tag taken ≡ true
+tag-is-taken entity original tag [] found = absurd (grind only (found))
+tag-is-taken entity original tag (entry ∷ rest) found =
+    go (tag-is-taken entity original tag rest) (same entry.0 entity && same entry.1 original) refl
+  where
+    go : (tag_of entity original rest ≡ Some tag → is_taken tag rest ≡ true)
+       → (here : Bool) → (same entry.0 entity && same entry.1 original) ≡ here → (same entry.2 tag || is_taken tag rest) ≡ true
+    go again true matches =
+      let equal : entry.2 ≡ tag = grind_qf only (found, matches) in
+      rw equal (rw (same-as-itself tag) refl)
+    go again false differs =
+      let later : tag_of entity original rest ≡ Some tag = grind_qf only (found, differs) in
+      grind_qf only (again later)
+
+pub keeps-tag : (entity original tag : List ℕ) (taken : List Taken) (new : Taken)
+    → tag_of entity original taken ≡ Some tag → tag_of entity original (taken ++ [ new ]) ≡ Some tag
+keeps-tag entity original tag [] new found = absurd (grind only (found))
+keeps-tag entity original tag (entry ∷ rest) new found =
+    go (keeps-tag entity original tag rest new) (same entry.0 entity && same entry.1 original) refl
+  where
+    go : (tag_of entity original rest ≡ Some tag → tag_of entity original (rest ++ [ new ]) ≡ Some tag)
+       → (here : Bool) → (same entry.0 entity && same entry.1 original) ≡ here
+       → cond (same entry.0 entity && same entry.1 original) (Some entry.2) (tag_of entity original (rest ++ [ new ])) ≡ Some tag
+    go again true matches = grind_qf only (found, matches)
+    go again false differs =
+      let later : tag_of entity original rest ≡ Some tag = grind_qf only (found, differs) in
+      grind_qf only (differs, again later)
+
+pub finds-the-new-tag : (entity original tag : List ℕ) (taken : List Taken)
+    → tag_of entity original taken ≡ None → tag_of entity original (taken ++ [ (entity, original, tag) ]) ≡ Some tag
+finds-the-new-tag entity original tag [] missing = rw (same-as-itself entity, same-as-itself original) refl
+finds-the-new-tag entity original tag (entry ∷ rest) missing =
+    go (finds-the-new-tag entity original tag rest) (same entry.0 entity && same entry.1 original) refl
+  where
+    go : (tag_of entity original rest ≡ None → tag_of entity original (rest ++ [ (entity, original, tag) ]) ≡ Some tag)
+       → (here : Bool) → (same entry.0 entity && same entry.1 original) ≡ here
+       → cond (same entry.0 entity && same entry.1 original) (Some entry.2)
+           (tag_of entity original (rest ++ [ (entity, original, tag) ])) ≡ Some tag
+    go again true matches = absurd (grind_qf only (missing, matches))
+    go again false differs =
+      let later : tag_of entity original rest ≡ None = grind_qf only (missing, differs) in
+      grind_qf only (differs, again later)
+
+pub found-before-or-new : (entity original tag : List ℕ) (taken : List Taken) (new : Taken)
+    → tag_of entity original (taken ++ [ new ]) ≡ Some tag
+    → (tag_of entity original taken ≡ Some tag) ⊎ ((new.0 ≡ entity) × (new.1 ≡ original) × (new.2 ≡ tag))
+found-before-or-new entity original tag [] new found = go (same new.0 entity && same new.1 original) refl
+  where
+    go : (here : Bool) → (same new.0 entity && same new.1 original) ≡ here
+       → (None ≡ Some tag) ⊎ ((new.0 ≡ entity) × (new.1 ≡ original) × (new.2 ≡ tag))
+    go false differs = absurd (grind_qf only (found, differs))
+    go true matches =
+      let names : same new.0 entity ≡ true = grind_qf only (matches) in
+      let values : same new.1 original ≡ true = grind_qf only (matches) in
+      let tags : new.2 ≡ tag = grind_qf only (found, matches) in
+      inr (same-means-equal new.0 entity names, same-means-equal new.1 original values, tags)
+found-before-or-new entity original tag (entry ∷ rest) new found =
+    go (found-before-or-new entity original tag rest new) (same entry.0 entity && same entry.1 original) refl
+  where
+    go : (tag_of entity original (rest ++ [ new ]) ≡ Some tag → (tag_of entity original rest ≡ Some tag) ⊎ ((new.0 ≡ entity) × (new.1 ≡ original) × (new.2 ≡ tag)))
+       → (here : Bool) → (same entry.0 entity && same entry.1 original) ≡ here
+       → (cond (same entry.0 entity && same entry.1 original) (Some entry.2) (tag_of entity original rest) ≡ Some tag)
+         ⊎ ((new.0 ≡ entity) × (new.1 ≡ original) × (new.2 ≡ tag))
+    go again true matches = inl (grind_qf only (found, matches))
+    go again false differs =
+      let later : tag_of entity original (rest ++ [ new ]) ≡ Some tag = grind_qf only (found, differs) in
+      elim (again later) [
+        inl earlier ↦ inl (grind_qf only (earlier, differs))
+        | inr is_new ↦ inr is_new ]
+
+pub stays-unshared : (taken : List Taken) (new : Taken)
+    → is_taken new.2 taken ≡ false → never_shared taken → never_shared (taken ++ [ new ])
+stays-unshared taken new free apart entity original other_entity other_original tag one other =
+  elim (found-before-or-new entity original tag taken new one) [
+    inl old ↦ elim (found-before-or-new other_entity other_original tag taken new other) [
+      inl also_old ↦ apart entity original other_entity other_original tag old also_old
+      | inr second_new ↦
+        let used = tag-is-taken entity original tag taken old in
+        absurd (grind_qf only (free, used, second_new.2)) ]
+    | inr first_new ↦ elim (found-before-or-new other_entity other_original tag taken new other) [
+      inl other_old ↦
+        let used = tag-is-taken other_entity other_original tag taken other_old in
+        absurd (grind_qf only (free, used, first_new.2))
+      | inr both_new ↦ (sym first_new.0 ∙ both_new.0, sym first_new.1 ∙ both_new.1) ] ]

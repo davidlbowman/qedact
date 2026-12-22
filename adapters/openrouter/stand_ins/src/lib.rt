@@ -1,0 +1,157 @@
+#![targets("x86_64-linux")]
+#![total]
+
+const FEWEST_DIGITS: usize = 6;
+const DIGITS_ADDED: usize = 2;
+
+fn begins_with(text: &[u8], prefix: &[u8]) -> bool
+    ensures { result ≡ specs.is_prefix prefix.now text.now }
+{
+    let mut i = 0;
+    for &byte in prefix {
+        if i >= text.len() || text[i] != byte {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+pub fn same(left: &[u8], right: &[u8]) -> bool
+    ensures { result ≡ specs.same left.now right.now }
+{
+    left.len() == right.len() && begins_with(left, right)
+}
+
+fn append(destination: &mut Vec<u8>, bytes: &[u8])
+    ensures { destination.new ≡ destination.old ++ bytes.now }
+{
+    for &byte in bytes {
+        destination.push(byte);
+    }
+}
+
+fn may_continue(tags: &[(Vec<u8>, Vec<u8>)], text: &[u8]) -> bool
+    ensures { result ≡ specs.may_continue tags.now text.now }
+{
+    for tag in tags {
+        if text.len() < tag.0.len() && begins_with(&tag.0, text) {
+            return true;
+        }
+    }
+    false
+}
+
+fn first_match<'a>(tags: &'a [(Vec<u8>, Vec<u8>)], text: &[u8]) -> Option<&'a (Vec<u8>, Vec<u8>)>
+    ensures missing { result ≡ None → specs.first_match tags.now text.now ≡ None }
+    ensures found { (tag : _) → result ≡ Some tag → specs.first_match tags.now text.now ≡ Some tag.now }
+{
+    for tag in tags {
+        if tag.0.len() > 0 && begins_with(text, &tag.0) {
+            return Some(tag);
+        }
+    }
+    None
+}
+
+pub fn restore(tags: &[(Vec<u8>, Vec<u8>)], text: &[u8], more_follows: bool) -> (Vec<u8>, usize)
+    ensures within { result.1 ≤ length text.now }
+    ensures whole { more_follows ≡ false → result.0 ≡ specs.restored tags.now 0 text.now }
+    ensures continues {
+        more_follows ≡ true → (more : List ℕ)
+        → specs.restored tags.now 0 (text.now ++ more)
+          ≡ result.0 ++ specs.restored tags.now 0 (drop result.1 text.now ++ more)
+    }
+    ensures puts_back_exactly_the_originals {
+        more_follows ≡ false → (reply : List specs.Segment) → specs.written reply ≡ text.now
+        → specs.recognized tags.now reply → result.0 ≡ specs.meant reply
+    }
+{
+    let mut restored = Vec::new();
+    let mut at = 0;
+    while at < text.len() {
+        let rest = &text[at..];
+        if more_follows && may_continue(tags, rest) {
+            return (restored, at);
+        }
+        match first_match(tags, rest) {
+            Some(tag) => {
+                append(&mut restored, &tag.1);
+                at += tag.0.len();
+            }
+            None => {
+                restored.push(text[at]);
+                at += 1;
+            }
+        }
+    }
+    (restored, at)
+}
+
+fn known_tag(taken: &[(Vec<u8>, Vec<u8>, Vec<u8>)], entity: &[u8], original: &[u8]) -> Option<Vec<u8>>
+    ensures { result ≡ specs.tag_of entity.now original.now taken.now }
+{
+    for entry in taken {
+        if same(&entry.0, entity) && same(&entry.1, original) {
+            let mut tag = Vec::new();
+            append(&mut tag, &entry.2);
+            return Some(tag);
+        }
+    }
+    None
+}
+
+fn is_taken(taken: &[(Vec<u8>, Vec<u8>, Vec<u8>)], tag: &[u8]) -> bool
+    ensures { result ≡ specs.is_taken tag.now taken.now }
+{
+    for entry in taken {
+        if same(&entry.2, tag) {
+            return true;
+        }
+    }
+    false
+}
+
+fn add_digits(tag: &mut Vec<u8>, digits: &[u8], from: usize, count: usize)
+    ensures { length tag.new ≡ length tag.old + count }
+{
+    for i in 0..count {
+        if from < digits.len() && i < digits.len() - from {
+            tag.push(digits[from + i]);
+        } else {
+            tag.push(b'0');
+        }
+    }
+}
+
+pub fn tag_for(taken: &mut Vec<(Vec<u8>, Vec<u8>, Vec<u8>)>, entity: &[u8], original: &[u8], digits: &[u8]) -> Vec<u8>
+    ensures { specs.tag_of entity.now original.now taken.new ≡ Some result }
+    ensures keeps_every_tag {
+        (name value tag : List ℕ) → specs.tag_of name value taken.old ≡ Some tag → specs.tag_of name value taken.new ≡ Some tag
+    }
+    ensures different_values_never_share { specs.never_shared taken.old → specs.never_shared taken.new }
+{
+    if let Some(tag) = known_tag(taken, entity, original) {
+        return tag;
+    }
+    let mut tag = Vec::new();
+    append(&mut tag, entity);
+    tag.push(b'_');
+    add_digits(&mut tag, digits, 0, FEWEST_DIGITS);
+    let mut used = FEWEST_DIGITS;
+    while is_taken(taken, &tag) {
+        add_digits(&mut tag, digits, used, DIGITS_ADDED);
+        used = used.saturating_add(DIGITS_ADDED);
+    }
+    let mut entity_copy = Vec::new();
+    append(&mut entity_copy, entity);
+    let mut original_copy = Vec::new();
+    append(&mut original_copy, original);
+    let mut tag_copy = Vec::new();
+    append(&mut tag_copy, &tag);
+    taken.push((entity_copy, original_copy, tag_copy));
+    tag
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,25 @@
+#![dialect(Rust)]
+use super::*;
+
+fn substitution(tag: &[u8], original: &[u8]) -> (Vec<u8>, Vec<u8>) {
+    (tag.to_vec(), original.to_vec())
+}
+
+#[test]
+#[partial]
+fn restores_a_whole_text_and_holds_back_what_may_continue() {
+    let tags = vec![substitution(b"US_SSN_75762A", b"536-22-8814"), substitution(b"AGE_123456", b"93")];
+    assert!(restore(&tags, b"is US_SSN_75762A, A", false).0 == b"is 536-22-8814, A".to_vec());
+    assert!(restore(&tags, b"is US_SSN_75762A", true) == (b"is 536-22-8814".to_vec(), 16));
+    assert!(restore(&tags, b"is US_SS", true) == (b"is ".to_vec(), 3));
+}
+
+#[test]
+#[partial]
+fn lengthens_a_tag_that_another_value_took() {
+    let mut taken = Vec::new();
+    assert!(tag_for(&mut taken, b"PERSON", b"Ada", b"75762ADE01") == b"PERSON_75762A".to_vec());
+    assert!(tag_for(&mut taken, b"PERSON", b"ADA", b"75762ADE01") == b"PERSON_75762ADE".to_vec());
+    assert!(tag_for(&mut taken, b"PERSON", b"Ada", b"75762ADE01") == b"PERSON_75762A".to_vec());
+    assert!(tag_for(&mut taken, b"PERSON", b"ada", b"75762ADE") == b"PERSON_75762ADE00".to_vec());
+}
