@@ -11,7 +11,7 @@ export NER_THREADS
 
 include tools/dev/dev.mk
 
-.PHONY: help build test check eval eval-quick image up down leakcheck leakcheck-flag verify compare models train
+.PHONY: help build test check eval eval-quick eval-prompts image up down leakcheck leakcheck-flag leakcheck-prompts leakcheck-prompts-flag bench-prompts verify compare models train
 
 help:
 	@echo "make check        build everything and run every unit test (cached; no models, no docker)"
