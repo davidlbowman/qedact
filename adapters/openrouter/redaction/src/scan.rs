@@ -61,28 +61,36 @@ pub fn piece_spans(text: &str) -> Vec<(usize, usize)> {
     spans
 }
 
-fn sensitive_key_hits(shape: &JsonShape) -> Vec<Hit> {
-    shape
-        .scalars
-        .iter()
-        .filter(|scalar| scalar.under_sensitive_key && scalar.kind != ScalarKind::Key && scalar.start < scalar.end)
-        .map(|scalar| Hit {
-            start: scalar.start,
-            end: scalar.end,
-            entity: SENSITIVE_KEY_ENTITY.to_string(),
-            score: 1.0,
-            detector: SENSITIVE_KEY_DETECTOR.to_string(),
-        })
-        .collect()
+fn overlap(hit: &Hit, start: usize, end: usize) -> usize {
+    hit.end.min(end).saturating_sub(hit.start.max(start))
+}
+
+fn sensitive_key_hit(start: usize, end: usize, found: &[Hit]) -> Hit {
+    let named = found.iter().filter(|hit| overlap(hit, start, end) > 0).max_by_key(|hit| overlap(hit, start, end));
+    Hit {
+        start,
+        end,
+        entity: named.map_or_else(|| SENSITIVE_KEY_ENTITY.to_string(), |hit| hit.entity.clone()),
+        score: 1.0,
+        detector: SENSITIVE_KEY_DETECTOR.to_string(),
+    }
 }
 
 fn fit_to_shape(hits: Vec<Hit>, shape: &JsonShape) -> Vec<Hit> {
-    let mut fitted = sensitive_key_hits(shape);
+    let mut clamped = Vec::new();
     for hit in hits {
         for (start, end) in shape.clamp(hit.start, hit.end) {
-            fitted.push(Hit { start, end, ..hit.clone() });
+            clamped.push(Hit { start, end, ..hit.clone() });
         }
     }
+    let sensitive: Vec<(usize, usize)> = shape
+        .scalars
+        .iter()
+        .filter(|scalar| scalar.under_sensitive_key && scalar.kind != ScalarKind::Key && scalar.start < scalar.end)
+        .map(|scalar| (scalar.start, scalar.end))
+        .collect();
+    let mut fitted: Vec<Hit> = sensitive.iter().map(|&(start, end)| sensitive_key_hit(start, end, &clamped)).collect();
+    fitted.extend(clamped.into_iter().filter(|hit| !sensitive.iter().any(|&(start, end)| start <= hit.start && hit.end <= end)));
     engine::merge(fitted)
 }
 
@@ -182,12 +190,12 @@ mod tests {
         let detector = Detector::patterns_only(100);
         let policy = Policy::parse("[keys]\nredact = ['patient']\n").unwrap();
         let texts = vec![
-            r#"{"patient": {"id": 48213977, "note": "fine"}, "contact": "ada.okafor@example.org", "status": "ok"}"#.to_string(),
+            r#"{"patient": {"id": 48213977, "note": "fine", "mail": "ada.okafor@example.org"}, "contact": "ada.okafor@example.org", "status": "ok"}"#.to_string(),
             "mail ada.okafor@example.org today".to_string(),
         ];
         let (scanned, _) = analyze(&policy, &detector, &texts, &[]);
         let found = |index: usize| scanned[index].hits.iter().map(|hit| (&texts[index][hit.start..hit.end], hit.entity.as_str())).collect::<Vec<_>>();
-        assert_eq!(found(0), vec![("48213977", SENSITIVE_KEY_ENTITY), ("fine", SENSITIVE_KEY_ENTITY), ("ada.okafor@example.org", "EMAIL_ADDRESS")]);
+        assert_eq!(found(0), vec![("48213977", "MEDICAL_RECORD_NUMBER"), ("fine", SENSITIVE_KEY_ENTITY), ("ada.okafor@example.org", "EMAIL_ADDRESS"), ("ada.okafor@example.org", "EMAIL_ADDRESS")]);
         assert!(scanned[0].shape.is_some() && scanned[1].shape.is_none());
         assert_eq!(found(1), vec![("ada.okafor@example.org", "EMAIL_ADDRESS")]);
     }

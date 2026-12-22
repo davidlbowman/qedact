@@ -63,7 +63,7 @@ fn stands_in_for_phi_in_every_place_a_chat_request_carries_text() {
     assert!(json::parse(messages[4].get("content").and_then(Value::as_str).unwrap()).is_ok());
     assert!(redaction.streams && redaction.blocked.is_empty());
     assert!(redaction.findings.keys().all(|key| key.action == Action::Redacted && key.signal == "prompts" && key.service == "clinic-chat"));
-    assert!(redaction.findings.keys().any(|key| key.field == "messages[tool].content" && key.entity == "SENSITIVE_KEY"));
+    assert!(redaction.findings.keys().any(|key| key.field == "messages[tool].content" && key.detector == crate::scan::SENSITIVE_KEY_DETECTOR));
     assert!(redaction.findings.keys().any(|key| key.field == "messages[assistant].tool_calls[].arguments" && key.entity == "US_SSN"));
 }
 
