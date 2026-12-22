@@ -3,10 +3,11 @@ load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 rattle_library(
     name = "prompt_redaction",
     const_eval = True,
-    visibility = ["//adapters/openrouter:__pkg__", "//apps/qedact:__pkg__", "//tools/eval:__pkg__", "//tools/loadtest:__pkg__"],
+    visibility = ["//adapters/prompts:__subpackages__", "//tools/eval:__pkg__"],
     deps = [
-        "//adapters/openrouter/request_texts",
-        "//adapters/openrouter/stand_ins",
+        "//adapters/prompts/format:prompt_format",
+        "//adapters/prompts/request_texts",
+        "//adapters/prompts/stand_ins",
         "//core/findings",
         "//detect/engine",
         "//detect/splice",

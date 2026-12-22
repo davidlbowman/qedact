@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 use http::{Limits, ServerConfig};
 use otlp::Signal;
-use service::{Service, TelemetrySink};
-use telemetry::log::fail;
+use service::{Adapter, Service, TelemetrySink};
+use telemetry::log::{fail, Field};
 use telemetry::metrics::Metrics;
 
 pub use configuration::{Listening, Settings};
@@ -26,39 +26,13 @@ const IDLE_CONNECTION_TIMEOUT: Duration = Duration::from_secs(120);
 pub struct OtlpAdapter {
     delivery: Delivery,
     max_body: usize,
-    pub listening: Listening,
+    listening: Listening,
 }
 
 impl OtlpAdapter {
     pub fn open(settings: Settings, metrics: &Metrics) -> OtlpAdapter {
         let queue = settings.queue.map(|queue_settings| open_queue(queue_settings, metrics));
         OtlpAdapter { delivery: Delivery { upstream: settings.upstream, queue }, max_body: settings.max_body, listening: settings.listening }
-    }
-
-    pub fn queue_name(&self) -> &'static str {
-        self.delivery.queue.as_ref().map_or("off", |queue| queue.storage_name())
-    }
-
-    pub fn keeps_unsent_on_disk(&self) -> bool {
-        self.delivery.queue.as_ref().is_some_and(|queue| queue.is_on_disk())
-    }
-
-    pub fn wait_until_sent(&self, deadline: Instant) -> usize {
-        self.delivery.wait_until_sent(deadline)
-    }
-
-    pub fn serve(&self, service: &Service) {
-        std::thread::scope(|scope| {
-            if let Some(queue) = &self.delivery.queue {
-                for _ in 0..queue.consumers {
-                    scope.spawn(|| self.delivery.consume(&service.metrics));
-                }
-            }
-            if let Some(grpc_listen) = &self.listening.grpc_listen {
-                scope.spawn(|| self.serve_grpc(service, grpc_listen));
-            }
-            self.serve_http(service);
-        });
     }
 
     fn serve_grpc(&self, service: &Service, listen: &str) {
@@ -88,6 +62,39 @@ impl OtlpAdapter {
         if let Err(error) = served {
             fail(&format!("listen on {listen}: {error}"));
         }
+    }
+}
+
+impl Adapter for OtlpAdapter {
+    fn status(&self) -> Vec<(&'static str, Field<'_>)> {
+        vec![
+            ("listen", Field::Text(&self.listening.http_listen)),
+            ("grpc", Field::Text(self.listening.grpc_listen.as_deref().unwrap_or("off"))),
+            ("tls", Field::Flag(self.listening.http_tls.is_some())),
+            ("queue", Field::Text(self.delivery.queue.as_ref().map_or("off", |queue| queue.storage_name()))),
+        ]
+    }
+
+    fn serve(&self, service: &Service, _: &dyn TelemetrySink) {
+        std::thread::scope(|scope| {
+            if let Some(queue) = &self.delivery.queue {
+                for _ in 0..queue.consumers {
+                    scope.spawn(|| self.delivery.consume(&service.metrics));
+                }
+            }
+            if let Some(grpc_listen) = &self.listening.grpc_listen {
+                scope.spawn(|| self.serve_grpc(service, grpc_listen));
+            }
+            self.serve_http(service);
+        });
+    }
+
+    fn wait_until_sent(&self, deadline: Instant) -> usize {
+        self.delivery.wait_until_sent(deadline)
+    }
+
+    fn keeps_unsent_on_disk(&self) -> bool {
+        self.delivery.queue.as_ref().is_some_and(|queue| queue.is_on_disk())
     }
 }
 

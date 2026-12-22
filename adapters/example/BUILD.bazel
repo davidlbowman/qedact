@@ -1,0 +1,21 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+rattle_library(
+    name = "example_adapter",
+    const_eval = True,
+    test_deps = [
+        "//core/detection",
+        "//libs/otlp",
+    ],
+    visibility = ["//visibility:private"],
+    deps = [
+        "//core/findings",
+        "//core/service",
+        "//core/telemetry",
+        "//detect/engine",
+        "//libs/http",
+        "@rattle//library/std",
+    ],
+)
+
+rattle_test(name = "tests", crate = ":example_adapter")

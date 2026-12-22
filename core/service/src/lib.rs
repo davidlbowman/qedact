@@ -1,6 +1,8 @@
 pub mod lifecycle;
 pub mod metrics;
 
+use std::time::Instant;
+
 use detection::{Detection, Reload};
 use engine::Stats;
 use findings::owners::Owner;
@@ -21,6 +23,20 @@ const PROMETHEUS_TEXT_FORMAT: &str = "text/plain; version=0.0.4; charset=utf-8";
 
 pub trait TelemetrySink: Sync {
     fn send(&self, signal: Signal, request: &[u8], metrics: &Metrics);
+}
+
+pub trait Adapter: Sync {
+    fn status(&self) -> Vec<(&'static str, Field<'_>)>;
+
+    fn serve(&self, service: &Service, sink: &dyn TelemetrySink);
+
+    fn wait_until_sent(&self, _deadline: Instant) -> usize {
+        0
+    }
+
+    fn keeps_unsent_on_disk(&self) -> bool {
+        false
+    }
 }
 
 pub struct Service {

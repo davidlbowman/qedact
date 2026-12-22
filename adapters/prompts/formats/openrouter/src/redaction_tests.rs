@@ -1,30 +1,20 @@
-use engine::{Detector, Policy};
 use findings::prompt_rules::PromptRules;
 use findings::{Action, Mode};
 use json::Value;
+use prompt_redaction::request::{PromptRedaction, RequestError, ATTACHMENT_ENTITY};
+use prompt_redaction::response::restore_body;
+use prompt_testing::{assert_hides_ssn, quoted, restored_stream, EMAIL, SSN};
 
-use crate::chat::{redact_chat, Caller, ChatError, ChatRedaction, Inspection, ATTACHMENT_ENTITY};
-use crate::response::{restore_body, SseRestorer};
-use crate::stand_ins::StandInKey;
+use crate::format;
 
-const SSN: &str = "536-22-8814";
-const EMAIL: &str = "ada.okafor@example.org";
 const PHONE: &str = "(907) 555-0122";
 
-fn key() -> StandInKey {
-    StandInKey::from_hex("000102030405060708090a0b0c0d0e0f").unwrap()
+fn redact_with(body: &str, rules: &PromptRules, mode: Mode) -> Result<PromptRedaction, RequestError> {
+    prompt_testing::redact_with(&format(), body, rules, mode)
 }
 
-fn redact_with(body: &str, rules: &PromptRules, mode: Mode) -> Result<ChatRedaction, ChatError> {
-    let detector = Detector::patterns_only(100);
-    let policy = Policy::parse("[keys]\nredact = ['patient']\n").unwrap();
-    let key = key();
-    let inspection = Inspection { policy: &policy, detector: &detector, rules, mode, key: &key, caller: Caller { app: "clinic-chat", instance: "qedact-0" } };
-    redact_chat(body.as_bytes(), &inspection)
-}
-
-fn redact(body: &str) -> ChatRedaction {
-    redact_with(body, &PromptRules::default(), Mode::Redact).unwrap()
+fn redact(body: &str) -> PromptRedaction {
+    prompt_testing::redact(&format(), body)
 }
 
 fn chat_request() -> String {
@@ -37,6 +27,11 @@ fn chat_request() -> String {
             {{"role":"tool","tool_call_id":"call_1","content":"{{\"patient\":{{\"id\":48213977}},\"email\":\"{EMAIL}\"}}"}}
         ]}}"#
     )
+}
+
+#[test]
+fn the_format_has_no_problems() {
+    assert_eq!(format().problems(), Vec::<String>::new());
 }
 
 #[test]
@@ -63,7 +58,7 @@ fn stands_in_for_phi_in_every_place_a_chat_request_carries_text() {
     assert!(json::parse(messages[4].get("content").and_then(Value::as_str).unwrap()).is_ok());
     assert!(redaction.streams && redaction.blocked.is_empty());
     assert!(redaction.findings.keys().all(|key| key.action == Action::Redacted && key.signal == "prompts" && key.service == "clinic-chat"));
-    assert!(redaction.findings.keys().any(|key| key.field == "messages[tool].content" && key.detector == crate::scan::SENSITIVE_KEY_DETECTOR));
+    assert!(redaction.findings.keys().any(|key| key.field == "messages[tool].content" && key.detector == prompt_redaction::scan::SENSITIVE_KEY_DETECTOR));
     assert!(redaction.findings.keys().any(|key| key.field == "messages[assistant].tool_calls[].function.arguments" && key.entity == "US_SSN"));
 }
 
@@ -104,27 +99,20 @@ fn flag_mode_and_flagged_entities_pass_through_unchanged_but_are_reported() {
 
 #[test]
 fn refuses_what_is_not_a_chat_request() {
-    assert_eq!(redact_with("not json", &PromptRules::default(), Mode::Redact).err(), Some(ChatError::NotJson));
-    assert!(matches!(redact_with("[1]", &PromptRules::default(), Mode::Redact), Err(ChatError::NotAChatRequest(_))));
-    assert!(matches!(redact_with(r#"{"messages":"hi"}"#, &PromptRules::default(), Mode::Redact), Err(ChatError::NotAChatRequest(_))));
+    assert_eq!(redact_with("not json", &PromptRules::default(), Mode::Redact).err(), Some(RequestError::NotJson));
+    assert!(matches!(redact_with("[1]", &PromptRules::default(), Mode::Redact), Err(RequestError::Malformed(_))));
+    assert!(matches!(redact_with(r#"{"messages":"hi"}"#, &PromptRules::default(), Mode::Redact), Err(RequestError::Malformed(_))));
     assert!(redact_with(r#"{"prompt":"mail ada.okafor@example.org"}"#, &PromptRules::default(), Mode::Redact).is_ok());
-}
-
-fn tag_of(forwarded: &str, prefix: &str) -> String {
-    let start = forwarded.find(prefix).unwrap();
-    let end = start + forwarded[start..].find(']').unwrap() + 1;
-    forwarded[start..end].to_string()
 }
 
 #[test]
 fn restores_originals_in_a_whole_reply_including_tool_call_arguments() {
     let redaction = redact(&chat_request());
-    let forwarded = String::from_utf8(redaction.body.clone()).unwrap();
-    let ssn_tag = tag_of(&forwarded, "[US_SSN_");
+    let ssn_tag = prompt_testing::stand_in_of(&redaction, "US_SSN");
     let reply = format!(
         r#"{{"id":"gen-1","choices":[{{"index":0,"message":{{"role":"assistant","content":"SSN {ssn_tag} is on file","tool_calls":[{{"id":"c","type":"function","function":{{"name":"f","arguments":"{{\"ssn\":\"{ssn_tag}\"}}"}}}}]}},"finish_reason":"stop"}}]}}"#
     );
-    let restored = String::from_utf8(restore_body(reply.as_bytes(), &redaction.restoration)).unwrap();
+    let restored = String::from_utf8(restore_body(&format().reply, reply.as_bytes(), &redaction.restoration)).unwrap();
     let parsed = json::parse(&restored).unwrap();
     let message = parsed.get("choices").and_then(Value::as_array).unwrap()[0].get("message").unwrap();
     assert_eq!(message.get("content").and_then(Value::as_str), Some(format!("SSN {SSN} is on file").as_str()));
@@ -133,9 +121,7 @@ fn restores_originals_in_a_whole_reply_including_tool_call_arguments() {
 }
 
 fn sse_event(content: &str) -> String {
-    let mut quoted = String::new();
-    json::write_string(&mut quoted, content);
-    format!("data: {{\"id\":\"gen-1\",\"object\":\"chat.completion.chunk\",\"model\":\"m\",\"choices\":[{{\"index\":0,\"delta\":{{\"content\":{quoted}}},\"finish_reason\":null}}]}}\n\n")
+    format!("data: {{\"id\":\"gen-1\",\"object\":\"chat.completion.chunk\",\"model\":\"m\",\"choices\":[{{\"index\":0,\"delta\":{{\"content\":{}}},\"finish_reason\":null}}]}}\n\n", quoted(content))
 }
 
 fn streamed_content(output: &str) -> String {
@@ -155,8 +141,7 @@ fn streamed_content(output: &str) -> String {
 #[test]
 fn restores_stand_ins_split_across_server_sent_events() {
     let redaction = redact(&chat_request());
-    let forwarded = String::from_utf8(redaction.body.clone()).unwrap();
-    let ssn_tag = tag_of(&forwarded, "[US_SSN_");
+    let ssn_tag = prompt_testing::stand_in_of(&redaction, "US_SSN");
     let reply = format!("Your SSN {ssn_tag} and {ssn_tag} match.");
     let characters: Vec<char> = reply.chars().collect();
     let mut upstream = String::from(": OPENROUTER PROCESSING\n\n");
@@ -164,13 +149,7 @@ fn restores_stand_ins_split_across_server_sent_events() {
         upstream.push_str(&sse_event(&piece.iter().collect::<String>()));
     }
     upstream.push_str("data: [DONE]\n\n");
-    let mut restorer = SseRestorer::new(&redaction.restoration);
-    let mut output = Vec::new();
-    for bytes in upstream.as_bytes().chunks(13) {
-        output.extend(restorer.push(bytes));
-    }
-    output.extend(restorer.finish());
-    let output = String::from_utf8(output).unwrap();
+    let output = restored_stream(&format(), &redaction, &upstream, 13);
     assert!(output.starts_with(": OPENROUTER PROCESSING\n"));
     assert!(output.trim_end().ends_with("data: [DONE]"));
     assert_eq!(streamed_content(&output), format!("Your SSN {SSN} and {SSN} match."));
@@ -180,24 +159,16 @@ fn restores_stand_ins_split_across_server_sent_events() {
 #[test]
 fn a_stand_in_cut_off_by_the_finish_is_still_put_back() {
     let redaction = redact(&chat_request());
-    let forwarded = String::from_utf8(redaction.body.clone()).unwrap();
-    let ssn_tag = tag_of(&forwarded, "[US_SSN_");
+    let ssn_tag = prompt_testing::stand_in_of(&redaction, "US_SSN");
     let (head, tail) = ssn_tag.split_at(5);
     let upstream = format!(
         "{}{}data: {{\"choices\":[{{\"index\":0,\"delta\":{{}},\"finish_reason\":\"stop\"}}]}}\n\ndata: [DONE]\n\n",
         sse_event(&format!("ends {head}")),
         sse_event(tail)
     );
-    let mut restorer = SseRestorer::new(&redaction.restoration);
-    let mut output = restorer.push(upstream.as_bytes());
-    output.extend(restorer.finish());
-    assert_eq!(streamed_content(&String::from_utf8(output).unwrap()), format!("ends {SSN}"));
-}
-
-fn assert_nothing_reaches_upstream(body: &str, field: &str) {
-    let forwarded = String::from_utf8(redact(body).body).unwrap();
-    assert!(!forwarded.contains(SSN), "{field}: {forwarded}");
-    assert!(json::parse(&forwarded).is_ok(), "{field}");
+    let output = restored_stream(&format(), &redaction, &upstream, upstream.len());
+    assert!(output.contains(r#""delta":{"content":""#) && output.contains(r#""finish_reason":"stop""#));
+    assert_eq!(streamed_content(&output), format!("ends {SSN}"));
 }
 
 #[test]
@@ -220,7 +191,7 @@ fn every_text_field_of_the_api_reference_is_scanned() {
         r#""content":"","a_field_added_next_year":{"deeper":["SSN"]}"#,
     ];
     for members in in_message {
-        assert_nothing_reaches_upstream(&format!(r#"{{"messages":[{{"role":"user",{}}}]}}"#, members.replace("SSN", SSN)), members);
+        assert_hides_ssn(&format(), &format!(r#"{{"messages":[{{"role":"user",{members}}}]}}"#));
     }
     let in_request = [
         r#""prediction":{"type":"content","content":"SSN"}"#,
@@ -244,7 +215,7 @@ fn every_text_field_of_the_api_reference_is_scanned() {
         r#""messages":[{"role":"user","content":"SSN"}]"#,
     ];
     for members in in_request {
-        assert_nothing_reaches_upstream(&format!(r#"{{"model":"m","messages":[{{"role":"user","content":"hi"}}],{}}}"#, members.replace("SSN", SSN)), members);
+        assert_hides_ssn(&format(), &format!(r#"{{"model":"m","messages":[{{"role":"user","content":"hi"}}],{members}}}"#));
     }
 }
 
@@ -278,8 +249,7 @@ fn findings_never_carry_a_name_the_caller_made_up() {
 #[test]
 fn restores_every_text_of_a_streamed_delta_and_a_mid_stream_error() {
     let redaction = redact(&chat_request());
-    let forwarded = String::from_utf8(redaction.body.clone()).unwrap();
-    let ssn_tag = tag_of(&forwarded, "[US_SSN_");
+    let ssn_tag = prompt_testing::stand_in_of(&redaction, "US_SSN");
     let (head, tail) = ssn_tag.split_at(6);
     for delta in [
         r#"{"refusal":"PIECE"}"#,
@@ -290,14 +260,27 @@ fn restores_every_text_of_a_streamed_delta_and_a_mid_stream_error() {
         r#"{"tool_calls":[{"index":0,"function":{"arguments":"PIECE"}}]}"#,
     ] {
         let event = |piece: &str| format!("data: {{\"choices\":[{{\"index\":0,\"delta\":{},\"finish_reason\":null}}]}}\n\n", delta.replace("PIECE", piece));
-        let mut restorer = SseRestorer::new(&redaction.restoration);
-        let mut output = restorer.push(event(head).as_bytes());
-        output.extend(restorer.push(event(tail).as_bytes()));
-        output.extend(restorer.finish());
-        let output = String::from_utf8(output).unwrap();
+        let upstream = event(head) + &event(tail);
+        let output = restored_stream(&format(), &redaction, &upstream, event(head).len());
         assert!(output.contains(SSN) && !output.contains("US_SSN"), "{delta}: {output}");
     }
     let error = format!("data: {{\"error\":{{\"code\":502,\"message\":\"bad input {ssn_tag}\"}},\"choices\":[{{\"index\":0,\"delta\":{{\"content\":\"\"}},\"finish_reason\":\"error\"}}]}}\n\n");
-    let output = String::from_utf8(SseRestorer::new(&redaction.restoration).push(error.as_bytes())).unwrap();
+    let output = restored_stream(&format(), &redaction, &error, error.len());
     assert!(output.contains(&format!("bad input {SSN}")), "{output}");
+}
+
+#[test]
+fn text_held_when_a_choice_finishes_goes_in_the_finishing_event_and_the_rest_before_the_end() {
+    let redaction = redact(&chat_request());
+    let choice = |index: u64, delta: &str, finish: &str| format!("data: {{\"id\":\"gen-1\",\"model\":\"m\",\"choices\":[{{\"index\":{index},\"delta\":{delta},\"finish_reason\":{finish}}}]}}\n\n");
+    let call = r#"{"tool_calls":[{"index":2,"id":"call_9","function":{"name":"f","arguments":"[US"}}]}"#;
+    let upstream = [choice(0, r#"{"content":"see [US"}"#, "null"), choice(1, call, "null"), choice(0, "{}", "\"stop\""), "data: [DONE]\n\n".to_string()].concat();
+    let expected = [
+        choice(0, r#"{"content":"see "}"#, "null"),
+        choice(1, r#"{"tool_calls":[{"index":2,"id":"call_9","function":{"name":"f","arguments":""}}]}"#, "null"),
+        choice(0, r#"{"content":"[US"}"#, "\"stop\""),
+        choice(1, r#"{"tool_calls":[{"index":2,"function":{"arguments":"[US"}}]}"#, "null"),
+        "data: [DONE]\n\n".to_string(),
+    ];
+    assert_eq!(restored_stream(&format(), &redaction, &upstream, 17), expected.concat());
 }
