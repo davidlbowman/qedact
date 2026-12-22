@@ -5,6 +5,11 @@ const LONGEST_RECORD_NUMBER: usize = 14;
 const MOST_PREFIX_LETTERS: usize = 3;
 const SCORE_AFTER_A_NAME: f64 = 0.6;
 const DETECTOR: &str = "NumberAfterName";
+const FEWEST_DIGITS_OF_A_MEMBER_ID: usize = 8;
+const MOST_LETTERS_OF_A_MEMBER_ID: usize = 4;
+const LONGEST_MEMBER_ID: usize = 16;
+const MEMBER_ID_DETECTOR: &str = "MemberIdAfterPersonOrPlace";
+const SEPARATOR: &str = ", ";
 
 fn is_record_number(value: &str) -> bool {
     let digits = value.chars().filter(char::is_ascii_digit).count();
@@ -16,6 +21,34 @@ fn is_record_number(value: &str) -> bool {
         && digits + letters + hyphens == value.len()
         && value.len() <= LONGEST_RECORD_NUMBER
         && value.ends_with(|last: char| last.is_ascii_digit())
+}
+
+fn is_member_id(value: &str) -> bool {
+    let letters = value.bytes().take_while(u8::is_ascii_uppercase).count();
+    let rest = value[letters..].strip_prefix('-').unwrap_or(&value[letters..]);
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    let is_shaped = match &rest[digits..] {
+        "" => digits >= FEWEST_DIGITS_OF_A_MEMBER_ID,
+        suffix if suffix.len() == 1 => digits >= FEWEST_DIGITS_OF_A_RECORD_NUMBER && suffix.bytes().all(|byte| byte.is_ascii_uppercase()),
+        suffix => digits >= FEWEST_DIGITS_OF_A_MEMBER_ID && suffix.strip_prefix('-').is_some_and(|person| person.len() == 2 && person.bytes().all(|byte| byte.is_ascii_digit())),
+    };
+    is_shaped && (1..=MOST_LETTERS_OF_A_MEMBER_ID).contains(&letters) && value.len() <= LONGEST_MEMBER_ID
+}
+
+pub fn member_ids_after_people_and_places(text: &str, hits: &[Hit]) -> Vec<Hit> {
+    let id_after = |known: &Hit| {
+        let start = known.end + SEPARATOR.len();
+        let after = text[known.end..].strip_prefix(SEPARATOR)?;
+        let value = &after[..after.find(|character: char| !(character.is_alphanumeric() || matches!(character, '-' | '_'))).unwrap_or(after.len())];
+        is_member_id(value).then(|| Hit {
+            start,
+            end: start + value.len(),
+            entity: "US_HEALTH_INSURANCE_MEMBER_ID".to_string(),
+            score: SCORE_AFTER_A_NAME,
+            detector: MEMBER_ID_DETECTOR.to_string(),
+        })
+    };
+    hits.iter().filter(|hit| matches!(hit.entity.as_str(), "PERSON" | "LOCATION" | "US_ZIP_CODE")).filter_map(id_after).collect()
 }
 
 pub fn numbers_after_names(text: &str, hits: &[Hit]) -> Vec<Hit> {
@@ -72,6 +105,20 @@ mod tests {
         }
         let text = "Seattle (28229023)";
         assert!(numbers_after_names(text, &[hit(text, "Seattle", "LOCATION")]).is_empty());
+    }
+
+    #[test]
+    fn a_member_id_listed_after_a_person_or_place_needs_no_label() {
+        let ids = |text: &str, value: &str, entity: &str| -> Vec<String> {
+            member_ids_after_people_and_places(text, &[hit(text, value, entity)]).into_iter().map(|found| text[found.start..found.end].to_string()).collect()
+        };
+        assert_eq!(ids("14 Elm St, ABCW12345678, March 3", "14 Elm St", "LOCATION"), ["ABCW12345678"]);
+        assert_eq!(ids("Ada Okafor, XYZ12345678-01", "Ada Okafor", "PERSON"), ["XYZ12345678-01"]);
+        assert_eq!(ids("Ada Okafor, ABC123456D.", "Ada Okafor", "PERSON"), ["ABC123456D"]);
+        for text in ["Ada Okafor, 12345678", "Ada Okafor, HTTP2", "Ada Okafor, ABC1234", "Ada Okafor, ABCDE12345678", "Ada Okafor, ABC12345678_job", "Ada Okafor sent ABC12345678"] {
+            assert!(ids(text, "Ada Okafor", "PERSON").is_empty(), "{text}");
+        }
+        assert!(ids("March 3, ABC12345678", "March 3", "DATE_TIME").is_empty());
     }
 
     #[test]

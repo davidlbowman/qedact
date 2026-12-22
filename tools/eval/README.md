@@ -161,12 +161,12 @@ These numbers are for the shipped policy and both models, Stanford's and the mul
 
 | | test | dev |
 |---|---:|---:|
-| **leak rate** | **1.1%** (25 of 2341) | 0.3% (3 of 1165) |
-| missed outright | 0.7% | 0.3% |
-| partly covered | 0.4% | 0.0% |
-| character recall | 99.4% | 99.8% |
+| **leak rate** | **0.9%** (21 of 2341) | 0.2% (2 of 1165) |
+| missed outright | 0.6% | 0.2% |
+| partly covered | 0.3% | 0.0% |
+| character recall | 99.5% | 99.9% |
 | type accuracy | 88.1% | 87.2% |
-| false alarms per 1000 texts | 206.5 | 185.0 |
+| false alarms per 1000 texts | 204.5 | 184.0 |
 | of them `DATE_TIME` | 36.0 | 21.0 |
 | negative texts with a hit | 35.1% | 37.0% |
 | the same, not counting `DATE_TIME` | 27.9% | 32.2% |
@@ -174,11 +174,11 @@ These numbers are for the shipped policy and both models, Stanford's and the mul
 
 With `dslim/bert-base-NER` in place of the multilingual model, test leaked 5.0% with 296.0 false alarms per 1000 texts, and dev 3.1% with 264.0. Before keyed values, whole addresses, usernames and event timestamps, test leaked 11.9% with 550.5, and dev 12.7% with 544.0.
 
-The other test sets, before and after the rules that tell machine names from people (docs/detection.md) the policy that leaves UUIDs alone, and the rules for record numbers with letters or hyphens:
+The other test sets, before and after the rules that tell machine names from people (docs/detection.md) the policy that leaves UUIDs alone, and the rules for record numbers with letters or hyphens and for member ids with no label:
 
 | Test set | Leak before | Leak after | False alarms per 1000 before | After |
 |---|---:|---:|---:|---:|
-| `test` | 1.9% | 1.1% | 296.5 | 206.5 |
+| `test` | 1.9% | 0.9% | 296.5 | 204.5 |
 | `prompts-test` | 1.9% | 1.0% | 240.8 | 105.0 |
 | `attributes-test` | 1.4% | 0.7% | 403.3 | 74.2 |
 | `tools-test` | 5.1% | 2.9% | 356.7 | 160.8 |
@@ -195,7 +195,7 @@ Leak rate on test, by entity:
 | EMAIL_ADDRESS | 108 | 0 | 0 |
 | US_ZIP_CODE | 93 | 1.1% | 0 |
 | IP_ADDRESS | 61 | 0 | 0 |
-| US_HEALTH_INSURANCE_MEMBER_ID | 60 | 8.3% | 5.0% |
+| US_HEALTH_INSURANCE_MEMBER_ID | 60 | 1.7% | 1.7% |
 | US_SSN | 49 | 0 | 0 |
 | CREDIT_CARD | 36 | 0 | 0 |
 | US_PRESCRIPTION_NUMBER | 23 | 0 | 0 |
@@ -208,11 +208,11 @@ Leak rate on test, by category:
 
 | Category | Leak | | Category | False alarms per 1000 texts |
 |---|---:|---|---|---:|
-| printf | 5.9% | | neg_bait | 650 |
-| url | 3.9% | | neg_infra | 406 |
+| printf | 0.7% | | neg_bait | 650 |
+| url | 0 | | neg_infra | 406 |
 | address | 3.2% | | neg_timestamp | 538 |
 | json | 2.0% | | username | 275 |
-| ids | 1.8% | | ids | 211 |
+| ids | 0 | | ids | 167 |
 | exception | 1.2% | | logfmt | 109 |
 | fragment | 1.0% | | exception | 22 |
 | clinical | 0.9% | | url | 138 |
@@ -231,7 +231,7 @@ For names, the leak rate by origin on test is:
 
 ### Where it is weakest
 
-- **Identifiers with no key beside them.** With a key, prescription, claim, referral and license numbers no longer leak, but an MRN or member id named only by the sentence still does: 4.8% of MRNs and 8.3% of member ids leak on test.
+- **Identifiers with no key beside them.** With a key, prescription, claim, referral and license numbers no longer leak, but an MRN named only by the sentence still does: 4.8% of MRNs and 1.7% of member ids leak on test.
   - A record number is still missed when it is grouped, as `⟦7-193-921⟧`, or has no telling word near enough.
   - The MRN recognizer is site-specific by design: give it your MRN's shape.
 - **Bare fragments,** such as a lone `⟦E1058347⟧` or `by ⟦Niamh⟧`.

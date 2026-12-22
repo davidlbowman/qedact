@@ -2,7 +2,7 @@
 
 ## What it doesn't do
 
-- **It misses PHI.** On the evaluation's held-out set, 1.1% of labeled values aren't wholly redacted; see [how much it catches](evaluation.md#how-much-it-catches). NER models miss some names, especially lone surnames, lowercase fragments and names inside file names. Patterns miss identifiers with unexpected shapes when no key names them. Measure it on your own data: label samples of your telemetry the way `tools/eval` does.
+- **It misses PHI.** On the evaluation's held-out set, 0.9% of labeled values aren't wholly redacted; see [how much it catches](evaluation.md#how-much-it-catches). NER models miss some names, especially lone surnames, lowercase fragments and names inside file names. Patterns miss identifiers with unexpected shapes when no key names them. Measure it on your own data: label samples of your telemetry the way `tools/eval` does.
 - **It can redact things that aren't PHI.** Examples are a product named after a person, or a number that looks like an MRN. Flag mode exists to find these before enforcing. Strict mode redacts far more: most free text. It also lets short integers through as safe, so a four-digit PO box or house number can leak.
 - **What it learns from templates can be fooled by repetition.** A value that never changes within a template, such as one patient's name in a heartbeat logged every minute, becomes part of the template's static part. The detectors still read it, but strict mode no longer redacts it as unverified, and slot evidence can't see it.
 - **Its default queue is in memory.** What it holds when qedact crashes or is killed is lost; see [when the upstream is down](adapters/otlp.md#when-the-upstream-is-down).

@@ -10,7 +10,7 @@ use crate::log_templates::{Gap, TemplateMatch, TemplateMiner};
 use crate::machine_names::{is_titlecase, with_whole_numbers, MachineShapes};
 use crate::policy::{Model, Policy};
 use crate::recency::RecentCache;
-use crate::record_numbers::{numbers_after_names, with_prefix_letters};
+use crate::record_numbers::{member_ids_after_people_and_places, numbers_after_names, with_prefix_letters};
 use crate::slot_evidence::SlotEvidence;
 use crate::template::{self, Boundary, Template};
 use crate::unverified::UnverifiedTokens;
@@ -184,7 +184,8 @@ impl Detector {
                 let mut accepted = merge(
                     scan.hits.into_iter().filter(|hit| policy.accepts(&hit.entity, hit.score) && is_plausible(&texts[i], hit) && !is_event_time(hit)).collect(),
                 );
-                let after_names: Vec<Hit> = numbers_after_names(&texts[i], &accepted).into_iter().filter(|hit| policy.accepts(&hit.entity, hit.score)).collect();
+                let neighbours = numbers_after_names(&texts[i], &accepted).into_iter().chain(member_ids_after_people_and_places(&texts[i], &accepted));
+                let after_names: Vec<Hit> = neighbours.filter(|hit| policy.accepts(&hit.entity, hit.score)).collect();
                 if !after_names.is_empty() {
                     accepted.extend(after_names);
                     accepted = merge(accepted);

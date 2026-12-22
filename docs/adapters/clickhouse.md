@@ -11,7 +11,7 @@ curl 'localhost:8124/?query=INSERT+INTO+visits+FORMAT+JSONEachRow' -H 'X-ClickHo
 
 The row is stored with the note `<PERSON> called from <PHONE_NUMBER>`.
 
-**Before you turn it on, list the date and number columns that may hold what they hold,** in `QEDACT_CLICKHOUSE_KEEP_COLUMNS`. A plain date is PHI to the shipped policy, a label can't go in a `Date` column, and by default such an INSERT is refused. See [columns that hold no text](#columns-that-hold-no-text).
+**Before you turn it on, run `qedact setup-clickhouse`.** A plain date is PHI to the shipped policy, a label can't go in a `Date` column, and by default such an INSERT is refused until someone says the column may keep its dates. The command lists your date columns and suggests a setting to review. See [setting up date columns](#setting-up-date-columns).
 
 ## What it takes
 
@@ -60,6 +60,26 @@ As in [the JSON scan API](json.md#what-happens-to-a-document): strings are scann
 `QEDACT_CLICKHOUSE_KEEP_COLUMNS=visits.seen_at,created_on` names columns of such types to forward as they are. A name is `column`, `table.column` or `database.table.column`. What is found there is still reported, as `flagged`. It has no effect where a label would fit: text is always redacted.
 
 With `async_insert=1` and `wait_for_async_insert=0`, ClickHouse answers before it has read the rows, so an error of its own is never seen. qedact's refusals always are.
+
+### Setting up date columns
+
+```sh
+QEDACT_CLICKHOUSE_USER=auditor QEDACT_CLICKHOUSE_PASSWORD=... \
+  qedact setup-clickhouse --url http://clickhouse:8123 --database clinic
+```
+
+```
+clinic.visits
+    created_at                       DateTime                     looks like a system's timestamp: suggested below
+    visit_date                       Date                         looks like it's about a person: not suggested
+    seen_at                          Nullable(DateTime)           can't tell from its name: not suggested
+
+QEDACT_CLICKHOUSE_KEEP_COLUMNS=clinic.visits.created_at
+```
+
+It goes by names alone, and reads no row. `created_at`, `updated_at`, `inserted_at` and the like are suggested. A name that the policy's keys say is sensitive, such as `visit_date` or `dob`, never is, and neither is one it can't place. **Review what it suggests**: a `created_at` that is filled in during a visit is the date of that visit.
+
+HIPAA's Safe Harbor method removes every part of a date about a person but the year. So for the other columns, either add the column because you may store it, or set `QEDACT_CLICKHOUSE_TYPED_COLUMNS=null` to store null, or `1970-01-01` where a column isn't `Nullable`. A date inside a `Map` or `Tuple` isn't listed.
 
 ### Deduplication
 

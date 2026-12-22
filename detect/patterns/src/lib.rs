@@ -52,6 +52,7 @@ impl Recognizers {
             usernames::directory_common_names(),
             timestamps::iso_date_times(),
             records::lettered_or_hyphenated_record_number(),
+            us::member_id_near_coverage(),
         ]);
         built_in
     }

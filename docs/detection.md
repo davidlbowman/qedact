@@ -26,6 +26,7 @@
   - medical licenses (DEA checksum);
 - qedact's own:
   - **MRNs.** These have no standard shape. qedact takes plain, lettered and hyphenated numbers (`84730219`, `PT6759877`, `A61-76039`) near a word like `patient` or `record`, and any such number in parentheses right after a name. If yours differ, [set your own format](custom-data-types.md) in the policy.
+  - **Insurance member IDs with no label**: one to four capitals and eight digits or more (`ABCW12345678`), listed after a person or a place and a comma, or near a word like `coverage`, `eligibility` or `payer`.
   - **ZIP codes**, after a state's code or name, or near words like "zip".
   - **Street addresses** whole: the house number, the street, and an apartment, suite or unit.
   - **Usernames** in home folders (`/home/…`, `/Users/…`, `C:\Users\…`), LDAP `uid=` and `cn=`, and @mentions. Shared accounts like `root`, `postgres` and `ubuntu` are left alone.
@@ -118,7 +119,7 @@ The script prints whether the model it made is bit for bit the one measured here
 |---|---:|---:|---:|---:|---:|
 | Stanford + dslim, before | 5.0% | 6.9% | 65.7% | 296 | 55.6 |
 | Stanford + multilingual, as it comes | 3.1% | 2.8% | 10.4% | 282 | 55.4 |
-| Stanford + multilingual fine-tuned, **the default** | **1.9%** (1.1% now) | **0.5%** | **0%** | 297 (207 now) | 54.2 |
+| Stanford + multilingual fine-tuned, **the default** | **1.9%** (0.9% now) | **0.5%** | **0%** | 297 (205 now) | 54.2 |
 | multilingual fine-tuned alone | 5.6% | 4.4% | 1.5% | 134 | 106.9 |
 
 The fine-tuned model alone is twice as fast, with half the false alarms, but it leaks more names, dates, phones and record numbers than the pair: Stanford's clinical model catches those. To use it, drop Stanford's `[[detect.models]]` entry from the policy. It was tuned only on dev: the hard negatives were added after dev showed it calling code words names. The test split was run once, to report.
