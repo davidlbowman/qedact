@@ -1,3 +1,6 @@
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
 use std::io;
 use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
@@ -38,6 +41,7 @@ pub struct Status {
 }
 
 impl Status {
+    #[never_panics]
     pub fn new(code: u32, message: &str) -> Status {
         Status { code, message: message.to_string() }
     }
@@ -52,6 +56,7 @@ pub struct Call {
 }
 
 impl Call {
+    #[never_panics]
     pub fn metadata(&self, lowercase_name: &str) -> Option<&str> {
         self.metadata.iter().find(|(name, _)| name == lowercase_name).map(|(_, value)| value.as_str())
     }
@@ -68,6 +73,7 @@ pub struct Limits {
 }
 
 impl Limits {
+    #[never_panics]
     pub fn new(max_message: usize) -> Limits {
         Limits { max_message, http2: http2::Limits::new(max_message.saturating_add(MESSAGE_PREFIX_LENGTH)) }
     }
@@ -99,6 +105,7 @@ struct Service<'h, H> {
 }
 
 impl<'h, H> Service<'h, H> {
+    #[never_panics]
     fn serves(&self, path: &str) -> bool {
         self.methods.is_empty() || self.methods.contains(&path)
     }
@@ -112,7 +119,7 @@ where
         if let Some(refusal) = http_refusal(&request) {
             return refusal;
         }
-        let deadline = request.header("grpc-timeout").and_then(parse_timeout).map(|timeout| Instant::now() + timeout);
+        let deadline = request.header("grpc-timeout").and_then(parse_timeout).and_then(|timeout| Instant::now().checked_add(timeout));
         let encoding = request.header("grpc-encoding").unwrap_or("identity").trim().to_string();
         let message = match unframe(&request.body, &encoding, self.max_message) {
             Ok(message) => message,
@@ -136,6 +143,7 @@ where
         }
     }
 
+    #[never_panics]
     fn answer_from_headers(&self, request: &Request) -> Option<Response> {
         if let Some(refusal) = http_refusal(request) {
             return Some(refusal);
@@ -146,6 +154,7 @@ where
         None
     }
 
+    #[never_panics]
     fn refuse(&self, request: &Request, refusal: Refusal) -> Response {
         if !is_grpc(request) {
             return Response::new(refusal.status());
@@ -158,6 +167,7 @@ where
     }
 }
 
+#[never_panics]
 fn http_refusal(request: &Request) -> Option<Response> {
     if request.method != "POST" {
         return Some(Response::new(405));
@@ -168,11 +178,13 @@ fn http_refusal(request: &Request) -> Option<Response> {
     None
 }
 
+#[never_panics]
 fn is_grpc(request: &Request) -> bool {
     let content_type = request.header("content-type").unwrap_or("");
     content_type == "application/grpc" || content_type.starts_with("application/grpc+") || content_type.starts_with("application/grpc;")
 }
 
+#[never_panics]
 fn grpc_headers() -> Vec<(String, String)> {
     vec![
         ("content-type".to_string(), "application/grpc".to_string()),
@@ -180,6 +192,7 @@ fn grpc_headers() -> Vec<(String, String)> {
     ]
 }
 
+#[never_panics]
 fn trailers_only(status: &Status) -> Response {
     let mut response = Response::new(200);
     response.headers = grpc_headers();
@@ -190,24 +203,24 @@ fn trailers_only(status: &Status) -> Response {
     response
 }
 
+#[never_panics]
 fn frame(message: &[u8]) -> Vec<u8> {
-    let mut framed = Vec::with_capacity(message.len() + MESSAGE_PREFIX_LENGTH);
+    let mut framed = Vec::with_capacity(message.len().saturating_add(MESSAGE_PREFIX_LENGTH));
     framed.push(UNCOMPRESSED);
     framed.extend_from_slice(&(message.len() as u32).to_be_bytes());
     framed.extend_from_slice(message);
     framed
 }
 
+#[never_panics]
 fn unframe(body: &[u8], encoding: &str, max_message: usize) -> Result<Vec<u8>, Status> {
-    if body.len() < MESSAGE_PREFIX_LENGTH {
+    let &[compression, first, second, third, fourth, ref payload @ ..] = body else {
         return Err(Status::new(code::INVALID_ARGUMENT, "the request has no whole message"));
-    }
-    let compression = body[0];
-    let length = u32::from_be_bytes([body[1], body[2], body[3], body[4]]) as usize;
+    };
+    let length = u32::from_be_bytes([first, second, third, fourth]) as usize;
     if length > max_message {
         return Err(Status::new(code::RESOURCE_EXHAUSTED, MESSAGE_TOO_LARGE));
     }
-    let payload = &body[MESSAGE_PREFIX_LENGTH..];
     if payload.len() < length {
         return Err(Status::new(code::INVALID_ARGUMENT, "the message is cut short"));
     }
@@ -226,20 +239,21 @@ fn unframe(body: &[u8], encoding: &str, max_message: usize) -> Result<Vec<u8>, S
     }
 }
 
+#[never_panics]
 fn parse_timeout(text: &str) -> Option<Duration> {
     const MAX_DIGITS: usize = 8;
     let text = text.trim();
     if text.len() < 2 || text.len() > MAX_DIGITS + 1 {
         return None;
     }
-    let (digits, unit) = text.split_at(text.len() - 1);
+    let (digits, unit) = text.split_at_checked(text.len() - 1)?;
     if !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }
     let amount: u64 = digits.parse().ok()?;
     Some(match unit {
-        "H" => Duration::from_secs(amount * 3600),
-        "M" => Duration::from_secs(amount * 60),
+        "H" => Duration::from_secs(amount.saturating_mul(3600)),
+        "M" => Duration::from_secs(amount.saturating_mul(60)),
         "S" => Duration::from_secs(amount),
         "m" => Duration::from_millis(amount),
         "u" => Duration::from_micros(amount),
@@ -248,6 +262,7 @@ fn parse_timeout(text: &str) -> Option<Duration> {
     })
 }
 
+#[never_panics]
 fn percent_encode(text: &str) -> String {
     let mut encoded = String::new();
     for &byte in text.as_bytes() {
