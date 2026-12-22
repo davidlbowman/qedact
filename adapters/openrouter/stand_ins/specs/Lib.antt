@@ -13,6 +13,14 @@ is_prefix [] text = true
 is_prefix (byte ∷ rest) [] = false
 is_prefix (byte ∷ rest) (first ∷ text) = eqb first byte && is_prefix rest text
 
+abbrev pub starts_with : ℕ → List ℕ → Bool
+starts_with byte [] = false
+starts_with byte (first ∷ rest) = eqb first byte
+
+abbrev pub may_start : List Tag → ℕ → Bool
+may_start [] byte = false
+may_start (tag ∷ rest) byte = starts_with byte tag.0 || may_start rest byte
+
 abbrev pub may_continue : List Tag → List ℕ → Bool
 may_continue [] text = false
 may_continue (tag ∷ rest) text = (ltb (length text) (length tag.0) && is_prefix text tag.0) || may_continue rest text

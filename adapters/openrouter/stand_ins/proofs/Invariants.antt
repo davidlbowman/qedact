@@ -10,7 +10,7 @@ from std.List use append-nil, append_assoc
 from std.Path use ap, subst, sym, ◌∙◌
 from Rattle.stand_ins.crate.given use
     add_digits-given, append-given, begins_with-given, first_match-given, is_taken-given, known_tag-given,
-    may_continue-given, restore-given, tag_for-given
+    may_continue-given, restore-given, starting_bytes-given, tag_for-given
 use Rattle.stand_ins.specs as specs
 
 abbrev pub begins_with {𝓁} : begins_with-given {𝓁, _}
@@ -23,6 +23,14 @@ begins_with = record {
 abbrev pub append {𝓁} : append-given {𝓁, _}
 append = record {
   loop-byte = λ now. now.destination.old ++ now.byte-iterator ≡ now.args.destination.old ++ now.bytes.now;
+}
+
+abbrev pub starting_bytes {𝓁} : starting_bytes-given {𝓁, _}
+starting_bytes = record {
+  loop-tag = λ now.
+    (length now.starts ≡ 256)
+    × ((byte : ℕ) → get_elem? now.starts byte ≡ Some false
+      → specs.may_start now.tags.now byte ≡ specs.may_start now.tag-iterator byte);
 }
 
 abbrev pub may_continue {𝓁} : may_continue-given {𝓁, _}

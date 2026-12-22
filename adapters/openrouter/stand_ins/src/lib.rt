@@ -1,6 +1,9 @@
 #![targets("x86_64-linux")]
 #![total]
 
+ghost { from native.List use get_elem? as item_at };
+
+const BYTE_VALUES: usize = 256;
 const FEWEST_DIGITS: usize = 6;
 const DIGITS_ADDED: usize = 2;
 
@@ -31,9 +34,35 @@ fn append(destination: &mut Vec<u8>, bytes: &[u8])
     }
 }
 
-fn may_continue(tags: &[(Vec<u8>, Vec<u8>)], text: &[u8]) -> bool
+fn starting_bytes(tags: &[(Vec<u8>, Vec<u8>)]) -> Vec<bool>
+    ensures { (byte : ℕ) → item_at result byte ≡ Some false → specs.may_start tags.now byte ≡ false }
+{
+    let mut starts = vec![false; BYTE_VALUES];
+    for tag in tags {
+        if tag.0.len() > 0 {
+            starts[tag.0[0] as usize] = true;
+        }
+    }
+    starts
+}
+
+fn starts_no_tag(starts: &[bool], text: &[u8]) -> bool
+    ensures { result ≡ true → (byte : ℕ) × (rest : List ℕ) × (text.now ≡ byte ∷ rest) × (item_at starts.now byte ≡ Some false) }
+{
+    if text.len() == 0 {
+        return false;
+    }
+    let first = text[0] as usize;
+    first < starts.len() && !starts[first]
+}
+
+fn may_continue(tags: &[(Vec<u8>, Vec<u8>)], starts: &[bool], text: &[u8]) -> bool
+    requires { (byte : ℕ) → item_at starts.now byte ≡ Some false → specs.may_start tags.now byte ≡ false }
     ensures { result ≡ specs.may_continue tags.now text.now }
 {
+    if starts_no_tag(starts, text) {
+        return false;
+    }
     for tag in tags {
         if text.len() < tag.0.len() && begins_with(&tag.0, text) {
             return true;
@@ -42,10 +71,14 @@ fn may_continue(tags: &[(Vec<u8>, Vec<u8>)], text: &[u8]) -> bool
     false
 }
 
-fn first_match<'a>(tags: &'a [(Vec<u8>, Vec<u8>)], text: &[u8]) -> Option<&'a (Vec<u8>, Vec<u8>)>
+fn first_match<'a>(tags: &'a [(Vec<u8>, Vec<u8>)], starts: &[bool], text: &[u8]) -> Option<&'a (Vec<u8>, Vec<u8>)>
+    requires { (byte : ℕ) → item_at starts.now byte ≡ Some false → specs.may_start tags.now byte ≡ false }
     ensures missing { result ≡ None → specs.first_match tags.now text.now ≡ None }
     ensures found { (tag : _) → result ≡ Some tag → specs.first_match tags.now text.now ≡ Some tag.now }
 {
+    if starts_no_tag(starts, text) {
+        return None;
+    }
     for tag in tags {
         if tag.0.len() > 0 && begins_with(text, &tag.0) {
             return Some(tag);
@@ -67,14 +100,15 @@ pub fn restore(tags: &[(Vec<u8>, Vec<u8>)], text: &[u8], more_follows: bool) -> 
         → specs.recognized tags.now reply → result.0 ≡ specs.meant reply
     }
 {
+    let starts = starting_bytes(tags);
     let mut restored = Vec::new();
     let mut at = 0;
     while at < text.len() {
         let rest = &text[at..];
-        if more_follows && may_continue(tags, rest) {
+        if more_follows && may_continue(tags, &starts, rest) {
             return (restored, at);
         }
-        match first_match(tags, rest) {
+        match first_match(tags, &starts, rest) {
             Some(tag) => {
                 append(&mut restored, &tag.1);
                 at += tag.0.len();

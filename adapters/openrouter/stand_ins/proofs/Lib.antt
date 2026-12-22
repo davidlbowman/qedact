@@ -5,22 +5,27 @@ from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], cond, drop, eqb, false, inl, inr, length, ltb, refl, true, ℕ,
     ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
-from native.List use drop-append_of_le, drop-drop, drop_of_length-le, elements, get_elem?, length-drop, lengths
+from native.List use drop-append_of_le, drop-drop, drop_of_length-le, elements, get_elem?, length-drop, lengths, set
 from std.List use append-nil, append_assoc
 from std.Path use ap, subst, sym, ◌∙◌
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, drop_next
 from Rattle.stand_ins.crate.needs use
-    begins_with-loop-byte-preserved-goal, begins_with-returns-then-text-byte-goal, restore-loop-at-preserved-goal,
+    begins_with-loop-byte-preserved-goal, begins_with-returns-then-text-byte-goal,
+    first_match-returns-then-starts_no_tag-clause-missing-goal, may_continue-returns-then-starts_no_tag-goal,
+    restore-loop-at-preserved-goal, starting_bytes-loop-tag-preserved-goal,
     restore-loop-at-smaller-goal, restore-returns-clause-puts_back_exactly_the_originals-goal,
     tag_for-loop-taken-smaller-goal, tag_for-returns-clause-different_values_never_share-goal,
     tag_for-known-14, tag_for-returns-clause-keeps_every_tag-goal, tag_for-returns-goal
 from Rattle.stand_ins.crate.proofs.Restoring use
     after-match, after-no-match, match-is-a-prefix, match-with-what-follows, puts-back
 from Rattle.stand_ins.crate.proofs.Sharing use finds-the-new-tag, keeps-tag, stays-unshared, taken-is-no-longer
+from Rattle.stand_ins.crate.proofs.Starting use
+    an-empty-tag-starts-nothing, either, nothing-continues, nothing-matches, starts-with-its-first, still-unmarked
 use Rattle.stand_ins.specs as specs
 
 pub mod Restoring
+pub mod Starting
 pub mod Sharing
 
 pub ruleset default_tactic = (auto, append-nil, append_assoc)
@@ -56,7 +61,7 @@ restore-loop-at-preserved known =
       let moved : known.match-first_match.at ≡ known.loop-at.at + length tag.0 =
         grind only (matched.at-is, matched.at.is, matched.len-in-Some.ensures.value) in
       let longer : known.match-first_match.restored ≡ known.loop-at.restored ++ tag.1 =
-        grind (matched.restored-is, matched.append.ensures.value, matched.deref.ensures.value) in
+        grind (matched.restored-is, matched.append.ensures.value, matched.deref-in-Some.ensures.value) in
       let size : length rest ≡ length text - known.loop-at.at = ap length is_rest ∙ length-drop known.loop-at.at text in
       (omega (moved, bounds.1, size, known.loop-at.invariant.0), λ more allowed.
         let same = match-with-what-follows tags rest more known.args.more_follows settled allowed ∙ found in
@@ -132,3 +137,34 @@ tag_for-returns-clause-different_values_never_share known apart =
   let entry : specs.Taken = (known.args.entity.now, known.args.original.now, known.loop-taken.tag) in
   let free : specs.is_taken known.loop-taken.tag known.args.taken.old ≡ false = grind in
   subst specs.never_shared (sym (pushed-entry known)) (stays-unshared known.args.taken.old entry free apart)
+
+pub may_continue-returns-then-starts_no_tag {𝓁} : may_continue-returns-then-starts_no_tag-goal {𝓁}
+may_continue-returns-then-starts_no_tag known =
+  let free = known.starts_no_tag.ensures.value known.if-starts_no_tag.is in
+  sym (rw free.2 (nothing-continues known.args.tags.now free.0 free.1 (known.requires free.0 free.3)))
+
+pub first_match-returns-then-starts_no_tag-clause-missing {𝓁} : first_match-returns-then-starts_no_tag-clause-missing-goal {𝓁}
+first_match-returns-then-starts_no_tag-clause-missing known _ =
+  let free = known.starts_no_tag.ensures.value known.if-starts_no_tag.is in
+  rw free.2 (nothing-matches known.args.tags.now free.0 free.1 (known.requires free.0 free.3))
+
+pub starting_bytes-loop-tag-preserved {𝓁} : starting_bytes-loop-tag-preserved-goal {𝓁}
+starting_bytes-loop-tag-preserved known = elim known.if-len-gt0.branch [
+  inl marked ↦
+    let first = marked.element-value.value in
+    let tag = known.in-Some.field-0.now in
+    let old : marked.deref_mut.result.old ≡ known.loop-tag.starts = grind only (marked.deref_mut.ensures.before) in
+    let written : known.if-len-gt0.starts ≡ set known.loop-tag.starts first true =
+      grind only (marked.starts-is, marked.deref_mut.ensures.after, marked.end-value, old) in
+    let head : get_elem? tag.0 0 ≡ Some first = grind only (marked.element-value.is, marked.deref.ensures.value) in
+    let current : get_elem? known.loop-tag.starts first ≡ Some marked.element-value-2.value =
+      grind only (marked.element-value-2.is, old) in
+    let known_before : (get_elem? known.loop-tag.starts first ≡ Some false) ⊎ (get_elem? known.loop-tag.starts first ≡ Some true) =
+      either marked.element-value-2.value current in
+    (grind (written, lengths, known.loop-tag.invariant.0), λ byte unmarked.
+      let apart = still-unmarked known.loop-tag.starts first byte known_before (rw written at unmarked) in
+      let nothing = starts-with-its-first tag.0 first byte head apart.0 in
+      grind (nothing, apart.1, known.loop-tag.invariant.1 byte, known.next.ensures.value, known.in-Some.is))
+  | inr empty ↦ (grind (empty.starts-is, known.loop-tag.invariant.0), λ byte unmarked.
+      let nothing = an-empty-tag-starts-nothing known.in-Some.field-0.now.0 byte (grind only (empty.if-len-gt0.is, known.len.ensures.value)) in
+      grind (nothing, empty.starts-is, known.loop-tag.invariant.1 byte, known.next.ensures.value, known.in-Some.is)) ]
