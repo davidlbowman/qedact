@@ -1,7 +1,8 @@
-use crate::attention::{head_attention, LANES};
+use crate::attention::head_attention;
 use crate::linear::{Linear, Precision};
-use crate::parallel::{self, positive_env_or, Team};
+use crate::parallel::{self, Team};
 use crate::safetensors::Tensors;
+use crate::tile::LANES;
 use std::ops::Range;
 use std::simd::{cmp::SimdPartialOrd, f32x8, num::SimdFloat, Select, StdFloat};
 
@@ -12,7 +13,7 @@ const HEAD_SIZE_MULTIPLE: usize = 16;
 const DEFAULT_LAYER_NORM_EPS: f64 = 1e-12;
 
 fn fewest_team_members() -> usize {
-    positive_env_or("NER_TEAM", DEFAULT_FEWEST_TEAM_MEMBERS)
+    parallel::count_from_environment("NER_TEAM").filter(|&count| count > 0).unwrap_or(DEFAULT_FEWEST_TEAM_MEMBERS)
 }
 
 pub struct Config {
@@ -159,26 +160,26 @@ impl Bert {
         let label_count = self.config.labels.len();
         let logits = parallel::run_team(members.min(total / FEWEST_ROWS_PER_MEMBER), &|team: &Team| {
             let own_rows = parallel::share(total, team.member, team.members);
-            let mut x = Vec::with_capacity(own_rows.len() * hidden);
+            let mut states = Vec::with_capacity(own_rows.len() * hidden);
             for &(id, position) in &rows[own_rows.clone()] {
                 let word = &self.word_embeddings[id * hidden..(id + 1) * hidden];
                 let place = &self.position_embeddings[position * hidden..(position + 1) * hidden];
-                x.extend((0..hidden).map(|i| (word[i] + self.token_type_embedding[i]) + place[i]));
+                states.extend((0..hidden).map(|dimension| (word[dimension] + self.token_type_embedding[dimension]) + place[dimension]));
             }
-            for row in x.chunks_mut(hidden) {
+            for row in states.chunks_mut(hidden) {
                 self.embedding_norm.apply(row, self.config.layer_norm_eps);
             }
             for layer in &self.layers {
-                x = self.encoder_layer(layer, &x, own_rows.clone(), &spans, team);
+                states = self.encoder_layer(layer, &states, own_rows.clone(), &spans, team);
             }
-            team.exchange(self.classifier.apply(&x), |parts| parts.concat())
+            team.exchange(self.classifier.apply(&states), |parts| parts.concat())
         });
         spans.iter().map(|&(start, length)| logits[start * label_count..(start + length) * label_count].to_vec()).collect()
     }
 
-    fn encoder_layer(&self, layer: &EncoderLayer, x: &[f32], own_rows: Range<usize>, spans: &[(usize, usize)], team: &Team) -> Vec<f32> {
-        let context = team.exchange(layer.queries_keys_values_by_head.apply(x), |parts| self.attention(parts, own_rows, spans));
-        let attended = self.dense_add_norm(&layer.attention_output, &context, x, &layer.attention_norm);
+    fn encoder_layer(&self, layer: &EncoderLayer, input: &[f32], own_rows: Range<usize>, spans: &[(usize, usize)], team: &Team) -> Vec<f32> {
+        let context = team.exchange(layer.queries_keys_values_by_head.apply(input), |parts| self.attention(parts, own_rows, spans));
+        let attended = self.dense_add_norm(&layer.attention_output, &context, input, &layer.attention_norm);
         let mut activated = layer.intermediate.apply(&attended);
         gelu(&mut activated);
         self.dense_add_norm(&layer.output, &activated, &attended, &layer.output_norm)
@@ -186,14 +187,14 @@ impl Bert {
 
     fn dense_add_norm(&self, dense: &Linear, input: &[f32], residual: &[f32], norm: &LayerNorm) -> Vec<f32> {
         let hidden = self.config.hidden_size;
-        let mut y = dense.apply(input);
-        for (row, residual_row) in y.chunks_mut(hidden).zip(residual.chunks(hidden)) {
+        let mut output = dense.apply(input);
+        for (row, residual_row) in output.chunks_mut(hidden).zip(residual.chunks(hidden)) {
             for (value, residual_value) in row.iter_mut().zip(residual_row) {
                 *value += residual_value;
             }
             norm.apply(row, self.config.layer_norm_eps);
         }
-        y
+        output
     }
 
     fn attention(&self, queries_keys_values: &[&[f32]], own_rows: Range<usize>, spans: &[(usize, usize)]) -> Vec<f32> {
@@ -227,16 +228,16 @@ struct Pass {
 
 fn passes_of(model: usize, sequences: &[Vec<u32>]) -> Vec<Pass> {
     let mut longest_first: Vec<usize> = (0..sequences.len()).collect();
-    longest_first.sort_by_key(|&i| std::cmp::Reverse(sequences[i].len()));
+    longest_first.sort_by_key(|&sequence| std::cmp::Reverse(sequences[sequence].len()));
     let mut passes: Vec<Pass> = Vec::new();
-    for i in longest_first {
-        let length = sequences[i].len();
+    for sequence in longest_first {
+        let length = sequences[sequence].len();
         match passes.last_mut() {
             Some(pass) if pass.rows + length <= MOST_ROWS_PER_PASS => {
-                pass.sequences.push(i);
+                pass.sequences.push(sequence);
                 pass.rows += length;
             }
-            _ => passes.push(Pass { model, sequences: vec![i], rows: length }),
+            _ => passes.push(Pass { model, sequences: vec![sequence], rows: length }),
         }
     }
     passes
@@ -249,13 +250,13 @@ pub fn logits_of_each(models: &[(&Bert, Vec<Vec<u32>>)], threads: usize) -> Vec<
     let logits_by_pass = parallel::map(passes.len(), team_count, &|worker, pass| {
         let members = parallel::share_size(threads, worker, team_count);
         let (bert, sequences) = &models[passes[pass].model];
-        let sequences: Vec<&[u32]> = passes[pass].sequences.iter().map(|&i| sequences[i].as_slice()).collect();
+        let sequences: Vec<&[u32]> = passes[pass].sequences.iter().map(|&sequence| sequences[sequence].as_slice()).collect();
         bert.logits_in_one_pass(&sequences, members)
     });
     let mut logits: Vec<Vec<Vec<f32>>> = models.iter().map(|(_, sequences)| vec![Vec::new(); sequences.len()]).collect();
     for (pass, pass_logits) in passes.iter().zip(logits_by_pass) {
-        for (&i, sequence_logits) in pass.sequences.iter().zip(pass_logits) {
-            logits[pass.model][i] = sequence_logits;
+        for (&sequence, sequence_logits) in pass.sequences.iter().zip(pass_logits) {
+            logits[pass.model][sequence] = sequence_logits;
         }
     }
     logits
@@ -291,10 +292,8 @@ pub fn normal_cdf(values: &mut [f32]) {
 
 fn map_lanes(values: &mut [f32], function: fn(f32x8) -> f32x8) {
     let whole_lanes = values.len() / LANES * LANES;
-    let mut i = 0;
-    while i < whole_lanes {
-        function(f32x8::from_slice(&values[i..i + LANES])).copy_to_slice(&mut values[i..i + LANES]);
-        i += LANES;
+    for lanes in values[..whole_lanes].chunks_exact_mut(LANES) {
+        function(f32x8::from_slice(lanes)).copy_to_slice(lanes);
     }
     if whole_lanes < values.len() {
         let remaining = values.len() - whole_lanes;
@@ -306,38 +305,38 @@ fn map_lanes(values: &mut [f32], function: fn(f32x8) -> f32x8) {
     }
 }
 
-fn gelu_lanes(x: f32x8) -> f32x8 {
-    x * normal_cdf_lanes(x)
+fn gelu_lanes(input: f32x8) -> f32x8 {
+    input * normal_cdf_lanes(input)
 }
 
-fn normal_cdf_lanes(x: f32x8) -> f32x8 {
-    let z = x.abs() * f32x8::splat(std::f32::consts::FRAC_1_SQRT_2);
+fn normal_cdf_lanes(input: f32x8) -> f32x8 {
+    let scaled = input.abs() * f32x8::splat(std::f32::consts::FRAC_1_SQRT_2);
     let one = f32x8::splat(1.0);
-    let t = one / (one + f32x8::splat(0.5) * z);
+    let reciprocal = one / (one + f32x8::splat(0.5) * scaled);
     let coefficients = NUMERICAL_RECIPES_ERFC_COEFFICIENTS;
     let mut polynomial = f32x8::splat(coefficients[9]);
-    for k in (0..9).rev() {
-        polynomial = polynomial.mul_add(t, f32x8::splat(coefficients[k]));
+    for power in (0..9).rev() {
+        polynomial = polynomial.mul_add(reciprocal, f32x8::splat(coefficients[power]));
     }
-    let erfc_of_z = t * (polynomial - z * z).exp();
-    let half_erfc = f32x8::splat(0.5) * erfc_of_z;
-    x.simd_ge(f32x8::splat(0.0)).select(one - half_erfc, half_erfc)
+    let error_function_complement = reciprocal * (polynomial - scaled * scaled).exp();
+    let half_complement = f32x8::splat(0.5) * error_function_complement;
+    input.simd_ge(f32x8::splat(0.0)).select(one - half_complement, half_complement)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn erf_by_series(x: f64) -> f64 {
-        let a = x.abs();
-        let (mut term, mut sum, mut n) = (a, a, 0.0);
+    fn erf_by_series(input: f64) -> f64 {
+        let magnitude = input.abs();
+        let (mut term, mut sum, mut index) = (magnitude, magnitude, 0.0);
         while term > sum * 1e-17 {
-            n += 1.0;
-            term *= 2.0 * a * a / (2.0 * n + 1.0);
+            index += 1.0;
+            term *= 2.0 * magnitude * magnitude / (2.0 * index + 1.0);
             sum += term;
         }
-        let value = std::f64::consts::FRAC_2_SQRT_PI * (-a * a).exp() * sum;
-        if x < 0.0 { -value } else { value }
+        let value = std::f64::consts::FRAC_2_SQRT_PI * (-magnitude * magnitude).exp() * sum;
+        if input < 0.0 { -value } else { value }
     }
 
     #[test]
@@ -345,13 +344,13 @@ mod tests {
         assert!((erf_by_series(0.5) - 0.520499877813047).abs() < 1e-15);
         assert!((erf_by_series(-1.0) + 0.842700792949715).abs() < 1e-15);
         assert!((erf_by_series(2.0) - 0.995322265018953).abs() < 1e-15);
-        for k in 0..4000 {
-            let x = -14.0 + k as f64 * 0.007;
-            let series = 0.5 * x * (1.0 + erf_by_series(x * std::f64::consts::FRAC_1_SQRT_2).clamp(-1.0, 1.0));
-            let exact = if x < -8.0 { 0.0 } else if x > 8.0 { x } else { series };
-            let mut values = [x as f32; 3];
+        for step in 0..4000 {
+            let input = -14.0 + step as f64 * 0.007;
+            let series = 0.5 * input * (1.0 + erf_by_series(input * std::f64::consts::FRAC_1_SQRT_2).clamp(-1.0, 1.0));
+            let exact = if input < -8.0 { 0.0 } else if input > 8.0 { input } else { series };
+            let mut values = [input as f32; 3];
             gelu(&mut values);
-            assert!((values[2] as f64 - exact).abs() < 3e-7 * x.abs().max(1.0), "{x}: {} vs {exact}", values[2]);
+            assert!((values[2] as f64 - exact).abs() < 3e-7 * input.abs().max(1.0), "{input}: {} vs {exact}", values[2]);
         }
         let mut values = [0.0f32, 1.0, -1.0, 3.0, -10.0];
         gelu(&mut values);
@@ -364,7 +363,7 @@ mod tests {
     #[test]
     fn layer_norm_centers_scales_and_shifts() {
         let norm = LayerNorm { weight: vec![2.0; 16], bias: vec![1.0; 16] };
-        let mut row: Vec<f32> = (0..16).map(|i| if i % 2 == 0 { 3.0 } else { 5.0 }).collect();
+        let mut row: Vec<f32> = (0..16).map(|index| if index % 2 == 0 { 3.0 } else { 5.0 }).collect();
         norm.apply(&mut row, 1e-12);
         assert!(row.chunks(2).all(|pair| (pair[0] + 1.0).abs() < 1e-6 && (pair[1] - 3.0).abs() < 1e-6), "{row:?}");
     }

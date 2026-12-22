@@ -25,7 +25,7 @@ impl Settings {
     }
 }
 
-pub struct AdamW {
+pub struct Optimizer {
     pub settings: Settings,
     pub first_moments: Vec<f32>,
     pub second_moments: Vec<f32>,
@@ -37,9 +37,9 @@ pub struct Update {
     pub learning_rate: f32,
 }
 
-impl AdamW {
-    pub fn new(settings: Settings, parameter_count: usize) -> AdamW {
-        AdamW { settings, first_moments: vec![0.0; parameter_count], second_moments: vec![0.0; parameter_count], steps_taken: 0 }
+impl Optimizer {
+    pub fn new(settings: Settings, parameter_count: usize) -> Optimizer {
+        Optimizer { settings, first_moments: vec![0.0; parameter_count], second_moments: vec![0.0; parameter_count], steps_taken: 0 }
     }
 
     pub fn step(&mut self, layout: &Layout, parameters: &mut [f32], gradients: &mut [f32], threads: usize) -> Update {
@@ -64,14 +64,14 @@ impl AdamW {
             std::thread::scope(|scope| {
                 for (((parameter_block, gradient_block), first_block), second_block) in blocks {
                     scope.spawn(move || {
-                        for i in 0..parameter_block.len() {
-                            let gradient = gradient_block[i] * clip_scale;
-                            first_block[i] = settings.first_moment_decay * first_block[i] + (1.0 - settings.first_moment_decay) * gradient;
-                            second_block[i] = settings.second_moment_decay * second_block[i] + (1.0 - settings.second_moment_decay) * gradient * gradient;
-                            let corrected_first = first_block[i] / first_correction;
-                            let corrected_second = second_block[i] / second_correction;
-                            let parameter = parameter_block[i];
-                            parameter_block[i] = parameter - learning_rate * (corrected_first / (corrected_second.sqrt() + settings.epsilon) + decay * parameter);
+                        for index in 0..parameter_block.len() {
+                            let gradient = gradient_block[index] * clip_scale;
+                            first_block[index] = settings.first_moment_decay * first_block[index] + (1.0 - settings.first_moment_decay) * gradient;
+                            second_block[index] = settings.second_moment_decay * second_block[index] + (1.0 - settings.second_moment_decay) * gradient * gradient;
+                            let corrected_first = first_block[index] / first_correction;
+                            let corrected_second = second_block[index] / second_correction;
+                            let parameter = parameter_block[index];
+                            parameter_block[index] = parameter - learning_rate * (corrected_first / (corrected_second.sqrt() + settings.epsilon) + decay * parameter);
                         }
                     });
                 }
@@ -120,7 +120,7 @@ mod tests {
 
     #[test]
     fn norm_matches_the_plain_sum() {
-        let values: Vec<f32> = (0..1000).map(|i| (i % 7) as f32 - 3.0).collect();
+        let values: Vec<f32> = (0..1000).map(|index| (index % 7) as f32 - 3.0).collect();
         let plain = values.iter().map(|&value| value as f64 * value as f64).sum::<f64>().sqrt() as f32;
         assert!((norm(&values, 5) - plain).abs() < 1e-3);
     }

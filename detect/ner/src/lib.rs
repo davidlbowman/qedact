@@ -6,6 +6,7 @@ mod parallel;
 mod safetensors;
 mod spacy;
 mod tables;
+pub mod tile;
 mod tokenizer;
 
 pub use attention::softmax;
@@ -13,10 +14,9 @@ use bert::Bert;
 pub use bert::{gelu, normal_cdf, Config};
 pub use linear::Precision;
 pub use safetensors::{write_safetensors, Tensors};
-pub use tokenizer::{Piece, Tokenizer};
+pub use tokenizer::{Piece, Tokenizer, SPECIAL_TOKENS};
 
 const WINDOW_OVERLAP: usize = 64;
-const CLS_AND_SEP: usize = 2;
 
 pub struct Model {
     bert: Bert,
@@ -135,19 +135,15 @@ impl Model {
     }
 
     fn windows(&self, texts: &[Vec<Piece>]) -> Windows {
-        let window_length = self.bert.max_positions() - CLS_AND_SEP;
+        let window_length = self.bert.max_positions() - SPECIAL_TOKENS;
         let mut sequences = Vec::new();
         let mut by_text = Vec::new();
         for pieces in texts {
             let mut windows = Vec::new();
             for start in window_starts(pieces.len(), window_length) {
                 let length = window_length.min(pieces.len() - start);
-                let mut ids = Vec::with_capacity(length + CLS_AND_SEP);
-                ids.push(self.tokenizer.cls);
-                ids.extend(pieces[start..start + length].iter().map(|piece| piece.id));
-                ids.push(self.tokenizer.sep);
                 windows.push(Window { sequence: sequences.len(), start, length });
-                sequences.push(ids);
+                sequences.push(self.tokenizer.sequence(&pieces[start..start + length]));
             }
             by_text.push(windows);
         }
@@ -161,9 +157,9 @@ impl Model {
             .zip(windows_by_text)
             .map(|(pieces, windows)| {
                 let mut logits = Vec::with_capacity(pieces.len() * label_count);
-                for i in 0..pieces.len() {
-                    let window = windows.iter().max_by_key(|window| window.margin_around(i)).unwrap_or(&windows[0]);
-                    let row = i - window.start + 1;
+                for token in 0..pieces.len() {
+                    let window = windows.iter().max_by_key(|window| window.margin_around(token)).unwrap_or(&windows[0]);
+                    let row = token - window.start + 1;
                     logits.extend_from_slice(&outputs[window.sequence][row * label_count..(row + 1) * label_count]);
                 }
                 logits

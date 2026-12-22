@@ -1,8 +1,6 @@
+use crate::tile::{multiply_tile, LANES, PANEL_WIDTH, TILE_ROWS};
 use std::simd::{f32x8, num::SimdFloat, StdFloat};
 
-const PANEL_WIDTH: usize = 16;
-const TILE_ROWS: usize = 6;
-const LANES: usize = 8;
 const INT16_TILE_ROWS: usize = 4;
 const INT16_TILE_COLUMNS: usize = 2;
 const LARGEST_ROUNDED_INPUT: f32 = 2047.0;
@@ -75,77 +73,57 @@ impl Linear {
         layer
     }
 
-    pub fn apply(&self, x: &[f32]) -> Vec<f32> {
-        let rows = x.len() / self.inputs;
-        let mut y = vec![0.0; rows * self.outputs];
+    pub fn apply(&self, input: &[f32]) -> Vec<f32> {
+        let row_count = input.len() / self.inputs;
+        let mut output = vec![0.0; row_count * self.outputs];
         match self.precision {
-            Precision::F32 => self.apply_f32(x, rows, &mut y),
-            Precision::Int16 => self.apply_int16(x, rows, &mut y),
+            Precision::F32 => self.apply_f32(input, row_count, &mut output),
+            Precision::Int16 => self.apply_int16(input, row_count, &mut output),
         }
-        y
+        output
     }
 
-    fn apply_f32(&self, x: &[f32], rows: usize, y: &mut [f32]) {
+    fn apply_f32(&self, input: &[f32], row_count: usize, output: &mut [f32]) {
         let inputs = self.inputs;
         let zeros = vec![0.0f32; inputs];
         for (panel_index, panel) in self.f32_panels.chunks(inputs * PANEL_WIDTH).enumerate() {
             let first_column = panel_index * PANEL_WIDTH;
             let bias = &self.padded_bias[first_column..first_column + PANEL_WIDTH];
             let columns = PANEL_WIDTH.min(self.outputs - first_column);
-            for tile_start in (0..rows).step_by(TILE_ROWS) {
-                let tile_rows = TILE_ROWS.min(rows - tile_start);
-                let row = |t: usize| if t < tile_rows { &x[(tile_start + t) * inputs..(tile_start + t + 1) * inputs] } else { &zeros[..] };
-                let tile = [row(0), row(1), row(2), row(3), row(4), row(5)];
-                f32_tile(tile, panel, bias, &mut y[tile_start * self.outputs + first_column..], self.outputs, tile_rows, columns);
+            for tile_start in (0..row_count).step_by(TILE_ROWS) {
+                let row = |row: usize| if row < row_count { &input[row * inputs..(row + 1) * inputs] } else { &zeros[..] };
+                let products = multiply_tile(std::array::from_fn(|offset| row(tile_start + offset)), panel, bias);
+                for (row, product) in (tile_start..row_count).zip(products) {
+                    let start = row * self.outputs + first_column;
+                    output[start..start + columns].copy_from_slice(&product[..columns]);
+                }
             }
         }
     }
 
-    fn apply_int16(&self, x: &[f32], row_count: usize, y: &mut [f32]) {
+    fn apply_int16(&self, input: &[f32], row_count: usize, output: &mut [f32]) {
         let inputs = self.inputs;
         let padded_rows = row_count.div_ceil(INT16_TILE_ROWS) * INT16_TILE_ROWS;
         let mut rounded = vec![0i16; padded_rows * inputs];
         let mut row_scales = vec![0.0f32; padded_rows];
         for row in 0..row_count {
-            row_scales[row] = round_row_to_int16(&x[row * inputs..(row + 1) * inputs], &mut rounded[row * inputs..(row + 1) * inputs]);
+            row_scales[row] = round_row_to_int16(&input[row * inputs..(row + 1) * inputs], &mut rounded[row * inputs..(row + 1) * inputs]);
         }
         let rounded_row = |row: usize| &rounded[row * inputs..(row + 1) * inputs];
-        let weights_of = |output: usize| &self.int16_weights[output * inputs..(output + 1) * inputs];
+        let weights_of = |column: usize| &self.int16_weights[column * inputs..(column + 1) * inputs];
         for panel_start in (0..self.outputs).step_by(PANEL_WIDTH) {
             let panel_end = self.outputs.min(panel_start + PANEL_WIDTH);
-            let mut tile_start = 0;
-            while tile_start < row_count {
-                let tile = [rounded_row(tile_start), rounded_row(tile_start + 1), rounded_row(tile_start + 2), rounded_row(tile_start + 3)];
-                let mut output = panel_start;
-                while output < panel_end {
-                    let (weights0, weights1) = (weights_of(output), weights_of(output + 1));
-                    let mut sums = [0i64; INT16_TILE_ROWS * INT16_TILE_COLUMNS];
-                    let mut chunk_start = 0;
-                    while chunk_start < inputs {
-                        let chunk = chunk_start..inputs.min(chunk_start + INPUTS_PER_EXACT_I32_SUM);
-                        let chunk_sums = int16_tile(
-                            [&tile[0][chunk.clone()], &tile[1][chunk.clone()], &tile[2][chunk.clone()], &tile[3][chunk.clone()]],
-                            &weights0[chunk.clone()],
-                            &weights1[chunk.clone()],
-                        );
-                        for (total, chunk_sum) in sums.iter_mut().zip(chunk_sums) {
-                            *total += chunk_sum as i64;
-                        }
-                        chunk_start = chunk.end;
-                    }
-                    for row in 0..INT16_TILE_ROWS.min(row_count - tile_start) {
-                        for column in 0..INT16_TILE_COLUMNS {
-                            let output = output + column;
-                            if output < self.outputs {
-                                let scale = row_scales[tile_start + row] * self.int16_weight_scales[output];
-                                let value = sums[row * INT16_TILE_COLUMNS + column] as f32 * scale + self.padded_bias[output];
-                                y[(tile_start + row) * self.outputs + output] = value;
-                            }
+            for tile_start in (0..row_count).step_by(INT16_TILE_ROWS) {
+                let tile = std::array::from_fn(|offset| rounded_row(tile_start + offset));
+                for first_column in (panel_start..panel_end).step_by(INT16_TILE_COLUMNS) {
+                    let sums = exact_int16_sums(tile, std::array::from_fn(|offset| weights_of(first_column + offset)));
+                    for (row, row_sums) in (tile_start..row_count).zip(sums) {
+                        for (column, sum) in (first_column..self.outputs).zip(row_sums) {
+                            let scale = row_scales[row] * self.int16_weight_scales[column];
+                            output[row * self.outputs + column] = sum as f32 * scale + self.padded_bias[column];
                         }
                     }
-                    output += INT16_TILE_COLUMNS;
                 }
-                tile_start += INT16_TILE_ROWS;
             }
         }
     }
@@ -168,89 +146,59 @@ fn round_row_to_int16(row: &[f32], rounded: &mut [i16]) -> f32 {
     largest / LARGEST_ROUNDED_INPUT
 }
 
-fn int16_tile(rows: [&[i16]; INT16_TILE_ROWS], weights0: &[i16], weights1: &[i16]) -> [i32; INT16_TILE_ROWS * INT16_TILE_COLUMNS] {
-    let length = rows[0].len();
-    let (x0, x1, x2, x3) = (rows[0], &rows[1][..length], &rows[2][..length], &rows[3][..length]);
-    let (w0, w1) = (&weights0[..length], &weights1[..length]);
-    let (mut s0, mut s1, mut s2, mut s3, mut s4, mut s5, mut s6, mut s7) = (0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32);
-    for k in 0..length {
-        let (c0, c1) = (w0[k] as i32, w1[k] as i32);
-        let (a, b, c, d) = (x0[k] as i32, x1[k] as i32, x2[k] as i32, x3[k] as i32);
-        s0 = s0.wrapping_add(a.wrapping_mul(c0));
-        s1 = s1.wrapping_add(a.wrapping_mul(c1));
-        s2 = s2.wrapping_add(b.wrapping_mul(c0));
-        s3 = s3.wrapping_add(b.wrapping_mul(c1));
-        s4 = s4.wrapping_add(c.wrapping_mul(c0));
-        s5 = s5.wrapping_add(c.wrapping_mul(c1));
-        s6 = s6.wrapping_add(d.wrapping_mul(c0));
-        s7 = s7.wrapping_add(d.wrapping_mul(c1));
+fn exact_int16_sums(rows: [&[i16]; INT16_TILE_ROWS], weights: [&[i16]; INT16_TILE_COLUMNS]) -> [[i64; INT16_TILE_COLUMNS]; INT16_TILE_ROWS] {
+    let inputs = rows[0].len();
+    let mut totals = [[0i64; INT16_TILE_COLUMNS]; INT16_TILE_ROWS];
+    for chunk_start in (0..inputs).step_by(INPUTS_PER_EXACT_I32_SUM) {
+        let chunk = chunk_start..inputs.min(chunk_start + INPUTS_PER_EXACT_I32_SUM);
+        let sums = int16_tile(rows.map(|row| &row[chunk.clone()]), weights.map(|weights| &weights[chunk.clone()]));
+        for (total, sum) in totals.as_flattened_mut().iter_mut().zip(sums.as_flattened()) {
+            *total += *sum as i64;
+        }
     }
-    [s0, s1, s2, s3, s4, s5, s6, s7]
+    totals
 }
 
-fn f32_tile(rows: [&[f32]; TILE_ROWS], panel: &[f32], bias: &[f32], block: &mut [f32], stride: usize, tile_rows: usize, columns: usize) {
-    let [a0, a1, a2, a3, a4, a5] = rows;
-    let b0 = f32x8::from_slice(&bias[0..LANES]);
-    let b1 = f32x8::from_slice(&bias[LANES..PANEL_WIDTH]);
-    let (mut c00, mut c01, mut c10, mut c11, mut c20, mut c21) = (b0, b1, b0, b1, b0, b1);
-    let (mut c30, mut c31, mut c40, mut c41, mut c50, mut c51) = (b0, b1, b0, b1, b0, b1);
-    for p in 0..a0.len() {
-        let w = &panel[p * PANEL_WIDTH..p * PANEL_WIDTH + PANEL_WIDTH];
-        let w0 = f32x8::from_slice(&w[0..LANES]);
-        let w1 = f32x8::from_slice(&w[LANES..PANEL_WIDTH]);
-        let x = f32x8::splat(a0[p]);
-        c00 = x.mul_add(w0, c00);
-        c01 = x.mul_add(w1, c01);
-        let x = f32x8::splat(a1[p]);
-        c10 = x.mul_add(w0, c10);
-        c11 = x.mul_add(w1, c11);
-        let x = f32x8::splat(a2[p]);
-        c20 = x.mul_add(w0, c20);
-        c21 = x.mul_add(w1, c21);
-        let x = f32x8::splat(a3[p]);
-        c30 = x.mul_add(w0, c30);
-        c31 = x.mul_add(w1, c31);
-        let x = f32x8::splat(a4[p]);
-        c40 = x.mul_add(w0, c40);
-        c41 = x.mul_add(w1, c41);
-        let x = f32x8::splat(a5[p]);
-        c50 = x.mul_add(w0, c50);
-        c51 = x.mul_add(w1, c51);
+fn int16_tile(rows: [&[i16]; INT16_TILE_ROWS], weights: [&[i16]; INT16_TILE_COLUMNS]) -> [[i32; INT16_TILE_COLUMNS]; INT16_TILE_ROWS] {
+    let inputs = rows[0].len();
+    let (rows, weights) = (rows.map(|row| &row[..inputs]), weights.map(|weights| &weights[..inputs]));
+    let mut sums = [[0i32; INT16_TILE_COLUMNS]; INT16_TILE_ROWS];
+    for input in 0..inputs {
+        for row in 0..INT16_TILE_ROWS {
+            for column in 0..INT16_TILE_COLUMNS {
+                let product = (rows[row][input] as i32).wrapping_mul(weights[column][input] as i32);
+                sums[row][column] = sums[row][column].wrapping_add(product);
+            }
+        }
     }
-    let sums = [(c00, c01), (c10, c11), (c20, c21), (c30, c31), (c40, c41), (c50, c51)];
-    for row in 0..tile_rows {
-        let mut panel_row = [0.0f32; PANEL_WIDTH];
-        sums[row].0.copy_to_slice(&mut panel_row[0..LANES]);
-        sums[row].1.copy_to_slice(&mut panel_row[LANES..PANEL_WIDTH]);
-        block[row * stride..row * stride + columns].copy_from_slice(&panel_row[..columns]);
-    }
+    sums
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn plain_sum(x: &[f32], weight: &[f32], bias: &[f32], rows: usize, outputs: usize, inputs: usize) -> Vec<f32> {
-        let mut y = vec![0.0; rows * outputs];
+    fn plain_sum(input: &[f32], weight: &[f32], bias: &[f32], rows: usize, outputs: usize, inputs: usize) -> Vec<f32> {
+        let mut sums = vec![0.0; rows * outputs];
         for row in 0..rows {
             for output in 0..outputs {
                 let mut sum = bias[output] as f64;
-                for input in 0..inputs {
-                    sum += x[row * inputs + input] as f64 * weight[output * inputs + input] as f64;
+                for column in 0..inputs {
+                    sum += input[row * inputs + column] as f64 * weight[output * inputs + column] as f64;
                 }
-                y[row * outputs + output] = sum as f32;
+                sums[row * outputs + output] = sum as f32;
             }
         }
-        y
+        sums
     }
 
     fn assert_matches_plain_sum(rows: usize, outputs: usize, inputs: usize, precision: Precision) {
-        let x: Vec<f32> = (0..rows * inputs).map(|i| ((i * 7 % 13) as f32 - 6.0) * 0.1).collect();
-        let weight: Vec<f32> = (0..outputs * inputs).map(|i| ((i * 5 % 11) as f32 - 5.0) * 0.05).collect();
+        let input: Vec<f32> = (0..rows * inputs).map(|index| ((index * 7 % 13) as f32 - 6.0) * 0.1).collect();
+        let weight: Vec<f32> = (0..outputs * inputs).map(|index| ((index * 5 % 11) as f32 - 5.0) * 0.05).collect();
         let bias: Vec<f32> = (0..outputs).map(|output| output as f32 * 0.01).collect();
         let layer = Linear::with_precision(&weight, &bias, outputs, inputs, precision);
-        let found = layer.apply(&x);
-        let expected = plain_sum(&x, &weight, &bias, rows, outputs, inputs);
+        let found = layer.apply(&input);
+        let expected = plain_sum(&input, &weight, &bias, rows, outputs, inputs);
         assert_eq!(found.len(), expected.len());
         let tolerance = if precision == Precision::F32 { 1e-4 } else { 2e-4 * inputs as f32 + 1e-3 };
         for (found, wanted) in found.iter().zip(&expected) {
@@ -277,9 +225,9 @@ mod tests {
     fn int16_sums_stay_exact_at_the_extremes_over_several_chunks() {
         let inputs = 3 * INPUTS_PER_EXACT_I32_SUM + 5;
         let weight = vec![1.0f32; inputs];
-        let x = vec![-2.0f32; inputs];
+        let input = vec![-2.0f32; inputs];
         let layer = Linear::with_precision(&weight, &[0.0], 1, inputs, Precision::Int16);
-        let y = layer.apply(&x);
-        assert!((y[0] + 2.0 * inputs as f32).abs() < 1e-2, "{}", y[0]);
+        let output = layer.apply(&input);
+        assert!((output[0] + 2.0 * inputs as f32).abs() < 1e-2, "{}", output[0]);
     }
 }

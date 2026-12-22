@@ -1,8 +1,7 @@
 use crate::network::{Sequence, IGNORED_LABEL};
-use ner::Tokenizer;
+use ner::{Tokenizer, SPECIAL_TOKENS};
 
 const OUTSIDE_LABEL: &str = "O";
-const SPECIAL_TOKENS: usize = 2;
 
 pub const STANFORD_LABELS_BY_ENTITY: &[(&str, &str)] = &[
     ("PERSON", "PATIENT"),
@@ -77,21 +76,17 @@ impl Labeler {
 
     pub fn sequence(&self, tokenizer: &Tokenizer, example: &Example, max_positions: usize) -> Sequence {
         let pieces = tokenizer.tokenize(&example.text);
-        let kept = pieces.len().min(max_positions - SPECIAL_TOKENS);
-        let mut ids = Vec::with_capacity(kept + SPECIAL_TOKENS);
-        let mut labels = Vec::with_capacity(kept + SPECIAL_TOKENS);
-        ids.push(tokenizer.cls);
+        let pieces = &pieces[..pieces.len().min(max_positions - SPECIAL_TOKENS)];
+        let mut labels = Vec::with_capacity(pieces.len() + SPECIAL_TOKENS);
         labels.push(IGNORED_LABEL);
         let mut previous_span = None;
-        for piece in &pieces[..kept] {
-            ids.push(piece.id);
+        for piece in pieces {
             let span = example.spans.iter().position(|span| span.start < piece.end && piece.start < span.end);
             labels.push(self.piece_label(example, span, previous_span));
             previous_span = span;
         }
-        ids.push(tokenizer.sep);
         labels.push(IGNORED_LABEL);
-        Sequence { ids, labels }
+        Sequence { ids: tokenizer.sequence(pieces), labels }
     }
 
     fn piece_label(&self, example: &Example, span: Option<usize>, previous_span: Option<usize>) -> i32 {

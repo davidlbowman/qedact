@@ -31,10 +31,10 @@ pub fn simple(tokens: &[Scored], labels: &[String]) -> Vec<Entity> {
 pub fn max(tokens: &[Scored], labels: &[String]) -> Vec<Entity> {
     let mut words: Vec<Labeled> = Vec::new();
     let mut word_top_score = 0.0f32;
-    for (i, token) in tokens.iter().enumerate() {
+    for token in tokens {
         let (label, score) = likeliest_label(token.probabilities);
         match words.last_mut() {
-            Some(word) if i > 0 && token.continues_word => {
+            Some(word) if token.continues_word => {
                 word.end = token.end;
                 if score > word_top_score {
                     (word.label, word.score, word_top_score) = (label, score, score);
@@ -157,7 +157,7 @@ mod tests {
     }
 
     #[test]
-    fn simple_groups_neighbouring_tokens_until_a_b_prefix() {
+    fn simple_groups_neighbouring_tokens_until_a_beginning_prefix() {
         let names = labels(&["O", "B-PER", "I-PER", "B-LOC"]);
         let probabilities = [[0.9, 0.05, 0.03, 0.02], [0.1, 0.8, 0.05, 0.05], [0.1, 0.2, 0.6, 0.1], [0.1, 0.7, 0.1, 0.1], [0.2, 0.1, 0.1, 0.6]];
         let tokens = scored(&[(0, 3, false), (4, 7, false), (7, 9, true), (10, 13, false), (14, 18, false)], &probabilities);

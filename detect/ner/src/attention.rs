@@ -1,7 +1,7 @@
+use crate::tile::LANES;
 use std::ops::Range;
 use std::simd::{f32x8, num::SimdFloat, StdFloat};
 
-pub const LANES: usize = 8;
 const VECTORS_PER_BLOCK: usize = 8;
 const BLOCK: usize = VECTORS_PER_BLOCK * LANES;
 const QUERIES_PER_TILE: usize = 4;
@@ -18,10 +18,11 @@ impl Head {
         let length = rows.len();
         let mut keys_by_lane = vec![0.0f32; length.div_ceil(LANES) * LANES * head_size];
         let mut values = Vec::with_capacity(length * head_size);
-        for (i, row) in rows.iter().enumerate() {
-            let group = &mut keys_by_lane[i / LANES * LANES * head_size..(i / LANES + 1) * LANES * head_size];
+        for (index, row) in rows.iter().enumerate() {
+            let (group, lane) = (index / LANES, index % LANES);
+            let group = &mut keys_by_lane[group * LANES * head_size..(group + 1) * LANES * head_size];
             for (dimension, &key) in row[column + head_size..column + 2 * head_size].iter().enumerate() {
-                group[dimension * LANES + i % LANES] = key;
+                group[dimension * LANES + lane] = key;
             }
             values.extend_from_slice(&row[column + 2 * head_size..column + 3 * head_size]);
         }
@@ -52,40 +53,28 @@ impl Head {
     }
 
     fn weigh_block(&self, weights: &[f32], column: usize, attended: &mut [f32]) {
-        let zero = f32x8::splat(0.0);
-        let (mut s0, mut s1, mut s2, mut s3, mut s4, mut s5, mut s6, mut s7) = (zero, zero, zero, zero, zero, zero, zero, zero);
+        let mut sums = [f32x8::splat(0.0); VECTORS_PER_BLOCK];
         for (row, &weight) in self.values.chunks_exact(self.head_size).zip(weights) {
             let weight = f32x8::splat(weight);
             let row = &row[column..column + BLOCK];
-            s0 = weight.mul_add(f32x8::from_slice(&row[0..8]), s0);
-            s1 = weight.mul_add(f32x8::from_slice(&row[8..16]), s1);
-            s2 = weight.mul_add(f32x8::from_slice(&row[16..24]), s2);
-            s3 = weight.mul_add(f32x8::from_slice(&row[24..32]), s3);
-            s4 = weight.mul_add(f32x8::from_slice(&row[32..40]), s4);
-            s5 = weight.mul_add(f32x8::from_slice(&row[40..48]), s5);
-            s6 = weight.mul_add(f32x8::from_slice(&row[48..56]), s6);
-            s7 = weight.mul_add(f32x8::from_slice(&row[56..64]), s7);
+            for vector in 0..VECTORS_PER_BLOCK {
+                sums[vector] = weight.mul_add(f32x8::from_slice(&row[vector * LANES..(vector + 1) * LANES]), sums[vector]);
+            }
         }
-        for (sum, lanes) in [s0, s1, s2, s3, s4, s5, s6, s7].into_iter().zip(attended.chunks_exact_mut(LANES)) {
+        for (sum, lanes) in sums.into_iter().zip(attended.chunks_exact_mut(LANES)) {
             sum.copy_to_slice(lanes);
         }
     }
 }
 
 fn dots(query: &[f32], keys_by_lane: &[f32]) -> f32x8 {
-    let zero = f32x8::splat(0.0);
-    let (mut s0, mut s1, mut s2, mut s3, mut s4, mut s5, mut s6, mut s7) = (zero, zero, zero, zero, zero, zero, zero, zero);
+    let mut sums = [f32x8::splat(0.0); LANES];
     for (query, keys) in query.chunks_exact(LANES).zip(keys_by_lane.chunks_exact(LANES * LANES)) {
-        s0 = f32x8::splat(query[0]).mul_add(f32x8::from_slice(&keys[0..8]), s0);
-        s1 = f32x8::splat(query[1]).mul_add(f32x8::from_slice(&keys[8..16]), s1);
-        s2 = f32x8::splat(query[2]).mul_add(f32x8::from_slice(&keys[16..24]), s2);
-        s3 = f32x8::splat(query[3]).mul_add(f32x8::from_slice(&keys[24..32]), s3);
-        s4 = f32x8::splat(query[4]).mul_add(f32x8::from_slice(&keys[32..40]), s4);
-        s5 = f32x8::splat(query[5]).mul_add(f32x8::from_slice(&keys[40..48]), s5);
-        s6 = f32x8::splat(query[6]).mul_add(f32x8::from_slice(&keys[48..56]), s6);
-        s7 = f32x8::splat(query[7]).mul_add(f32x8::from_slice(&keys[56..64]), s7);
+        for dimension in 0..LANES {
+            sums[dimension] = f32x8::splat(query[dimension]).mul_add(f32x8::from_slice(&keys[dimension * LANES..(dimension + 1) * LANES]), sums[dimension]);
+        }
     }
-    ((((((s0 + s1) + s2) + s3) + s4) + s5) + s6) + s7
+    sums[1..].iter().fold(sums[0], |total, &sum| total + sum)
 }
 
 pub fn head_attention(rows: &[&[f32]], column: usize, head_size: usize, query_rows: Range<usize>) -> Vec<f32> {
@@ -122,15 +111,14 @@ fn exponentiate(values: &mut [f32]) {
 }
 
 fn sums_in_order(rows: &[f32], stride: usize, length: usize) -> [f32; QUERIES_PER_TILE] {
-    let (mut s0, mut s1, mut s2, mut s3) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
-    let (r0, r1, r2, r3) = (&rows[..length], &rows[stride..stride + length], &rows[2 * stride..2 * stride + length], &rows[3 * stride..3 * stride + length]);
-    for i in 0..length {
-        s0 += r0[i];
-        s1 += r1[i];
-        s2 += r2[i];
-        s3 += r3[i];
+    let rows: [&[f32]; QUERIES_PER_TILE] = std::array::from_fn(|row| &rows[row * stride..row * stride + length]);
+    let mut sums = [0.0f32; QUERIES_PER_TILE];
+    for column in 0..length {
+        for row in 0..QUERIES_PER_TILE {
+            sums[row] += rows[row][column];
+        }
     }
-    [s0, s1, s2, s3]
+    sums
 }
 
 fn divide(values: &mut [f32], divisor: f32) {
@@ -162,16 +150,16 @@ mod tests {
         let vector = |row: usize, which: usize| &rows[row][column + which * head_size..column + (which + 1) * head_size];
         let scale = 1.0 / (head_size as f32).sqrt();
         let mut attended = vec![0.0f32; length * head_size];
-        for i in 0..length {
-            let mut scores: Vec<f32> = (0..length).map(|j| dot_by_lanes(vector(i, 0), vector(j, 1)) * scale).collect();
+        for query_row in 0..length {
+            let mut scores: Vec<f32> = (0..length).map(|key_row| dot_by_lanes(vector(query_row, 0), vector(key_row, 1)) * scale).collect();
             let max = scores.iter().fold(f32::NEG_INFINITY, |max, &score| max.max(score));
             let mut sum = 0.0f32;
             for score in scores.iter_mut() {
                 *score = (*score - max).exp();
                 sum += *score;
             }
-            for (j, score) in scores.iter().enumerate() {
-                for (total, value) in attended[i * head_size..(i + 1) * head_size].iter_mut().zip(vector(j, 2)) {
+            for (value_row, score) in scores.iter().enumerate() {
+                for (total, value) in attended[query_row * head_size..(query_row + 1) * head_size].iter_mut().zip(vector(value_row, 2)) {
                     *total = (*score / sum).mul_add(*value, *total);
                 }
             }
@@ -179,10 +167,10 @@ mod tests {
         attended
     }
 
-    fn dot_by_lanes(a: &[f32], b: &[f32]) -> f32 {
+    fn dot_by_lanes(query: &[f32], key: &[f32]) -> f32 {
         let mut sums = [0.0f32; LANES];
-        for (i, (a, b)) in a.iter().zip(b).enumerate() {
-            sums[i % LANES] = a.mul_add(*b, sums[i % LANES]);
+        for (dimension, (left, right)) in query.iter().zip(key).enumerate() {
+            sums[dimension % LANES] = left.mul_add(*right, sums[dimension % LANES]);
         }
         sums[1..].iter().fold(sums[0], |total, sum| total + sum)
     }
@@ -191,7 +179,7 @@ mod tests {
     fn gives_the_bits_that_one_pair_at_a_time_gives() {
         for (head_size, heads) in [(16, 3), (64, 2), (80, 1)] {
             let row_width = 3 * head_size * heads;
-            let numbers: Vec<f32> = (0..row_width * 40).map(|i| ((i * 7919 % 2003) as f32 - 1001.0) * 0.0013).collect();
+            let numbers: Vec<f32> = (0..row_width * 40).map(|index| ((index * 7919 % 2003) as f32 - 1001.0) * 0.0013).collect();
             let rows: Vec<&[f32]> = numbers.chunks(row_width).collect();
             let column = 3 * head_size * (heads - 1);
             for (start, length) in [(3, 1), (2, 7), (1, 8), (5, 35)] {

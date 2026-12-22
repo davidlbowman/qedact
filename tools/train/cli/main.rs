@@ -1,7 +1,7 @@
 use cli::{fail, read_file, workspace_path, Flags};
 use random::SplitMix64;
 use std::time::Instant;
-use train::{parse_example, AdamW, Labeler, Network, PackedWeights, Sequence, Settings, ShardGradients, Tally, Weights, STANFORD_LABELS_BY_ENTITY};
+use train::{parse_example, Labeler, Network, Optimizer, PackedWeights, Sequence, Settings, ShardGradients, Tally, Update, Weights, STANFORD_LABELS_BY_ENTITY};
 
 const USAGE: &str = "trainer: fine-tunes a BERT token classifier on labeled text, on the CPU.
 
@@ -132,9 +132,7 @@ fn read_sequences(path: &str, labeler: &Labeler, tokenizer: &ner::Tokenizer, max
 fn shuffled_order(count: usize, seed: u64, epoch: u64) -> Vec<usize> {
     let mut random = SplitMix64::new(seed.wrapping_mul(1_000_003).wrapping_add(epoch));
     let mut order: Vec<usize> = (0..count).collect();
-    for i in (1..count).rev() {
-        order.swap(i, random.below(i as u64 + 1) as usize);
-    }
+    random.shuffle(&mut order);
     order
 }
 
@@ -193,7 +191,7 @@ fn count_steps(examples: &[Sequence], options: &Options) -> u64 {
     steps
 }
 
-fn save(options: &Options, weights: &Weights, optimizer: &AdamW, position: &Position) {
+fn save(options: &Options, weights: &Weights, optimizer: &Optimizer, position: &Position) {
     let out = &options.out;
     std::fs::create_dir_all(out).unwrap_or_else(|error| fail(&format!("{out}: {error}")));
     for file in COPIED_FILES {
@@ -212,7 +210,7 @@ fn save(options: &Options, weights: &Weights, optimizer: &AdamW, position: &Posi
     std::fs::write(format!("{out}/{TRAINING_STATE}"), state).unwrap_or_else(|error| fail(&format!("{out}/{TRAINING_STATE}: {error}")));
 }
 
-fn resume(options: &Options, weights: &mut Weights, optimizer: &mut AdamW) -> Position {
+fn resume(options: &Options, weights: &mut Weights, optimizer: &mut Optimizer) -> Position {
     let out = &options.out;
     let state = json::parse(&read_file(&format!("{out}/{TRAINING_STATE}"))).unwrap_or_else(|error| fail(&format!("{TRAINING_STATE}: {}", error.reason)));
     let number = |key: &str| state.get(key).and_then(json::Value::as_u64).unwrap_or_else(|| fail(&format!("{TRAINING_STATE} has no {key}")));
@@ -226,6 +224,54 @@ fn resume(options: &Options, weights: &mut Weights, optimizer: &mut AdamW) -> Po
     optimizer.second_moments = moments.floats(SECOND_MOMENTS, &[count]).unwrap_or_else(|error| fail(&error));
     optimizer.steps_taken = number("steps_taken");
     Position { epoch: number("epoch"), next_example: number("next_example") as usize }
+}
+
+struct Progress {
+    started: Instant,
+    steps_at_start: u64,
+    window: Tally,
+    window_tokens: usize,
+    window_started: Instant,
+}
+
+impl Progress {
+    fn new(started: Instant, steps_at_start: u64) -> Progress {
+        Progress { started, steps_at_start, window: Tally::default(), window_tokens: 0, window_started: Instant::now() }
+    }
+
+    fn add(&mut self, tally: Tally, tokens: usize) {
+        self.window.add(tally);
+        self.window_tokens += tokens;
+    }
+
+    fn print_and_restart(&mut self, step: u64, total_steps: u64, epoch: u64, update: &Update) {
+        let elapsed = self.started.elapsed().as_secs_f64();
+        let steps_done = (step - self.steps_at_start).max(1) as f64;
+        let remaining_seconds = elapsed / steps_done * (total_steps - step) as f64;
+        println!(
+            "step {step}/{total_steps} epoch {epoch} loss {:.4} accuracy {:.4} learning rate {:.2e} gradient norm {:.3} {:.0} tokens/s elapsed {elapsed:.0} s remaining {:.0} min",
+            self.window.mean_loss(),
+            self.window.accuracy(),
+            update.learning_rate,
+            update.gradient_norm,
+            self.window_tokens as f64 / self.window_started.elapsed().as_secs_f64(),
+            remaining_seconds / 60.0
+        );
+        *self = Progress::new(self.started, self.steps_at_start);
+    }
+}
+
+fn schedule(options: &Options, total_steps: u64) -> Settings {
+    Settings {
+        peak_learning_rate: options.learning_rate,
+        warmup_steps: ((total_steps as f32 * options.warmup_fraction) as u64).max(1),
+        total_steps,
+        weight_decay: options.weight_decay,
+        first_moment_decay: 0.9,
+        second_moment_decay: 0.999,
+        epsilon: 1e-8,
+        largest_gradient_norm: options.largest_gradient_norm,
+    }
 }
 
 fn main() {
@@ -243,17 +289,7 @@ fn main() {
     let validation = options.validation.as_ref().map(|path| read_sequences(path, &labeler, &tokenizer, config.max_positions)).unwrap_or_default();
     let total_tokens: usize = examples.iter().map(|sequence| sequence.ids.len()).sum();
     let total_steps = count_steps(&examples, &options).max(1);
-    let settings = Settings {
-        peak_learning_rate: options.learning_rate,
-        warmup_steps: ((total_steps as f32 * options.warmup_fraction) as u64).max(1),
-        total_steps,
-        weight_decay: options.weight_decay,
-        first_moment_decay: 0.9,
-        second_moment_decay: 0.999,
-        epsilon: 1e-8,
-        largest_gradient_norm: options.largest_gradient_norm,
-    };
-    let mut optimizer = AdamW::new(settings, weights.layout.parameter_count);
+    let mut optimizer = Optimizer::new(schedule(&options, total_steps), weights.layout.parameter_count);
     let mut position = Position { epoch: 0, next_example: 0 };
     if options.resume {
         position = resume(&options, &mut weights, &mut optimizer);
@@ -269,41 +305,20 @@ fn main() {
     let mut gradients = vec![0.0f32; weights.layout.parameter_count];
     let mut shard_gradients = ShardGradients::new(weights.layout.parameter_count);
     let mut order = shuffled_order(examples.len(), options.seed, position.epoch);
-    let mut window = Tally::default();
-    let mut window_tokens = 0usize;
-    let mut window_started = Instant::now();
-    let steps_at_start = optimizer.steps_taken;
+    let mut progress = Progress::new(started, optimizer.steps_taken);
     while optimizer.steps_taken < options.stop_at.unwrap_or(total_steps).min(total_steps) && position.epoch < options.epochs as u64 {
         let batch = next_batch(&examples, &options, &mut position, &mut order);
         if batch.is_empty() {
             break;
         }
-        let batch_tokens: usize = batch.iter().map(|index| examples[*index].ids.len()).sum();
-        let owned: Vec<Sequence> = batch.iter().map(|index| examples[*index].clone()).collect();
-        let token_weight = 1.0 / labeled_tokens(&owned).max(1) as f32;
-        let tally = shard_gradients.accumulate(&weights, &owned, token_weight, &mut gradients, options.threads);
+        let sequences: Vec<Sequence> = batch.iter().map(|&index| examples[index].clone()).collect();
+        let token_weight = 1.0 / labeled_tokens(&sequences).max(1) as f32;
+        let tally = shard_gradients.accumulate(&weights, &sequences, token_weight, &mut gradients, options.threads);
         let update = optimizer.step(&weights.layout, &mut weights.parameters, &mut gradients, options.threads);
-        window.add(tally);
-        window_tokens += batch_tokens;
+        progress.add(tally, sequences.iter().map(|sequence| sequence.ids.len()).sum());
         let step = optimizer.steps_taken;
         if step % options.log_every == 0 || step == total_steps {
-            let seconds = window_started.elapsed().as_secs_f64();
-            let steps_done = (step - steps_at_start).max(1) as f64;
-            let remaining_seconds = started.elapsed().as_secs_f64() / steps_done * (total_steps - step) as f64;
-            println!(
-                "step {step}/{total_steps} epoch {} loss {:.4} accuracy {:.4} learning rate {:.2e} gradient norm {:.3} {:.0} tokens/s elapsed {:.0} s remaining {:.0} min",
-                position.epoch,
-                window.loss / window.labeled_tokens.max(1) as f64,
-                window.correct_tokens as f64 / window.labeled_tokens.max(1) as f64,
-                update.learning_rate,
-                update.gradient_norm,
-                window_tokens as f64 / seconds,
-                started.elapsed().as_secs_f64(),
-                remaining_seconds / 60.0
-            );
-            window = Tally::default();
-            window_tokens = 0;
-            window_started = Instant::now();
+            progress.print_and_restart(step, total_steps, position.epoch, &update);
         }
         let is_last = step == total_steps || options.stop_at == Some(step);
         if step % options.checkpoint_every == 0 || is_last {
@@ -311,9 +326,7 @@ fn main() {
             let mut line = format!("checkpoint at step {step} in {}", options.out);
             if !validation.is_empty() {
                 let tally = validate(&weights, &validation, options.threads, options.tokens_per_step);
-                let loss = tally.loss / tally.labeled_tokens.max(1) as f64;
-                let accuracy = tally.correct_tokens as f64 / tally.labeled_tokens.max(1) as f64;
-                line.push_str(&format!("; validation loss {loss:.4} accuracy {accuracy:.4}"));
+                line.push_str(&format!("; validation loss {:.4} accuracy {:.4}", tally.mean_loss(), tally.accuracy()));
             }
             println!("{line}");
         }

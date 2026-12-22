@@ -6,16 +6,14 @@ use std::sync::{Condvar, Mutex, RwLock};
 const SPINS_BEFORE_SLEEPING: usize = 1 << 12;
 
 pub fn thread_count() -> usize {
-    if let Ok(text) = std::env::var("NER_THREADS") {
-        if let Ok(count) = text.trim().parse::<usize>() {
-            return count.max(1);
-        }
+    match count_from_environment("NER_THREADS") {
+        Some(count) => count.max(1),
+        None => std::thread::available_parallelism().map(|count| count.get()).unwrap_or(1),
     }
-    std::thread::available_parallelism().map(|count| count.get()).unwrap_or(1)
 }
 
-pub fn positive_env_or(name: &str, default: usize) -> usize {
-    std::env::var(name).ok().and_then(|text| text.trim().parse::<usize>().ok()).filter(|&count| count > 0).unwrap_or(default)
+pub fn count_from_environment(name: &str) -> Option<usize> {
+    std::env::var(name).ok()?.trim().parse().ok()
 }
 
 pub fn map<T: Send, F: Fn(usize, usize) -> T + Sync>(tasks: usize, workers: usize, work: &F) -> Vec<T> {
@@ -137,8 +135,8 @@ mod tests {
 
     #[test]
     fn maps_in_task_order() {
-        assert_eq!(map(10, 3, &|_, i| i * i), (0..10).map(|i| i * i).collect::<Vec<_>>());
-        assert_eq!(map(0, 4, &|_, i| i), Vec::<usize>::new());
+        assert_eq!(map(10, 3, &|_, task| task * task), (0..10).map(|task| task * task).collect::<Vec<_>>());
+        assert_eq!(map(0, 4, &|_, task| task), Vec::<usize>::new());
     }
 
     #[test]

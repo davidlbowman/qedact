@@ -1,11 +1,11 @@
 use ner::{Aggregation, Entity, Model, Precision};
-use std::io::{BufRead, Write};
+use std::io::Write;
 use std::time::Instant;
 
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    let flag = |name: &str| args.iter().any(|arg| arg == name);
-    let value = |name: &str| args.iter().position(|arg| arg == name).and_then(|i| args.get(i + 1)).cloned();
+    let arguments: Vec<String> = std::env::args().collect();
+    let flag = |name: &str| arguments.iter().any(|argument| argument == name);
+    let value = |name: &str| arguments.iter().position(|argument| argument == name).and_then(|flag| arguments.get(flag + 1)).cloned();
     let Some(folder) = value("--model") else {
         eprintln!("usage: cli --model DIR [--aggregation simple|max] [--precision f32|int16] [--tokens | --bench] < lines of JSON strings");
         std::process::exit(2);
@@ -33,17 +33,7 @@ fn main() {
         }
     };
     let load_seconds = started.elapsed().as_secs_f64();
-    let mut texts = Vec::new();
-    for line in std::io::stdin().lock().lines() {
-        let line = line.unwrap_or_default();
-        match json::parse(&line) {
-            Ok(json::Value::String(text)) => texts.push(text),
-            _ => {
-                eprintln!("not a JSON string: {line}");
-                std::process::exit(1);
-            }
-        }
-    }
+    let texts = json_lines::read_strings();
     if flag("--bench") {
         print_timings(&model, &texts, load_seconds);
         return;
@@ -54,9 +44,9 @@ fn main() {
         write_entities(&mut line, &model.entities(text));
         if flag("--tokens") {
             line.push_str(",\"tokens\":[");
-            for (i, token) in model.tokens(text).iter().enumerate() {
+            for (index, token) in model.tokens(text).iter().enumerate() {
                 let logits: Vec<String> = token.logits.iter().map(f32::to_string).collect();
-                let comma = if i > 0 { "," } else { "" };
+                let comma = if index > 0 { "," } else { "" };
                 line.push_str(&format!("{comma}{{\"id\":{},\"start\":{},\"end\":{},\"logits\":[{}]}}", token.id, token.start, token.end, logits.join(",")));
             }
             line.push(']');
@@ -68,8 +58,8 @@ fn main() {
 
 fn write_entities(line: &mut String, entities: &[Entity]) {
     line.push('[');
-    for (i, entity) in entities.iter().enumerate() {
-        if i > 0 {
+    for (index, entity) in entities.iter().enumerate() {
+        if index > 0 {
             line.push(',');
         }
         line.push_str(&format!("{{\"start\":{},\"end\":{},\"label\":", entity.start, entity.end));

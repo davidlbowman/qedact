@@ -52,11 +52,11 @@ impl Tokenizer {
     pub fn tokens(&self, text: &str) -> Vec<(usize, usize)> {
         let mut tokens = Vec::new();
         let mut piece_start = None;
-        for (i, character) in text.char_indices().chain([(text.len(), ' ')]) {
+        for (offset, character) in text.char_indices().chain([(text.len(), ' ')]) {
             match (piece_start, is_python_space(character)) {
-                (None, false) => piece_start = Some(i),
+                (None, false) => piece_start = Some(offset),
                 (Some(start), true) => {
-                    self.split_piece(text, start, i, SpecialCases::Applied, &mut tokens);
+                    self.split_piece(text, start, offset, SpecialCases::Applied, &mut tokens);
                     piece_start = None;
                 }
                 _ => {}
@@ -66,13 +66,13 @@ impl Tokenizer {
     }
 
     fn retokenize_runs_that_spell_special_cases(&self, text: &str, tokens: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
-        let word = |i: usize| &text[tokens[i].0..tokens[i].1];
-        let at_most_one_space_before = |i: usize| matches!(&text[tokens[i - 1].1..tokens[i].0], "" | " ");
+        let word = |token: usize| &text[tokens[token].0..tokens[token].1];
+        let at_most_one_space_before = |token: usize| matches!(&text[tokens[token - 1].1..tokens[token].0], "" | " ");
         let mut runs = Vec::new();
         for first in 0..tokens.len() {
             for spelling in self.special_cases_with_affixes_by_first_token.get(word(first)).into_iter().flatten() {
                 let end = first + spelling.len();
-                if end <= tokens.len() && (1..spelling.len()).all(|j| at_most_one_space_before(first + j) && word(first + j) == spelling[j]) {
+                if end <= tokens.len() && (1..spelling.len()).all(|offset| at_most_one_space_before(first + offset) && word(first + offset) == spelling[offset]) {
                     runs.push(first..end);
                 }
             }
@@ -87,7 +87,7 @@ impl Tokenizer {
             if !in_earlier_run[run.start] && !in_earlier_run[run.end - 1] {
                 taken.push(run.clone());
             }
-            run.for_each(|i| in_earlier_run[i] = true);
+            run.for_each(|token| in_earlier_run[token] = true);
         }
         taken.sort_by_key(|run| run.start);
         let mut retokenized = Vec::with_capacity(tokens.len());
@@ -222,9 +222,9 @@ fn prefix_length(piece: &str) -> Option<usize> {
 
 fn suffix_start(piece: &str) -> Option<usize> {
     let characters: Vec<(usize, char)> = piece.char_indices().collect();
-    for (i, &(at, character)) in characters.iter().enumerate() {
+    for (index, &(at, character)) in characters.iter().enumerate() {
         let rest = &piece[at..];
-        let back = |distance: usize| if i >= distance { Some(characters[i - distance].1) } else { None };
+        let back = |distance: usize| if index >= distance { Some(characters[index - distance].1) } else { None };
         let after_digit = back(1).is_some_and(|previous| previous.is_ascii_digit());
         let is_last_character = rest.chars().count() == 1;
         let final_period = rest == ".";
@@ -253,7 +253,7 @@ fn is_url(piece: &str) -> bool {
         }
     }
     let mut host_starts_after_each_user = vec![0];
-    host_starts_after_each_user.extend(rest.match_indices('@').map(|(i, _)| i + 1).filter(|&i| i > 1));
+    host_starts_after_each_user.extend(rest.match_indices('@').map(|(at, _)| at + 1).filter(|&host_start| host_start > 1));
     host_starts_after_each_user.iter().any(|&host_start| is_host_and_path(&rest[host_start..]))
 }
 
@@ -313,17 +313,17 @@ fn split_at_infixes(piece: &str, offset: usize, tokens: &mut Vec<(usize, usize)>
 
 fn infix_spans(piece: &str) -> Vec<(usize, usize)> {
     let characters: Vec<(usize, char)> = piece.char_indices().collect();
-    let character_at = |i: usize| characters.get(i).map(|&(_, character)| character);
+    let character_at = |index: usize| characters.get(index).map(|&(_, character)| character);
     let mut spans = Vec::new();
-    let mut i = 0;
-    while i < characters.len() {
-        let (at, character) = characters[i];
-        let previous = if i > 0 { Some(characters[i - 1].1) } else { None };
-        let next = character_at(i + 1);
+    let mut index = 0;
+    while index < characters.len() {
+        let (at, character) = characters[index];
+        let previous = if index > 0 { Some(characters[index - 1].1) } else { None };
+        let next = character_at(index + 1);
         let alphanumeric_before = previous.is_some_and(|previous| previous.is_alphabetic() || previous.is_ascii_digit());
         let mut length = 0;
         if character == '.' && next == Some('.') {
-            length = characters[i..].iter().take_while(|&&(_, following)| following == '.').count();
+            length = characters[index..].iter().take_while(|&&(_, following)| following == '.').count();
         } else if character == '…' || is_icon(character) {
             length = 1;
         } else if "+-*^".contains(character)
@@ -341,8 +341,8 @@ fn infix_spans(piece: &str) -> Vec<(usize, usize)> {
         } else if alphanumeric_before {
             for hyphen in HYPHENS {
                 let hyphen_length = hyphen.chars().count();
-                let matches = characters[i..].iter().take(hyphen_length).map(|&(_, following)| following).eq(hyphen.chars());
-                if matches && character_at(i + hyphen_length).is_some_and(char::is_alphabetic) {
+                let matches = characters[index..].iter().take(hyphen_length).map(|&(_, following)| following).eq(hyphen.chars());
+                if matches && character_at(index + hyphen_length).is_some_and(char::is_alphabetic) {
                     length = hyphen_length;
                     break;
                 }
@@ -352,11 +352,11 @@ fn infix_spans(piece: &str) -> Vec<(usize, usize)> {
             }
         }
         if length == 0 {
-            i += 1;
+            index += 1;
             continue;
         }
-        spans.push((at, characters.get(i + length).map_or(piece.len(), |&(end, _)| end)));
-        i += length;
+        spans.push((at, characters.get(index + length).map_or(piece.len(), |&(end, _)| end)));
+        index += length;
     }
     spans
 }

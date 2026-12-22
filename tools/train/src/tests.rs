@@ -1,5 +1,4 @@
-use crate::PackedWeights;
-use crate::network::{Network, Sequence};
+use crate::network::{Network, PackedWeights, Sequence};
 use crate::weights::{Layout, Weights};
 use ner::Config;
 
@@ -104,9 +103,7 @@ fn the_forward_pass_gives_what_ner_infers_when_ner_models_is_set() {
     let weights = Weights::load(&ner::Tensors::read(&format!("{folder}/model.safetensors")).unwrap(), &config).unwrap();
     let model = ner::Model::load(&folder, ner::Precision::F32).unwrap();
     let text = "patient Jean-Luc Picard admitted to St. Mary's Hospital on 2024-03-01";
-    let mut ids = vec![tokenizer.cls];
-    ids.extend(tokenizer.tokenize(text).iter().map(|piece| piece.id));
-    ids.push(tokenizer.sep);
+    let ids = tokenizer.sequence(&tokenizer.tokenize(text));
     let labels = vec![-1; ids.len()];
     let logits = Network::new(&weights, &PackedWeights::new(&weights, 1), 4).logits(&[Sequence { ids, labels }]).remove(0);
     let label_count = config.labels.len();

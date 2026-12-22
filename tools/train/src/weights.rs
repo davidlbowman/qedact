@@ -51,6 +51,7 @@ pub struct Layout {
 }
 
 pub const WORD_EMBEDDINGS: &str = "bert.embeddings.word_embeddings.weight";
+pub const LAYER_PREFIX: &str = "bert.encoder.layer.";
 const TOKEN_TYPE_EMBEDDINGS: &str = "bert.embeddings.token_type_embeddings.weight";
 
 struct Allocator {
@@ -80,6 +81,11 @@ impl Allocator {
 }
 
 impl Layout {
+    pub fn of_tensors(tensors: &Tensors, config: &Config) -> Layout {
+        let token_types = if tensors.floats(TOKEN_TYPE_EMBEDDINGS, &[2, config.hidden_size]).is_ok() { 2 } else { 1 };
+        Layout::new(config, token_types)
+    }
+
     pub fn new(config: &Config, token_types: usize) -> Layout {
         let (hidden, intermediate) = (config.hidden_size, config.intermediate_size);
         let mut allocator = Allocator { entries: Vec::new(), next: 0 };
@@ -88,7 +94,7 @@ impl Layout {
         let embedding_norm = allocator.norm("bert.embeddings.LayerNorm", hidden);
         let layers = (0..config.layer_count)
             .map(|index| {
-                let prefix = format!("bert.encoder.layer.{index}");
+                let prefix = format!("{LAYER_PREFIX}{index}");
                 Layer {
                     query: allocator.dense(&format!("{prefix}.attention.self.query"), hidden, hidden),
                     key: allocator.dense(&format!("{prefix}.attention.self.key"), hidden, hidden),
@@ -126,7 +132,7 @@ impl Layout {
         if self.first_trained_layer == 0 {
             return;
         }
-        let frozen_prefixes: Vec<String> = (0..self.first_trained_layer).map(|index| format!("bert.encoder.layer.{index}.")).collect();
+        let frozen_prefixes: Vec<String> = (0..self.first_trained_layer).map(|index| format!("{LAYER_PREFIX}{index}.")).collect();
         for entry in &mut self.entries {
             let is_embedding = entry.name.starts_with("bert.embeddings.");
             let is_frozen_layer = frozen_prefixes.iter().any(|prefix| entry.name.starts_with(prefix.as_str()));
@@ -151,14 +157,12 @@ pub struct Weights {
 
 impl Weights {
     pub fn load(tensors: &Tensors, config: &Config) -> Result<Weights, String> {
-        let hidden = config.hidden_size;
-        let token_types = if tensors.floats(TOKEN_TYPE_EMBEDDINGS, &[2, hidden]).is_ok() { 2 } else { 1 };
-        let layout = Layout::new(config, token_types);
+        let layout = Layout::of_tensors(tensors, config);
         let mut parameters = vec![0.0f32; layout.parameter_count];
         for entry in &layout.entries {
             parameters[entry.range.clone()].copy_from_slice(&tensors.floats(&entry.name, &entry.shape)?);
         }
-        let word_embeddings = tensors.floats(WORD_EMBEDDINGS, &[config.vocabulary_size, hidden])?;
+        let word_embeddings = tensors.floats(WORD_EMBEDDINGS, &[config.vocabulary_size, config.hidden_size])?;
         Ok(Weights { layout, word_embeddings, parameters })
     }
 

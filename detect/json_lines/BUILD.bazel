@@ -1,0 +1,7 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "json_lines",
+    visibility = ["//detect:__subpackages__"],
+    deps = ["//libs/json", "@rattle//library/std"],
+)

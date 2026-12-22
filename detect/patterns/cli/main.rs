@@ -1,4 +1,4 @@
-use std::io::{BufRead, Write};
+use std::io::Write;
 use std::time::Instant;
 
 use patterns::{Hit, Recognizers};
@@ -11,7 +11,7 @@ fn main() {
     let started = Instant::now();
     let recognizers = if beyond_presidio { Recognizers::new() } else { Recognizers::presidio_only() };
     let load_seconds = started.elapsed().as_secs_f64();
-    let texts = read_json_string_lines();
+    let texts = json_lines::read_strings();
     if benchmark {
         run_benchmark(&recognizers, &texts, load_seconds);
         return;
@@ -28,21 +28,6 @@ fn main() {
             .collect();
         let _ = writeln!(output, "[{}]", hits.join(", "));
     }
-}
-
-fn read_json_string_lines() -> Vec<String> {
-    let mut texts = Vec::new();
-    for line in std::io::stdin().lock().lines() {
-        let line = line.unwrap_or_default();
-        match json::parse(&line) {
-            Ok(json::Value::String(text)) => texts.push(text),
-            _ => {
-                eprintln!("not a JSON string: {line}");
-                std::process::exit(1);
-            }
-        }
-    }
-    texts
 }
 
 fn sort_key<'a>(hit: &Hit<'a>) -> (usize, usize, &'a str, f64) {

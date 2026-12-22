@@ -1,6 +1,7 @@
 use crate::tables::{in_ranges, BASES_WITHOUT_MARKS, NONSPACING_MARKS, CONTROLS_FORMATS_AND_PRIVATE_USE, PUNCTUATION};
 use std::collections::HashMap;
 
+pub const SPECIAL_TOKENS: usize = 2;
 const LONGEST_KNOWN_WORD: usize = 100;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -17,8 +18,8 @@ pub struct Tokenizer {
     longest_entry: usize,
     uncased: bool,
     unknown: u32,
-    pub cls: u32,
-    pub sep: u32,
+    sequence_start: u32,
+    sequence_end: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -43,29 +44,37 @@ impl Tokenizer {
             ids_by_entry.insert(entry.to_string(), id as u32);
         }
         let id = |entry: &str| ids_by_entry.get(entry).copied().ok_or(format!("the vocabulary has no {entry}"));
-        let (unknown, cls, sep) = (id("[UNK]")?, id("[CLS]")?, id("[SEP]")?);
+        let (unknown, sequence_start, sequence_end) = (id("[UNK]")?, id("[CLS]")?, id("[SEP]")?);
         let longest_entry = entry_lengths.iter().copied().max().unwrap_or(0);
-        Ok(Tokenizer { ids_by_entry, entry_lengths, longest_entry, uncased, unknown, cls, sep })
+        Ok(Tokenizer { ids_by_entry, entry_lengths, longest_entry, uncased, unknown, sequence_start, sequence_end })
     }
 
     pub fn tokenize(&self, text: &str) -> Vec<Piece> {
         let normalized = self.normalize(text);
         let mut pieces = Vec::new();
         let mut start = 0;
-        for i in 0..=normalized.len() {
-            let ends_word = i == normalized.len() || normalized[i].character == ' ' || is_punctuation(normalized[i].character);
+        for end in 0..=normalized.len() {
+            let ends_word = end == normalized.len() || normalized[end].character == ' ' || is_punctuation(normalized[end].character);
             if !ends_word {
                 continue;
             }
-            if start < i {
-                self.word_pieces(text, &normalized[start..i], &mut pieces);
+            if start < end {
+                self.word_pieces(text, &normalized[start..end], &mut pieces);
             }
-            if i < normalized.len() && normalized[i].character != ' ' {
-                self.word_pieces(text, &normalized[i..i + 1], &mut pieces);
+            if end < normalized.len() && normalized[end].character != ' ' {
+                self.word_pieces(text, &normalized[end..end + 1], &mut pieces);
             }
-            start = i + 1;
+            start = end + 1;
         }
         pieces
+    }
+
+    pub fn sequence(&self, pieces: &[Piece]) -> Vec<u32> {
+        let mut ids = Vec::with_capacity(pieces.len() + SPECIAL_TOKENS);
+        ids.push(self.sequence_start);
+        ids.extend(pieces.iter().map(|piece| piece.id));
+        ids.push(self.sequence_end);
+        ids
     }
 
     fn normalize(&self, text: &str) -> Vec<NormalizedChar> {
@@ -135,7 +144,7 @@ impl Tokenizer {
 fn strip_accent(character: char) -> char {
     let code = character as u32;
     match BASES_WITHOUT_MARKS.binary_search_by(|&(from, _)| from.cmp(&code)) {
-        Ok(i) => char::from_u32(BASES_WITHOUT_MARKS[i].1).unwrap_or(character),
+        Ok(found) => char::from_u32(BASES_WITHOUT_MARKS[found].1).unwrap_or(character),
         Err(_) => character,
     }
 }

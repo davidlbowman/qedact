@@ -13,6 +13,6 @@ rattle_binary(
     srcs = ["cli/main.rs"],
     o3 = True,
     root = "cli/main.rs",
-    deps = [":ner", "//libs/json", "@rattle//library/std"],
+    deps = [":ner", "//detect/json_lines", "//libs/json", "@rattle//library/std"],
 )
 

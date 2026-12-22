@@ -1,10 +1,9 @@
-use crate::matrix::{for_each_row_block, multiply, transpose, PackedColumns};
+use crate::matrix::{add_in_place, for_each_row_block, multiply, transpose, PackedColumns};
 use crate::weights::{Dense, Norm, Weights};
+use ner::tile::LANES;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::simd::{f32x8, num::SimdFloat, StdFloat};
-
-const LANES: usize = 8;
 
 pub const IGNORED_LABEL: i32 = -1;
 
@@ -26,6 +25,14 @@ impl Tally {
         self.loss += other.loss;
         self.labeled_tokens += other.labeled_tokens;
         self.correct_tokens += other.correct_tokens;
+    }
+
+    pub fn mean_loss(&self) -> f64 {
+        self.loss / self.labeled_tokens.max(1) as f64
+    }
+
+    pub fn accuracy(&self) -> f64 {
+        self.correct_tokens as f64 / self.labeled_tokens.max(1) as f64
     }
 }
 
@@ -168,7 +175,7 @@ impl<'a> Network<'a> {
         for &(id, position) in &rows.positions {
             let word = &self.weights.word_embeddings[id * hidden..(id + 1) * hidden];
             let place = &position_embeddings[position * hidden..(position + 1) * hidden];
-            embedded.extend((0..hidden).map(|i| (word[i] + token_type[i]) + place[i]));
+            embedded.extend((0..hidden).map(|dimension| (word[dimension] + token_type[dimension]) + place[dimension]));
         }
         let embedding = self.layer_norm(&embedded, &layout.embedding_norm);
         let mut forward = Forward { embedding, layers: Vec::with_capacity(layout.layers.len()), logits: Vec::new() };
@@ -244,9 +251,9 @@ impl<'a> Network<'a> {
                         let mean = row.iter().map(|&value| value as f64).sum::<f64>() / count;
                         let variance = row.iter().map(|&value| (value as f64 - mean) * (value as f64 - mean)).sum::<f64>() / count;
                         let scale = 1.0 / (variance + eps).sqrt();
-                        for i in 0..row.len() {
-                            row[i] = ((row[i] as f64 - mean) * scale) as f32;
-                            output_row[i] = row[i] * weight[i] + bias[i];
+                        for dimension in 0..row.len() {
+                            row[dimension] = ((row[dimension] as f64 - mean) * scale) as f32;
+                            output_row[dimension] = row[dimension] * weight[dimension] + bias[dimension];
                         }
                         *inverse_deviation = scale as f32;
                     }
@@ -263,9 +270,9 @@ impl<'a> Network<'a> {
         let mut weight_gradient = vec![0.0f32; hidden];
         let mut bias_gradient = vec![0.0f32; hidden];
         for (row, gradient_row) in normalized.normalized.chunks(hidden).zip(output_gradient.chunks(hidden)) {
-            for i in 0..hidden {
-                weight_gradient[i] += gradient_row[i] * row[i];
-                bias_gradient[i] += gradient_row[i];
+            for dimension in 0..hidden {
+                weight_gradient[dimension] += gradient_row[dimension] * row[dimension];
+                bias_gradient[dimension] += gradient_row[dimension];
             }
         }
         add_in_place(&mut gradients[norm.weight.clone()], &weight_gradient);
@@ -278,17 +285,17 @@ impl<'a> Network<'a> {
                 let row = &normalized_rows[row_index * hidden..(row_index + 1) * hidden];
                 let mut normalized_gradient_mean = 0.0f64;
                 let mut correlation_mean = 0.0f64;
-                for i in 0..hidden {
-                    let normalized_gradient = (gradient_row[i] * weight[i]) as f64;
+                for dimension in 0..hidden {
+                    let normalized_gradient = (gradient_row[dimension] * weight[dimension]) as f64;
                     normalized_gradient_mean += normalized_gradient;
-                    correlation_mean += normalized_gradient * row[i] as f64;
+                    correlation_mean += normalized_gradient * row[dimension] as f64;
                 }
                 normalized_gradient_mean /= hidden as f64;
                 correlation_mean /= hidden as f64;
                 let inverse_deviation = inverse_deviations[row_index] as f64;
-                for i in 0..hidden {
-                    let normalized_gradient = (gradient_row[i] * weight[i]) as f64;
-                    gradient_row[i] = (inverse_deviation * (normalized_gradient - normalized_gradient_mean - row[i] as f64 * correlation_mean)) as f32;
+                for dimension in 0..hidden {
+                    let normalized_gradient = (gradient_row[dimension] * weight[dimension]) as f64;
+                    gradient_row[dimension] = (inverse_deviation * (normalized_gradient - normalized_gradient_mean - row[dimension] as f64 * correlation_mean)) as f32;
                 }
             }
         });
@@ -303,20 +310,25 @@ impl<'a> Network<'a> {
         let probability_count = rows.spans.last().map_or(0, |span| span.probabilities_start + heads * span.length * span.length);
         let mut context = vec![0.0f32; total * hidden];
         let mut probabilities = vec![0.0f32; probability_count];
-        let tasks = split_by_sequence(&rows.spans, &mut context, hidden, &mut probabilities, heads);
+        let (mut context_rest, mut probabilities_rest) = (&mut context[..], &mut probabilities[..]);
+        let mut tasks = Vec::with_capacity(rows.spans.len());
+        for span in &rows.spans {
+            let context_rows = split_off_front(&mut context_rest, span.length * hidden);
+            tasks.push((*span, context_rows, split_off_front(&mut probabilities_rest, heads * span.length * span.length)));
+        }
         self.run_tasks(tasks, &|(span, context_rows, span_probabilities)| {
             let length = span.length;
             for head in 0..heads {
                 let head_probabilities = &mut span_probabilities[head * length * length..(head + 1) * length * length];
-                for i in 0..length {
-                    let scores = &mut head_probabilities[i * length..(i + 1) * length];
-                    for j in 0..length {
-                        scores[j] = dot(head_vector(query, span.start + i, hidden, head, head_size), head_vector(key, span.start + j, hidden, head, head_size)) * scale;
+                for query_token in 0..length {
+                    let scores = &mut head_probabilities[query_token * length..(query_token + 1) * length];
+                    for key_token in 0..length {
+                        scores[key_token] = dot(head_vector(query, span.start + query_token, hidden, head, head_size), head_vector(key, span.start + key_token, hidden, head, head_size)) * scale;
                     }
                     ner::softmax(scores);
-                    let context_row = &mut context_rows[i * hidden + head * head_size..i * hidden + (head + 1) * head_size];
-                    for j in 0..length {
-                        add_scaled(context_row, head_vector(value, span.start + j, hidden, head, head_size), scores[j]);
+                    let context_row = &mut context_rows[query_token * hidden + head * head_size..query_token * hidden + (head + 1) * head_size];
+                    for key_token in 0..length {
+                        add_scaled(context_row, head_vector(value, span.start + key_token, hidden, head, head_size), scores[key_token]);
                     }
                 }
             }
@@ -335,13 +347,8 @@ impl<'a> Network<'a> {
         let mut tasks = Vec::with_capacity(rows.spans.len());
         let (mut query_rest, mut key_rest, mut value_rest) = (&mut query_gradient[..], &mut key_gradient[..], &mut value_gradient[..]);
         for span in &rows.spans {
-            let (query_rows, rest) = std::mem::take(&mut query_rest).split_at_mut(span.length * hidden);
-            query_rest = rest;
-            let (key_rows, rest) = std::mem::take(&mut key_rest).split_at_mut(span.length * hidden);
-            key_rest = rest;
-            let (value_rows, rest) = std::mem::take(&mut value_rest).split_at_mut(span.length * hidden);
-            value_rest = rest;
-            tasks.push((*span, query_rows, key_rows, value_rows));
+            let length = span.length * hidden;
+            tasks.push((*span, split_off_front(&mut query_rest, length), split_off_front(&mut key_rest, length), split_off_front(&mut value_rest, length)));
         }
         let (query, key, value, probabilities) = (&cache.query, &cache.key, &cache.value, &cache.probabilities);
         self.run_tasks(tasks, &|(span, query_rows, key_rows, value_rows)| {
@@ -350,20 +357,20 @@ impl<'a> Network<'a> {
             for head in 0..heads {
                 let columns = head * head_size..(head + 1) * head_size;
                 let head_probabilities = &probabilities[span.probabilities_start + head * length * length..span.probabilities_start + (head + 1) * length * length];
-                for i in 0..length {
-                    let row_probabilities = &head_probabilities[i * length..(i + 1) * length];
-                    let upstream = head_vector(context_gradient, span.start + i, hidden, head, head_size);
+                for query_token in 0..length {
+                    let row_probabilities = &head_probabilities[query_token * length..(query_token + 1) * length];
+                    let upstream = head_vector(context_gradient, span.start + query_token, hidden, head, head_size);
                     let mut weighted_sum = 0.0f32;
-                    for j in 0..length {
-                        probability_gradients[j] = dot(upstream, head_vector(value, span.start + j, hidden, head, head_size));
-                        weighted_sum += probability_gradients[j] * row_probabilities[j];
-                        add_scaled(&mut value_rows[j * hidden + columns.start..j * hidden + columns.end], upstream, row_probabilities[j]);
+                    for key_token in 0..length {
+                        probability_gradients[key_token] = dot(upstream, head_vector(value, span.start + key_token, hidden, head, head_size));
+                        weighted_sum += probability_gradients[key_token] * row_probabilities[key_token];
+                        add_scaled(&mut value_rows[key_token * hidden + columns.start..key_token * hidden + columns.end], upstream, row_probabilities[key_token]);
                     }
-                    let query_row = head_vector(query, span.start + i, hidden, head, head_size);
-                    for j in 0..length {
-                        let score_gradient = row_probabilities[j] * (probability_gradients[j] - weighted_sum) * scale;
-                        add_scaled(&mut query_rows[i * hidden + columns.start..i * hidden + columns.end], head_vector(key, span.start + j, hidden, head, head_size), score_gradient);
-                        add_scaled(&mut key_rows[j * hidden + columns.start..j * hidden + columns.end], query_row, score_gradient);
+                    let query_row = head_vector(query, span.start + query_token, hidden, head, head_size);
+                    for key_token in 0..length {
+                        let score_gradient = row_probabilities[key_token] * (probability_gradients[key_token] - weighted_sum) * scale;
+                        add_scaled(&mut query_rows[query_token * hidden + columns.start..query_token * hidden + columns.end], head_vector(key, span.start + key_token, hidden, head, head_size), score_gradient);
+                        add_scaled(&mut key_rows[key_token * hidden + columns.start..key_token * hidden + columns.end], query_row, score_gradient);
                     }
                 }
             }
@@ -399,7 +406,7 @@ impl<'a> Network<'a> {
             let label = label as usize;
             gradient_row.copy_from_slice(row);
             ner::softmax(gradient_row);
-            let predicted = (0..label_count).max_by(|&a, &b| row[a].total_cmp(&row[b])).unwrap_or(0);
+            let predicted = (0..label_count).max_by(|&left, &right| row[left].total_cmp(&row[right])).unwrap_or(0);
             tally.loss -= (gradient_row[label].max(f32::MIN_POSITIVE) as f64).ln();
             tally.labeled_tokens += 1;
             tally.correct_tokens += (predicted == label) as usize;
@@ -427,9 +434,9 @@ impl<'a> Network<'a> {
             for_each_row_block(&mut activated_gradient, layer.intermediate.outputs, self.threads, |first_row, block| {
                 let start = first_row * layer.intermediate.outputs;
                 for (offset, gradient) in block.iter_mut().enumerate() {
-                    let x = intermediate[start + offset];
-                    let density = (-0.5 * x * x).exp() * std::f32::consts::FRAC_2_SQRT_PI * std::f32::consts::FRAC_1_SQRT_2 * 0.5;
-                    *gradient *= cumulative[start + offset] + x * density;
+                    let input = intermediate[start + offset];
+                    let density = (-0.5 * input * input).exp() * std::f32::consts::FRAC_2_SQRT_PI * std::f32::consts::FRAC_1_SQRT_2 * 0.5;
+                    *gradient *= cumulative[start + offset] + input * density;
                 }
             });
             let mut attended_gradient = self.dense_backward(&cache.attention.output, &activated_gradient, total, &layer.intermediate, gradients);
@@ -457,17 +464,10 @@ impl<'a> Network<'a> {
     }
 }
 
-fn split_by_sequence<'b>(spans: &[Span], context: &'b mut [f32], hidden: usize, probabilities: &'b mut [f32], heads: usize) -> Vec<(Span, &'b mut [f32], &'b mut [f32])> {
-    let mut tasks = Vec::with_capacity(spans.len());
-    let (mut context_rest, mut probabilities_rest) = (context, probabilities);
-    for span in spans {
-        let (context_rows, rest) = std::mem::take(&mut context_rest).split_at_mut(span.length * hidden);
-        context_rest = rest;
-        let (span_probabilities, rest) = std::mem::take(&mut probabilities_rest).split_at_mut(heads * span.length * span.length);
-        probabilities_rest = rest;
-        tasks.push((*span, context_rows, span_probabilities));
-    }
-    tasks
+fn split_off_front<'a>(rest: &mut &'a mut [f32], length: usize) -> &'a mut [f32] {
+    let (front, back) = std::mem::take(rest).split_at_mut(length);
+    *rest = back;
+    front
 }
 
 fn head_vector(matrix: &[f32], row: usize, hidden: usize, head: usize, head_size: usize) -> &[f32] {
@@ -481,13 +481,7 @@ fn dot(left: &[f32], right: &[f32]) -> f32 {
     for lane in (0..whole_lanes).step_by(LANES) {
         sums = f32x8::from_slice(&left[lane..lane + LANES]).mul_add(f32x8::from_slice(&right[lane..lane + LANES]), sums);
     }
-    sums.reduce_sum() + left[whole_lanes..].iter().zip(&right[whole_lanes..]).map(|(a, b)| a * b).sum::<f32>()
-}
-
-fn add_in_place(target: &mut [f32], addend: &[f32]) {
-    for (value, addition) in target.iter_mut().zip(addend) {
-        *value += addition;
-    }
+    sums.reduce_sum() + left[whole_lanes..].iter().zip(&right[whole_lanes..]).map(|(left, right)| left * right).sum::<f32>()
 }
 
 fn add_scaled(target: &mut [f32], addend: &[f32], scale: f32) {

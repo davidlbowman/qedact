@@ -1,4 +1,4 @@
-use crate::matrix::for_each_row_block;
+use crate::matrix::{add_in_place, for_each_row_block};
 use crate::network::{Network, PackedWeights, Sequence, Tally};
 use crate::weights::Weights;
 
@@ -33,9 +33,7 @@ impl ShardGradients {
         let used = &self.buffers[..shards.len()];
         for_each_row_block(gradients, 1, threads, |start, block| {
             for buffer in used {
-                for (total, addend) in block.iter_mut().zip(&buffer[start..]) {
-                    *total += addend;
-                }
+                add_in_place(block, &buffer[start..]);
             }
         });
         let mut tally = Tally::default();

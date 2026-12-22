@@ -32,10 +32,6 @@ fn main() {
     let models: Vec<ner::Tensors> =
         folders.iter().map(|folder| ner::Tensors::read(&format!("{folder}/model.safetensors")).unwrap_or_else(|error| fail(&error))).collect();
     let average = train::average_models(&models, &config).unwrap_or_else(|error| fail(&error));
-    std::fs::create_dir_all(&out).unwrap_or_else(|error| fail(&format!("{out}: {error}")));
-    for (name, text) in [("config.json", &config_text), ("vocab.txt", &vocabulary)] {
-        std::fs::write(format!("{out}/{name}"), text).unwrap_or_else(|error| fail(&format!("{name}: {error}")));
-    }
-    train::write_tensors(&format!("{out}/model.safetensors"), &average).unwrap_or_else(|error| fail(&error));
+    train::write_model(&out, &config_text, &vocabulary, &average).unwrap_or_else(|error| fail(&error));
     println!("the average of {} models in {out}", folders.len());
 }

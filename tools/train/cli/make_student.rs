@@ -27,12 +27,10 @@ fn main() {
     if teacher.is_empty() || out.is_empty() || layers.is_empty() {
         fail(USAGE);
     }
+    let vocabulary = read_file(&format!("{teacher}/vocab.txt"));
     let config = ner::Config::parse(&read_file(&format!("{teacher}/config.json"))).unwrap_or_else(|error| fail(&error));
     let tensors = ner::Tensors::read(&format!("{teacher}/model.safetensors")).unwrap_or_else(|error| fail(&error));
     let student = train::make_student(&tensors, &config, &layers, &new_labels).unwrap_or_else(|error| fail(&error));
-    std::fs::create_dir_all(&out).unwrap_or_else(|error| fail(&format!("{out}: {error}")));
-    std::fs::copy(format!("{teacher}/vocab.txt"), format!("{out}/vocab.txt")).unwrap_or_else(|error| fail(&format!("vocab.txt: {error}")));
-    std::fs::write(format!("{out}/config.json"), student.config).unwrap_or_else(|error| fail(&format!("config.json: {error}")));
-    train::write_tensors(&format!("{out}/model.safetensors"), &student.tensors).unwrap_or_else(|error| fail(&error));
+    train::write_model(&out, &student.config, &vocabulary, &student.tensors).unwrap_or_else(|error| fail(&error));
     println!("{} layers in {out}", layers.len());
 }

@@ -18,5 +18,5 @@ rattle_binary(
     srcs = ["cli/main.rs"],
     o3 = True,
     root = "cli/main.rs",
-    deps = [":patterns", "//libs/json", "@rattle//library/std"],
+    deps = [":patterns", "//detect/json_lines", "@rattle//library/std"],
 )

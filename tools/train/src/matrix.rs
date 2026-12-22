@@ -1,9 +1,7 @@
-use std::simd::{f32x8, StdFloat};
+use ner::tile::{multiply_tile, PANEL_WIDTH, TILE_ROWS};
 
-const LANES: usize = 8;
-const PANEL_WIDTH: usize = 16;
-const TILE_ROWS: usize = 6;
 const INNER_BLOCK: usize = 256;
+const NO_BIAS: [f32; PANEL_WIDTH] = [0.0; PANEL_WIDTH];
 
 pub struct PackedColumns {
     inner: usize,
@@ -94,66 +92,22 @@ fn multiply_block(left: &[f32], inner: usize, right: &PackedColumns, output: &mu
             let panel = &right.panel(panel_index)[block_start * PANEL_WIDTH..block_end * PANEL_WIDTH];
             let first_column = panel_index * PANEL_WIDTH;
             let width = PANEL_WIDTH.min(columns - first_column);
-            let mut tile_start = 0;
-            while tile_start < rows {
-                let tile_rows = TILE_ROWS.min(rows - tile_start);
-                let row = |offset: usize| -> &[f32] {
-                    if offset < tile_rows {
-                        let start = (tile_start + offset) * inner;
-                        &left[start + block_start..start + block_end]
-                    } else {
-                        &zeros[..block_end - block_start]
-                    }
-                };
-                let tile = [row(0), row(1), row(2), row(3), row(4), row(5)];
-                let target = &mut output[tile_start * columns + first_column..];
-                accumulate_tile(tile, panel, target, columns, tile_rows, width);
-                tile_start += TILE_ROWS;
+            for tile_start in (0..rows).step_by(TILE_ROWS) {
+                let row = |row: usize| if row < rows { &left[row * inner + block_start..row * inner + block_end] } else { &zeros[..block_end - block_start] };
+                let products = multiply_tile(std::array::from_fn(|offset| row(tile_start + offset)), panel, &NO_BIAS);
+                for (row, product) in (tile_start..rows).zip(products) {
+                    let start = row * columns + first_column;
+                    add_in_place(&mut output[start..start + width], &product);
+                }
             }
         }
         block_start = block_end;
     }
 }
 
-fn accumulate_tile(rows: [&[f32]; TILE_ROWS], panel: &[f32], target: &mut [f32], stride: usize, tile_rows: usize, width: usize) {
-    let [a0, a1, a2, a3, a4, a5] = rows;
-    let length = a0.len();
-    let (a1, a2, a3, a4, a5) = (&a1[..length], &a2[..length], &a3[..length], &a4[..length], &a5[..length]);
-    let zero = f32x8::splat(0.0);
-    let (mut c00, mut c01, mut c10, mut c11, mut c20, mut c21) = (zero, zero, zero, zero, zero, zero);
-    let (mut c30, mut c31, mut c40, mut c41, mut c50, mut c51) = (zero, zero, zero, zero, zero, zero);
-    for p in 0..length {
-        let weights = &panel[p * PANEL_WIDTH..p * PANEL_WIDTH + PANEL_WIDTH];
-        let w0 = f32x8::from_slice(&weights[0..LANES]);
-        let w1 = f32x8::from_slice(&weights[LANES..PANEL_WIDTH]);
-        let x = f32x8::splat(a0[p]);
-        c00 = x.mul_add(w0, c00);
-        c01 = x.mul_add(w1, c01);
-        let x = f32x8::splat(a1[p]);
-        c10 = x.mul_add(w0, c10);
-        c11 = x.mul_add(w1, c11);
-        let x = f32x8::splat(a2[p]);
-        c20 = x.mul_add(w0, c20);
-        c21 = x.mul_add(w1, c21);
-        let x = f32x8::splat(a3[p]);
-        c30 = x.mul_add(w0, c30);
-        c31 = x.mul_add(w1, c31);
-        let x = f32x8::splat(a4[p]);
-        c40 = x.mul_add(w0, c40);
-        c41 = x.mul_add(w1, c41);
-        let x = f32x8::splat(a5[p]);
-        c50 = x.mul_add(w0, c50);
-        c51 = x.mul_add(w1, c51);
-    }
-    let sums = [(c00, c01), (c10, c11), (c20, c21), (c30, c31), (c40, c41), (c50, c51)];
-    for row in 0..tile_rows {
-        let mut panel_row = [0.0f32; PANEL_WIDTH];
-        sums[row].0.copy_to_slice(&mut panel_row[0..LANES]);
-        sums[row].1.copy_to_slice(&mut panel_row[LANES..PANEL_WIDTH]);
-        let destination = &mut target[row * stride..row * stride + width];
-        for (value, sum) in destination.iter_mut().zip(&panel_row[..width]) {
-            *value += sum;
-        }
+pub fn add_in_place(target: &mut [f32], addend: &[f32]) {
+    for (value, addition) in target.iter_mut().zip(addend) {
+        *value += addition;
     }
 }
 
@@ -183,8 +137,8 @@ mod tests {
         for row in 0..rows {
             for column in 0..columns {
                 let mut sum = 0.0f64;
-                for k in 0..inner {
-                    sum += left[row * inner + k] as f64 * right[k * columns + column] as f64;
+                for middle in 0..inner {
+                    sum += left[row * inner + middle] as f64 * right[middle * columns + column] as f64;
                 }
                 product[row * columns + column] = sum as f32;
             }
@@ -193,7 +147,7 @@ mod tests {
     }
 
     fn sample(count: usize, seed: usize) -> Vec<f32> {
-        (0..count).map(|i| (((i * 7919 + seed * 104729) % 2003) as f32 / 1001.0) - 1.0).collect()
+        (0..count).map(|index| (((index * 7919 + seed * 104729) % 2003) as f32 / 1001.0) - 1.0).collect()
     }
 
     #[test]

@@ -1,7 +1,6 @@
-use crate::weights::{Layout, WORD_EMBEDDINGS};
+use crate::weights::{Layout, LAYER_PREFIX, WORD_EMBEDDINGS};
 use ner::{Config, Tensors};
 
-const LAYER_PREFIX: &str = "bert.encoder.layer.";
 const CLASSIFIER_WEIGHT: &str = "classifier.weight";
 const CLASSIFIER_BIAS: &str = "classifier.bias";
 
@@ -12,20 +11,19 @@ pub struct Student {
     pub tensors: Vec<NamedTensor>,
 }
 
-pub fn write_tensors(path: &str, tensors: &[NamedTensor]) -> Result<(), String> {
+pub fn write_model(folder: &str, config: &str, vocabulary: &str, tensors: &[NamedTensor]) -> Result<(), String> {
+    std::fs::create_dir_all(folder).map_err(|error| format!("{folder}: {error}"))?;
+    for (name, text) in [("config.json", config), ("vocab.txt", vocabulary)] {
+        std::fs::write(format!("{folder}/{name}"), text).map_err(|error| format!("{name}: {error}"))?;
+    }
     let borrowed: Vec<(&str, Vec<usize>, &[f32])> = tensors.iter().map(|(name, shape, values)| (name.as_str(), shape.clone(), values.as_slice())).collect();
-    ner::write_safetensors(path, &borrowed)
-}
-
-fn layout_of(tensors: &Tensors, config: &Config) -> Layout {
-    let token_types = if tensors.floats("bert.embeddings.token_type_embeddings.weight", &[2, config.hidden_size]).is_ok() { 2 } else { 1 };
-    Layout::new(config, token_types)
+    ner::write_safetensors(&format!("{folder}/model.safetensors"), &borrowed)
 }
 
 pub fn average_models(models: &[Tensors], config: &Config) -> Result<Vec<NamedTensor>, String> {
     let first = models.first().ok_or("there is no model to average")?;
     let mut shapes = vec![(WORD_EMBEDDINGS.to_string(), vec![config.vocabulary_size, config.hidden_size])];
-    shapes.extend(layout_of(first, config).entries.iter().map(|entry| (entry.name.clone(), entry.shape.clone())));
+    shapes.extend(Layout::of_tensors(first, config).entries.iter().map(|entry| (entry.name.clone(), entry.shape.clone())));
     shapes
         .into_iter()
         .map(|(name, shape)| {
@@ -49,7 +47,7 @@ pub fn make_student(tensors: &Tensors, teacher: &Config, kept_layers: &[usize], 
     }
     let config_text = config_json(teacher, kept_layers.len(), &labels);
     let shape_config = Config::parse(&config_text)?;
-    let layout = layout_of(tensors, &shape_config);
+    let layout = Layout::of_tensors(tensors, &shape_config);
     let hidden = teacher.hidden_size;
     let mut named = vec![(WORD_EMBEDDINGS.to_string(), vec![teacher.vocabulary_size, hidden], tensors.floats(WORD_EMBEDDINGS, &[teacher.vocabulary_size, hidden])?)];
     for entry in &layout.entries {
