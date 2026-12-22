@@ -36,6 +36,73 @@ pub const FAMILIES: &[Family] = &[
     Family { weight: 14, header_percent: 0, templates: REQUESTS_TO_ASSISTANTS },
     Family { weight: 8, header_percent: 25, templates: SHORT_NAMES },
     Family { weight: 14, header_percent: 0, templates: CLEAN_REQUESTS },
+    Family { weight: 16, header_percent: 25, templates: LONE_NAMES },
+    Family { weight: 22, header_percent: 20, templates: TECHNICAL },
+    Family { weight: 12, header_percent: 10, templates: CLINICAL_NUMBERS },
+];
+
+const LONE_NAMES: &[&str] = &[
+    "‹given› did well on ‹medication› ‹dose› mg, recheck with ‹person› soon",
+    "Summary: ‹given› slept poorly, ‹symptom› gone, sees ‹honorific_family› ‹care_date›",
+    "‹given› is a ‹age› year old with ‹condition› and ‹bait›",
+    "@‹handle› ‹given›'s labs are back",
+    "‹given›'s ‹relationship› called about the bill",
+    "‹FAMILY_UPPER›, ‹given› - bay ‹small›",
+    "‹FAMILY_UPPER›, ‹given_initial›. - bay ‹small›",
+    "PayerError: member ‹FAMILY_UPPER›, ‹given› has no plan (id ‹record›)",
+    "handing ‹person› over to ‹honorific_family›'s list",
+    "message from ‹person_lower› about parking",
+    "‹honorific_family› closed the encounter of ‹PERSON_UPPER›",
+    "\"clinician\":\"‹honorific_family›\",\"status\":\"kept\"",
+    "dear ‹given›, your refund is ready",
+    "‹given_lower› asked to change the time",
+    "ask ‹given_lower› to sign",
+];
+
+const TECHNICAL: &[&str] = &[
+    "‹tool_name›",
+    "‹tool_name› ‹version› listening on :‹number›",
+    "‹tool_name›: ticket issued for host ‹host›",
+    "import ‹tool_name›",
+    "GET /‹tool_name›/status ‹http_status›",
+    "alert ‹class_name› firing on ‹host›",
+    "/assets/fonts/‹tool_name›.ttf",
+    "Date as YYYY/MM/DD, time as HH:mm.",
+    "‹specialty›",
+    "\"$ref\":\"https://‹domain›/schemas/‹event_year›-‹digits2›/‹snake_name›.json\"",
+    "{\"period\":\"‹event_month›\",\"total\":‹number›}",
+    "[{\"quarter\":\"‹event_year›-Q‹small›\",\"visits\":‹number›}]",
+    "changelog for ‹month_name› ‹event_year›",
+    "ds=‹event_date› hr=‹digits2› rows=‹number›",
+    "tls cert valid until ‹event_date›",
+    "period ended ‹event_date›, ‹number› claims",
+    "-rw-r----- 1 www-data adm ‹number› ‹month_short› ‹small› ‹event_clock› ‹snake_name›.log",
+    "wrote ‹big_number› rows in ‹number› ms",
+    "segment ‹big_number› bytes, compacted",
+    "cipher suite ECDHE-RSA-AES256-GCM-SHA384 on ‹host›",
+    "called ‹tool_name›::‹snake_name›() on a None value",
+    "Debian GNU/Linux 12 (‹tool_name›)",
+    "card ending ‹digits2›‹digits2› exp ‹digits2›/‹digits2› declined",
+    "{\"name\":\"‹snake_name›\",\"description\":\"Looks up a chart by its number.\",\"parameters\":{\"type\":\"object\"}}",
+    "node ‹tool_name›-‹small› joined the cluster",
+    "‹tool_name› and ‹tool_name› disagree on schema ‹version›",
+    "HTTP ‹http_status› for ‹http_method› /‹tool_name›/callback",
+];
+
+const CLINICAL_NUMBERS: &[&str] = &[
+    "‹age›yo ‹sex› with ‹complaint›, PMH ‹bait›, seen by ‹honorific_family›",
+    "‹age› y/o ‹sex› c/o ‹symptom›; hx ‹short_condition›, ‹bait›",
+    "BP ‹systolic›/‹diastolic›, HR ‹age›, SpO2 9‹digits1›%",
+    "O: BP ‹systolic›/‹diastolic›, afebrile. A: ‹short_condition›. P: continue ‹medication›.",
+    "‹person› ‹age›‹sex›, hx ‹short_condition› and ‹bait›, on ‹medication›",
+    "‹person› ‹age› ‹gender›, known ‹bait›, ‹short_condition›",
+    "procedure ‹digits_five› needs preauthorization",
+    "came through ED with ‹complaint›; ‹person›, born ‹birth_date›",
+    "\"dx\":\"‹short_condition›\",\"age\":‹age›",
+    "\"dx\":\"‹bait›\",\"severity\":‹small›",
+    "SSN missing for ‹person›",
+    "Is ‹dose› mg of ‹medication› right for someone with ‹bait›?",
+    "‹bait› versus ‹bait›, in simple words",
 ];
 
 const IDENTIFIED: &[&str] = &[
@@ -386,15 +453,18 @@ pub const CLASSES: &[&str] = &["RosterService", "ChartRepository", "ClaimMapper"
 pub const METHODS: &[&str] = &["load", "save", "map", "run", "flush"];
 pub const EXCEPTIONS: &[&str] = &["IllegalArgumentException", "IntegrityError", "ValidationError", "NullPointerException", "ConflictException"];
 pub const BAIT: &[&str] = &[
-    "Parkinson's disease", "Alzheimer's dementia", "Crohn's flare", "Addison's disease", "Kaposi sarcoma", "Lyme serology", "Raynaud phenomenon",
-    "Sjögren syndrome", "Wilms tumor", "Kawasaki disease", "Guillain-Barré syndrome", "Meniere disease", "Barrett esophagus", "Paget disease",
-    "Marfan syndrome", "Dupuytren contracture", "Chiari malformation", "Wernicke encephalopathy", "Tinel sign", "Babinski reflex", "Romberg test",
-    "Snellen chart", "Mallampati class", "Child-Pugh score", "Epley maneuver", "Whipple procedure", "Nissen fundoplication", "Broviac catheter",
-    "Penrose drain", "Doppler ultrasound", "Wells criteria", "Gleason score",
+    "Addison's disease", "Kaposi sarcoma", "Lyme serology", 
+    "Sjögren syndrome", "Wilms tumor", "Kawasaki disease", "Meniere disease", "Barrett esophagus", "Paget disease",
+    "Marfan syndrome", "Dupuytren contracture", "Chiari malformation", "Wernicke encephalopathy", "Tinel sign", "Romberg test",
+    "Snellen chart", "Mallampati class", "Child-Pugh score", 
+    "Peyronie disease", "Hirschsprung disease", "Bartholin cyst", "Colles fracture", "Pott fracture", "Achilles rupture", "Charcot joint", "Epley maneuver", "Whipple procedure", "Nissen fundoplication", 
+    "Doppler ultrasound",
+    "Ludwig angina", "Dressler syndrome", "Gilbert syndrome", "Horner syndrome", "Klinefelter syndrome", "Osgood-Schlatter disease", "Perthes disease",
+    "Sever disease", "Still disease", "Takayasu arteritis", "Whipple disease", "Zenker diverticulum", "Hoffmann reflex", "Kernig sign", "Phalen maneuver",
 ];
-pub const FONTS: &[&str] = &["Bodoni", "Didot", "Rockwell", "Tahoma", "Verdana", "Calibri", "Palatino", "Roboto", "Open Sans", "Lato", "Montserrat", "Menlo", "Courier New"];
-pub const ALGORITHMS: &[&str] = &["Kruskal", "Tarjan", "Viterbi decoding", "Cholesky factorization", "Rabin-Karp search", "Bloom filter rebuild", "Kalman smoothing", "Levenshtein matching", "Huffman encoding", "Markov chain sampling", "Gaussian blur", "Lamport clocks"];
-pub const BRANDS: &[&str] = &["Johnson & Johnson", "Abbott", "Philips", "Siemens Healthineers", "Medtronic", "Stryker", "Baxter", "Dell", "Honeywell", "Zimmer Biomet", "Olympus", "Logitech"];
+pub const FONTS: &[&str] = &["Bodoni", "Didot", "Rockwell", "Tahoma", "Verdana", "Calibri", "Palatino", "Roboto", "Garnet Sans", "Lato", "Montserrat", "Menlo", "Courier New"];
+pub const ALGORITHMS: &[&str] = &["Kruskal", "Tarjan", "Viterbi decoding", "Cholesky factorization", "Rabin-Karp search", "Runge-Kutta steps", "Simpson rule", "Strassen multiplication", "Boruvka pass", "Metropolis sampling", "Gaussian blur", "Lamport clocks"];
+pub const BRANDS: &[&str] = &["Johnson & Johnson", "Abbott", "Philips", "Siemens Healthineers", "Medtronic", "Stryker", "Baxter", "Lenovo", "Honeywell", "Zimmer Biomet", "Olympus", "Logitech"];
 pub const PRODUCT_WORDS: &[&str] = &["gauze", "infusion set", "monitor", "laptop", "glucometer", "pump"];
 pub const TABLES: &[&str] = &["encounters", "claims", "orders", "slots", "messages", "audit_events"];
 pub const QUEUES: &[&str] = &["hl7-in", "fax-out", "sms-retry", "claims.submit"];
@@ -454,3 +524,12 @@ pub const STREET_NAMES: &[&str] = &[
 ];
 pub const STREET_KINDS: &[&str] = &["Street", "St", "Avenue", "Ave", "Road", "Rd", "Lane", "Ln", "Drive", "Dr", "Court", "Ct", "Blvd", "Way", "Circle", "Terrace", "Pl"];
 pub const STATE_CODES: &[&str] = &["OH", "IN", "KS", "TX", "CA", "MT", "WY", "ME", "OR", "WA", "ID", "FL", "GA", "AZ", "NM", "MO", "PA", "NY", "MI", "NC"];
+
+pub const TOOL_NAMES: &[&str] = &[
+    "nomad", "etcd", "traefik", "flux", "argo", "sentry", "airflow", "dagster", "spark", "hudi", "trino", "presto",
+    "minio", "ceph", "pulsar", "temporal", "buildkite", "cypress", "webpack", "vite", "svelte", "angular", "lodash", "numpy",
+    "scipy", "keras", "openssl", "haproxy", "varnish", "squid", "postfix", "dovecot", "samba", "bookworm", "bullseye", "trixie", 
+    "mirth", "orthanc", "keycloak", "loki", "jaeger", "zipkin", "fluentd", "logstash", "kibana", 
+];
+pub const SPECIALTIES: &[&str] = &["radiology", "dermatology", "oncology", "urgent-care", "walk-in", "video-visit", "home-health", "phlebotomy", "outpatient"];
+pub const SHORT_CONDITIONS: &[&str] = &["CAD", "OA", "RA", "UTI", "DVT", "BPH", "hypothyroid", "anemia", "gout", "PCOS", "IBS", "CKD", "ADHD", "PTSD", "eczema"];

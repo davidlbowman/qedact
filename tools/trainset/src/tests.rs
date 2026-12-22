@@ -70,6 +70,29 @@ fn no_decoy_term_appears_in_an_evaluation_template() {
 }
 
 #[test]
+fn no_decoy_name_appears_in_text_the_evaluation_generates() {
+    use evaluation::corpus::{generate, generate_attributes, generate_prompts, generate_tool_definitions, Split};
+    let mut words = std::collections::HashSet::new();
+    for split in [Split::Dev, Split::Test] {
+        for make in [generate, generate_prompts, generate_attributes, generate_tool_definitions] {
+            for item in make(split, 1, 3000) {
+                words.extend(item.text.to_lowercase().split(|character: char| !character.is_alphanumeric()).map(String::from));
+            }
+        }
+    }
+    let shared: Vec<&str> = BAIT
+        .iter()
+        .chain(ALGORITHMS)
+        .chain(FONTS)
+        .chain(BRANDS)
+        .chain(TOOL_NAMES)
+        .copied()
+        .filter(|term| term.to_lowercase().split(|character: char| !character.is_alphanumeric()).next().is_some_and(|name| words.contains(name)))
+        .collect();
+    assert!(shared.is_empty(), "{shared:?}");
+}
+
+#[test]
 fn spans_lie_on_character_boundaries_and_never_overlap() {
     for example in generate(11, SAMPLE, "check") {
         let mut previous_end = 0;

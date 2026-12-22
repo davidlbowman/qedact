@@ -268,6 +268,7 @@ impl Builder<'_> {
             }
             "given" => (self.name_part(true), Some(PERSON)),
             "family" => (self.name_part(false), Some(PERSON)),
+            "given_lower" => (self.pools.latin_person(self.random).given.to_lowercase(), Some(PERSON)),
             "given_initial" => (self.pools.latin_person(self.random).given.chars().next().map(String::from).unwrap_or_default(), Some(PERSON)),
             "native" => {
                 let person = self.pools.native_person(self.random);
@@ -439,6 +440,19 @@ fn noise(slot: &str, random: &mut SplitMix64) -> String {
         "digits2" => random.digits(2),
         "amount" => format!("{}.{}", random.between(1, 4000), random.digits(2)),
         "hex8" => random.hex_digits(8),
+        "tool_name" => pick(random, TOOL_NAMES),
+        "specialty" => pick(random, SPECIALTIES),
+        "short_condition" => pick(random, SHORT_CONDITIONS),
+        "month_name" => pick(random, MONTH_NAMES),
+        "month_short" => pick(random, MONTH_NAMES)[..3].to_string(),
+        "event_year" => random.between(2022, 2031).to_string(),
+        "event_month" => format!("{}-{:02}", random.between(2022, 2031), random.between(1, 12)),
+        "big_number" => random.between(1_000_000, 99_999_999).to_string(),
+        "digits_five" => random.between(10000, 99999).to_string(),
+        "age" => random.between(18, 95).to_string(),
+        "sex" => pick(random, &["M", "F", "man", "woman", "male", "female"]),
+        "systolic" => random.between(95, 185).to_string(),
+        "diastolic" => random.between(55, 110).to_string(),
         "uuid" => format!("{}-{}-4{}-a{}-{}", random.hex_digits(8), random.hex_digits(4), random.hex_digits(3), random.hex_digits(3), random.hex_digits(12)),
         "state_code" => pick(random, STATE_CODES),
         "thread" => format!("T-{}", random.hex_digits(6)),
