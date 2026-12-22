@@ -18,7 +18,7 @@ pub fn compile(node: &Node) -> Result<Compiled, Error> {
 fn starts_at_text_start(node: &Node) -> bool {
     match node {
         Node::Assertion(Assertion::TextStart) => true,
-        Node::Concatenation(items) => items.first().map(starts_at_text_start).unwrap_or(false),
+        Node::Concatenation(items) => items.first().is_some_and(starts_at_text_start),
         Node::Capture { node, .. } => starts_at_text_start(node),
         Node::Alternation(branches) => branches.iter().all(starts_at_text_start),
         _ => false,

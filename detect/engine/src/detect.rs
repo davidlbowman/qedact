@@ -184,59 +184,56 @@ impl Detector {
 
     fn analyze_readable(&self, texts: &[String], origins: &[TextOrigin], policy: &Policy) -> (Vec<Vec<Hit>>, Stats) {
         let started = Instant::now();
-        let mut answers: Vec<Option<Vec<Hit>>> = vec![None; texts.len()];
         let mut stats = Stats::default();
-        {
-            let mut cache = self.cache.lock().unwrap();
-            let learning = self.learning.lock().unwrap();
-            for (i, (answer, text)) in answers.iter_mut().zip(texts).enumerate() {
-                if text.len() < policy.min_length {
-                    *answer = Some(Vec::new());
-                } else if let Some(cached) = cache.get(text).filter(|cached| learning.is_current(cached) && cached.strict_origin == strict_origin(policy, origins.get(i))) {
-                    *answer = Some(cached.hits);
-                    stats.cached += 1;
-                }
-            }
-        }
-        let unanswered: Vec<usize> = (0..texts.len()).filter(|&i| answers[i].is_none()).collect();
+        let mut answers = self.cached_answers(texts, origins, policy, &mut stats);
+        let unanswered: Vec<usize> = (0..texts.len()).filter(|&index| answers[index].is_none()).collect();
         stats.analyzed = unanswered.len();
         if !unanswered.is_empty() {
-            let mut found: Vec<PatternScan> = unanswered.iter().map(|&i| self.scan_patterns(&texts[i], policy)).collect();
-            if !self.models.is_empty() {
-                let unanswered_texts: Vec<&str> = unanswered.iter().map(|&i| texts[i].as_str()).collect();
-                let model_hits = self.model_hits(&unanswered_texts, policy, &mut stats);
-                for ((scan, text), guesses) in found.iter_mut().zip(&unanswered_texts).zip(model_hits) {
-                    let is_explained = |guess: &Hit| self.machine_shapes.explain(text, guess) || is_a_known_term(text, guess) || is_a_label(text, guess, policy);
-                    scan.hits.extend(guesses.into_iter().filter(|guess| !is_explained(guess)).map(|guess| with_prefix_letters(text, with_whole_numbers(text, guess))));
-                }
-            }
+            let unanswered_texts: Vec<&str> = unanswered.iter().map(|&index| texts[index].as_str()).collect();
+            let scans = self.scan_with_patterns_and_models(&unanswered_texts, policy, &mut stats);
             let mut cache = self.cache.lock().unwrap();
             let mut learning = self.learning.lock().unwrap();
-            for (&i, scan) in unanswered.iter().zip(found) {
-                let is_event_time = |hit: &Hit| hit.detector != patterns::POLICY_RECOGNIZER && scan.event_times.iter().any(|&span| lies_within_event_time(&texts[i], hit, span));
-                let mut accepted = merge(
-                    scan.hits.into_iter().filter(|hit| policy.accepts(&hit.entity, hit.score) && is_plausible(&texts[i], hit) && !is_event_time(hit)).collect(),
-                );
-                let neighbours = numbers_after_names(&texts[i], &accepted).into_iter().chain(member_ids_after_people_and_places(&texts[i], &accepted));
-                let after_names: Vec<Hit> = neighbours.filter(|hit| policy.accepts(&hit.entity, hit.score)).collect();
-                if !after_names.is_empty() {
-                    accepted.extend(after_names);
-                    accepted = merge(accepted);
-                }
+            for ((index, text), scan) in unanswered.into_iter().zip(unanswered_texts).zip(scans) {
+                let accepted = accepted_hits(text, scan.hits, &scan.event_times, policy);
                 let learned = if policy.slots.enabled || policy.is_strict() {
-                    let lesson = Lesson { text: &texts[i], origin: origins.get(i), strict_safe_spans: &scan.strict_safe_spans, policy };
+                    let lesson = Lesson { text, origin: origins.get(index), strict_safe_spans: &scan.strict_safe_spans, policy };
                     learning.apply(lesson, accepted, &mut stats)
                 } else {
                     CachedAnswer { hits: accepted, template_revision: None, strict_origin: None }
                 };
-                if texts[i].len() <= LONGEST_CACHED_TEXT {
-                    cache.put(&texts[i], learned.clone());
+                if text.len() <= LONGEST_CACHED_TEXT {
+                    cache.put(text, learned.clone());
                 }
-                answers[i] = Some(learned.hits);
+                answers[index] = Some(learned.hits);
             }
         }
         stats.elapsed = started.elapsed();
         (answers.into_iter().map(Option::unwrap_or_default).collect(), stats)
+    }
+
+    fn cached_answers(&self, texts: &[String], origins: &[TextOrigin], policy: &Policy, stats: &mut Stats) -> Vec<Option<Vec<Hit>>> {
+        let mut cache = self.cache.lock().unwrap();
+        let learning = self.learning.lock().unwrap();
+        let answer = |(index, text): (usize, &String)| {
+            if text.len() < policy.min_length {
+                return Some(Vec::new());
+            }
+            let cached = cache.get(text).filter(|cached| learning.is_current(cached) && cached.strict_origin == strict_origin(policy, origins.get(index)))?;
+            stats.cached += 1;
+            Some(cached.hits)
+        };
+        texts.iter().enumerate().map(answer).collect()
+    }
+
+    fn scan_with_patterns_and_models(&self, texts: &[&str], policy: &Policy, stats: &mut Stats) -> Vec<PatternScan> {
+        let mut scans: Vec<PatternScan> = texts.iter().map(|text| self.scan_patterns(text, policy)).collect();
+        if !self.models.is_empty() {
+            for ((scan, text), guesses) in scans.iter_mut().zip(texts).zip(self.model_hits(texts, policy, stats)) {
+                let is_explained = |guess: &Hit| self.machine_shapes.explain(text, guess) || is_a_known_term(text, guess) || is_a_label(text, guess, policy);
+                scan.hits.extend(guesses.into_iter().filter(|guess| !is_explained(guess)).map(|guess| with_prefix_letters(text, with_whole_numbers(text, guess))));
+            }
+        }
+        scans
     }
 
     fn plan_model_reads(&self, texts: &[&str], policy: &Policy, stats: &mut Stats) -> Vec<ModelPlan> {
@@ -244,7 +241,7 @@ impl Detector {
         let mut vocabulary = self.vocabulary.lock().unwrap();
         let mut leaders: HashMap<String, usize> = HashMap::new();
         let mut plans = Vec::with_capacity(texts.len());
-        for (i, text) in texts.iter().enumerate() {
+        for (index, text) in texts.iter().enumerate() {
             if !text.chars().any(char::is_alphabetic) {
                 plans.push(ModelPlan::Skip);
                 continue;
@@ -268,7 +265,7 @@ impl Detector {
                 continue;
             }
             if let Some(template) = &template {
-                leaders.insert(template.key.clone(), i);
+                leaders.insert(template.key.clone(), index);
             }
             plans.push(ModelPlan::Read { template });
         }
@@ -277,27 +274,27 @@ impl Detector {
 
     fn model_hits(&self, texts: &[&str], policy: &Policy, stats: &mut Stats) -> Vec<Vec<Hit>> {
         let plans = self.plan_model_reads(texts, policy, stats);
-        let to_read: Vec<usize> = (0..texts.len()).filter(|&i| matches!(plans[i], ModelPlan::Read { .. })).collect();
+        let to_read: Vec<usize> = (0..texts.len()).filter(|&index| matches!(plans[index], ModelPlan::Read { .. })).collect();
         stats.read_by_models = to_read.len();
 
         let mut hits: Vec<Vec<Hit>> = vec![Vec::new(); texts.len()];
         if !to_read.is_empty() {
-            let batch: Vec<String> = to_read.iter().map(|&i| texts[i].to_string()).collect();
-            for (&i, found) in to_read.iter().zip(self.batcher.run_with_queued(batch, &|texts| self.read_with_models(texts))) {
-                hits[i] = found;
+            let batch: Vec<String> = to_read.iter().map(|&index| texts[index].to_string()).collect();
+            for (&index, found) in to_read.iter().zip(self.batcher.run_with_queued(batch, &|texts| self.read_with_models(texts))) {
+                hits[index] = found;
             }
             self.remember(texts, &plans, &to_read, &hits, policy);
         }
-        for i in 0..texts.len() {
-            let moved = match &plans[i] {
-                ModelPlan::ReuseTemplate { slots, hits: known } => move_hits(known, slots, &template::slots(texts[i])),
+        for index in 0..texts.len() {
+            let moved = match &plans[index] {
+                ModelPlan::ReuseTemplate { slots, hits: known } => move_hits(known, slots, &template::slots(texts[index])),
                 ModelPlan::CopyLeader { leader, slots } => match &plans[*leader] {
                     ModelPlan::Read { template: Some(template) } => move_hits(&hits[*leader], &template.slots, slots),
                     _ => Vec::new(),
                 },
                 _ => continue,
             };
-            hits[i] = moved;
+            hits[index] = moved;
         }
         hits
     }
@@ -305,13 +302,13 @@ impl Detector {
     fn remember(&self, texts: &[&str], plans: &[ModelPlan], read: &[usize], hits: &[Vec<Hit>], policy: &Policy) {
         let mut template_answers = self.template_answers.lock().unwrap();
         let mut vocabulary = self.vocabulary.lock().unwrap();
-        for &i in read {
+        for &index in read {
             if policy.gate.known_after > 0 {
-                let entities: Vec<(usize, usize)> = hits[i].iter().filter(|hit| !policy.ignores(&hit.entity)).map(|hit| (hit.start, hit.end)).collect();
-                vocabulary.learn(texts[i], &entities);
+                let entities: Vec<(usize, usize)> = hits[index].iter().filter(|hit| !policy.ignores(&hit.entity)).map(|hit| (hit.start, hit.end)).collect();
+                vocabulary.learn(texts[index], &entities);
             }
-            if let ModelPlan::Read { template: Some(template) } = &plans[i] {
-                template_answers.put(&template.key, (template.slots.clone(), hits[i].clone()));
+            if let ModelPlan::Read { template: Some(template) } = &plans[index] {
+                template_answers.put(&template.key, (template.slots.clone(), hits[index].clone()));
             }
         }
     }
@@ -340,6 +337,17 @@ impl Detector {
         let strict_safe_spans = if policy.is_strict() { strict_safe_spans(&keyed_values, &event_times, policy) } else { Vec::new() };
         PatternScan { hits, event_times, strict_safe_spans }
     }
+}
+
+fn accepted_hits(text: &str, hits: Vec<Hit>, event_times: &[(usize, usize)], policy: &Policy) -> Vec<Hit> {
+    let is_event_time = |hit: &Hit| hit.detector != patterns::POLICY_RECOGNIZER && event_times.iter().any(|&span| lies_within_event_time(text, hit, span));
+    let accepted = merge(hits.into_iter().filter(|hit| policy.accepts(&hit.entity, hit.score) && is_plausible(text, hit) && !is_event_time(hit)).collect());
+    let neighbours = numbers_after_names(text, &accepted).into_iter().chain(member_ids_after_people_and_places(text, &accepted));
+    let after_names: Vec<Hit> = neighbours.filter(|hit| policy.accepts(&hit.entity, hit.score)).collect();
+    if after_names.is_empty() {
+        return accepted;
+    }
+    merge(accepted.into_iter().chain(after_names).collect())
 }
 
 fn strict_origin(policy: &Policy, origin: Option<&TextOrigin>) -> Option<TextOrigin> {

@@ -36,6 +36,10 @@ impl Regex {
         Regex::with_flags(pattern, Flags::default())
     }
 
+    pub fn built_in(pattern: &str) -> Regex {
+        Regex::new(pattern).unwrap_or_else(|error| panic!("built-in pattern {pattern:?} refused: {error:?}"))
+    }
+
     pub fn with_flags(pattern: &str, flags: Flags) -> Result<Regex, Error> {
         let (node, capture_count) = parse::parse(pattern, flags)?;
         let compiled = compile::compile(&simplify::simplify(node))?;

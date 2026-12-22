@@ -110,7 +110,7 @@ impl GapEvidence {
         if self.inferred.is_some() || self.observations < settings.min_observations as f64 {
             return;
         }
-        let leading = self.tallies.iter().max_by(|a, b| a.observations.total_cmp(&b.observations));
+        let leading = self.tallies.iter().max_by(|left, right| left.observations.total_cmp(&right.observations));
         if let Some(leading) = leading {
             if leading.observations / self.observations >= settings.min_share {
                 self.inferred = Some(leading.entity.clone());

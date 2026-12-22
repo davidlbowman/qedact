@@ -23,12 +23,7 @@ impl IbanFinder {
         let mut format_by_country = HashMap::new();
         for line in include_str!("iban_formats.txt").lines() {
             let Some((country, format)) = line.split_once(' ') else { continue };
-            match Regex::new(&format!(r"\A(?:{format})")) {
-                Ok(compiled) => {
-                    format_by_country.insert(country.to_string(), compiled);
-                }
-                Err(error) => panic!("IBAN format {} refused: {:?}", country, error),
-            }
+            format_by_country.insert(country.to_string(), Regex::built_in(&format!(r"\A(?:{format})")));
         }
         IbanFinder { pattern, format_by_country }
     }

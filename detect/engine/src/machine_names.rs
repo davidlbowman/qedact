@@ -28,10 +28,6 @@ fn is_minor_part_of_a_word(text: &str, hit: &Hit) -> bool {
     guessed.chars().all(char::is_alphabetic) && guessed.len() * 2 <= run_around(text, hit.start, hit.end, &char::is_alphabetic).len()
 }
 
-fn compiled(pattern: &str) -> Regex {
-    Regex::new(pattern).unwrap_or_else(|error| panic!("{pattern}: {}", error.reason))
-}
-
 pub struct MachineShapes {
     cloud_region: Regex,
     time_zone: Regex,
@@ -44,12 +40,12 @@ pub struct MachineShapes {
 impl MachineShapes {
     pub fn new() -> MachineShapes {
         MachineShapes {
-            cloud_region: compiled(CLOUD_REGION),
-            time_zone: compiled(TIME_ZONE),
-            qualified_class: compiled(QUALIFIED_CLASS),
-            workload_replica: compiled(WORKLOAD_REPLICA),
-            ampersand_abbreviation: compiled(AMPERSAND_ABBREVIATION),
-            decimal: compiled(DECIMAL),
+            cloud_region: Regex::built_in(CLOUD_REGION),
+            time_zone: Regex::built_in(TIME_ZONE),
+            qualified_class: Regex::built_in(QUALIFIED_CLASS),
+            workload_replica: Regex::built_in(WORKLOAD_REPLICA),
+            ampersand_abbreviation: Regex::built_in(AMPERSAND_ABBREVIATION),
+            decimal: Regex::built_in(DECIMAL),
         }
     }
 

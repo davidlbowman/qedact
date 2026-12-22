@@ -3,7 +3,6 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-use super::compile;
 
 const DATA_FILES: [&str; 3] = [include_str!("metadata_0.tsv"), include_str!("metadata_1.tsv"), include_str!("metadata_2.tsv")];
 const ABSENT: &str = "-";
@@ -57,7 +56,7 @@ impl NumberPattern {
     }
 
     pub fn matches_pattern(&self, number: &str) -> bool {
-        self.pattern.as_ref().map(|pattern| pattern.is_full_match(number)).unwrap_or(false)
+        self.pattern.as_ref().is_some_and(|pattern| pattern.is_full_match(number))
     }
 }
 
@@ -109,7 +108,7 @@ fn lengths(field: &str) -> Vec<usize> {
 }
 
 fn compile_prefix(pattern: &str) -> Regex {
-    compile(&format!(r"\A(?:{pattern})"))
+    Regex::built_in(&format!(r"\A(?:{pattern})"))
 }
 
 impl Metadata {
@@ -222,7 +221,7 @@ impl Metadata {
             let mut number_types: Vec<Option<NumberPattern>> = NUMBER_TYPES.iter().map(|_| None).collect();
             for number_type in &source.number_types {
                 number_types[number_type.number_type] = Some(NumberPattern {
-                    pattern: number_type.pattern.map(compile),
+                    pattern: number_type.pattern.map(Regex::built_in),
                     possible_lengths: number_type.possible_lengths.clone(),
                     local_only_lengths: number_type.local_only_lengths.clone(),
                 });
@@ -240,7 +239,7 @@ impl Metadata {
                     .formats
                     .iter()
                     .map(|format| Format {
-                        pattern: compile(format.pattern),
+                        pattern: Regex::built_in(format.pattern),
                         leading_digits: format.leading_digits.map(compile_prefix),
                         national_prefix_rule: format.national_prefix_rule,
                         national_prefix_optional: format.national_prefix_optional,

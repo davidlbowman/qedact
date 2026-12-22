@@ -58,8 +58,8 @@ impl Parser {
             r"(?i)\d{{{MIN_NATIONAL_NUMBER_LENGTH}}}|[+＋]*(?:[{punctuation}*]*\d){{3,}}[{punctuation}*A-Za-z\d]*(?:{extension})?"
         );
         Parser {
-            viable_number: super::compile(&viable_number),
-            extension_at_end: super::compile(&format!("(?i)(?:{extension})$")),
+            viable_number: Regex::built_in(&viable_number),
+            extension_at_end: Regex::built_in(&format!("(?i)(?:{extension})$")),
         }
     }
 
@@ -248,7 +248,7 @@ pub fn strip_national_prefix(number: &str, region: &Region) -> (String, bool) {
     }
     let Some(groups) = prefix.captures_prefix(number) else { return unchanged };
     let end = groups[0].map(|(_, end)| end).unwrap_or(0);
-    let is_viable = |candidate: &str| region.general().map(|general| general.matches_pattern(candidate)).unwrap_or(false);
+    let is_viable = |candidate: &str| region.general().is_some_and(|general| general.matches_pattern(candidate));
     let last_group_matched = groups.len() > 1 && groups[groups.len() - 1].is_some();
     let stripped = match region.national_prefix_transform {
         Some(transform) if last_group_matched && !transform.is_empty() => {
@@ -322,7 +322,7 @@ pub fn is_valid(metadata: &Metadata, number: &Number) -> bool {
 }
 
 fn matches_a_number_type(national: &str, region: &Region) -> bool {
-    let matches = |number_type: usize| region.number_type(number_type).map(|pattern| pattern.matches(national)).unwrap_or(false);
+    let matches = |number_type: usize| region.number_type(number_type).is_some_and(|pattern| pattern.matches(national));
     if !matches(GENERAL) {
         return false;
     }

@@ -47,17 +47,17 @@ pub struct TemplateMiner {
     hasher: RandomState,
 }
 
-fn similarity(positions: &[Option<u64>], tokens: &[Token]) -> f64 {
-    let same = positions.iter().zip(tokens).filter(|(position, token)| !token.has_digit && **position == Some(token.hash)).count();
-    same as f64 / tokens.len() as f64
-}
-
-fn variable_position(token: &Token) -> Option<u64> {
+fn static_hash(token: &Token) -> Option<u64> {
     if token.has_digit {
         None
     } else {
         Some(token.hash)
     }
+}
+
+fn similarity(positions: &[Option<u64>], tokens: &[Token]) -> f64 {
+    let same = positions.iter().zip(tokens).filter(|(position, token)| position.is_some() && **position == static_hash(token)).count();
+    same as f64 / tokens.len() as f64
 }
 
 impl TemplateMiner {
@@ -96,7 +96,7 @@ impl TemplateMiner {
             Some((index, _)) => {
                 let cluster = &mut clusters[index];
                 for (position, token) in cluster.positions.iter_mut().zip(&tokens) {
-                    if *position != variable_position(token) {
+                    if *position != static_hash(token) {
                         *position = None;
                     }
                 }
@@ -108,7 +108,7 @@ impl TemplateMiner {
                     clusters.swap_remove(least_recent);
                     self.cluster_count -= 1;
                 }
-                clusters.push(Cluster { positions: tokens.iter().map(variable_position).collect(), observations: 0, last_used: 0 });
+                clusters.push(Cluster { positions: tokens.iter().map(static_hash).collect(), observations: 0, last_used: 0 });
                 self.cluster_count += 1;
                 clusters.len() - 1
             }
@@ -126,18 +126,18 @@ impl TemplateMiner {
     fn describe(&self, scope: &str, text: &str, tokens: Vec<Token>, cluster: &Cluster) -> TemplateMatch {
         let mut signature_parts: Vec<Option<u64>> = Vec::new();
         let mut gaps: Vec<Gap> = Vec::new();
-        for (i, position) in cluster.positions.iter().enumerate() {
+        for (index, position) in cluster.positions.iter().enumerate() {
             match position {
                 Some(hash) => signature_parts.push(Some(*hash)),
                 None => {
-                    let extends_gap = i > 0 && cluster.positions[i - 1].is_none();
+                    let extends_gap = index > 0 && cluster.positions[index - 1].is_none();
                     if extends_gap {
                         let gap = gaps.last_mut().unwrap();
-                        gap.end = tokens[i].end;
-                        gap.tokens.1 = i + 1;
+                        gap.end = tokens[index].end;
+                        gap.tokens.1 = index + 1;
                     } else {
                         signature_parts.push(None);
-                        gaps.push(Gap { start: tokens[i].start, end: tokens[i].end, tokens: (i, i + 1), value_hash: 0, has_digit: false });
+                        gaps.push(Gap { start: tokens[index].start, end: tokens[index].end, tokens: (index, index + 1), value_hash: 0, has_digit: false });
                     }
                 }
             }
@@ -206,8 +206,8 @@ mod tests {
         let in_labs = miner.observe("labs", "patient Ada registered", 4).unwrap();
         let in_billing = miner.observe("billing", "patient Ada registered", 4).unwrap();
         assert_ne!(in_labs.signature, in_billing.signature);
-        for i in 0..10 {
-            miner.observe("", &format!("template number {} {}", "word ".repeat(i), i), 4);
+        for number in 0..10 {
+            miner.observe("", &format!("template number {} {}", "word ".repeat(number), number), 4);
         }
         assert!(miner.cluster_count <= 4);
     }

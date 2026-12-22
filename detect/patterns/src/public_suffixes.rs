@@ -3,6 +3,14 @@ use std::collections::HashMap;
 const RULE_FILES: [&str; 2] = [include_str!("public_suffixes_0.txt"), include_str!("public_suffixes_1.txt")];
 const IDEOGRAPHIC_AND_FULLWIDTH_DOTS: [char; 3] = ['\u{3002}', '\u{ff0e}', '\u{ff61}'];
 
+const PUNYCODE_BASE: u32 = 36;
+const LOWEST_THRESHOLD: u32 = 1;
+const HIGHEST_THRESHOLD: u32 = 26;
+const FIRST_CODE_POINT: u32 = 128;
+const FIRST_BIAS: u32 = 72;
+const FIRST_DELTA_DAMPING: u32 = 700;
+const BIAS_SKEW: u32 = 38;
+
 pub struct PublicSuffixes {
     is_complete_rule_by_reversed_labels: HashMap<String, bool>,
 }
@@ -68,11 +76,6 @@ fn normalized_label(text: &str) -> String {
 }
 
 fn decode_punycode(input: &str) -> Option<String> {
-    const BASE: u32 = 36;
-    const T_MIN: u32 = 1;
-    const T_MAX: u32 = 26;
-    const INITIAL_N: u32 = 128;
-    const INITIAL_BIAS: u32 = 72;
     let (basic, extended) = match input.rfind('-') {
         Some(dash) => (&input[..dash], &input[dash + 1..]),
         None => ("", input),
@@ -81,13 +84,13 @@ fn decode_punycode(input: &str) -> Option<String> {
         return None;
     }
     let mut output: Vec<char> = basic.chars().collect();
-    let (mut n, mut i, mut bias) = (INITIAL_N, 0u32, INITIAL_BIAS);
+    let (mut code_point, mut position, mut bias) = (FIRST_CODE_POINT, 0u32, FIRST_BIAS);
     let mut digits = extended.bytes();
     let mut next = digits.next();
     while let Some(first) = next {
-        let old_i = i;
-        let mut w = 1u32;
-        let mut k = BASE;
+        let previous_position = position;
+        let mut weight = 1u32;
+        let mut threshold_offset = PUNYCODE_BASE;
         let mut encoded = first;
         loop {
             let digit = match encoded {
@@ -95,46 +98,42 @@ fn decode_punycode(input: &str) -> Option<String> {
                 b'0'..=b'9' => (encoded - b'0') as u32 + 26,
                 _ => return None,
             };
-            i = i.checked_add(digit.checked_mul(w)?)?;
-            let t = if k <= bias {
-                T_MIN
-            } else if k >= bias + T_MAX {
-                T_MAX
+            position = position.checked_add(digit.checked_mul(weight)?)?;
+            let threshold = if threshold_offset <= bias {
+                LOWEST_THRESHOLD
+            } else if threshold_offset >= bias + HIGHEST_THRESHOLD {
+                HIGHEST_THRESHOLD
             } else {
-                k - bias
+                threshold_offset - bias
             };
-            if digit < t {
+            if digit < threshold {
                 break;
             }
-            w = w.checked_mul(BASE - t)?;
-            k = k.checked_add(BASE)?;
+            weight = weight.checked_mul(PUNYCODE_BASE - threshold)?;
+            threshold_offset = threshold_offset.checked_add(PUNYCODE_BASE)?;
             encoded = digits.next()?;
         }
-        let code_points = output.len() as u32 + 1;
-        bias = adapt_bias(i - old_i, code_points, old_i == 0);
-        n = n.checked_add(i / code_points)?;
-        i %= code_points;
-        output.insert(i as usize, char::from_u32(n)?);
-        i += 1;
+        let character_count = output.len() as u32 + 1;
+        bias = adapt_bias(position - previous_position, character_count, previous_position == 0);
+        code_point = code_point.checked_add(position / character_count)?;
+        position %= character_count;
+        output.insert(position as usize, char::from_u32(code_point)?);
+        position += 1;
         next = digits.next();
     }
     Some(output.into_iter().collect())
 }
 
-fn adapt_bias(delta: u32, code_points: u32, is_first: bool) -> u32 {
-    const DAMP: u32 = 700;
-    const BASE: u32 = 36;
-    const T_MIN: u32 = 1;
-    const T_MAX: u32 = 26;
-    const SKEW: u32 = 38;
-    let mut delta = if is_first { delta / DAMP } else { delta / 2 };
-    delta += delta / code_points;
-    let mut k = 0;
-    while delta > ((BASE - T_MIN) * T_MAX) / 2 {
-        delta /= BASE - T_MIN;
-        k += BASE;
+fn adapt_bias(delta: u32, character_count: u32, is_first: bool) -> u32 {
+    const DIGIT_RANGE: u32 = PUNYCODE_BASE - LOWEST_THRESHOLD;
+    let mut delta = if is_first { delta / FIRST_DELTA_DAMPING } else { delta / 2 };
+    delta += delta / character_count;
+    let mut offset = 0;
+    while delta > (DIGIT_RANGE * HIGHEST_THRESHOLD) / 2 {
+        delta /= DIGIT_RANGE;
+        offset += PUNYCODE_BASE;
     }
-    k + (((BASE - T_MIN) + 1) * delta) / (delta + SKEW)
+    offset + ((DIGIT_RANGE + 1) * delta) / (delta + BIAS_SKEW)
 }
 
 fn host_of(text: &str) -> &str {

@@ -79,13 +79,6 @@ fn extension_pattern(for_parsing: bool) -> String {
     pattern
 }
 
-fn compile(pattern: &str) -> Regex {
-    match Regex::new(pattern) {
-        Ok(compiled) => compiled,
-        Err(error) => panic!("phone pattern {:?} refused: {:?}", pattern, error),
-    }
-}
-
 fn trim_unwanted_end(text: &str) -> &str {
     text.trim_end_matches(|character: char| character == '_' || (character != '#' && !character.is_alphanumeric()))
 }
@@ -97,7 +90,7 @@ fn trim_second_number(text: &str) -> &str {
             continue;
         }
         let after_spaces = bytes[slash + 1..].iter().position(|&next| next != b' ').map(|skipped| slash + 1 + skipped);
-        if after_spaces.map(|at| bytes[at] == b'x').unwrap_or(false) {
+        if after_spaces.is_some_and(|at| bytes[at] == b'x') {
             return &text[..slash];
         }
     }
@@ -180,23 +173,23 @@ impl PhoneFinder {
         PhoneFinder {
             metadata: Metadata::new(),
             parser: Parser::new(),
-            extension_at_start: compile(&format!(r"(?i)\A(?:{})", extension_pattern(false))),
-            balanced_brackets: compile(&format!(
+            extension_at_start: Regex::built_in(&format!(r"(?i)\A(?:{})", extension_pattern(false))),
+            balanced_brackets: Regex::built_in(&format!(
                 r"(?:[{open}])?(?:{not_bracket}+[{close}])?{not_bracket}+(?:[{open}]{not_bracket}+[{close}]){{0,3}}{not_bracket}*"
             )),
-            publication_pages: compile(r"\d{1,5}-+\d{1,5}\s{0,4}\(\d{1,4}"),
-            slash_dates: compile(r"(?:(?:[0-3]?\d/[01]?\d)|(?:[01]?\d/[0-3]?\d))/(?:[12]\d)?\d{2}"),
-            time_stamps: compile(r"[12]\d{3}[-/]?[01]\d[-/]?[0-3]\d +[0-2]\d$"),
-            time_stamp_seconds: compile(r"\A:[0-5]\d"),
+            publication_pages: Regex::built_in(r"\d{1,5}-+\d{1,5}\s{0,4}\(\d{1,4}"),
+            slash_dates: Regex::built_in(r"(?:(?:[0-3]?\d/[01]?\d)|(?:[01]?\d/[0-3]?\d))/(?:[12]\d)?\d{2}"),
+            time_stamps: Regex::built_in(r"[12]\d{3}[-/]?[01]\d[-/]?[0-3]\d +[0-2]\d$"),
+            time_stamp_seconds: Regex::built_in(r"\A:[0-5]\d"),
             inner_number_splitters: vec![
-                (compile(r"/+(.*)"), |character| character == '/'),
-                (compile(r"(\([^(]*)"), |character| character == '('),
-                (compile(r"(?:\s-|-\s)\s*(.+)"), |character| character == '-'),
-                (compile("[\u{2012}-\u{2015}\u{FF0D}]\\s*(.+)"), |character| {
+                (Regex::built_in(r"/+(.*)"), |character| character == '/'),
+                (Regex::built_in(r"(\([^(]*)"), |character| character == '('),
+                (Regex::built_in(r"(?:\s-|-\s)\s*(.+)"), |character| character == '-'),
+                (Regex::built_in("[\u{2012}-\u{2015}\u{FF0D}]\\s*(.+)"), |character| {
                     matches!(character, '\u{2012}'..='\u{2015}' | '\u{FF0D}')
                 }),
-                (compile(r"\.+\s*([^.]+)"), |character| character == '.'),
-                (compile(r"\s+(\S+)"), |character| character.is_whitespace() || matches!(character, '\u{1C}'..='\u{1F}')),
+                (Regex::built_in(r"\.+\s*([^.]+)"), |character| character == '.'),
+                (Regex::built_in(r"\s+(\S+)"), |character| character.is_whitespace() || matches!(character, '\u{1C}'..='\u{1F}')),
             ],
         }
     }
@@ -384,7 +377,7 @@ impl<'a> RegionScan<'a> {
             }
         };
         let verified = is_valid
-            && self.every_x_is_a_valid_separator(&number, candidate)
+            && self.every_extension_mark_is_a_valid_separator(&number, candidate)
             && parse::national_prefix_present_if_required(&phone.metadata, &number, candidate);
         if verified { Some((offset, offset + candidate.len())) } else { None }
     }
@@ -400,27 +393,27 @@ impl<'a> RegionScan<'a> {
         if candidate.contains('(') && candidate.contains('-') && phone.publication_pages.is_match(candidate) {
             return None;
         }
-        let starts_with_leading_char = candidate.chars().next().map(is_leading_char).unwrap_or(false);
-        let follows_bad_neighbour = self.text[..offset].chars().next_back().map(is_bad_neighbour).unwrap_or(false);
+        let starts_with_leading_char = candidate.chars().next().is_some_and(is_leading_char);
+        let follows_bad_neighbour = self.text[..offset].chars().next_back().is_some_and(is_bad_neighbour);
         if offset > 0 && !starts_with_leading_char && follows_bad_neighbour {
             return None;
         }
         let end = offset + candidate.len();
-        if self.text[end..].chars().next().map(is_bad_neighbour).unwrap_or(false) {
+        if self.text[end..].chars().next().is_some_and(is_bad_neighbour) {
             return None;
         }
         phone.parser.prepare(candidate)
     }
 
-    fn every_x_is_a_valid_separator(&self, number: &Number, candidate: &str) -> bool {
+    fn every_extension_mark_is_a_valid_separator(&self, number: &Number, candidate: &str) -> bool {
         let chars: Vec<(usize, char)> = candidate.char_indices().collect();
-        let is_x = |character: char| character == 'x' || character == 'X';
+        let is_extension_mark = |character: char| character == 'x' || character == 'X';
         let mut index = 0;
         while index + 1 < chars.len() {
             let (offset, character) = chars[index];
-            if is_x(character) {
+            if is_extension_mark(character) {
                 let (next_offset, next) = chars[index + 1];
-                if is_x(next) {
+                if is_extension_mark(next) {
                     index += 1;
                     let second_number = &candidate[next_offset..];
                     if !parse::is_same_national_number(&self.phone.parser, &self.phone.metadata, number, second_number) {

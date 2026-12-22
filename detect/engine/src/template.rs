@@ -17,7 +17,7 @@ pub enum Boundary {
 
 fn is_uuid_at(bytes: &[u8], at: usize) -> bool {
     let Some(candidate) = bytes.get(at..at + UUID_LENGTH) else { return false };
-    candidate.iter().enumerate().all(|(i, &byte)| if UUID_DASHES.contains(&i) { byte == b'-' } else { byte.is_ascii_hexdigit() })
+    candidate.iter().enumerate().all(|(offset, &byte)| if UUID_DASHES.contains(&offset) { byte == b'-' } else { byte.is_ascii_hexdigit() })
 }
 
 pub fn is_uuid(text: &str) -> bool {
@@ -39,11 +39,11 @@ fn is_hex_id(token: &[u8]) -> bool {
 pub fn alphanumeric_tokens(text: &str) -> Vec<(usize, usize)> {
     let mut tokens = Vec::new();
     let mut token_start: Option<usize> = None;
-    for (i, character) in text.char_indices() {
+    for (at, character) in text.char_indices() {
         match (character.is_alphanumeric(), token_start) {
-            (true, None) => token_start = Some(i),
+            (true, None) => token_start = Some(at),
             (false, Some(start)) => {
-                tokens.push((start, i));
+                tokens.push((start, at));
                 token_start = None;
             }
             _ => {}
@@ -55,19 +55,15 @@ pub fn alphanumeric_tokens(text: &str) -> Vec<(usize, usize)> {
     tokens
 }
 
-fn digit_runs(bytes: &[u8], start: usize, end: usize) -> Vec<(usize, usize)> {
+pub fn runs(bytes: &[u8], start: usize, end: usize, belongs: fn(&u8) -> bool) -> Vec<(usize, usize)> {
     let mut runs = Vec::new();
-    let mut i = start;
-    while i < end {
-        if bytes[i].is_ascii_digit() {
-            let run_start = i;
-            while i < end && bytes[i].is_ascii_digit() {
-                i += 1;
-            }
-            runs.push((run_start, i));
-        } else {
-            i += 1;
+    let mut at = start;
+    while at < end {
+        let length = bytes[at..end].iter().take_while(|&byte| belongs(byte)).count();
+        if length > 0 {
+            runs.push((at, at + length));
         }
+        at += length + 1;
     }
     runs
 }
@@ -84,7 +80,7 @@ pub fn slots(text: &str) -> Vec<(usize, usize)> {
         } else if is_hex_id(&bytes[start..end]) {
             slots.push((start, end));
         } else {
-            slots.extend(digit_runs(bytes, start, end));
+            slots.extend(runs(bytes, start, end, u8::is_ascii_digit));
         }
     }
     slots

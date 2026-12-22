@@ -14,7 +14,7 @@ fn is_interface(text: &str, is_address: fn(&str) -> bool, max_prefix_length: u32
 fn is_prefix_length_at_most(prefix_length: &str, max: u32) -> bool {
     !prefix_length.is_empty()
         && prefix_length.bytes().all(|byte| byte.is_ascii_digit())
-        && prefix_length.parse::<u32>().map(|length| length <= max).unwrap_or(false)
+        && prefix_length.parse::<u32>().is_ok_and(|length| length <= max)
 }
 
 fn is_ipv4_address(text: &str) -> bool {
@@ -25,7 +25,7 @@ fn is_ipv4_address(text: &str) -> bool {
                 && octet.len() <= 3
                 && octet.bytes().all(|byte| byte.is_ascii_digit())
                 && (octet.len() == 1 || !octet.starts_with('0'))
-                && octet.parse::<u32>().map(|value| value <= 255).unwrap_or(false)
+                && octet.parse::<u32>().is_ok_and(|value| value <= 255)
         })
 }
 

@@ -4,7 +4,7 @@ const FEWEST_DIGITS_OF_A_RECORD_NUMBER: usize = 5;
 const LONGEST_RECORD_NUMBER: usize = 14;
 const MOST_PREFIX_LETTERS: usize = 3;
 const SCORE_AFTER_A_NAME: f64 = 0.6;
-const DETECTOR: &str = "NumberAfterName";
+const RECORD_NUMBER_DETECTOR: &str = "NumberAfterName";
 const FEWEST_DIGITS_OF_A_MEMBER_ID: usize = 8;
 const MOST_LETTERS_OF_A_MEMBER_ID: usize = 4;
 const LONGEST_MEMBER_ID: usize = 16;
@@ -35,18 +35,16 @@ fn is_member_id(value: &str) -> bool {
     is_shaped && (1..=MOST_LETTERS_OF_A_MEMBER_ID).contains(&letters) && value.len() <= LONGEST_MEMBER_ID
 }
 
+fn hit_after_a_name(start: usize, value: &str, entity: &str, detector: &str) -> Hit {
+    Hit { start, end: start + value.len(), entity: entity.to_string(), score: SCORE_AFTER_A_NAME, detector: detector.to_string() }
+}
+
 pub fn member_ids_after_people_and_places(text: &str, hits: &[Hit]) -> Vec<Hit> {
     let id_after = |known: &Hit| {
         let start = known.end + SEPARATOR.len();
         let after = text[known.end..].strip_prefix(SEPARATOR)?;
         let value = &after[..after.find(|character: char| !(character.is_alphanumeric() || matches!(character, '-' | '_'))).unwrap_or(after.len())];
-        is_member_id(value).then(|| Hit {
-            start,
-            end: start + value.len(),
-            entity: "US_HEALTH_INSURANCE_MEMBER_ID".to_string(),
-            score: SCORE_AFTER_A_NAME,
-            detector: MEMBER_ID_DETECTOR.to_string(),
-        })
+        is_member_id(value).then(|| hit_after_a_name(start, value, "US_HEALTH_INSURANCE_MEMBER_ID", MEMBER_ID_DETECTOR))
     };
     hits.iter().filter(|hit| matches!(hit.entity.as_str(), "PERSON" | "LOCATION" | "US_ZIP_CODE")).filter_map(id_after).collect()
 }
@@ -56,13 +54,7 @@ pub fn numbers_after_names(text: &str, hits: &[Hit]) -> Vec<Hit> {
         let after = &text[name.end..];
         let start = name.end + after.len() - after.trim_start_matches(' ').strip_prefix('(')?.len();
         let value = text[start..].split_once(')')?.0;
-        is_record_number(value).then(|| Hit {
-            start,
-            end: start + value.len(),
-            entity: "MEDICAL_RECORD_NUMBER".to_string(),
-            score: SCORE_AFTER_A_NAME,
-            detector: DETECTOR.to_string(),
-        })
+        is_record_number(value).then(|| hit_after_a_name(start, value, "MEDICAL_RECORD_NUMBER", RECORD_NUMBER_DETECTOR))
     };
     hits.iter().filter(|hit| hit.entity == "PERSON").filter_map(number_after).collect()
 }

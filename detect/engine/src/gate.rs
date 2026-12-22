@@ -21,26 +21,6 @@ fn could_be_name_among_digits(part: &str) -> bool {
     part.chars().count() >= SHORTEST_WORD_AMONG_DIGITS && part.chars().any(char::is_lowercase)
 }
 
-fn letter_runs_among_digits(text: &str, start: usize, end: usize) -> Vec<(usize, usize)> {
-    let bytes = text.as_bytes();
-    let mut runs = Vec::new();
-    let mut i = start;
-    while i < end {
-        if bytes[i].is_ascii_digit() {
-            i += 1;
-            continue;
-        }
-        let run_start = i;
-        while i < end && !bytes[i].is_ascii_digit() {
-            i += 1;
-        }
-        if could_be_name_among_digits(&text[run_start..i]) {
-            runs.push((run_start, i));
-        }
-    }
-    runs
-}
-
 pub fn words(text: &str) -> Vec<(usize, usize)> {
     let slots = template::slots(text);
     let mut words = Vec::new();
@@ -54,7 +34,8 @@ pub fn words(text: &str) -> Vec<(usize, usize)> {
             continue;
         }
         if text[start..end].bytes().any(|byte| byte.is_ascii_digit()) {
-            words.extend(letter_runs_among_digits(text, start, end));
+            let letter_runs = template::runs(text.as_bytes(), start, end, |byte| !byte.is_ascii_digit());
+            words.extend(letter_runs.into_iter().filter(|&(run_start, run_end)| could_be_name_among_digits(&text[run_start..run_end])));
         } else {
             words.push((start, end));
         }
@@ -133,8 +114,8 @@ mod tests {
     #[test]
     fn words_become_known_unless_ever_inside_an_entity() {
         let mut vocabulary = Vocabulary::new(100);
-        for i in 0..3 {
-            let text = format!("slot booked for Ada{}", " ".repeat(i));
+        for spaces in 0..3 {
+            let text = format!("slot booked for Ada{}", " ".repeat(spaces));
             vocabulary.learn(&text, &[(16, 19)]);
         }
         assert!(vocabulary.knows_every_word("slot booked", 3));

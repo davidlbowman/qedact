@@ -120,8 +120,8 @@ fn finds_from_an_offset() {
     assert_eq!(word_start.find_at("ab ab", 1), Some((3, 5)));
     assert_eq!(word_start.find_at("xab", 1), None);
     assert_eq!(word_start.find_at("ab", 3), None);
-    let after_x = Regex::new(r"(?<=x)y").unwrap();
-    assert_eq!(after_x.find_at("xy", 1), Some((1, 2)));
+    let after_letter = Regex::new(r"(?<=x)y").unwrap();
+    assert_eq!(after_letter.find_at("xy", 1), Some((1, 2)));
 }
 
 #[test]

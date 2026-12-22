@@ -18,11 +18,11 @@ mod types;
 mod unverified;
 
 pub use detect::{key_of_field, Detector, Stats, TextOrigin, SLOT_DETECTOR};
-pub use keyed::key_spellings;
 pub use hits::{merge, redact, Hit, REDACTED};
-pub use rewritten::Rewritten;
+pub use keyed::key_spellings;
+pub use patterns::POLICY_RECOGNIZER;
 pub use policy::{DetectionMode, Gate, Model, Policy};
+pub use rewritten::Rewritten;
 pub use slot_evidence::SlotSettings;
 pub use types::word_files;
-pub use patterns::POLICY_RECOGNIZER;
 pub use unverified::{STRICT_DETECTOR, UNVERIFIED_ENTITY};

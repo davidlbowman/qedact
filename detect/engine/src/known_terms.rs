@@ -18,8 +18,8 @@ const CHART_WORDS: &str = "afib aflutter angina anemia apnea arrhythmia arthralg
     seizure sepsis sinusitis stenosis syncope tachycardia thrombocytopenia thrombosis thyroiditis tinnitus tonsillitis urticaria vertigo vitals vomiting";
 const SOFTWARE_WORDS: &str = "ansible apache2 bazel containerd cron dbus dockerd elasticsearch etcd fluentd gunicorn haproxy httpd kubelet kubernetes logrotate memcached mongodb mysql \
     nginx nodejs npm opensearch postgres postgresql prometheus rabbitmq redis sqlite sshd sudo systemd terraform uvicorn varnish zookeeper";
-
 const WEEKDAYS: &str = "Monday Tuesday Wednesday Thursday Friday Saturday Sunday";
+const POSSESSIVES: [&str; 2] = ["'s", "’s"];
 
 fn holds(list: &str, word: &str) -> bool {
     list.split_whitespace().any(|known| known == word)
@@ -31,13 +31,13 @@ fn next_word(text: &str) -> &str {
 }
 
 fn without_possessive(text: &str) -> &str {
-    ["'s", "’s"].iter().find_map(|possessive| text.strip_suffix(possessive)).unwrap_or(text)
+    POSSESSIVES.iter().find_map(|possessive| text.strip_suffix(possessive)).unwrap_or(text)
 }
 
 fn names_a_condition(text: &str, hit: &Hit) -> bool {
     let guessed = &text[hit.start..hit.end];
     let after = &text[hit.end..];
-    let after = ["'s", "’s"].iter().find_map(|possessive| after.strip_prefix(possessive)).unwrap_or(after);
+    let after = POSSESSIVES.iter().find_map(|possessive| after.strip_prefix(possessive)).unwrap_or(after);
     holds(MEDICAL_EPONYMS, without_possessive(guessed)) && holds(WHAT_EPONYMS_NAME, &next_word(after).to_lowercase())
 }
 

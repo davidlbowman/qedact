@@ -88,7 +88,7 @@ mod tests {
                     let batcher = &batcher;
                     scope.spawn(move || {
                         for round in 0..50 {
-                            let texts: Vec<String> = (0..caller + round % 3).map(|k| "x".repeat(caller * 10 + k)).collect();
+                            let texts: Vec<String> = (0..caller + round % 3).map(|extra| "x".repeat(caller * 10 + extra)).collect();
                             let answer = batcher.run_with_queued(texts.clone(), &one_hit_as_long_as_each_text);
                             assert_eq!(answer.len(), texts.len());
                             for (text, hits) in texts.iter().zip(&answer) {

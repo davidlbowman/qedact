@@ -30,11 +30,7 @@ pub struct Token {
 
 impl ContextEnhancer {
     pub fn new() -> ContextEnhancer {
-        let spacy_url = match Regex::new(SPACY_URL_PATTERN) {
-            Ok(compiled) => compiled,
-            Err(error) => panic!("URL pattern refused: {:?}", error),
-        };
-        ContextEnhancer { spacy_url, stop_words: STOP_WORDS.lines().collect() }
+        ContextEnhancer { spacy_url: Regex::built_in(SPACY_URL_PATTERN), stop_words: STOP_WORDS.lines().collect() }
     }
 
     pub fn enhance(&self, text: &str, hits: &mut [Hit], context_words_of_hits: &[&[String]]) {
@@ -72,7 +68,7 @@ impl ContextEnhancer {
     pub fn tokens(&self, text: &str) -> Vec<Token> {
         let mut spans: Vec<(usize, usize)> = Vec::new();
         let mut run_start = 0;
-        let mut in_space = text.chars().next().map(is_space).unwrap_or(false);
+        let mut in_space = text.chars().next().is_some_and(is_space);
         for (at, character) in text.char_indices() {
             if is_space(character) == in_space {
                 continue;
@@ -243,7 +239,7 @@ fn prefix_length_of(word: &str) -> usize {
         return word.len() - word.trim_start_matches('.').len();
     }
     if first == '+' {
-        let signs_a_number = word[1..].chars().next().map(|next| next.is_ascii_digit()).unwrap_or(false);
+        let signs_a_number = word[1..].chars().next().is_some_and(|next| next.is_ascii_digit());
         return if signs_a_number { 0 } else { 1 };
     }
     if matches!(first, '§' | '%' | '=') || is_single_char_affix(first) {
@@ -280,7 +276,7 @@ fn is_suffix_at(word: &str, at: usize) -> bool {
     if matches!(tail, "'s" | "'S" | "’s" | "’S") {
         return true;
     }
-    let follows_digit = before.map(|previous| previous.is_ascii_digit()).unwrap_or(false);
+    let follows_digit = before.is_some_and(|previous| previous.is_ascii_digit());
     if follows_digit && (tail == "+" || CURRENCIES.contains(&tail) || UNITS.contains(&tail)) {
         return true;
     }
@@ -296,7 +292,7 @@ fn is_sentence_final_period(word: &str, period: usize) -> bool {
         || matches!(last, '%' | '²' | '-' | '+' | '(' | '?' | ':' | ')')
         || is_punctuation(last)
         || QUOTES.contains(&last);
-    let ends_an_acronym = last.is_uppercase() && second_last.map(char::is_uppercase).unwrap_or(false);
+    let ends_an_acronym = last.is_uppercase() && second_last.is_some_and(char::is_uppercase);
     let ends_a_temperature = matches!(last, 'C' | 'c' | 'F' | 'f' | 'K' | 'k') && second_last == Some('°');
     ends_a_word || ends_an_acronym || ends_a_temperature
 }
@@ -307,10 +303,10 @@ fn infix_spans(word: &str) -> Vec<(usize, usize)> {
     }
     let chars: Vec<(usize, char)> = word.char_indices().collect();
     let byte_offset_of = |index: usize| chars.get(index).map(|&(offset, _)| offset).unwrap_or(word.len());
-    let is_letter = |character: Option<char>| character.map(char::is_alphabetic).unwrap_or(false);
+    let is_letter = |character: Option<char>| character.is_some_and(char::is_alphabetic);
     let is_letter_or_digit =
-        |character: Option<char>| character.map(|known| known.is_alphabetic() || known.is_ascii_digit()).unwrap_or(false);
-    let is_digit = |character: Option<char>| character.map(|known| known.is_ascii_digit()).unwrap_or(false);
+        |character: Option<char>| character.is_some_and(|known| known.is_alphabetic() || known.is_ascii_digit());
+    let is_digit = |character: Option<char>| character.is_some_and(|known| known.is_ascii_digit());
     let mut infixes = Vec::new();
     let mut index = 0;
     while index < chars.len() {
@@ -330,8 +326,8 @@ fn infix_spans(word: &str) -> Vec<(usize, usize)> {
             || is_icon_symbol(character)
             || (is_digit(previous) && matches!(character, '+' | '-' | '*' | '^') && (is_digit(next) || next == Some('-')))
             || (character == '.'
-                && previous.map(|before| before.is_lowercase() || QUOTES.contains(&before)).unwrap_or(false)
-                && next.map(|after| after.is_uppercase() || QUOTES.contains(&after)).unwrap_or(false))
+                && previous.is_some_and(|before| before.is_lowercase() || QUOTES.contains(&before))
+                && next.is_some_and(|after| after.is_uppercase() || QUOTES.contains(&after)))
             || (character == ',' && is_letter(previous) && is_letter(next))
             || (matches!(character, '-' | '–' | '—' | '~' | ':' | '<' | '>' | '=' | '/')
                 && is_letter_or_digit(previous)
