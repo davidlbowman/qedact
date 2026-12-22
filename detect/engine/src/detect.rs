@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use crate::batcher::Batcher;
 use crate::gate::Vocabulary;
 use crate::keyed::{is_placeholder, keyed_value_hits};
+use crate::known_terms::is_a_known_term;
 use crate::log_templates::{Gap, TemplateMatch, TemplateMiner};
 use crate::machine_names::{is_titlecase, with_whole_numbers, MachineShapes};
 use crate::policy::{Model, Policy};
@@ -174,7 +175,7 @@ impl Detector {
                 let unanswered_texts: Vec<&str> = unanswered.iter().map(|&i| texts[i].as_str()).collect();
                 let model_hits = self.model_hits(&unanswered_texts, policy, &mut stats);
                 for ((scan, text), guesses) in found.iter_mut().zip(&unanswered_texts).zip(model_hits) {
-                    let is_explained = |guess: &Hit| self.machine_shapes.explain(text, guess) || is_a_label(text, guess, policy);
+                    let is_explained = |guess: &Hit| self.machine_shapes.explain(text, guess) || is_a_known_term(text, guess) || is_a_label(text, guess, policy);
                     scan.hits.extend(guesses.into_iter().filter(|guess| !is_explained(guess)).map(|guess| with_prefix_letters(text, with_whole_numbers(text, guess))));
                 }
             }

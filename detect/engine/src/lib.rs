@@ -2,6 +2,7 @@ mod batcher;
 mod detect;
 mod gate;
 mod keyed;
+mod known_terms;
 mod log_templates;
 mod machine_names;
 mod policy;
