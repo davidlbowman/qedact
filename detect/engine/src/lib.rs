@@ -1,6 +1,7 @@
 mod batcher;
 mod detect;
 mod encoded;
+mod everyday_words;
 mod gate;
 mod keyed;
 mod known_terms;
@@ -16,6 +17,7 @@ mod slot_evidence;
 mod template;
 mod types;
 mod unverified;
+mod whole_values;
 
 pub use detect::{key_of_field, Detector, Stats, TextOrigin, SLOT_DETECTOR};
 pub use hits::{merge, redact, Hit, REDACTED};

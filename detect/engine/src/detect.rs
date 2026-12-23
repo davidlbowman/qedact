@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use crate::batcher::Batcher;
 use crate::encoded::{encoded_texts, Encoded};
+use crate::everyday_words::is_everyday_language;
 use crate::gate::Vocabulary;
 use crate::keyed::{is_placeholder, keyed_value_hits};
 use crate::known_terms::is_a_known_term;
@@ -17,6 +18,7 @@ use crate::record_numbers::{member_ids_after_people_and_places, numbers_after_na
 use crate::slot_evidence::SlotEvidence;
 use crate::template::{self, Boundary, Template};
 use crate::unverified::UnverifiedTokens;
+use crate::whole_values::WholeValues;
 
 const LONGEST_CACHED_TEXT: usize = 2048;
 const FEWEST_PHONE_NUMBER_DIGITS: usize = 7;
@@ -96,6 +98,7 @@ struct Learning {
 pub struct Detector {
     event_times: patterns::EventTimes,
     machine_shapes: MachineShapes,
+    whole_values: WholeValues,
     models: Vec<LoadedModel>,
     cache: Mutex<RecentCache<CachedAnswer>>,
     template_answers: Mutex<RecentCache<(Slots, Vec<Hit>)>>,
@@ -135,6 +138,7 @@ impl Detector {
         Detector {
             event_times: patterns::EventTimes::new(),
             machine_shapes: MachineShapes::new(),
+            whole_values: WholeValues::new(),
             models,
             cache: Mutex::new(RecentCache::new(cache)),
             template_answers: Mutex::new(RecentCache::new(template_cache)),
@@ -198,7 +202,7 @@ impl Detector {
             let mut cache = self.cache.lock().unwrap();
             let mut learning = self.learning.lock().unwrap();
             for ((index, text), scan) in unanswered.into_iter().zip(unanswered_texts).zip(scans) {
-                let accepted = accepted_hits(text, scan.hits, &scan.event_times, policy);
+                let accepted = accepted_hits(text, scan.hits, &scan.event_times, policy, &self.whole_values);
                 let learned = if policy.slots.enabled || policy.is_strict() {
                     let lesson = Lesson { text, origin: origins.get(index), strict_safe_spans: &scan.strict_safe_spans, policy };
                     learning.apply(lesson, accepted, &mut stats)
@@ -233,7 +237,7 @@ impl Detector {
         let mut scans: Vec<PatternScan> = texts.iter().map(|text| self.scan_patterns(text, policy)).collect();
         if !self.models.is_empty() {
             for ((scan, text), guesses) in scans.iter_mut().zip(texts).zip(self.model_hits(texts, policy, stats)) {
-                let is_explained = |guess: &Hit| self.machine_shapes.explain(text, guess) || is_a_known_term(text, guess) || is_a_label(text, guess, policy);
+                let is_explained = |guess: &Hit| self.machine_shapes.explain(text, guess) || is_a_known_term(text, guess) || is_a_label(text, guess, policy) || is_everyday_language(text, guess);
                 scan.hits.extend(guesses.into_iter().filter(|guess| !is_explained(guess)).map(|guess| with_prefix_letters(text, with_whole_numbers(text, guess))));
             }
         }
@@ -343,9 +347,10 @@ impl Detector {
     }
 }
 
-fn accepted_hits(text: &str, hits: Vec<Hit>, event_times: &[(usize, usize)], policy: &Policy) -> Vec<Hit> {
+fn accepted_hits(text: &str, hits: Vec<Hit>, event_times: &[(usize, usize)], policy: &Policy, whole_values: &WholeValues) -> Vec<Hit> {
     let is_event_time = |hit: &Hit| hit.detector != patterns::POLICY_RECOGNIZER && event_times.iter().any(|&span| lies_within_event_time(text, hit, span));
-    let accepted = merge(hits.into_iter().filter(|hit| policy.accepts(&hit.entity, hit.score) && is_plausible(text, hit) && !is_event_time(hit)).collect());
+    let counted = hits.into_iter().filter(|hit| policy.accepts(&hit.entity, hit.score) && is_plausible(text, hit) && !is_event_time(hit)).collect();
+    let accepted = merge(whole_values.widen(text, counted));
     let neighbours = numbers_after_names(text, &accepted).into_iter().chain(member_ids_after_people_and_places(text, &accepted));
     let after_names: Vec<Hit> = neighbours.filter(|hit| policy.accepts(&hit.entity, hit.score)).collect();
     if after_names.is_empty() {

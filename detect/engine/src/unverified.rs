@@ -10,13 +10,18 @@ const PROTOCOL_WORDS: &[&str] = &[
 ];
 const STOP_WORDS_THAT_ARE_GIVEN_NAMES: &[&str] = &["will", "may"];
 const SQL_KEYWORDS: &[&str] = &[
-    "AND", "AS", "ASC", "BETWEEN", "BY", "COUNT", "DELETE", "DESC", "DISTINCT", "FROM", "GROUP", "HAVING", "IN", "INNER", "INSERT", "INTO", "IS", "JOIN",
-    "LEFT", "LIKE", "LIMIT", "NOT", "NULL", "OFFSET", "ON", "OR", "ORDER", "RETURNING", "SELECT", "SET", "UPDATE", "VALUES", "WHERE",
+    "ALLOW", "AND", "AS", "ASC", "BETWEEN", "BY", "CASE", "COUNT", "DELETE", "DESC", "DISTINCT", "ELSE", "END", "EXISTS", "FILTERING", "FROM", "GROUP", "HAVING",
+    "IN", "INNER", "INSERT", "INTO", "IS", "JOIN", "LEFT", "LIKE", "LIMIT", "NOT", "NULL", "OFFSET", "ON", "OR", "ORDER", "RETURNING", "SELECT", "SET", "THEN",
+    "UNION", "UPDATE", "USING", "VALUES", "WHEN", "WHERE",
 ];
 const UNITS: &[&str] = &[
     "%", "b", "bytes", "cm", "d", "fr", "g", "gb", "gib", "h", "hz", "kb", "kg", "kib", "m", "mb", "mcg", "mg", "mib", "min", "ml", "mm", "ms", "ns", "px", "qps",
     "rps", "s", "sec", "tb", "us", "x", "µs",
 ];
+
+pub fn is_sql_keyword(word: &str) -> bool {
+    SQL_KEYWORDS.contains(&word)
+}
 
 pub struct UnverifiedTokens {
     vocabulary: Vocabulary,

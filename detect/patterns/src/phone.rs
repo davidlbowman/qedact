@@ -297,7 +297,7 @@ impl<'a> RegionScan<'a> {
                 if let Some(found) = self.extract_match(candidate, start) {
                     return Some(found);
                 }
-                self.tries_left -= 1;
+                self.tries_left = self.tries_left.saturating_sub(1);
             }
             from = start + candidate.len().max(1);
             while !self.text.is_char_boundary(from) {

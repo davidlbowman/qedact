@@ -36,7 +36,7 @@ min_length = 3
 ignore_entities = ["ORGANIZATION", "MISC"]
 
 [detect.keyed_values]
-PERSON = ['(first|last|middle|given|family|full|display|patient|contact|subscriber|guarantor|user)_?name', 'surname', 'given', 'family', 'first', 'last', 'patient', 'subscriber', 'username', 'user', 'login(_hint)?', 'name_on_card']
+PERSON = ['(first|last|middle|given|family|full|display|patient|contact|subscriber|guarantor|user)_{0,2}name', 'surname', 'given', 'family', 'first', 'last', 'patient', 'subscriber', 'username', 'user', 'login(_hint)?', 'name_on_card']
 MEDICAL_RECORD_NUMBER = ['mrn', 'medical_record(_(number|num|no|id))?', 'patient_(id|number|num|no)', 'chart_(id|number|num|no)']
 US_PRESCRIPTION_NUMBER = ['rx', 'rx_(number|num|no|id)', 'prescription(_(number|num|no|id))?']
 US_HEALTH_INSURANCE_MEMBER_ID = ['member', 'member_(id|number|num|no)', 'subscriber_(id|number|num|no)', 'insurance(_(id|number|num|no))?', 'insured_id', 'policy_(number|num|no)']
@@ -45,8 +45,8 @@ US_REFERRAL_NUMBER = ['ref', 'referral(_(id|number|num|no))?']
 US_DRIVER_LICENSE = ['dl(_(number|num|no))?', 'drivers?_licen[cs]e(_(number|num|no|id))?']
 US_SSN = ['ssn', 'social_security(_(number|num|no))?']
 DATE_TIME = ['dob', 'birth_?date', 'date_of_birth', 'birthday', 'dod', 'date_of_death', 'death_date', 'admit(ted)?(_date)?', 'admission_date', 'discharge(d)?(_date)?', 'service_date', 'visit_date', 'date_of_service']
-LOCATION = ['address(_line_?[0-9])?', 'line_?[12]', 'street(_address)?', 'city', 'town', 'county']
-US_ZIP_CODE = ['zip(_?code)?', 'postal(_?code)?', 'postcode']
+LOCATION = ['address(_line_?[0-9])?', 'line_?[12]', 'street(_(address|name))?', 'city', 'town', 'county']
+US_ZIP_CODE = ['zip(_?code)?', 'postal(_?code)?', 'post_{0,2}code']
 
 [[detect.types]]
 name = "UUID"

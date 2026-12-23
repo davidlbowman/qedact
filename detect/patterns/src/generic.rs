@@ -86,6 +86,21 @@ pub fn url() -> Recognizer {
     )
 }
 
+pub fn url_with_scheme() -> Recognizer {
+    let internal_host = r"(?:[a-z0-9-]+\.)*(?:local|localhost|internal|svc|lan|test|invalid|intranet|corp|localdomain)[:/]";
+    let host = format!(r"(?:(?:{IPV4_OCTET}\.){{3}}{IPV4_OCTET}|(?:[a-z0-9-]+\.)+[a-z]{{2,24}})");
+    let path = r#"(?:/[^\s()<>"'`|*\\]*)?"#;
+    Recognizer::unchecked(
+        "UrlWithSchemeRecognizer",
+        "URL",
+        vec![
+            Pattern::new(&format!(r"\bhttps?://(?!{internal_host}){host}(?::\d{{1,5}})?{path}"), 0.6, Prerequisite::AnyWord(&["http"])),
+            Pattern::new(&format!(r"\bs?ftps?://(?!{internal_host}){host}(?::\d{{1,5}})?{path}"), 0.6, Prerequisite::AnyWord(&["ftp"])),
+        ],
+        &[],
+    )
+}
+
 pub fn date_time() -> Recognizer {
     let iso_time = r"T[0-2]\d:[0-5]\d";
     let iso_seconds = r":[0-5]\d";

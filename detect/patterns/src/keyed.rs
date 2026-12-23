@@ -40,6 +40,7 @@ pub fn keyed_values(text: &str) -> Vec<KeyedValue<'_>> {
         }
     }
     found.extend(sql_insert_values(text));
+    found.extend(markup_values(text));
     found
 }
 
@@ -150,6 +151,40 @@ fn unquoted_value(text: &str, start: usize) -> Option<(usize, usize)> {
     (end > start).then_some((start, end))
 }
 
+fn markup_values(text: &str) -> Vec<KeyedValue<'_>> {
+    let mut found = Vec::new();
+    let mut opened: Option<usize> = None;
+    let mut opened_tag: Option<(usize, usize)> = None;
+    let mut heading: Option<(usize, usize)> = None;
+    for (at, mark) in text.match_indices(['<', '>']) {
+        if mark == ">" {
+            opened_tag = opened.take().map(|opening| (opening, at + 1));
+            continue;
+        }
+        let closed_tag = opened_tag.take().filter(|&(opening, start)| closes(text, opening, start, at));
+        if let Some((opening, start)) = closed_tag {
+            let tag = (opening + 1, end_of_tag_name(text, opening + 1));
+            let heading_of_cell = heading.take().filter(|_| &text[tag.0..tag.1] == "td");
+            let (key_start, key_end) = heading_of_cell.unwrap_or(tag);
+            found.push(KeyedValue { key: &text[key_start..key_end], key_start, start, end: at, region_end: at, separator: Separator::Equals });
+            if &text[tag.0..tag.1] == "th" && text[start..at].bytes().all(|byte| is_key_byte(byte) || byte == b' ') {
+                heading = Some((start, at));
+            }
+        }
+        opened = Some(at);
+    }
+    found
+}
+
+fn closes(text: &str, opening: usize, start: usize, closing: usize) -> bool {
+    let tag = &text[opening + 1..end_of_tag_name(text, opening + 1)];
+    !tag.is_empty() && start < closing && closing - start <= LONGEST_VALUE && text[closing..].strip_prefix("</").is_some_and(|rest| rest.starts_with(tag))
+}
+
+fn end_of_tag_name(text: &str, start: usize) -> usize {
+    skip(text.as_bytes(), start, |&byte| is_key_byte(byte))
+}
+
 fn sql_insert_values(text: &str) -> Vec<KeyedValue<'_>> {
     let mut found = Vec::new();
     let lowercased = text.to_ascii_lowercase();
@@ -245,6 +280,14 @@ fn row_values(text: &str, mut position: usize) -> Option<(Vec<(usize, usize, usi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tags_and_table_headings_name_their_values() {
+        let named = |text: &'static str| -> Vec<(&str, &str)> { keyed_values(text).into_iter().filter(|keyed| text[..keyed.start].ends_with('>')).map(|keyed| (keyed.key, &text[keyed.start..keyed.end])).collect() };
+        assert_eq!(named("<root><city type=\"str\">Lund</city></root>"), [("city", "Lund")]);
+        assert_eq!(named("<tr><th>post-code</th><td>10016</td></tr>"), [("th", "post-code"), ("post-code", "10016")]);
+        assert_eq!(named("a < b > c </d>"), []);
+    }
 
     fn pairs(text: &str) -> Vec<(&str, &str, Separator)> {
         keyed_values(text).into_iter().map(|keyed| (keyed.key, &text[keyed.start..keyed.end], keyed.separator)).collect()

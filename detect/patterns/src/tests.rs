@@ -260,3 +260,9 @@ fn record_numbers_with_letters_or_hyphens_need_a_telling_word_nearby() {
         assert!(found(text).is_empty(), "{text}: {:?}", found(text));
     }
 }
+
+#[test]
+fn a_long_run_of_short_numbers_is_read_to_its_end() {
+    let hits = Recognizers::new().scan(&"12 ".repeat(100_000)).len();
+    assert_eq!(hits, 0);
+}

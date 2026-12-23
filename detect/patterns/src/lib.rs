@@ -3,6 +3,7 @@ mod bitcoin;
 mod chinese_names;
 mod context;
 mod generic;
+mod grouped;
 mod iban;
 mod ip_address;
 mod keyed;
@@ -55,6 +56,21 @@ impl Recognizers {
             records::lettered_or_hyphenated_record_number(),
             us::member_id_near_coverage(),
             chinese_names::chinese_name(),
+            grouped::grouped_card_number(),
+            grouped::grouped_bank_account(),
+            grouped::uk_national_insurance_number(),
+            grouped::canadian_social_insurance_number(),
+            grouped::uk_postcode(),
+            grouped::canadian_postal_code(),
+            grouped::hyphenated_plan_number(),
+            grouped::labelled_postcode(),
+            grouped::spaced_mac_address(),
+            grouped::phone_number_with_extension(),
+            address::labelled_address(),
+            address::military_address(),
+            address::county(),
+            generic::url_with_scheme(),
+            grouped::dotted_date_starting_with_the_year(),
         ]);
         built_in
     }
