@@ -103,3 +103,5 @@ On 2026-12-22, one process with 12 model threads took three hours of made-up tra
 - **While the upstream was down,** the memory queue filled up and qedact answered `503`, so senders have to retry. It also dropped some exports of its own findings logs, which aren't retried once the queue is full.
 - **Memory grows, then levels off.** The caches are bounded but take time to fill, and an outage or a reload raises the peak once: after 50 outages in a row it held at 864 MB, and after 100 reloads at 867 MB.
 - **Not covered:** the disk queue, real traffic, and runs of more than three hours.
+
+**Version 0.3.0 had a shorter one,** 15 minutes on 2026-12-23, with three 30-second outages and seven reloads. Each marked record also held a password, an AWS-style key and a login in a database URL. Of 14,532 accepted, none was lost, delivered twice or let a marked value through. Memory went from 732 MB to 878 MB. The three-hour run above was version 0.2.0.
