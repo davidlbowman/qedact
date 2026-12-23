@@ -45,7 +45,7 @@ wait_for_quiet_machine() {
 corpus_of() {
     case $1 in
         stream-test) echo "$work/stream-test.jsonl" ;;
-        privy-* | nemotron-* | gretel-* | asq-phi-* | tamarillo-* | pii-trace-*) echo "$third_party/$1.jsonl" ;;
+        privy-* | nemotron-* | gretel-* | asq-phi-* | tamarillo-* | pii-trace-* | egemma-*) echo "$third_party/$1.jsonl" ;;
         *) echo "tools/eval/corpus/$1.jsonl" ;;
     esac
 }
@@ -193,7 +193,7 @@ summarize() {
     printf '%-26s %-24s %8s %10s %12s %14s\n' system split leak "alarms/1k" "texts/s" "texts/s/core"
     for result in "$results"/*.json; do
         jq -r --arg cores "$core_count" --arg name "$(basename "$result" .json)" '
-            ($name | capture("^(?<system>.+?)-(?<split>stream-test|((privy|nemotron|gretel|asq-phi|tamarillo|pii-trace)(-all-labels)?-)?(dev|test))$")) as $label
+            ($name | capture("^(?<system>.+?)-(?<split>stream-test|((privy|nemotron|gretel|asq-phi|tamarillo|pii-trace|egemma-secrets|egemma-lookalikes)(-all-labels)?-)?(dev|test))$")) as $label
             | [$label.system, $label.split, .overall.leak_rate * 100, .overall.false_alarms_per_1000,
                (.overall.texts_per_second // 0), (.overall.texts_per_second // 0) / ($cores | tonumber)]
             | @tsv' "$result"

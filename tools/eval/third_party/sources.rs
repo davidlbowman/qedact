@@ -25,6 +25,8 @@ pub fn reader(source: &str) -> Option<Reader> {
         "asq-phi" => Some(asq_phi),
         "tamarillo" => Some(|rows| each_row(rows, tamarillo)),
         "pii-trace" => Some(pii_trace),
+        "egemma-secrets" => Some(|rows| each_row(rows, egemma_secrets)),
+        "egemma-lookalikes" => Some(|rows| each_row(rows, egemma_lookalikes)),
         _ => None,
     }
 }
@@ -102,8 +104,12 @@ fn gretel(row: &Value) -> Result<Record, String> {
 }
 
 fn placed(text: &str, span: &Value) -> Result<LabeledValue, String> {
-    let value = LabeledValue { label: string(span, "label")?.to_lowercase(), start: byte_offset(text, number(span, "start")?), end: byte_offset(text, number(span, "end")?) };
-    Ok(if value.label == "database_uri" { login_in_url(text, &value).unwrap_or(value) } else { value })
+    placed_as(string(span, "label")?, text, span)
+}
+
+fn placed_as(label: &str, text: &str, span: &Value) -> Result<LabeledValue, String> {
+    let value = LabeledValue { label: label.to_lowercase(), start: byte_offset(text, number(span, "start")?), end: byte_offset(text, number(span, "end")?) };
+    Ok(if matches!(value.label.as_str(), "database_uri" | "secret_connection") { login_in_url(text, &value).unwrap_or(value) } else { value })
 }
 
 fn login_in_url(text: &str, url: &LabeledValue) -> Option<LabeledValue> {
@@ -121,6 +127,23 @@ fn tamarillo(row: &Value) -> Result<Record, String> {
     let text = string(row, "text")?;
     let values = members(row, "spans")?.iter().map(|span| placed(text, span)).collect::<Result<Vec<LabeledValue>, String>>()?;
     Ok(Record { category: category_name(string(row, "domain")?), text: text.to_string(), values, unplaced: 0 })
+}
+
+fn first_words(description: &str) -> String {
+    category_name(&description.split_whitespace().take(3).collect::<Vec<&str>>().join(" "))
+}
+
+fn egemma_secrets(row: &Value) -> Result<Record, String> {
+    let text = string(row, "text")?;
+    let values = members(row, "spans")?.iter().map(|span| placed(text, span)).collect::<Result<Vec<LabeledValue>, String>>()?;
+    Ok(Record { category: first_words(string(row, "theme")?), text: text.to_string(), values, unplaced: 0 })
+}
+
+fn egemma_lookalikes(row: &Value) -> Result<Record, String> {
+    let text = string(row, "text")?;
+    let placed_secret = |span: &Value| placed_as(&format!("secret_{}", string(span, "type")?), text, span);
+    let values = members(row, "secrets")?.iter().map(placed_secret).collect::<Result<Vec<LabeledValue>, String>>()?;
+    Ok(Record { category: first_words(string(row, "shape")?), text: text.to_string(), values, unplaced: 0 })
 }
 
 fn pii_trace(rows: &str) -> Result<Vec<Record>, String> {
@@ -209,6 +232,14 @@ mod tests {
         let records = reader("pii-trace").unwrap()(row).unwrap();
         assert_eq!(values_of(&records[0]), [("private_person", "Ann")]);
         assert_eq!((records.len(), records[1].text.as_str(), records[1].values.len()), (2, "Hi", 0));
+    }
+
+    #[test]
+    fn egemma_secrets_come_with_their_type() {
+        let row = r#"{"text":"é k9 a://u:p@h","shape":"some ids, and more","secrets":[{"type":"token","start":2,"end":4},{"type":"connection","start":5,"end":14}]}"#;
+        let record = reader("egemma-lookalikes").unwrap()(row).unwrap().remove(0);
+        assert_eq!(values_of(&record), [("secret_token", "k9"), ("login_in_url", "u:p")]);
+        assert_eq!(record.category, "some-ids-and");
     }
 
     #[test]

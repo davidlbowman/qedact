@@ -8,7 +8,7 @@ use evaluation::labeled_text::Span;
 
 use crate::sources::{LabeledValue, Record};
 
-const USAGE: &str = "import_corpus --source privy|nemotron|gretel|asq-phi|tamarillo|pii-trace --rows FILE --out DIR [--never-tuned]
+const USAGE: &str = "import_corpus --source privy|nemotron|gretel|asq-phi|tamarillo|pii-trace|egemma-secrets|egemma-lookalikes --rows FILE --out DIR [--never-tuned]
 
 Turns a test set someone else made into the evaluation's format. Every third text goes to
 DIR/SOURCE-dev.jsonl and the others to DIR/SOURCE-test.jsonl. A label for something qedact doesn't
