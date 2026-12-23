@@ -8,7 +8,7 @@ multilingual=models/multilingual-bert-ner-hrl
 model=models/multilingual-bert-ner-compact
 work=models/.training/compact
 first=$work/first-stage
-published_sha256=46c045cef79a54f6e66f624a32f4e117910bd9b8344f5eadb73da5313478fdb6
+published_sha256=$(awk '$2 == "model.safetensors" { print $1 }' deploy/model/SHA256SUMS)
 
 if [[ ! -s $multilingual/model.safetensors || ! -s $clinical/model.safetensors ]]; then
     ./scripts/fetch-models.sh

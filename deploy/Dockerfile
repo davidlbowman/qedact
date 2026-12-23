@@ -5,6 +5,7 @@ LABEL org.opencontainers.image.title="qedact" \
       org.opencontainers.image.source="https://github.com/davidlbowman/qedact" \
       org.opencontainers.image.version="${VERSION}"
 COPY dist/qedact dist/generator dist/leakcheck dist/mock-llm dist/playground dist/promptcheck dist/promptload /usr/bin/
+COPY LICENSE NOTICE dist/THIRD_PARTY_LICENSES /licenses/
 COPY apps/qedact/qedact.toml /etc/qedact/qedact.toml
 COPY dist/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --chown=65534:65534 --chmod=0700 dist/state/ /var/lib/qedact/

@@ -11,5 +11,6 @@ for binary in "${binaries[@]}"; do
     install -m 0755 "bazel-bin/$binary" "dist/${name//_/-}"
 done
 install -m 0644 "${CA_BUNDLE:-/etc/ssl/certs/ca-certificates.crt}" dist/ca-certificates.crt
+./scripts/collect-licenses.sh dist/THIRD_PARTY_LICENSES
 docker build -q -f deploy/Dockerfile -t qedact . >/dev/null
 echo "built dist/ and the qedact image"

@@ -58,3 +58,11 @@ make bench-prompts                # the latency the prompt adapter adds
 make compare                      # the other detectors on the same texts, see comparison.md
 make down                         # remove the demo stack
 ```
+
+## Releasing
+
+1. Set the version in `deploy/Dockerfile`, `deploy/helm/qedact/Chart.yaml` and `core/telemetry/BUILD.bazel`, and commit.
+2. `make release VERSION=0.2.0` runs `make verify`, then packs the binaries, the image, the licenses and the checksums in `dist/release/0.2.0`. It uploads nothing.
+3. Push, then `make publish-release VERSION=0.2.0` tags that commit and uploads the files.
+
+The model is a release of its own, tagged by its hash, and is uploaded only when it has changed. `deploy/model/SHA256SUMS` names the measured one: update it after retraining.

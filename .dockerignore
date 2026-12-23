@@ -9,3 +9,6 @@
 !dist/ca-certificates.crt
 !dist/state
 !apps/qedact/qedact.toml
+!LICENSE
+!NOTICE
+!dist/THIRD_PARTY_LICENSES

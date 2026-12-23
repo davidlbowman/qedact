@@ -15,6 +15,8 @@ It redacts in three ways:
 
 ## What a newcomer goes through
 
+`make download`, then `make demo`, gives the page and the default model without building anything. To build them instead:
+
 | Step | Time | What it gives |
 |---|---|---|
 | `scripts/build-rattle.sh` | 4 to 6 hours on 12 cores, 32 GiB of memory, once | The compiler. Nothing runs without it |

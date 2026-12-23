@@ -11,13 +11,14 @@ NAMED_EVALS := $(addprefix eval-,prompts attributes tools attacks languages repl
 COMPOSE_LEAK_CHECKS := leakcheck leakcheck-prompts
 LEAK_CHECKS := $(COMPOSE_LEAK_CHECKS) leakcheck-clickhouse
 FLAG_LEAK_CHECKS := $(addsuffix -flag,$(LEAK_CHECKS))
-SCRIPT_TARGETS := demo bench-prompts compare $(LEAK_CHECKS)
+SCRIPT_TARGETS := demo bench-prompts compare download $(LEAK_CHECKS)
 
 include tools/dev/dev.mk
 
-.PHONY: help build check test build-eval eval-quick image up down verify models train $(SCRIPT_TARGETS) eval $(NAMED_EVALS) $(FLAG_LEAK_CHECKS)
+.PHONY: help build check test build-eval eval-quick image up down verify models train release publish-release $(SCRIPT_TARGETS) eval $(NAMED_EVALS) $(FLAG_LEAK_CHECKS)
 
 help:
+	@echo "make download               fetch the built binaries, image and default model, instead of building them"
 	@echo "make demo                   a local page to paste text into and see what gets redacted, at http://127.0.0.1:14880"
 	@echo "make models                 fetch the public models; make train makes the default model from them"
 	@echo "make image                  build the binaries and the qedact image"
@@ -25,6 +26,7 @@ help:
 	@echo
 	@echo "make check                  build everything and run every unit test (cached; no models, no Docker)"
 	@echo "make verify                 before a push: check, every eval against its baseline, then the leak checks"
+	@echo "make release VERSION=...    verify, then pack a release in dist/release; publish-release uploads it"
 	@echo "make lint                   comments and abbreviated names; make crates, deps and rdeps show the crate graph"
 	@echo
 	@echo "make eval                   score detection on the test set against its baseline"
@@ -87,3 +89,9 @@ models:
 
 train:
 	./scripts/train-model.sh
+
+release: verify
+	$(NICE) ./scripts/release.sh "$(VERSION)"
+
+publish-release:
+	./scripts/publish-release.sh "$(VERSION)"

@@ -125,5 +125,5 @@ fn says_when_only_patterns_are_loaded() {
     let response = send(&playground(), "GET", "/coverage", &[("Host", "localhost")], "");
     let coverage = json::parse(&String::from_utf8(response.body).unwrap()).unwrap();
     assert_eq!(coverage.get("level").and_then(Value::as_str), Some("patterns"));
-    assert_eq!(coverage.get("command").and_then(Value::as_str), Some("make models train"));
+    assert_eq!(coverage.get("command").and_then(Value::as_str), Some("make download"));
 }

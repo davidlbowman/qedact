@@ -63,12 +63,12 @@ Leaks are the sensitive values that got through. These six test sets were made b
 
 ## Try it
 
-**Before you start:** you have to build the Rattle compiler once, and **that takes 4 to 6 hours and 32 GiB of memory**. There are no prebuilt downloads yet ([issue #2](https://github.com/davidlbowman/qedact/issues/2)). You need Bazel (`bazelisk`), and Docker for the full pipeline.
+You need Linux on an x86-64 processor with AVX2 (most made since 2013), and Docker for the full pipeline.
 
 ```sh
 git clone https://github.com/davidlbowman/qedact
 cd qedact
-scripts/build-rattle.sh
+make download      # the built binaries, the image and the model: about 550 MB, checked by sha256
 ```
 
 **Paste some text and see what gets redacted:**
@@ -77,17 +77,9 @@ scripts/build-rattle.sh
 make demo          # then open http://127.0.0.1:14880
 ```
 
-This works right away with the pattern rules alone, which miss most names and places. For the accuracy above, add the models:
-
-```sh
-make models        # about 1.5 GB, checked by sha256
-make train         # makes the default model from them, on made-up text: about 40 minutes with TRAIN_THREADS=16
-```
-
 **Run the full pipeline,** with a sample clinic app, a pretend AI provider and a Grafana dashboard:
 
 ```sh
-make image
 make up            # Grafana at http://localhost:3000
 make leakcheck     # sends made-up PHI through, then searches the backend for it
 ```
@@ -101,6 +93,17 @@ curl http://localhost:14791/received
 ```
 
 If ports 3000, 4317 or 4318 are taken, set `GRAFANA_PORT`, `QEDACT_GRPC_PORT` and `QEDACT_PORT`. `make down` stops everything.
+
+**Build it yourself.** You need Bazel (`bazelisk`), and the Rattle compiler, which **takes 4 to 6 hours and 32 GiB of memory to build, once**:
+
+```sh
+scripts/build-rattle.sh
+make models        # the public models, about 1.5 GB, checked by sha256
+make train         # makes the default model from them, on made-up text: about 40 minutes with TRAIN_THREADS=16
+make image
+```
+
+The model has [its own license and limits](deploy/model/README.md).
 
 ## Why Rattle
 

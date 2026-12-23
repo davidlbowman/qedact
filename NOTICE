@@ -58,4 +58,7 @@ Davlan/bert-base-multilingual-cased-ner-hrl from Hugging Face; each model card s
 license. Davlan/bert-base-multilingual-cased-ner-hrl is under the Academic Free License 3.0 and is
 fine-tuned from Google's bert-base-multilingual-cased (Apache License 2.0), whose vocabulary it uses.
 tools/train fine-tunes it on tools/trainset's synthetic telemetry; the weights it writes are derived
-from it and carry its license.
+from it and carry its license. They are published apart from the binaries, with the license and
+attribution in deploy/model.
+
+The full license texts are in licenses/, and in the THIRD_PARTY_LICENSES file that ships with the binaries.
