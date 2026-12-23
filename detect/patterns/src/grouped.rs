@@ -1,7 +1,7 @@
 use crate::recognizer::{Pattern, Prerequisite, Recognizer};
 
-const UK_POSTCODE_AREA_AND_DISTRICT: &str = r"(?-i:[A-PR-UWYZ][A-HK-Y]?\d[A-Z\d]?)";
-const UK_POSTCODE_UNIT: &str = r"(?-i:\d[ABD-HJLNP-UW-Z]{2})";
+const BRITISH_AREA_AND_DISTRICT: &str = r"(?-i:[A-PR-UWYZ][A-HK-Y]?\d[A-Z\d]?)";
+const BRITISH_UNIT: &str = r"(?-i:\d[ABD-HJLNP-UW-Z]{2})";
 const CANADIAN_AREA: &str = r"(?-i:[ABCEGHJ-NPRSTVXY]\d[A-Z])";
 const CANADIAN_UNIT: &str = r"(?-i:\d[A-Z]\d)";
 const DOTTED_MONTH_AND_DAY: &str = r"\.(?:0?[1-9]|1[0-2])\.(?:0?[1-9]|[12]\d|3[01])(?!\w|\.\d)";
@@ -30,7 +30,7 @@ pub fn grouped_bank_account() -> Recognizer {
     )
 }
 
-pub fn uk_national_insurance_number() -> Recognizer {
+pub fn british_national_insurance_number() -> Recognizer {
     Recognizer::unchecked(
         "UkNationalInsuranceNumberRecognizer",
         "UK_NINO",
@@ -48,13 +48,13 @@ pub fn canadian_social_insurance_number() -> Recognizer {
     )
 }
 
-pub fn uk_postcode() -> Recognizer {
+pub fn british_postcode() -> Recognizer {
     Recognizer::unchecked(
         "UkPostcodeRecognizer",
         "POSTCODE",
         vec![
-            Pattern::new(&format!(r"\b{UK_POSTCODE_AREA_AND_DISTRICT} {UK_POSTCODE_UNIT}\b"), 0.5, Prerequisite::AnyDigit),
-            Pattern::new(&format!(r"\b{UK_POSTCODE_AREA_AND_DISTRICT}{UK_POSTCODE_UNIT}\b"), 0.05, Prerequisite::AnyDigit),
+            Pattern::new(&format!(r"\b{BRITISH_AREA_AND_DISTRICT} {BRITISH_UNIT}\b"), 0.5, Prerequisite::AnyDigit),
+            Pattern::new(&format!(r"\b{BRITISH_AREA_AND_DISTRICT}{BRITISH_UNIT}\b"), 0.05, Prerequisite::AnyDigit),
         ],
         POSTCODE_WORDS,
     )
