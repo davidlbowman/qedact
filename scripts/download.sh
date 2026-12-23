@@ -31,7 +31,7 @@ else
 fi
 
 while read -r sha256 file; do
-    if ! echo "$sha256  $model/$file" | sha256sum -c --status 2>/dev/null; then
+    if ! echo "$sha256  $model/$file" | sha256sum -c --status &>/dev/null; then
         fetch "$releases/download/model-${model_sha256:0:12}" "$file" "$model/$file.part"
         echo "$sha256  $model/$file.part" | sha256sum -c --quiet
         mv "$model/$file.part" "$model/$file"
