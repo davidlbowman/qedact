@@ -60,3 +60,13 @@ rattle_binary(
 )
 
 rattle_test(name = "label_tests", crate = ":label")
+
+rattle_binary(
+    name = "import_corpus",
+    srcs = glob(["third_party/*.rs"]),
+    o3 = True,
+    root = "third_party/main.rs",
+    deps = [":evaluation", "//tools/cli", "//libs/json", "@rattle//library/std"],
+)
+
+rattle_test(name = "import_corpus_tests", crate = ":import_corpus")

@@ -33,6 +33,8 @@ These use the test texts, which stay out of tuning. While tuning, use dev:
 - `scripts/score.sh dev` scores all seven dev sets side by side.
 - `scripts/eval.sh prompts-dev --show-misses 20` scores one set and shows what it got wrong. [tools/eval](../tools/eval/README.md) has every flag.
 
+**Test sets other people made.** `scripts/fetch-third-party.sh` downloads four and writes them to `tools/eval/corpus/third-party`, outside git. `scripts/eval.sh third-party/gretel-dev` scores one, and `COMPARE_SPLITS=gretel-test scripts/compare.sh` runs the other detectors on it. Read and tune on their dev files only. The results are in [comparison](comparison.md#on-test-sets-other-people-made).
+
 ## Leak checks
 
 Each sends synthetic PHI through a running qedact and searches the other end for it:

@@ -1,0 +1,47 @@
+{
+  "corpus": "tools/eval/corpus/third-party/privy-test.jsonl",
+  "policy": "apps/qedact/qedact.toml",
+  "models": ["multilingual-bert-ner-compact"],
+  "category": null,
+  "read_all": true,
+  "warmup": null,
+  "texts": 2000,
+  "negatives": 938,
+  "overall": {"values":1557,"leak_rate":0.0623,"missed_rate":0.0308,"partial_rate":0.0315,"char_recall":0.9650,"type_accuracy":0.8445,"false_alarms_per_1000":2422.5000,"false_alarms_per_1000_not_date":2422.5000,"date_false_alarms_per_1000":0.0000,"negatives_with_hit":0.7047,"negatives_with_hit_not_date":0.7047,"texts_per_second":47.9222},
+  "by_entity": {
+    "CREDIT_CARD": {"values":62,"leak_rate":0.0484,"missed_rate":0.0484,"partial_rate":0.0000,"char_recall":0.9413,"type_accuracy":0.6780},
+    "DATE_TIME": {"values":98,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
+    "EMAIL_ADDRESS": {"values":54,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
+    "IBAN_CODE": {"values":51,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
+    "IP_ADDRESS": {"values":54,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9815},
+    "LOCATION": {"values":235,"leak_rate":0.1957,"missed_rate":0.0043,"partial_rate":0.1915,"char_recall":0.9551,"type_accuracy":0.8677},
+    "MAC_ADDRESS": {"values":56,"leak_rate":0.3393,"missed_rate":0.3393,"partial_rate":0.0000,"char_recall":0.6607,"type_accuracy":1.0000},
+    "PERSON": {"values":572,"leak_rate":0.0157,"missed_rate":0.0087,"partial_rate":0.0070,"char_recall":0.9899,"type_accuracy":1.0000},
+    "PHONE_NUMBER": {"values":47,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.7447},
+    "URL": {"values":56,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.8571},
+    "US_DRIVER_LICENSE": {"values":59,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.2881},
+    "US_ITIN": {"values":49,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.2449},
+    "US_PASSPORT": {"values":55,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.0182},
+    "US_SSN": {"values":54,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.6481},
+    "US_ZIP_CODE": {"values":55,"leak_rate":0.3636,"missed_rate":0.3636,"partial_rate":0.0000,"char_recall":0.6468,"type_accuracy":0.7143}
+  },
+  "by_category": {
+    "bytes": {"texts":517,"values":451,"leak_rate":0.0865,"missed_rate":0.0377,"partial_rate":0.0488,"char_recall":0.9548,"type_accuracy":0.8495,"false_alarms_per_1000":2945.8414},
+    "json": {"texts":493,"values":426,"leak_rate":0.0352,"missed_rate":0.0188,"partial_rate":0.0164,"char_recall":0.9843,"type_accuracy":0.8418,"false_alarms_per_1000":1653.1440},
+    "sql": {"texts":502,"values":236,"leak_rate":0.0593,"missed_rate":0.0254,"partial_rate":0.0339,"char_recall":0.9620,"type_accuracy":0.8288,"false_alarms_per_1000":2322.7092},
+    "xml-or-html": {"texts":488,"values":444,"leak_rate":0.0653,"missed_rate":0.0383,"partial_rate":0.0270,"char_recall":0.9564,"type_accuracy":0.8506,"false_alarms_per_1000":2747.9508}
+  },
+  "by_origin": {},
+  "false_alarms": {
+    "ID": {"hits":230,"per_1000":115.0000,"negatives_with":0.0821},
+    "LOCATION": {"hits":49,"per_1000":24.5000,"negatives_with":0.0160},
+    "MEDICAL_RECORD_NUMBER": {"hits":19,"per_1000":9.5000,"negatives_with":0.0085},
+    "PERSON": {"hits":4520,"per_1000":2260.0000,"negatives_with":0.6759},
+    "PHONE_NUMBER": {"hits":3,"per_1000":1.5000,"negatives_with":0.0011},
+    "US_BANK_NUMBER": {"hits":3,"per_1000":1.5000,"negatives_with":0.0000},
+    "US_DRIVER_LICENSE": {"hits":8,"per_1000":4.0000,"negatives_with":0.0043},
+    "US_HEALTH_INSURANCE_MEMBER_ID": {"hits":11,"per_1000":5.5000,"negatives_with":0.0053},
+    "US_PASSPORT": {"hits":1,"per_1000":0.5000,"negatives_with":0.0011},
+    "US_ZIP_CODE": {"hits":1,"per_1000":0.5000,"negatives_with":0.0000}
+  }
+}

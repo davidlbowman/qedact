@@ -128,6 +128,19 @@ About a third of each split is negatives. The names are drawn from these origins
 - chinese, japanese, korean and vietnamese;
 - african (West, East and Southern), slavic, and other European, Turkish, Persian, Irish, Nordic, Pacific and Hebrew names.
 
+## Test sets other people made
+
+`scripts/fetch-third-party.sh` downloads four public synthetic sets, checks their hashes, and has `import_corpus` (`third_party/`) write each as `corpus/third-party/SET-dev.jsonl` and `SET-test.jsonl`, which git ignores:
+
+| Set | License | Texts |
+|---|---|---:|
+| `privy` | MIT | 3,000 |
+| `nemotron` | CC BY 4.0, NVIDIA Corporation | 3,000 |
+| `gretel` | Apache 2.0 | 3,000 |
+| `asq-phi` | MIT | 1,051 |
+
+`third_party/labels.rs` maps their labels to qedact's. A label for something qedact doesn't look for is optional. `SET-all-labels-test.jsonl` holds the same test texts with every label required, to see what is left alone. The scores are in [comparison](../../docs/comparison.md#on-test-sets-other-people-made).
+
 ## Measure on your own telemetry
 
 The corpus above is synthetic, so it says how detection does on the shapes it was written with. Your telemetry has its own. `label` turns a sample of it into a corpus of the same format: it samples the texts qedact would scan, pre-labels them with the detector, and lets you correct the labels.

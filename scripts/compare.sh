@@ -18,6 +18,7 @@ compare=tools/compare
 work=$compare/work
 results=$compare/results
 recorded=$compare/detections
+third_party=tools/eval/corpus/third-party
 network=qedact-compare
 
 presidio_base=ghcr.io/data-privacy-stack/presidio-analyzer:2.2.366@sha256:036d2f9b3c274fb36497383acef8f2d5aea528a014801c2c3040fb067990c79c
@@ -44,6 +45,7 @@ wait_for_quiet_machine() {
 corpus_of() {
     case $1 in
         stream-test) echo "$work/stream-test.jsonl" ;;
+        privy-* | nemotron-* | gretel-* | asq-phi-*) echo "$third_party/$1.jsonl" ;;
         *) echo "tools/eval/corpus/$1.jsonl" ;;
     esac
 }
@@ -138,7 +140,7 @@ detect_and_score() {
         gliner-multi-pii) detect_in_container "$system" qedact-compare-gliner:1 gliner_runner.py "$corpus" "$detections" ;;
         *) echo "compare: no system $system" >&2; exit 1 ;;
     esac
-    [[ $split == stream-* ]] || cp "$detections" "$recorded/"
+    [[ $split != dev && $split != test ]] || cp "$detections" "$recorded/"
     ./bazel-bin/tools/eval/eval --spans "$detections" --corpus "$corpus" --json "$scores" 2>/dev/null | headline
 }
 
@@ -188,14 +190,14 @@ time_on_traffic() {
 }
 
 summarize() {
-    printf '%-26s %-12s %8s %10s %12s %14s\n' system split leak "alarms/1k" "texts/s" "texts/s/core"
+    printf '%-26s %-24s %8s %10s %12s %14s\n' system split leak "alarms/1k" "texts/s" "texts/s/core"
     for result in "$results"/*.json; do
         jq -r --arg cores "$core_count" --arg name "$(basename "$result" .json)" '
-            ($name | capture("^(?<system>.+?)-(?<split>stream-test|dev|test)$")) as $label
+            ($name | capture("^(?<system>.+?)-(?<split>stream-test|((privy|nemotron|gretel|asq-phi)(-all-labels)?-)?(dev|test))$")) as $label
             | [$label.system, $label.split, .overall.leak_rate * 100, .overall.false_alarms_per_1000,
                (.overall.texts_per_second // 0), (.overall.texts_per_second // 0) / ($cores | tonumber)]
             | @tsv' "$result"
-    done | sort | awk -F'\t' '{ printf "%-26s %-12s %7.1f%% %10.1f %12.1f %14.1f\n", $1, $2, $3, $4, $5, $6 }'
+    done | sort | awk -F'\t' '{ printf "%-26s %-24s %7.1f%% %10.1f %12.1f %14.1f\n", $1, $2, $3, $4, $5, $6 }'
 }
 
 case ${1:-all} in

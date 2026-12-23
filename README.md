@@ -43,6 +43,7 @@ Leaks are the sensitive values that got through. Each test set is labeled, made 
 | OTel Collector `redaction` processor, telemetry | 91.2% | 4 |
 | **QEDact, AI prompts** | **0.3%** | **27** |
 
+- **On test sets other people made** it leaks more: 4.0% to 7.1% on three of them, and 22.2% on clinical search questions, mostly hospital names, which it leaves alone by design. Three of the four also raise far more false alarms, 715 to 2,422 per 1,000 texts. [All four, against Presidio](docs/comparison.md#on-test-sets-other-people-made).
 - **Weakest spots, in telemetry:** member IDs (1.7% leak), phone numbers in unusual formats (1.6%), dates and names (under 1%), and record numbers in formats it has not seen. If you know your formats, [add them to the policy](docs/custom-data-types.md).
 - **Disguised values:** 0.8% leak when the same kinds of text are URL-encoded, base64, spaced out, in all capitals or [disguised in 19 other ways](docs/evaluation.md#disguised-values).
 - **Other languages:** 0.1% leak in [short requests in twelve languages](docs/evaluation.md#other-languages), three of which it was never trained on.

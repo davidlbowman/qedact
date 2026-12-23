@@ -32,6 +32,8 @@ The weak spots are:
 - usernames inside paths and names inside file names, such as `/var/uploads/mfuentes/`;
 - false alarms from the model on code and methods named after someone: `kerberos`, `kafka`, `Hash`, `Newton-Raphson` as names.
 
+These texts are ours. On [test sets other people made](comparison.md#on-test-sets-other-people-made), qedact leaks more.
+
 `make eval` shows what a change does to these numbers, and [development](development.md#measuring-detection) has the other sets. The corpus, the scorer, every flag and the scores by entity and category are in [tools/eval](../tools/eval/README.md).
 
 ## Disguised values

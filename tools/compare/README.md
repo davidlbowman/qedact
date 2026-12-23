@@ -15,7 +15,7 @@ Every system reads the same texts, on the same four cores, and `tools/eval`'s sc
 |---|---|---|
 | `COMPARE_CORES` | `28-31` | the cores every system is pinned to |
 | `COMPARE_SYSTEMS` | all of them | which systems run |
-| `COMPARE_SPLITS` | `dev test stream-test` | which texts |
+| `COMPARE_SPLITS` | `dev test stream-test` | which texts; `privy-test`, `nemotron-test`, `gretel-test` and `asq-phi-test` too, after `scripts/fetch-third-party.sh` |
 | `COMPARE_STREAM_SYSTEMS` | qedact, Presidio, the Collector | which systems run on the stream |
 | `COMPARE_MAX_LOAD` | `20` | a run waits while the machine's load is above this |
 | `COMPARE_TRAFFIC_REQUESTS` | `20` | requests of loadtest traffic for the timing run |
@@ -106,7 +106,7 @@ The stream's texts nearly all carry PHI, so the template cache saves little on i
 
 ## Caveats
 
-- **The corpus is ours.** It was written in this repository, apart from the demo's generator, and qedact's rules were tuned on its dev split. The test split is held out, but it comes from the same hand. The other systems were run as shipped, or set up with the models qedact shipped before, and were not tuned. qedact's multilingual model was fine-tuned on `tools/trainset`'s synthetic telemetry, which shares no name, place or template fragment with this corpus, as its tests check. Numbers on someone else's data will differ; `tools/eval`'s `label` tool makes such a set from real telemetry.
+- **The corpus is ours.** It was written in this repository, apart from the demo's generator, and qedact's rules were tuned on its dev split. The test split is held out, but it comes from the same hand. The other systems were run as shipped, or set up with the models qedact shipped before, and were not tuned. qedact's multilingual model was fine-tuned on `tools/trainset`'s synthetic telemetry, which shares no name, place or template fragment with this corpus, as its tests check. Numbers on someone else's data differ: [four sets other people made](../../docs/comparison.md#on-test-sets-other-people-made) show by how much, though their speeds in `results/` were measured on a busy machine and mean nothing; `tools/eval`'s `label` tool makes such a set from real telemetry.
 - **The labels follow qedact's choices.** Organization names and event timestamps are not PHI here, so a system that redacts them raises false alarms.
 - **Untyped systems.** Philter and the Collector say only that something was redacted, so their type accuracy isn't scored; their leak rates are.
 - **Timing.**

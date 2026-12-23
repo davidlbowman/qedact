@@ -1,0 +1,34 @@
+{
+  "corpus": "tools/eval/corpus/third-party/asq-phi-test.jsonl",
+  "policy": null,
+  "models": ["presidio-defaults"],
+  "category": null,
+  "read_all": false,
+  "warmup": null,
+  "texts": 700,
+  "negatives": 140,
+  "overall": {"values":1993,"leak_rate":0.3412,"missed_rate":0.2208,"partial_rate":0.1204,"char_recall":0.6650,"type_accuracy":0.9208,"false_alarms_per_1000":967.1429,"false_alarms_per_1000_not_date":144.2857,"date_false_alarms_per_1000":822.8571,"negatives_with_hit":0.9071,"negatives_with_hit_not_date":0.2929,"texts_per_second":112.3800},
+  "by_entity": {
+    "DATE_TIME": {"values":546,"leak_rate":0.0110,"missed_rate":0.0018,"partial_rate":0.0092,"char_recall":0.9953,"type_accuracy":0.9963},
+    "EMAIL_ADDRESS": {"values":19,"leak_rate":0.0526,"missed_rate":0.0526,"partial_rate":0.0000,"char_recall":0.9843,"type_accuracy":1.0000},
+    "IP_ADDRESS": {"values":1,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
+    "LOCATION": {"values":551,"leak_rate":0.7550,"missed_rate":0.6479,"partial_rate":0.1071,"char_recall":0.2494,"type_accuracy":0.9481},
+    "MEDICAL_RECORD_NUMBER": {"values":202,"leak_rate":0.6337,"missed_rate":0.2822,"partial_rate":0.3515,"char_recall":0.6318,"type_accuracy":0.0000},
+    "PERSON": {"values":548,"leak_rate":0.1150,"missed_rate":0.0018,"partial_rate":0.1131,"char_recall":0.9702,"type_accuracy":1.0000},
+    "PHONE_NUMBER": {"values":36,"leak_rate":0.0278,"missed_rate":0.0278,"partial_rate":0.0000,"char_recall":0.9722,"type_accuracy":0.8571},
+    "US_BANK_NUMBER": {"values":3,"leak_rate":0.3333,"missed_rate":0.0000,"partial_rate":0.3333,"char_recall":0.8966,"type_accuracy":0.0000},
+    "US_HEALTH_INSURANCE_MEMBER_ID": {"values":65,"leak_rate":0.8154,"missed_rate":0.1692,"partial_rate":0.6462,"char_recall":0.6510,"type_accuracy":0.0000},
+    "US_SSN": {"values":22,"leak_rate":0.5000,"missed_rate":0.5000,"partial_rate":0.0000,"char_recall":0.5000,"type_accuracy":0.8182}
+  },
+  "by_category": {
+    "nothing-personal": {"texts":139,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":1654.6763},
+    "personal": {"texts":561,"values":1993,"leak_rate":0.3412,"missed_rate":0.2208,"partial_rate":0.1204,"char_recall":0.6650,"type_accuracy":0.9208,"false_alarms_per_1000":796.7914}
+  },
+  "by_origin": {},
+  "false_alarms": {
+    "DATE_TIME": {"hits":576,"per_1000":822.8571,"negatives_with":0.8714},
+    "LOCATION": {"hits":16,"per_1000":22.8571,"negatives_with":0.0357},
+    "NRP": {"hits":46,"per_1000":65.7143,"negatives_with":0.1143},
+    "PERSON": {"hits":39,"per_1000":55.7143,"negatives_with":0.1571}
+  }
+}

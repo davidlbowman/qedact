@@ -12,3 +12,4 @@ user.bazelrc
 /tools/compare/work/
 /rust-project.json
 /.rust-analyzer/
+/tools/eval/corpus/third-party/
