@@ -86,3 +86,20 @@ helm install qedact deploy/helm/qedact \
 On SIGTERM or SIGINT, as Docker and Kubernetes send, qedact stops taking requests (503 with `Connection: close`, or UNAVAILABLE, and `/readyz` fails), finishes those in flight, pushes its metrics once more, and sends what's in the queue. It exits 0 once that's done or `QEDACT_SHUTDOWN_TIMEOUT` (10 s) passes, logging what was left. A second signal exits at once. Give the orchestrator a longer grace period than the timeout; `compose.yaml` gives 15 s. With a disk queue, what wasn't sent by then stays on disk for the next start.
 
 The image is `FROM scratch` and runs as user 65534 with no shell, so it suits a read-only root filesystem; the disk queue's folder is created owned by that user.
+
+## A three-hour soak
+
+On 2026-12-22, one process with 12 model threads took three hours of made-up traffic: load on the OTLP endpoint in bursts, 20 marked log records a second, and AI prompts and JSON scans beside them. Every 20 minutes the upstream refused everything for a minute, and every 10 minutes the policy was reloaded.
+
+| | |
+|---|---:|
+| Requests the upstream received | 1,574,154 |
+| Marked records accepted | 205,861 |
+| of those, lost / delivered twice | 0 / 0 |
+| Marked values that reached the upstream unredacted | 0 |
+| Added latency for a new record, median / usual 99th percentile | 1 ms / 2 ms |
+| Memory at the start / at the end | 714 MB / 911 MB |
+
+- **While the upstream was down,** the memory queue filled up and qedact answered `503`, so senders have to retry. It also dropped some exports of its own findings logs, which aren't retried once the queue is full.
+- **Memory grows, then levels off.** The caches are bounded but take time to fill, and an outage or a reload raises the peak once: after 50 outages in a row it held at 864 MB, and after 100 reloads at 867 MB.
+- **Not covered:** the disk queue, real traffic, and runs of more than three hours.
