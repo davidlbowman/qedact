@@ -37,14 +37,14 @@ pub fn describe(models: &[Model]) -> Coverage {
         (
             "full",
             "The full default is loaded: pattern rules and the language model.",
-            "On our synthetic test set, 0.6% of sensitive values still leaked, with 125 false alarms per 1,000 texts.",
+            "Expect it to miss some: on six test sets made by other people, 4% to 22% of sensitive values leaked at first try. It also flags harmless text.",
             None,
         )
     } else {
         (
             "partial",
             "Pattern rules and a language model that isn't qedact's default.",
-            "Its accuracy with this model hasn't been measured. qedact's default leaked 0.6% of sensitive values on our synthetic test set.",
+            "Its accuracy with this model hasn't been measured. Even qedact's default leaked 4% to 22% of sensitive values at first try on six test sets made by other people.",
             Some(FETCH_MODEL),
         )
     };

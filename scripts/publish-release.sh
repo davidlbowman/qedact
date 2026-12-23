@@ -12,6 +12,7 @@ stop() {
     exit 1
 }
 
+changes=$(./scripts/release-notes.sh "$version")
 [[ -s $out/commit ]] || stop "run make release VERSION=$version first"
 commit=$(cat "$out/commit")
 git fetch -q origin main
@@ -25,6 +26,10 @@ else
         --title "Language model ${model_sha256:0:12}" --notes-file deploy/model/README.md
 fi
 gh release create "v$version" "$out"/*.tar.gz "$out/SHA256SUMS" --target "$commit" --latest --title "QEDact $version" --notes-file - <<NOTES
+$changes
+
+## Try it
+
 Run QEDact without building anything:
 
 \`\`\`sh

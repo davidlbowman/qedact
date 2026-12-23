@@ -1,6 +1,7 @@
 use std::time::Duration;
 
-use http::{Headers, ServerConfig};
+use http::Headers;
+use service::listener::ServerTls;
 use service::outgoing;
 
 use crate::delivery::{Backoff, Limits};
@@ -26,43 +27,53 @@ pub struct Settings {
 }
 
 pub struct Listening {
-    pub http_listen: String,
+    pub http_listen: Option<String>,
     pub grpc_listen: Option<String>,
-    pub http_tls: Option<ServerConfig>,
-    pub grpc_tls: Option<ServerConfig>,
+    pub tls: Option<ServerTls>,
     pub http_threads: usize,
     pub grpc_connections: usize,
 }
 
 const OFF: &str = "off";
+const LISTEN_SETTINGS: [&str; 2] = ["QEDACT_LISTEN", "QEDACT_GRPC_LISTEN"];
 const DEFAULT_QUEUE_FOLDER: &str = "/var/lib/qedact/queue";
 
 impl Settings {
-    pub fn from_environment() -> Result<Settings, String> {
-        let upstream = settings::text("QEDACT_UPSTREAM").ok_or("QEDACT_UPSTREAM is required; see qedact --help")?;
+    pub fn from_environment(tls: Option<ServerTls>) -> Result<Option<Settings>, String> {
+        let Some(upstream) = settings::text("QEDACT_UPSTREAM") else {
+            return match LISTEN_SETTINGS.iter().find(|name| settings::text_or_off(name).is_some()) {
+                Some(name) => Err(format!("{name} needs QEDACT_UPSTREAM; see qedact --help")),
+                None => Ok(None),
+            };
+        };
         let upstream_url = outgoing::upstream_url(&upstream, "QEDACT_UPSTREAM")?;
         let timeout = settings::seconds("QEDACT_TIMEOUT", Duration::from_secs(30))?;
         let client_certificate = settings::pair("QEDACT_UPSTREAM_CERT", "QEDACT_UPSTREAM_KEY")?;
         let client = outgoing::client(&upstream_url, timeout, client_certificate, "QEDACT_UPSTREAM")?;
-        let tls = match settings::pair("QEDACT_TLS_CERT", "QEDACT_TLS_KEY")? {
-            None => None,
-            Some((certificate, key)) => Some(ServerConfig::from_pem_files(&certificate, &key).map_err(|error| format!("QEDACT_TLS_CERT and QEDACT_TLS_KEY: {error}"))?),
-        };
-        let grpc_listen = settings::text_or("QEDACT_GRPC_LISTEN", "0.0.0.0:4317");
-        Ok(Settings {
+        Ok(Some(Settings {
             upstream: Upstream::new(client, &upstream_url, upstream_headers()?),
             max_body: settings::mebibytes("QEDACT_MAX_BODY_MIB", 64)?,
             queue: queue()?,
             listening: Listening {
-                http_listen: settings::text_or("QEDACT_LISTEN", "0.0.0.0:4318"),
-                grpc_listen: (grpc_listen != OFF).then_some(grpc_listen),
-                http_tls: tls.clone().map(|config| with_alpn(config, b"http/1.1")),
-                grpc_tls: tls.map(|config| with_alpn(config, b"h2")),
+                http_listen: address_or_off("QEDACT_LISTEN", "0.0.0.0:4318"),
+                grpc_listen: address_or_off("QEDACT_GRPC_LISTEN", "0.0.0.0:4317"),
+                tls,
                 http_threads: settings::number("QEDACT_THREADS", 16)?,
                 grpc_connections: settings::number("QEDACT_GRPC_CONNECTIONS", 64)?,
             },
-        })
+        }))
     }
+}
+
+impl Listening {
+    pub fn is_off(&self) -> bool {
+        self.http_listen.is_none() && self.grpc_listen.is_none()
+    }
+}
+
+fn address_or_off(name: &str, default: &str) -> Option<String> {
+    let address = settings::text_or(name, default);
+    (address != OFF).then_some(address)
 }
 
 fn queue() -> Result<Option<QueueSettings>, String> {
@@ -93,9 +104,4 @@ fn upstream_headers() -> Result<Headers, String> {
         headers.add(name.trim(), value.trim());
     }
     Ok(headers)
-}
-
-fn with_alpn(mut config: ServerConfig, protocol: &[u8]) -> ServerConfig {
-    config.alpn = vec![protocol.to_vec()];
-    config
 }

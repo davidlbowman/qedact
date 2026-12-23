@@ -24,16 +24,18 @@ use adapters::Adapters;
 use configuration::{policy_path, Configuration, DEFAULT_HEALTH_LISTEN};
 
 const USAGE: &str = "qedact: finds, redacts and reports PHI and PII in OTLP telemetry, AI prompts, JSON and ClickHouse.
+Every input is optional: turn on the ones you want, at least one.
 
 Settings, from the environment:
-  QEDACT_UPSTREAM            where redacted telemetry goes, as http(s)://host:4318 (required)
+  QEDACT_UPSTREAM            turns OTLP on: where redacted telemetry goes, as http(s)://host:4318;
+                               without it, findings go to the log and /metrics only (none)
   QEDACT_CA_FILE             PEM roots trusted for an https upstream (/etc/ssl/certs/ca-certificates.crt)
   QEDACT_UPSTREAM_CERT       a PEM chain to show an https upstream that asks (mTLS), with
   QEDACT_UPSTREAM_KEY          its PEM key, EC P-256 or Ed25519
   QEDACT_TLS_CERT            a PEM chain, leaf first, to serve OTLP over TLS, with
   QEDACT_TLS_KEY               its PEM key, EC P-256 or Ed25519 (both listeners; plain if unset)
   QEDACT_HEALTH_LISTEN       a plain-HTTP address for health checks and /metrics (127.0.0.1:13133)
-  QEDACT_LISTEN              the address for OTLP/HTTP (0.0.0.0:4318)
+  QEDACT_LISTEN              the address for OTLP/HTTP, or off (0.0.0.0:4318)
   QEDACT_GRPC_LISTEN         the address for OTLP/gRPC, or off (0.0.0.0:4317)
   QEDACT_POLICY              the policy file (/etc/qedact/qedact.toml)
   QEDACT_POLICY_RELOAD       seconds between checks of the policy file for changes, or off (10)

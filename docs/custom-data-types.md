@@ -136,6 +136,18 @@ These work with your names and the built-in ones alike (see [configuration](conf
 - `[detect.keyed_values]`: keys that usually hold a type. Weaker than `keys`: placeholders and shared account names are left alone, and it applies to `key=value` in text only.
 - `[prompts] block` and `flag`: refuse a chat request that holds the type, or let it through with a finding.
 
+### Passwords and keys
+
+Passwords, API keys, tokens and private keys are found as `SECRET`, on by default. To leave them alone:
+
+```toml
+[[detect.types]]
+name = "SECRET"
+enabled = false
+```
+
+Values under keys in `[keys] redact`, such as an `authorization` header, are still redacted, since that goes by the key's name.
+
 ### UUIDs
 
 A random UUID says nothing about a person by itself, and redacting one breaks the links between traces, tool calls and their results. So the shipped policy turns the type off:

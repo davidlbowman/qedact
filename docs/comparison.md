@@ -72,11 +72,11 @@ The scores above are flattered by tuning, so two more sets were fetched to be sc
 
 - **PII-TRACE's invented identifiers get through:** 98% of its account numbers, such as `AC-6VZ2-GZ4S-K4VV`, and 96% of its other identifiers, such as `MB-5CL2-UT7MZ7`. Presidio misses 92% or more of them too. Its emails leak 14%, for all three systems. Without the two identifier types, qedact leaks 3.8%.
 - **Tamarillo's leaks are nearly all in its Turkish texts,** mostly addresses that were only partly covered. Without those texts, qedact leaks 0.5%.
-- **Secrets aren't counted in these tables,** which are for version 0.2.0. It didn't look for them.
+- **Secrets aren't counted in these tables,** which are for version 0.2.0, before qedact looked for them.
 
 ### Passwords and keys
 
-After 0.2.0, qedact began to look for passwords, API keys, tokens, private keys and logins in URLs. The rules were tuned on our own `secrets-dev` and the dev parts of Nemotron, Privy and Gretel. Leaks, on test texts:
+Since 0.3.0, qedact also looks for passwords, API keys, tokens, private keys and logins in URLs. The rules were tuned on our own `secrets-dev` and the dev parts of Nemotron, Privy and Gretel. Leaks, on test texts:
 
 | Set | Secrets | Leaked | Before |
 |---|---:|---:|---:|

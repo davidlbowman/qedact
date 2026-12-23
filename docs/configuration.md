@@ -68,6 +68,29 @@ The demo mounts `deploy/demo/CODEOWNERS`, which gives its three code folders to 
 
 Every setting is an environment variable. Seconds may be fractional, as `0.5`.
 
+### Turning on only what you use
+
+Each input is separate, and only the ones you set are on. qedact won't start with none.
+
+| Input | On when you set |
+|---|---|
+| [Telemetry](adapters/otlp.md) | `QEDACT_UPSTREAM` |
+| [AI prompts](adapters/openrouter.md) | `QEDACT_PROMPT_LISTEN` |
+| [The JSON scan API](adapters/json.md) | `QEDACT_JSON_LISTEN` |
+| [ClickHouse INSERTs](adapters/clickhouse.md) | `QEDACT_CLICKHOUSE_LISTEN` and `QEDACT_CLICKHOUSE_UPSTREAM` |
+
+Only the prompt proxy, for example:
+
+```sh
+QEDACT_PROMPT_LISTEN=0.0.0.0:8790 QEDACT_POLICY=qedact.toml QEDACT_MODELS=models qedact
+```
+
+- **Findings** go to `QEDACT_UPSTREAM` as logs. Without it they are only in qedact's own log and counted in `/metrics`.
+- **To send findings upstream without taking telemetry,** set `QEDACT_UPSTREAM` with `QEDACT_LISTEN=off` and `QEDACT_GRPC_LISTEN=off`.
+- **The Helm chart** runs the telemetry input, and the demo runs everything but ClickHouse.
+
+What is looked for is optional too: turn off any [type of data](custom-data-types.md#changing-a-built-in-type), such as passwords and keys, in the policy.
+
 ### The service
 
 | Variable | Default | What it sets |
@@ -90,11 +113,11 @@ Every setting is an environment variable. Seconds may be fractional, as `0.5`.
 
 | Variable | Default | What it sets |
 |---|---|---|
-| `QEDACT_UPSTREAM` | required | where redacted telemetry goes, as `http(s)://host:4318` |
+| `QEDACT_UPSTREAM` | none | turns OTLP on: where redacted telemetry goes, as `http(s)://host:4318` |
 | `QEDACT_UPSTREAM_HEADERS` | none | headers for the upstream, as `k=v,k=v` |
 | `QEDACT_UPSTREAM_CERT`, `QEDACT_UPSTREAM_KEY` | none | a client certificate for an upstream that asks (mTLS) |
 | `QEDACT_TIMEOUT` | 30 | seconds to wait for the upstream |
-| `QEDACT_LISTEN` | `0.0.0.0:4318` | OTLP/HTTP |
+| `QEDACT_LISTEN` | `0.0.0.0:4318` | OTLP/HTTP, or `off` |
 | `QEDACT_GRPC_LISTEN` | `0.0.0.0:4317` | OTLP/gRPC, or `off` |
 | `QEDACT_THREADS`, `QEDACT_GRPC_CONNECTIONS` | 16, 64 | connections served at once |
 | `QEDACT_MAX_BODY_MIB` | 64 | the largest request, after decompression |

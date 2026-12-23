@@ -19,6 +19,8 @@ for file in deploy/Dockerfile deploy/helm/qedact/Chart.yaml core/telemetry/BUILD
 done
 (cd "$model" && sha256sum -c --quiet --strict) <deploy/model/SHA256SUMS || stop "$model isn't the measured model"
 
+./scripts/release-notes.sh "$version" >/dev/null
+
 ./scripts/build-image.sh
 mkdir -p dist/release
 packing=$(mktemp -d dist/release/packing.XXXXXX)

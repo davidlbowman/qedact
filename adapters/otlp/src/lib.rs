@@ -40,7 +40,7 @@ impl OtlpAdapter {
         let connections = self.listening.grpc_connections;
         let handler = |call: &grpc::Call| export::answer_grpc(self, service, call);
         let listener = TcpListener::bind(listen).unwrap_or_else(|error| cannot_listen(listen, &error));
-        match &self.listening.grpc_tls {
+        match self.listening.tls.as_ref().map(|tls| &tls.grpc) {
             None => grpc::serve_on(&listener, connections, limits, IDLE_CONNECTION_TIMEOUT, &|tcp: TcpStream| Ok(tcp), &grpc::OTLP_METHODS, handler),
             Some(config) => grpc::serve_on(
                 &listener,
@@ -54,9 +54,9 @@ impl OtlpAdapter {
         }
     }
 
-    fn serve_http(&self, service: &Service) {
+    fn serve_http(&self, service: &Service, listen: &str) {
         let limits = Limits { max_head: 64 * 1024, max_body: self.max_body };
-        let listener = Listener { address: &self.listening.http_listen, threads: self.listening.http_threads, limits, tls: self.listening.http_tls.as_ref() };
+        let listener = Listener { address: listen, threads: self.listening.http_threads, limits, tls: self.listening.tls.as_ref().map(|tls| &tls.http) };
         listener.serve(|request: &Request| export::answer_http(self, service, request));
     }
 }
@@ -64,9 +64,9 @@ impl OtlpAdapter {
 impl Adapter for OtlpAdapter {
     fn status(&self) -> Vec<(&'static str, Field<'_>)> {
         vec![
-            ("listen", Field::Text(&self.listening.http_listen)),
+            ("listen", Field::Text(self.listening.http_listen.as_deref().unwrap_or("off"))),
             ("grpc", Field::Text(self.listening.grpc_listen.as_deref().unwrap_or("off"))),
-            ("tls", Field::Flag(self.listening.http_tls.is_some())),
+            ("tls", Field::Flag(self.listening.tls.is_some())),
             ("queue", Field::Text(self.delivery.queue.as_ref().map_or("off", |queue| queue.storage_name()))),
         ]
     }
@@ -81,7 +81,9 @@ impl Adapter for OtlpAdapter {
             if let Some(grpc_listen) = &self.listening.grpc_listen {
                 scope.spawn(|| self.serve_grpc(service, grpc_listen));
             }
-            self.serve_http(service);
+            if let Some(http_listen) = &self.listening.http_listen {
+                self.serve_http(service, http_listen);
+            }
         });
     }
 

@@ -29,7 +29,7 @@ your app receives    Dear Marisol Okafor, ...
 
 It can also only report, or refuse a prompt outright, for each type of data.
 
-**Anything else that speaks JSON.** Send a document or text to [the JSON scan API](docs/adapters/json.md) and get it back redacted, or put [the ClickHouse proxy](docs/adapters/clickhouse.md) in front of your INSERTs. To connect something new, see [adding an input](docs/adding-an-input.md).
+**Anything else that speaks JSON.** Send a document or text to [the JSON scan API](docs/adapters/json.md) and get it back redacted, or put [the ClickHouse proxy](docs/adapters/clickhouse.md) in front of your INSERTs. **Every input is optional:** [turn on only the ones you use](docs/configuration.md#turning-on-only-what-you-use). To connect something new, see [adding an input](docs/adding-an-input.md).
 
 ## How well it works
 
@@ -50,7 +50,7 @@ Leaks are the sensitive values that got through. These six test sets were made b
 
 **All of this is synthetic text. QEDact has not been measured on real data**, so label a sample of your own before you rely on it.
 
-**Passwords, API keys, tokens and private keys** aren't counted above. QEDact now looks for them, though the 0.2.0 download doesn't yet. On two sets of them that nothing was tuned on:
+**Passwords, API keys, tokens and private keys** are found since 0.3.0 and aren't counted above. You can [turn that off](docs/custom-data-types.md#passwords-and-keys). On two sets of them that nothing was tuned on:
 - **7.3% leaked** from configs, logs and code full of lookalikes such as commit hashes, with 42 false alarms for secrets in 2,337 texts.
 - **55.5% leaked** from a set written to be hard: door codes, passphrases of ordinary words, passwords shared in a casual chat. Don't count on QEDact to catch those. [More](docs/comparison.md#passwords-and-keys).
 
@@ -128,6 +128,7 @@ QEDact is written in [Rattle](https://github.com/anthropics/rattle), a Rust dial
 - [Adding your own data types](docs/custom-data-types.md): a new kind of identifier in a few lines of the policy, tried with `qedact check`.
 - [Configuration](docs/configuration.md): the policy, reloads, who owns a finding, and every setting.
 - [Evaluation](docs/evaluation.md) and [comparison](docs/comparison.md): how much it catches, and against what.
+- [Changelog](docs/changelog.md): what each version changed.
 - [Operations](docs/operations.md): running it for real, flagging, metrics, Kubernetes, stopping.
 - [The playground](docs/playground.md): paste text and see what gets redacted.
 - [The demo](docs/demo.md): the full pipeline, its generator, the leak checker and the hostile tricks.

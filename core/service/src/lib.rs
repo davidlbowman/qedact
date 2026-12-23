@@ -28,6 +28,12 @@ pub trait TelemetrySink: Sync {
     fn send(&self, signal: Signal, request: &[u8], metrics: &Metrics);
 }
 
+pub struct NoTelemetrySink;
+
+impl TelemetrySink for NoTelemetrySink {
+    fn send(&self, _: Signal, _: &[u8], _: &Metrics) {}
+}
+
 pub trait Adapter: Sync {
     fn status(&self) -> Vec<(&'static str, Field<'_>)>;
 
