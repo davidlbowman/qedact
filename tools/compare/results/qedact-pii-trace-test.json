@@ -1,0 +1,30 @@
+{
+  "corpus": "tools/eval/corpus/third-party/pii-trace-test.jsonl",
+  "policy": "apps/qedact/qedact.toml",
+  "models": ["multilingual-bert-ner-compact"],
+  "category": null,
+  "read_all": true,
+  "warmup": null,
+  "texts": 4500,
+  "negatives": 3218,
+  "overall": {"values":2443,"leak_rate":0.2038,"missed_rate":0.1691,"partial_rate":0.0348,"char_recall":0.8496,"type_accuracy":0.9789,"false_alarms_per_1000":72.8889,"false_alarms_per_1000_not_date":72.8889,"date_false_alarms_per_1000":0.0000,"negatives_with_hit":0.0681,"negatives_with_hit_not_date":0.0681,"texts_per_second":315.9603},
+  "by_entity": {
+    "DATE_TIME": {"values":221,"leak_rate":0.0136,"missed_rate":0.0090,"partial_rate":0.0045,"char_recall":0.9898,"type_accuracy":1.0000},
+    "EMAIL_ADDRESS": {"values":392,"leak_rate":0.1403,"missed_rate":0.0867,"partial_rate":0.0536,"char_recall":0.8609,"type_accuracy":1.0000},
+    "LOCATION": {"values":222,"leak_rate":0.0270,"missed_rate":0.0000,"partial_rate":0.0270,"char_recall":0.9986,"type_accuracy":1.0000},
+    "MEDICAL_RECORD_NUMBER": {"values":211,"leak_rate":0.9573,"missed_rate":0.8863,"partial_rate":0.0711,"char_recall":0.0782,"type_accuracy":0.0000},
+    "PERSON": {"values":748,"leak_rate":0.0147,"missed_rate":0.0094,"partial_rate":0.0053,"char_recall":0.9912,"type_accuracy":0.9973},
+    "PHONE_NUMBER": {"values":218,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.8899},
+    "URL": {"values":207,"leak_rate":0.0097,"missed_rate":0.0097,"partial_rate":0.0000,"char_recall":0.9915,"type_accuracy":0.9951},
+    "US_BANK_NUMBER": {"values":224,"leak_rate":0.9777,"missed_rate":0.8080,"partial_rate":0.1696,"char_recall":0.0714,"type_accuracy":0.0000}
+  },
+  "by_category": {
+    "assistant": {"texts":2250,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":56.4444},
+    "user": {"texts":2250,"values":2443,"leak_rate":0.2038,"missed_rate":0.1691,"partial_rate":0.0348,"char_recall":0.8496,"type_accuracy":0.9789,"false_alarms_per_1000":89.3333}
+  },
+  "by_origin": {},
+  "false_alarms": {
+    "LOCATION": {"hits":9,"per_1000":2.0000,"negatives_with":0.0025},
+    "PERSON": {"hits":319,"per_1000":70.8889,"negatives_with":0.0662}
+  }
+}

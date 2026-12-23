@@ -21,7 +21,7 @@
 
 ## On test sets other people made
 
-Four public, synthetic sets. `scripts/fetch-third-party.sh` downloads them, and their texts stay out of this repository. Leaks, on the test part of each:
+Six public, synthetic sets: four that rules have since been tuned on, and [two that nothing has](#two-sets-never-tuned-on). `scripts/fetch-third-party.sh` downloads them, and their texts stay out of this repository. Leaks, on the test part of each:
 
 | Test set | qedact | Presidio, Stanford + dslim | Presidio defaults | qedact strict |
 |---|---:|---:|---:|---:|
@@ -56,4 +56,22 @@ False alarms per 1,000 texts:
   - parts of an address in a form the rules don't know, such as `the corner of 65 Adonais Way and Lee Row`;
   - a labeling choice: the `Dr.` before a name.
 
-**How they are scored.** Each set's labels are mapped to qedact's types, in `tools/eval/third_party/labels.rs`, and the mapping was fixed before anything was scored. Labels for things qedact doesn't look for, such as job titles, company names, license plates, API keys and coordinates, count neither as leaks nor as false alarms. A third of each set is dev and the rest test. The labels were mapped from sample values of the whole sets, but only dev's leaks and false alarms were read. Privy marks emails, phones, SSNs, IPs and IBANs as nothing personal, so its labels are taken from the placeholders in its own templates instead. Of the larger sets, 3,000 texts spread evenly are used; ASQ-PHI has 1,051.
+### Two sets never tuned on
+
+The scores above are flattered by tuning, so two more sets were fetched to be scored once. How their labels map to qedact's types was committed before anything was scored, unclear labels were counted against qedact, and no rule will be written from them.
+
+| Leaks | Values | qedact | Presidio, Stanford + dslim | Presidio defaults | qedact strict |
+|---|---:|---:|---:|---:|---:|
+| [Tamarillo](https://huggingface.co/datasets/Tamarillo/agent-pii-secrets-2026), its unseen-generator split: agent payloads, logs, clinical notes, in four languages | 1,647 | **5.8%** | 33.8% | 32.3% | 3.7% |
+| [PII-TRACE](https://huggingface.co/datasets/perplexity-ai/PII-TRACE) (Perplexity): chats with an AI, each message a text | 2,443 | **20.4%** | 29.1% | 37.4% | 1.7% |
+
+| False alarms per 1,000 texts | qedact | Presidio, Stanford + dslim | Presidio defaults | qedact strict |
+|---|---:|---:|---:|---:|
+| Tamarillo | 2,261 | 4,197 | 4,775 | 66,274 |
+| PII-TRACE | 73 | 33 | 25 | 18,215 |
+
+- **PII-TRACE's invented identifiers get through:** 98% of its account numbers, such as `AC-6VZ2-GZ4S-K4VV`, and 96% of its other identifiers, such as `MB-5CL2-UT7MZ7`. Presidio misses 92% or more of them too. Its emails leak 14%, for all three systems. Without the two identifier types, qedact leaks 3.8%.
+- **Tamarillo's leaks are nearly all Turkish addresses,** partly covered. Without its Turkish texts, qedact leaks 0.5%.
+- **Secrets aren't counted in these tables,** because qedact doesn't look for them. Counting them, it leaks 26.5% of Tamarillo's values: 91% of its API keys, 94% of its tokens, 92% of its passwords, and every private key and database address, at least in part.
+
+**How they are scored.** Each set's labels are mapped to qedact's types, in `tools/eval/third_party/labels.rs`, and the mapping was fixed before anything was scored. Labels for things qedact doesn't look for, such as job titles, company names, license plates, API keys and coordinates, count neither as leaks nor as false alarms. A third of each of the first four sets is dev and the rest test; the last two are all test. The labels were mapped from sample values of the whole sets, but only dev's leaks and false alarms were read. Privy marks emails, phones, SSNs, IPs and IBANs as nothing personal, so its labels are taken from the placeholders in its own templates instead. Of the larger sets, 3,000 texts spread evenly are used; ASQ-PHI has 1,051.

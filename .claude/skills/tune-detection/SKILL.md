@@ -18,6 +18,7 @@ A missed value costs more than a false alarm. Break ties that way.
 ## Which split
 
 - **dev**: tune on it freely.
+- **`tamarillo-test`** and **`pii-trace-test`** (third-party): never tune on them or read their misses for ideas. They say how qedact does on text it has never seen.
 - **test** and **held-out**: score once, at the end, with `scripts/score.sh test` and `scripts/score.sh held-out`. Never choose a rule, threshold or model from them. If you change something after seeing them, say so in `docs/detection.md`.
 
 ## Adding an evaluation set

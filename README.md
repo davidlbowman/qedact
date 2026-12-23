@@ -33,18 +33,29 @@ It can also only report, or refuse a prompt outright, for each type of data.
 
 ## How well it works
 
-Leaks are the sensitive values that got through. Each test set is labeled, made up by us, and kept apart from the data used for tuning.
+Leaks are the sensitive values that got through. These six test sets were made by other people, and these are QEDact's **first scores** on them, before any rule was written with them in view:
 
-| | Leaked | False alarms per 1,000 texts |
-|---|---:|---:|
-| **QEDact, telemetry** | **0.6%** | **125** |
-| QEDact, telemetry, strict mode | 0.1% | 3,065 |
-| Presidio 2.2 with BERT models, telemetry | 11.9% | 617 |
-| OTel Collector `redaction` processor, telemetry | 91.2% | 4 |
-| **QEDact, AI prompts** | **0.2%** | **21** |
+| Leaked | QEDact | Presidio 2.2 with BERT models | Presidio 2.2 defaults |
+|---|---:|---:|---:|
+| Nemotron-PII: business documents | **4.0%** | 10.3% | 19.3% |
+| Tamarillo: agent payloads, logs, clinical notes | **5.8%** | 33.8% | 32.3% |
+| Privy: API traces | **6.2%** | 22.1% | 44.8% |
+| Gretel: documents of 47 industries | **7.1%** | 20.2% | 28.3% |
+| PII-TRACE: chats with an AI | **20.4%** | 29.1% | 37.4% |
+| ASQ-PHI: clinicians' search questions | 22.2% | **9.6%** | 34.1% |
 
-- **On test sets other people made** it leaks more: 1.6% to 2.1% on three of them, and 21.8% on clinical search questions, mostly hospital names, which it leaves alone by design. Three of the four also raise more false alarms than Presidio with BERT models. Rules were tuned on a separate part of these sets. [All four, against Presidio](docs/comparison.md#on-test-sets-other-people-made).
-- **Weakest spots, in telemetry:** phone numbers in unusual formats (1.6% leak), dates (1.0%), names (0.7%), and record numbers in formats it has not seen. If you know your formats, [add them to the policy](docs/custom-data-types.md).
+**Expect 4% to 22% on text it has never seen, depending mostly on two things:**
+- **Your ID formats.** Nearly all account and reference numbers in PII-TRACE got through, because their format is invented and nothing beside them says what they are. If you know your formats, [add them to the policy](docs/custom-data-types.md).
+- **Hospital names.** They are most of what leaks on ASQ-PHI. QEDact leaves them alone by design.
+
+**All of this is synthetic text. QEDact has not been measured on real data**, so label a sample of your own before you rely on it.
+
+**API keys and passwords in free text mostly get through**, more than 90% on Tamarillo, and aren't counted above. QEDact doesn't look for them yet.
+
+- **False alarms:** on five of these six sets QEDact now raises between 63 and 1,496 per 1,000 texts, and 2,261 on Tamarillo's long ones. That is more than Presidio with BERT models on four of the six. [Every number](docs/comparison.md#on-test-sets-other-people-made).
+- **After tuning** on a separate part of four of the sets, leaks there fell to 1.6% to 2.1%, and to 21.8% on ASQ-PHI. Tamarillo and PII-TRACE have never been tuned on.
+- **On our own test sets** it leaks 0.6% of telemetry (125 false alarms per 1,000 texts) and 0.2% of AI prompts (21). We wrote those texts as well as the rules, so read them as a check that nothing broke, not as what to expect. Strict mode leaks 0.1% there, and redacts most free text.
+- **Weakest spots, in our own telemetry:** phone numbers in unusual formats (1.6% leak), dates (1.0%), names (0.7%), and record numbers in formats it has not seen.
 - **Disguised values:** 0.8% leak when the same kinds of text are URL-encoded, base64, spaced out, in all capitals or [disguised in 19 other ways](docs/evaluation.md#disguised-values).
 - **Other languages:** 0.1% leak in [short requests in twelve languages](docs/evaluation.md#other-languages), three of which it was never trained on.
 - **Speed:** with every text read by the models, it's 13 times faster than Presidio with BERT models on the same four cores. Telemetry repeats itself, so in practice most of it is much faster. A new prompt adds about 12 ms at 200 bytes, 50 ms at 2 KB and 0.4 s at 20 KB ([measured with 16 threads](docs/adapters/openrouter.md#what-it-costs)); text it has already seen adds about a millisecond.

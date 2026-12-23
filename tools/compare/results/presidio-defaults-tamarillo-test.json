@@ -1,0 +1,50 @@
+{
+  "corpus": "tools/eval/corpus/third-party/tamarillo-test.jsonl",
+  "policy": null,
+  "models": ["presidio-defaults"],
+  "category": null,
+  "read_all": false,
+  "warmup": null,
+  "texts": 467,
+  "negatives": 142,
+  "overall": {"values":1647,"leak_rate":0.3230,"missed_rate":0.1548,"partial_rate":0.1682,"char_recall":0.7314,"type_accuracy":0.8206,"false_alarms_per_1000":4775.1606,"false_alarms_per_1000_not_date":3633.8330,"date_false_alarms_per_1000":1141.3276,"negatives_with_hit":0.9859,"negatives_with_hit_not_date":0.9085,"texts_per_second":55.1800},
+  "by_entity": {
+    "CREDIT_CARD": {"values":54,"leak_rate":0.8148,"missed_rate":0.5185,"partial_rate":0.2963,"char_recall":0.3333,"type_accuracy":0.6000},
+    "DATE_TIME": {"values":115,"leak_rate":0.0609,"missed_rate":0.0435,"partial_rate":0.0174,"char_recall":0.9555,"type_accuracy":0.9630},
+    "EMAIL_ADDRESS": {"values":117,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
+    "IBAN_CODE": {"values":88,"leak_rate":1.0000,"missed_rate":0.3977,"partial_rate":0.6023,"char_recall":0.2393,"type_accuracy":0.0000},
+    "IP_ADDRESS": {"values":78,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9872},
+    "LOCATION": {"values":174,"leak_rate":0.9943,"missed_rate":0.1552,"partial_rate":0.8391,"char_recall":0.5157,"type_accuracy":1.0000},
+    "MEDICAL_RECORD_NUMBER": {"values":55,"leak_rate":0.7273,"missed_rate":0.4364,"partial_rate":0.2909,"char_recall":0.4944,"type_accuracy":0.0000},
+    "PERSON": {"values":644,"leak_rate":0.2003,"missed_rate":0.1894,"partial_rate":0.0109,"char_recall":0.8239,"type_accuracy":1.0000},
+    "PHONE_NUMBER": {"values":62,"leak_rate":0.2742,"missed_rate":0.2097,"partial_rate":0.0645,"char_recall":0.7593,"type_accuracy":1.0000},
+    "US_BANK_NUMBER": {"values":75,"leak_rate":0.4400,"missed_rate":0.0000,"partial_rate":0.4400,"char_recall":0.7973,"type_accuracy":0.0000},
+    "US_PASSPORT": {"values":41,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.0976},
+    "US_SSN": {"values":144,"leak_rate":0.0069,"missed_rate":0.0069,"partial_rate":0.0000,"char_recall":0.9926,"type_accuracy":0.3217}
+  },
+  "by_category": {
+    "ood-agent-mcp-json": {"texts":58,"values":83,"leak_rate":0.0241,"missed_rate":0.0241,"partial_rate":0.0000,"char_recall":0.9776,"type_accuracy":1.0000,"false_alarms_per_1000":6206.8966},
+    "ood-banking-tr": {"texts":48,"values":430,"leak_rate":0.3977,"missed_rate":0.1023,"partial_rate":0.2953,"char_recall":0.6951,"type_accuracy":0.4710,"false_alarms_per_1000":12020.8333},
+    "ood-clinical-referral": {"texts":53,"values":367,"leak_rate":0.2670,"missed_rate":0.1172,"partial_rate":0.1499,"char_recall":0.7837,"type_accuracy":0.9368,"false_alarms_per_1000":1207.5472},
+    "ood-fintech-de": {"texts":56,"values":343,"leak_rate":0.2449,"missed_rate":0.1399,"partial_rate":0.1050,"char_recall":0.7775,"type_accuracy":0.9846,"false_alarms_per_1000":8125.0000},
+    "ood-hard-negative": {"texts":137,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":4810.2190},
+    "ood-support-fr": {"texts":52,"values":265,"leak_rate":0.3774,"missed_rate":0.1547,"partial_rate":0.2226,"char_recall":0.7027,"type_accuracy":0.7515,"false_alarms_per_1000":1942.3077},
+    "ood-terraform-incident": {"texts":63,"values":159,"leak_rate":0.4843,"missed_rate":0.4843,"partial_rate":0.0000,"char_recall":0.5237,"type_accuracy":0.9878,"false_alarms_per_1000":222.2222}
+  },
+  "by_origin": {},
+  "false_alarms": {
+    "DATE_TIME": {"hits":533,"per_1000":1141.3276,"negatives_with":0.5070},
+    "EMAIL_ADDRESS": {"hits":4,"per_1000":8.5653,"negatives_with":0.0070},
+    "IP_ADDRESS": {"hits":2,"per_1000":4.2827,"negatives_with":0.0141},
+    "LOCATION": {"hits":205,"per_1000":438.9722,"negatives_with":0.1197},
+    "NRP": {"hits":90,"per_1000":192.7195,"negatives_with":0.1268},
+    "PERSON": {"hits":1054,"per_1000":2256.9593,"negatives_with":0.3310},
+    "PHONE_NUMBER": {"hits":13,"per_1000":27.8373,"negatives_with":0.0000},
+    "URL": {"hits":175,"per_1000":374.7323,"negatives_with":0.3944},
+    "US_BANK_NUMBER": {"hits":18,"per_1000":38.5439,"negatives_with":0.0000},
+    "US_DRIVER_LICENSE": {"hits":119,"per_1000":254.8180,"negatives_with":0.3732},
+    "US_ITIN": {"hits":4,"per_1000":8.5653,"negatives_with":0.0000},
+    "US_PASSPORT": {"hits":9,"per_1000":19.2719,"negatives_with":0.0000},
+    "US_SSN": {"hits":4,"per_1000":8.5653,"negatives_with":0.0000}
+  }
+}

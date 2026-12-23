@@ -130,7 +130,7 @@ About a third of each split is negatives. The names are drawn from these origins
 
 ## Test sets other people made
 
-`scripts/fetch-third-party.sh` downloads four public synthetic sets, checks their hashes, and has `import_corpus` (`third_party/`) write each as `corpus/third-party/SET-dev.jsonl` and `SET-test.jsonl`, which git ignores:
+`scripts/fetch-third-party.sh` downloads six public synthetic sets, checks their hashes, and has `import_corpus` (`third_party/`) write each as `corpus/third-party/SET-dev.jsonl` and `SET-test.jsonl`, which git ignores:
 
 | Set | License | Texts |
 |---|---|---:|
@@ -138,6 +138,10 @@ About a third of each split is negatives. The names are drawn from these origins
 | `nemotron` | CC BY 4.0, NVIDIA Corporation | 3,000 |
 | `gretel` | Apache 2.0 | 3,000 |
 | `asq-phi` | MIT | 1,051 |
+| `tamarillo` | Apache 2.0 | 467 |
+| `pii-trace` | MIT | 4,500 messages of 500 chats |
+
+`tamarillo` and `pii-trace` have no dev file. They were scored once, and nothing is tuned on them: never write a rule from what they show.
 
 `third_party/labels.rs` maps their labels to qedact's. A label for something qedact doesn't look for is optional. `SET-all-labels-test.jsonl` holds the same test texts with every label required, to see what is left alone. The scores are in [comparison](../../docs/comparison.md#on-test-sets-other-people-made).
 
