@@ -3,7 +3,7 @@ load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 rattle_library(
     name = "telemetry",
     visibility = ["//visibility:public"],
-    crate_env = {"QEDACT_VERSION": "0.3.0"},
+    crate_env = {"QEDACT_VERSION": "0.4.0"},
     deps = ["//libs/json", "//libs/otlp", "@rattle//library/std"],
 )
 
