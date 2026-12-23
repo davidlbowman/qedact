@@ -97,4 +97,19 @@ Since 0.3.0, qedact also looks for passwords, API keys, tokens, private keys and
 - **Tamarillo isn't wholly fresh here.** Its earlier score, and samples of its values, had been seen before these rules were written. None were written from it. The egemma sets' labels were mapped, and the mapping committed, before anything was scored.
 - **In a URL only the login is redacted,** such as `user:password` in `postgres://user:password@host/`, and only that is required when scoring. The host stays readable.
 
-**How they are scored.** Each set's labels are mapped to qedact's types, in `tools/eval/third_party/labels.rs`, and the mapping was fixed before anything was scored. Labels for things qedact doesn't look for, such as job titles, company names, license plates, API keys and coordinates, count neither as leaks nor as false alarms. A third of each of the first four sets is dev and the rest test; the last two are all test. The labels were mapped from sample values of the whole sets, but only dev's leaks and false alarms were read. Privy marks emails, phones, SSNs, IPs and IBANs as nothing personal, so its labels are taken from the placeholders in its own templates instead. Of the larger sets, 3,000 texts spread evenly are used; ASQ-PHI has 1,051.
+### Everything counted, in 0.3.0
+
+The same six test parts with passwords and keys required too. Presidio hasn't been scored this way, so compare systems by the tables above:
+
+| Test set | Values | Leaked | False alarms per 1,000 texts |
+|---|---:|---:|---:|
+| Nemotron-PII | 9,473 | 1.8% | 474 |
+| Privy | 1,607 | 1.9% | 1,504 |
+| Gretel | 6,839 | 2.1% | 561 |
+| ASQ-PHI | 1,993 | 21.8% | 63 |
+| Tamarillo | 2,144 | 8.7% | 2,437 |
+| PII-TRACE | 2,653 | 21.2% | 73 |
+
+Tamarillo and PII-TRACE score worse than before because the passwords and codes that still get through now count as leaks.
+
+**How they are scored.** Each set's labels are mapped to qedact's types, in `tools/eval/third_party/labels.rs`, and the mapping was fixed before anything was scored. Labels for things qedact doesn't look for, such as job titles, company names, license plates and coordinates, count neither as leaks nor as false alarms. A third of each of the first four sets is dev and the rest test; the others are all test. The labels were mapped from sample values of the whole sets, but only dev's leaks and false alarms were read. Privy marks emails, phones, SSNs, IPs and IBANs as nothing personal, so its labels are taken from the placeholders in its own templates instead. Of the larger sets, 3,000 texts spread evenly are used; ASQ-PHI has 1,051.

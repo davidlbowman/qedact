@@ -26,7 +26,7 @@ Findings go to the same backend as the data, as logs of the service `qedact`. Ea
 
 Each is also linked to the trace and span it came from.
 
-- **The Grafana dashboard** *qedact: PHI and PII in telemetry* shows:
+- **The Grafana dashboard** (it needs `QEDACT_UPSTREAM`) *qedact: PHI and PII in telemetry* shows:
   - redactions by kind over time;
   - a table of the service, line of code and field each one came from;
   - the findings themselves, each linked to its trace.
@@ -64,7 +64,7 @@ Each is also linked to the trace and span it came from.
 
 ## On Kubernetes
 
-`deploy/helm/qedact` is a Helm chart, in one of two roles.
+`deploy/helm/qedact` is a Helm chart for the telemetry input, in one of two roles. It has no settings for the others: `extraEnv` can turn them on, but their ports need a Service and a NetworkPolicy rule of your own.
 - **`role: gateway`** (the default): a Deployment of qedact behind a Service on 4317 and 4318, with an HPA, a PodDisruptionBudget, anti-affinity across nodes, and probes on `/healthz` and `/readyz`. Pods carry Prometheus scrape annotations, and `metrics.serviceMonitor.enabled` adds a ServiceMonitor. With `queue.type: disk` and `queue.disk.persistent: true` it becomes a StatefulSet with a volume per pod, so a restarted pod sends what it held; otherwise a disk queue uses an `emptyDir`, which survives a crash of the container but not of the pod.
 - **`role: sidecar`:** qedact runs beside an app (`sidecar.app.*`) in each pod, and the app sends to `http://localhost:4318`.
 - **Models:** `models.source` is `image` (an image built `FROM` qedact's with the models at `models.path`), `persistentVolumeClaim`, or `initContainer` (an image with `sh`, whose `models.initContainer.sourcePath` is copied into an `emptyDir`).

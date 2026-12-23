@@ -1,6 +1,6 @@
 # The OTLP adapter
 
-The OTLP adapter, `adapters/otlp`, takes OpenTelemetry traffic in and sends it on, redacted. qedact is one static binary. Its image is 4 MB, built `FROM scratch`; the models are mounted beside it. For each request, it:
+The OTLP adapter, `adapters/otlp`, takes OpenTelemetry traffic in and sends it on, redacted. It's off unless `QEDACT_UPSTREAM` is set. qedact is one static binary. Its image is 4 MB, built `FROM scratch`; the models are mounted beside it. For each request, it:
 
 1. **Reads OTLP** however an SDK or Collector sends it: gRPC on 4317, or protobuf or JSON over HTTP on 4318, plain or over TLS. JSON is turned into the same protobuf first, so everything after this step is one path.
 2. **Reads the protobuf on the wire** and visits every string an app could have put PHI in. That covers:

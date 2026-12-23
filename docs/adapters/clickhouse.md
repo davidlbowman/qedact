@@ -121,7 +121,7 @@ It reads the first `--rows` rows of each table, sends `readonly=1` with every qu
 
 ## Settings
 
-`QEDACT_CLICKHOUSE_LISTEN` and `QEDACT_CLICKHOUSE_UPSTREAM` turn it on; [configuration](../configuration.md#clickhouse) lists the rest.
+`QEDACT_CLICKHOUSE_LISTEN` and `QEDACT_CLICKHOUSE_UPSTREAM` turn it on, and no other input has to be; [configuration](../configuration.md#clickhouse) lists the rest.
 
 Metrics: `qedact_clickhouse_requests_total{outcome, app}`, with the outcomes `forwarded`, `refused`, `too_large`, `invalid`, `draining`, `clickhouse_4xx`, `clickhouse_5xx` and `upstream_broken`; `qedact_clickhouse_rows_total{app}`; and `qedact_clickhouse_overhead_seconds`.
 

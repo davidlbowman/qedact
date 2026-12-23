@@ -118,7 +118,7 @@ An adapter turns its traffic into texts with their context, asks the core what t
 - `Service::push_metrics(sink)`: qedact's metrics as OTLP.
 - `Service::lifecycle`: whether qedact is draining, and the requests in flight.
 
-A `TelemetrySink` is where the core's own telemetry goes: `fn send(&self, signal: Signal, request: &[u8], metrics: &Metrics)`. The OTLP adapter is one, sending through its queue to the same backend as the data. That is the only place the core knows OTLP: it writes qedact's own findings and metrics in it, whatever the input was.
+A `TelemetrySink` is where the core's own telemetry goes: `fn send(&self, signal: Signal, request: &[u8], metrics: &Metrics)`. The OTLP adapter is one, sending through its queue to the same backend as the data. Without `QEDACT_UPSTREAM` the sink is `NoTelemetrySink`, and findings stay in the log and `/metrics`. That is the only place the core knows OTLP: it writes qedact's own findings and metrics in it, whatever the input was.
 
 Every adapter implements `service::Adapter`: `serve(service, sink)` runs until the process ends, `status()` gives its fields for the startup log, and an adapter that queues also says what is unsent when qedact stops. `apps/qedact/adapters.rs` is the only file that names them. [Adding an input](adding-an-input.md) shows how to write one, and how to teach the prompt adapter another API without writing one.
 

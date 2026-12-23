@@ -2,7 +2,7 @@
 
 The prompt adapter, `adapters/prompts`, is an inline proxy in front of an AI provider. OpenRouter's chat completions, which have OpenAI's shape, are the API it speaks, described in `adapters/prompts/formats/openrouter`. To add another, see [adding an input](../adding-an-input.md). It sits between an app that sends prompts and the provider, as a second safety net: the app isn't supposed to send PHI, and the provider may keep none, but if a prompt carries some anyway, the provider sees stand-ins.
 
-It's off unless `QEDACT_PROMPT_LISTEN` is set. The API is `QEDACT_PROMPT_FORMAT`, `openrouter` by default and the only one there is. Point the app's base URL at it, as `http://qedact:8790/api/v1`, and keep its API key: the `Authorization` header goes upstream unchanged and is never logged.
+It's off unless `QEDACT_PROMPT_LISTEN` is set, and it can be the only input that's on. The API is `QEDACT_PROMPT_FORMAT`, `openrouter` by default and the only one there is. Point the app's base URL at it, as `http://qedact:8790/api/v1`, and keep its API key: the `Authorization` header goes upstream unchanged and is never logged.
 
 ## What it serves
 

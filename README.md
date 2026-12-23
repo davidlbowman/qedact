@@ -4,10 +4,10 @@
 
 QEDact sits in the path of your data and does two things:
 
-- **It redacts** names, dates, record numbers, phone numbers and other PHI and PII before they reach a logging backend or an AI provider.
+- **It redacts** names, dates, record numbers, phone numbers, other PHI and PII, and passwords and API keys before they reach a logging backend or an AI provider.
 - **It reports** where each one came from, so someone can fix the code or talk to the team that sent it. A report never contains the value.
 
-You don't tell it what to look for. A language model reads for names, places and dates, and pattern and checksum rules find identifiers.
+You don't tell it what to look for. A language model reads for names, places and dates, and pattern and checksum rules find identifiers and secrets.
 
 > **Status: working demo, for trying out.** Detection is statistical and misses some values, so use QEDact as one layer of defense, never the only one. Everything here was tested on made-up data. Don't point it at real patient data without your own testing and review. See [what it doesn't do](docs/security.md#what-it-doesnt-do).
 
@@ -54,8 +54,8 @@ Leaks are the sensitive values that got through. These six test sets were made b
 - **7.3% leaked** from configs, logs and code full of lookalikes such as commit hashes, with 42 false alarms for secrets in 2,337 texts.
 - **55.5% leaked** from a set written to be hard: door codes, passphrases of ordinary words, passwords shared in a casual chat. Don't count on QEDact to catch those. [More](docs/comparison.md#passwords-and-keys).
 
-- **False alarms:** on five of these six sets QEDact now raises between 63 and 1,496 per 1,000 texts, and 2,261 on Tamarillo's long ones. That is more than Presidio with BERT models on four of the six. [Every number](docs/comparison.md#on-test-sets-other-people-made).
-- **After tuning** on a separate part of four of the sets, leaks there fell to 1.6% to 2.1%, and to 21.8% on ASQ-PHI. Tamarillo and PII-TRACE have never been tuned on.
+- **False alarms:** on five of these six sets version 0.3.0 raises between 63 and 1,504 per 1,000 texts, and 2,437 on Tamarillo's long ones. That is more than Presidio with BERT models on four of the six. [Every number](docs/comparison.md#on-test-sets-other-people-made).
+- **After tuning** on a separate part of four of the sets, leaks there are 1.8% to 2.1% with passwords and keys counted, and 21.8% on ASQ-PHI. Tamarillo and PII-TRACE have never been tuned on.
 - **On our own test sets** it leaks 0.6% of telemetry (125 false alarms per 1,000 texts) and 0.2% of AI prompts (21). We wrote those texts as well as the rules, so read them as a check that nothing broke, not as what to expect. Strict mode leaks 0.1% there, and redacts most free text.
 - **Weakest spots, in our own telemetry:** phone numbers in unusual formats (1.6% leak), dates (1.0%), names (0.7%), and record numbers in formats it has not seen.
 - **Disguised values:** 0.8% leak when the same kinds of text are URL-encoded, base64, spaced out, in all capitals or [disguised in 19 other ways](docs/evaluation.md#disguised-values).

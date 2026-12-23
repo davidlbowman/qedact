@@ -51,7 +51,7 @@ A request is refused whole if any part of it can't be read, with `{"error": "...
 - `start` and `end` are UTF-8 bytes of the decoded string, name or number at that path, before redaction. For `text/plain` they are bytes of the body.
 - No finding, error, log line or metric holds a value.
 
-They also go where every other finding goes, with `qedact.signal` = `json`: the log, the backend and the dashboard, and to the owning team by the caller's name. There the field is a path without indices, as `rows[].note`, and a member name is shown only if it is a plain word of letters, up to four digits, `_`, `-` and `.` in which nothing was detected. Any other is `*`. With `return=findings` they're reported as `flagged`, since qedact replaced nothing.
+They also go where every other finding goes, with `qedact.signal` = `json`: qedact's log and `/metrics`, and, if `QEDACT_UPSTREAM` is set, the backend and the dashboard, and to the owning team by the caller's name. There the field is a path without indices, as `rows[].note`, and a member name is shown only if it is a plain word of letters, up to four digits, `_`, `-` and `.` in which nothing was detected. Any other is `*`. With `return=findings` they're reported as `flagged`, since qedact replaced nothing.
 
 ## What happens to a document
 
@@ -77,6 +77,6 @@ The walk over a document's strings, and putting them back, are the prompt adapte
 
 ## Settings
 
-`QEDACT_JSON_LISTEN` turns it on; [configuration](../configuration.md#the-json-scan-api) lists the rest.
+`QEDACT_JSON_LISTEN` turns it on, and no other input has to be; [configuration](../configuration.md#the-json-scan-api) lists the rest.
 
 Metrics: `qedact_json_requests_total{outcome, app}`, with the outcomes `scanned`, `invalid`, `too_large`, `unauthorized` and `draining`, `qedact_json_scan_duration_seconds`, and the findings and detector metrics every adapter shares.
