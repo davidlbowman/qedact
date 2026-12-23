@@ -8,6 +8,31 @@ imagePullSecrets: []
 
 replicaCount: 2
 
+inputs:
+  telemetry:
+    enabled: true
+  prompts:
+    enabled: false
+    port: 8790
+    format: openrouter
+    upstream: https://openrouter.ai/api/v1
+    keySecret: ""
+    env: []
+  json:
+    enabled: false
+    port: 8792
+    tokenSecret: ""
+    keySecret: ""
+    env: []
+  clickhouse:
+    enabled: false
+    port: 8124
+    upstream: ""
+    typedColumns: refuse
+    keepColumns: ""
+    keySecret: ""
+    env: []
+
 upstream:
   endpoint: http://otel-collector:4318
   headersSecret: ""

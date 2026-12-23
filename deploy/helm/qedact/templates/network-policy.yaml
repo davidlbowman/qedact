@@ -12,10 +12,10 @@ spec:
   policyTypes: [Ingress, Egress]
   ingress:
     - ports:
-        - port: {{ .Values.ports.grpc }}
+        {{- range (include "qedact.ports" . | fromJson).list }}
+        - port: {{ .port }}
           protocol: TCP
-        - port: {{ .Values.ports.http }}
-          protocol: TCP
+        {{- end }}
       {{- with .Values.networkPolicy.ingressFrom }}
       from:
 {{ toYaml . | indent 8 }}
@@ -34,7 +34,7 @@ spec:
         - port: 53
           protocol: TCP
     - ports:
-        {{- range .Values.networkPolicy.upstreamPorts }}
+        {{- range include "qedact.egressPorts" . | fromJsonArray }}
         - port: {{ . }}
           protocol: TCP
         {{- end }}

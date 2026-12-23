@@ -11,7 +11,7 @@ NAMED_EVALS := $(addprefix eval-,prompts attributes tools attacks languages repl
 COMPOSE_LEAK_CHECKS := leakcheck leakcheck-prompts
 LEAK_CHECKS := $(COMPOSE_LEAK_CHECKS) leakcheck-clickhouse
 FLAG_LEAK_CHECKS := $(addsuffix -flag,$(LEAK_CHECKS))
-SCRIPT_TARGETS := demo bench-prompts compare download $(LEAK_CHECKS)
+SCRIPT_TARGETS := demo bench-prompts compare download crashcheck $(LEAK_CHECKS)
 
 include tools/dev/dev.mk
 
@@ -44,6 +44,7 @@ help:
 	@echo "make leakcheck              send synthetic telemetry through qedact, then search the backend for its PHI"
 	@echo "make leakcheck-prompts      the same for chat requests and the pretend provider"
 	@echo "make leakcheck-clickhouse   the same for rows and a throwaway ClickHouse"
+	@echo "make crashcheck             kill qedact again and again, then check that its disk queue lost nothing"
 	@echo "make leakcheck-flag, ...    each check in flag mode, where it must find leaks"
 
 build:
@@ -84,7 +85,7 @@ $(FLAG_LEAK_CHECKS): %-flag:
 	@echo "$* failed in flag mode, as it should"
 	$(if $(filter $*,$(COMPOSE_LEAK_CHECKS)),docker compose up -d --wait qedact >/dev/null)
 
-verify: check eval $(NAMED_EVALS) image $(foreach name,$(LEAK_CHECKS),$(name) $(name)-flag)
+verify: check eval $(NAMED_EVALS) image $(foreach name,$(LEAK_CHECKS),$(name) $(name)-flag) crashcheck
 
 models:
 	./scripts/fetch-models.sh

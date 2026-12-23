@@ -14,16 +14,13 @@ spec:
   selector:
 {{ include "qedact.selectorLabels" . | indent 4 }}
   ports:
-    - name: otlp-grpc
-      port: {{ .Values.ports.grpc }}
-      targetPort: otlp-grpc
+    {{- range (include "qedact.ports" . | fromJson).list }}
+    - name: {{ .name }}
+      port: {{ .port }}
+      targetPort: {{ .name }}
       protocol: TCP
-      appProtocol: grpc
-    - name: otlp-http
-      port: {{ .Values.ports.http }}
-      targetPort: otlp-http
-      protocol: TCP
-      appProtocol: http
+      appProtocol: {{ .protocol }}
+    {{- end }}
     {{- if .Values.metrics.serviceMonitor.enabled }}
     - name: health
       port: {{ .Values.ports.health }}

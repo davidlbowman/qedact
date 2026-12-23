@@ -2,9 +2,20 @@
 qedact runs beside {{ .Values.sidecar.app.name }} in each pod of {{ include "qedact.fullname" . }}-{{ .Values.sidecar.app.name }}.
 The app sends OTLP to http://localhost:{{ .Values.ports.http }}; qedact forwards the redacted telemetry to {{ .Values.upstream.endpoint }}.
 {{- else }}
-Send OTLP to qedact at:
-  grpc  {{ include "qedact.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.ports.grpc }}
-  http  http{{ if .Values.tls.secretName }}s{{ end }}://{{ include "qedact.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.ports.http }}
-qedact forwards the redacted telemetry to {{ .Values.upstream.endpoint }}.
+{{- $host := printf "%s.%s.svc" (include "qedact.fullname" .) .Release.Namespace }}
+{{- $scheme := ternary "https" "http" (ne .Values.tls.secretName "") }}
+{{- if .Values.inputs.telemetry.enabled }}
+Telemetry: send OTLP to {{ $host }}:{{ .Values.ports.grpc }} (gRPC) or {{ $scheme }}://{{ $host }}:{{ .Values.ports.http }} (HTTP). It goes on, redacted, to {{ .Values.upstream.endpoint }}.
+{{- end }}
+{{- with .Values.inputs.prompts }}{{ if .enabled }}
+AI prompts: set the app's base URL to {{ $scheme }}://{{ $host }}:{{ .port }}/api/v1.
+{{- if not .keySecret }} Each pod makes stand-ins with its own key until inputs.prompts.keySecret is set.{{ end }}
+{{- end }}{{ end }}
+{{- with .Values.inputs.json }}{{ if .enabled }}
+JSON: POST documents to {{ $scheme }}://{{ $host }}:{{ .port }}/v1/scan.
+{{- end }}{{ end }}
+{{- with .Values.inputs.clickhouse }}{{ if .enabled }}
+ClickHouse: send INSERTs to {{ $scheme }}://{{ $host }}:{{ .port }}. They go on, redacted, to {{ .upstream }}.
+{{- end }}{{ end }}
 {{- end }}
 Metrics: GET /metrics on port {{ .Values.ports.health }} of each pod.

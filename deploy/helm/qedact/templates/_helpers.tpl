@@ -55,15 +55,131 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- if and (eq .Values.queue.type "disk") .Values.queue.disk.persistent (not (include "qedact.isSidecar" .)) -}}true{{- end -}}
 {{- end -}}
 
+{{- define "qedact.checkInputs" -}}
+{{- $inputs := .Values.inputs -}}
+{{- if not (or $inputs.telemetry.enabled $inputs.prompts.enabled $inputs.json.enabled $inputs.clickhouse.enabled) -}}
+{{- fail "turn on at least one of inputs.telemetry, inputs.prompts, inputs.json and inputs.clickhouse" -}}
+{{- end -}}
+{{- if and $inputs.telemetry.enabled (not .Values.upstream.endpoint) -}}
+{{- fail "inputs.telemetry needs upstream.endpoint" -}}
+{{- end -}}
+{{- if and $inputs.clickhouse.enabled (not $inputs.clickhouse.upstream) -}}
+{{- fail "inputs.clickhouse needs inputs.clickhouse.upstream" -}}
+{{- end -}}
+{{- if and (include "qedact.isSidecar" .) (not $inputs.telemetry.enabled) -}}
+{{- fail "role sidecar needs inputs.telemetry" -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "qedact.fromSecret" -}}
+- name: {{ .name }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ .secret }}
+      key: {{ .key }}
+{{- end -}}
+
+{{- define "qedact.listen" -}}
+- name: {{ .name }}
+  value: {{ printf "%s:%v" (include "qedact.listenHost" .root) .port | quote }}
+{{- end -}}
+
+{{- define "qedact.inputEnvironment" -}}
+{{- $inputs := .Values.inputs -}}
+{{- with $inputs.prompts }}{{ if .enabled }}
+{{ include "qedact.listen" (dict "root" $ "name" "QEDACT_PROMPT_LISTEN" "port" .port) }}
+- name: QEDACT_PROMPT_FORMAT
+  value: {{ .format | quote }}
+- name: QEDACT_PROMPT_UPSTREAM
+  value: {{ .upstream | quote }}
+{{- if .keySecret }}
+{{ include "qedact.fromSecret" (dict "name" "QEDACT_PROMPT_KEY" "secret" .keySecret "key" "key") }}
+{{- end }}
+{{- with .env }}
+{{ toYaml . }}
+{{- end }}
+{{- end }}{{ end }}
+{{- with $inputs.json }}{{ if .enabled }}
+{{ include "qedact.listen" (dict "root" $ "name" "QEDACT_JSON_LISTEN" "port" .port) }}
+{{- if .tokenSecret }}
+{{ include "qedact.fromSecret" (dict "name" "QEDACT_JSON_TOKEN" "secret" .tokenSecret "key" "token") }}
+{{- end }}
+{{- if .keySecret }}
+{{ include "qedact.fromSecret" (dict "name" "QEDACT_JSON_KEY" "secret" .keySecret "key" "key") }}
+{{- end }}
+{{- with .env }}
+{{ toYaml . }}
+{{- end }}
+{{- end }}{{ end }}
+{{- with $inputs.clickhouse }}{{ if .enabled }}
+{{ include "qedact.listen" (dict "root" $ "name" "QEDACT_CLICKHOUSE_LISTEN" "port" .port) }}
+- name: QEDACT_CLICKHOUSE_UPSTREAM
+  value: {{ .upstream | quote }}
+- name: QEDACT_CLICKHOUSE_TYPED_COLUMNS
+  value: {{ .typedColumns | quote }}
+{{- if .keepColumns }}
+- name: QEDACT_CLICKHOUSE_KEEP_COLUMNS
+  value: {{ .keepColumns | quote }}
+{{- end }}
+{{- if .keySecret }}
+{{ include "qedact.fromSecret" (dict "name" "QEDACT_CLICKHOUSE_KEY" "secret" .keySecret "key" "key") }}
+{{- end }}
+{{- with .env }}
+{{ toYaml . }}
+{{- end }}
+{{- end }}{{ end }}
+{{- end -}}
+
+{{- define "qedact.ports" -}}
+{{- $inputs := .Values.inputs -}}
+{{- $ports := list -}}
+{{- if $inputs.telemetry.enabled -}}
+{{- $ports = append $ports (dict "name" "otlp-grpc" "port" .Values.ports.grpc "protocol" "grpc") -}}
+{{- $ports = append $ports (dict "name" "otlp-http" "port" .Values.ports.http "protocol" "http") -}}
+{{- end -}}
+{{- range $name := list "prompts" "json" "clickhouse" -}}
+{{- $input := get $inputs $name -}}
+{{- if $input.enabled -}}
+{{- $ports = append $ports (dict "name" $name "port" $input.port "protocol" "http") -}}
+{{- end -}}
+{{- end -}}
+{{- dict "list" $ports | toJson -}}
+{{- end -}}
+
+{{- define "qedact.upstreamPort" -}}
+{{- $url := urlParse . -}}
+{{- $port := regexFind ":[0-9]+$" $url.host | trimPrefix ":" -}}
+{{- if $port -}}{{ $port }}{{- else if eq $url.scheme "https" -}}443{{- else -}}80{{- end -}}
+{{- end -}}
+
+{{- define "qedact.egressPorts" -}}
+{{- $ports := list -}}
+{{- range .Values.networkPolicy.upstreamPorts -}}{{- $ports = append $ports (int .) -}}{{- end -}}
+{{- with .Values.inputs.prompts -}}{{- if .enabled -}}{{- $ports = append $ports (include "qedact.upstreamPort" .upstream | int) -}}{{- end -}}{{- end -}}
+{{- with .Values.inputs.clickhouse -}}{{- if .enabled -}}{{- $ports = append $ports (include "qedact.upstreamPort" .upstream | int) -}}{{- end -}}{{- end -}}
+{{- $ports | uniq | toJson -}}
+{{- end -}}
+
 {{- define "qedact.environment" -}}
+{{- include "qedact.checkInputs" . -}}
+{{- if .Values.upstream.endpoint -}}
 - name: QEDACT_UPSTREAM
   value: {{ .Values.upstream.endpoint | quote }}
+{{ end -}}
 - name: QEDACT_MODE
   value: {{ .Values.mode | quote }}
+{{- if .Values.inputs.telemetry.enabled }}
+{{ include "qedact.listen" (dict "root" . "name" "QEDACT_LISTEN" "port" .Values.ports.http) }}
+{{ include "qedact.listen" (dict "root" . "name" "QEDACT_GRPC_LISTEN" "port" .Values.ports.grpc) }}
+{{- else }}
 - name: QEDACT_LISTEN
-  value: {{ printf "%s:%v" (include "qedact.listenHost" .) .Values.ports.http | quote }}
+  value: "off"
 - name: QEDACT_GRPC_LISTEN
-  value: {{ printf "%s:%v" (include "qedact.listenHost" .) .Values.ports.grpc | quote }}
+  value: "off"
+{{- end }}
+{{- with include "qedact.inputEnvironment" . | trim }}
+{{ . }}
+{{- end }}
 - name: QEDACT_HEALTH_LISTEN
   value: {{ printf "0.0.0.0:%v" .Values.ports.health | quote }}
 - name: QEDACT_MODELS
@@ -189,12 +305,11 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{ include "qedact.environment" . | indent 4 }}
   ports:
     {{- if not (include "qedact.isSidecar" .) }}
-    - name: otlp-grpc
-      containerPort: {{ .Values.ports.grpc }}
+    {{- range (include "qedact.ports" . | fromJson).list }}
+    - name: {{ .name }}
+      containerPort: {{ .port }}
       protocol: TCP
-    - name: otlp-http
-      containerPort: {{ .Values.ports.http }}
-      protocol: TCP
+    {{- end }}
     {{- end }}
     - name: health
       containerPort: {{ .Values.ports.health }}

@@ -46,6 +46,8 @@ Each sends synthetic PHI through a running qedact and searches the other end for
 | `make leakcheck-prompts` | chat requests, whole and streamed | the pretend provider, and the replies |
 | `make leakcheck-clickhouse` | rows | a throwaway ClickHouse, and its query log |
 
+`make crashcheck` kills qedact again and again and checks that its [disk queue](operations.md#killing-it-with-a-disk-queue) lost nothing.
+
 Add `-flag` to run one in flag mode, where it must fail: that shows the check can see a leak.
 
 ## Other commands

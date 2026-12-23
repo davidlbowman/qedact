@@ -87,7 +87,7 @@ QEDACT_PROMPT_LISTEN=0.0.0.0:8790 QEDACT_POLICY=qedact.toml QEDACT_MODELS=models
 
 - **Findings** go to `QEDACT_UPSTREAM` as logs. Without it they are only in qedact's own log and counted in `/metrics`.
 - **To send findings upstream without taking telemetry,** set `QEDACT_UPSTREAM` with `QEDACT_LISTEN=off` and `QEDACT_GRPC_LISTEN=off`.
-- **The Helm chart** runs the telemetry input, and the demo runs everything but ClickHouse.
+- **The Helm chart** has a [switch for each](operations.md#on-kubernetes), and the demo runs everything but ClickHouse.
 
 What is looked for is optional too: turn off any [type of data](custom-data-types.md#changing-a-built-in-type), such as passwords and keys, in the policy.
 

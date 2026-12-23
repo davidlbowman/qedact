@@ -1,0 +1,10 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_test")
+
+rattle_binary(
+    name = "crashcheck",
+    const_eval = True,
+    o3 = True,
+    deps = ["//libs/gzip", "//libs/http", "//tools/cli", "//tools/leaks", "@rattle//library/std"],
+)
+
+rattle_test(name = "tests", crate = ":crashcheck")

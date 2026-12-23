@@ -64,20 +64,32 @@ Each is also linked to the trace and span it came from.
 
 ## On Kubernetes
 
-`deploy/helm/qedact` is a Helm chart for the telemetry input, in one of two roles. It has no settings for the others: `extraEnv` can turn them on, but their ports need a Service and a NetworkPolicy rule of your own.
-- **`role: gateway`** (the default): a Deployment of qedact behind a Service on 4317 and 4318, with an HPA, a PodDisruptionBudget, anti-affinity across nodes, and probes on `/healthz` and `/readyz`. Pods carry Prometheus scrape annotations, and `metrics.serviceMonitor.enabled` adds a ServiceMonitor. With `queue.type: disk` and `queue.disk.persistent: true` it becomes a StatefulSet with a volume per pod, so a restarted pod sends what it held; otherwise a disk queue uses an `emptyDir`, which survives a crash of the container but not of the pod.
+`deploy/helm/qedact` is a Helm chart, in one of two roles.
+- **Inputs:** `inputs.telemetry`, `inputs.prompts`, `inputs.json` and `inputs.clickhouse` each have `enabled`; only telemetry is on by default. The Service, the container and the NetworkPolicy open a port for those that are on, and none for the rest. Rarer settings go in the input's `env`.
+  - Without telemetry, `upstream.endpoint` is only where findings go. Set it to `""` to keep them in qedact's log and `/metrics`.
+  - `inputs.prompts.keySecret` and `inputs.clickhouse.keySecret` name Secrets with a `key`, in hex. Set them when there's more than one pod, or each pod uses a key of its own.
+  - `inputs.json.tokenSecret` names a Secret with a `token` that callers must send.
+- **`role: gateway`** (the default): a Deployment of qedact behind a Service, with an HPA, a PodDisruptionBudget, anti-affinity across nodes, and probes on `/healthz` and `/readyz`. Pods carry Prometheus scrape annotations, and `metrics.serviceMonitor.enabled` adds a ServiceMonitor. With `queue.type: disk` and `queue.disk.persistent: true` it becomes a StatefulSet with a volume per pod, so a restarted pod sends what it held; otherwise a disk queue uses an `emptyDir`, which survives a crash of the container but not of the pod.
 - **`role: sidecar`:** qedact runs beside an app (`sidecar.app.*`) in each pod, and the app sends to `http://localhost:4318`.
 - **Models:** `models.source` is `image` (an image built `FROM` qedact's with the models at `models.path`), `persistentVolumeClaim`, or `initContainer` (an image with `sh`, whose `models.initContainer.sourcePath` is copied into an `emptyDir`).
 - **Policy and owners:** `policy.content` (or `policy.existingConfigMap`) and `policy.codeowners` become ConfigMaps mounted as folders, so edits reach qedact through its reload.
 - **TLS and upstream:** `tls.secretName` serves both listeners over TLS from a `kubernetes.io/tls` Secret; `upstream.caConfigMap`, `upstream.clientCertificateSecret` and `upstream.headersSecret` set up an `https` upstream.
-- **Locked down:** non-root (65534), a read-only root filesystem, every capability dropped, seccomp `RuntimeDefault`, no service account token, and a NetworkPolicy that admits OTLP and metrics and lets out only DNS and the upstream's ports.
+- **Locked down:** non-root (65534), a read-only root filesystem, every capability dropped, seccomp `RuntimeDefault`, no service account token, and a NetworkPolicy that admits only the inputs' ports and metrics, and lets out only DNS and the ports in `networkPolicy.upstreamPorts` and of the AI provider and ClickHouse.
 
-The chart passes `helm lint`, and `helm template` renders for the gateway, sidecar, disk, persistent, TLS, PVC and init-container variants, every one valid under `kubeconform -strict`. It has not yet been installed on a live cluster.
+The chart passes `helm lint`, and `helm template` renders for the gateway, sidecar, disk, persistent, TLS, PVC and init-container variants and each input alone, every one valid under `kubeconform -strict`. On 2026-12-23 it was installed on a local kind cluster: once with only the prompt and JSON inputs, which answered through their Service, and once with a persistent disk queue, which found all seven queued requests again after its pod was killed. ClickHouse and cloud clusters haven't been tried.
 
 ```sh
+# telemetry
 helm install qedact deploy/helm/qedact \
   --set upstream.endpoint=http://otel-collector.observability:4318 \
   --set-file policy.content=apps/qedact/qedact.toml \
+  --set models.source=persistentVolumeClaim --set models.persistentVolumeClaim.claimName=qedact-models
+
+# only the AI prompt proxy
+kubectl create secret generic qedact-prompt-key --from-literal=key=$(openssl rand -hex 32)
+helm install qedact deploy/helm/qedact \
+  --set inputs.telemetry.enabled=false --set upstream.endpoint= \
+  --set inputs.prompts.enabled=true --set inputs.prompts.keySecret=qedact-prompt-key \
   --set models.source=persistentVolumeClaim --set models.persistentVolumeClaim.claimName=qedact-models
 ```
 
@@ -102,6 +114,16 @@ On 2026-12-22, one process with 12 model threads took three hours of made-up tra
 
 - **While the upstream was down,** the memory queue filled up and qedact answered `503`, so senders have to retry. It also dropped some exports of its own findings logs, which aren't retried once the queue is full.
 - **Memory grows, then levels off.** The caches are bounded but take time to fill, and an outage or a reload raises the peak once: after 50 outages in a row it held at 864 MB, and after 100 reloads at 867 MB.
-- **Not covered:** the disk queue, real traffic, and runs of more than three hours.
+- **Not covered:** the disk queue (see below), real traffic, and runs of more than three hours.
 
 **Version 0.3.0 had a shorter one,** 15 minutes on 2026-12-23, with three 30-second outages and seven reloads. Each marked record also held a password, an AWS-style key and a login in a database URL. Of 14,532 accepted, none was lost, delivered twice or let a marked value through. Memory went from 732 MB to 878 MB. The three-hour run above was version 0.2.0.
+
+## Killing it with a disk queue
+
+`make crashcheck` sends numbered records to a qedact with `QEDACT_QUEUE=disk`, kills it with SIGKILL about once a second, and restarts it. The upstream refuses everything half the time. Then it checks that every record qedact accepted arrived.
+
+On 2026-12-23:
+- **Kills:** 29 in 30 seconds, 256,859 records accepted, none lost. 77 arrived twice: a kill between sending a request and deleting it sends it again, so a backend may see a repeat. With the queue in memory, the same test loses records, as it should.
+- **Damaged files:** 40 queued files were cut short, emptied or had a bit flipped between restarts. All 40 were dropped and counted, and none was sent on.
+- **A full disk:** qedact answered 503 to what it couldn't store, restarted on the full disk after a kill, and lost nothing it had accepted.
+- **Not covered:** a power cut. Each file is synced to disk before qedact answers, but only the process was killed, not the machine.
