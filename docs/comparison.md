@@ -72,6 +72,29 @@ The scores above are flattered by tuning, so two more sets were fetched to be sc
 
 - **PII-TRACE's invented identifiers get through:** 98% of its account numbers, such as `AC-6VZ2-GZ4S-K4VV`, and 96% of its other identifiers, such as `MB-5CL2-UT7MZ7`. Presidio misses 92% or more of them too. Its emails leak 14%, for all three systems. Without the two identifier types, qedact leaks 3.8%.
 - **Tamarillo's leaks are nearly all in its Turkish texts,** mostly addresses that were only partly covered. Without those texts, qedact leaks 0.5%.
-- **Secrets aren't counted in these tables,** because qedact doesn't look for them. Counting them, it leaks 26.5% of Tamarillo's values: 91% of its API keys, 94% of its tokens, 92% of its passwords, and every private key and database address, at least in part.
+- **Secrets aren't counted in these tables,** which are for version 0.2.0. It didn't look for them.
+
+### Passwords and keys
+
+After 0.2.0, qedact began to look for passwords, API keys, tokens, private keys and logins in URLs. The rules were tuned on our own `secrets-dev` and the dev parts of Nemotron, Privy and Gretel. Leaks, on test texts:
+
+| Set | Secrets | Leaked | Before |
+|---|---:|---:|---:|
+| **Never tuned on** | | | |
+| [egemma lookalikes](https://huggingface.co/datasets/nekomimi-llc/egemma-pii-secrets-synthetic): configs, logs and code with strings that only look secret | 1,227 | **7.3%** | not scored |
+| [egemma secrets in context](https://huggingface.co/datasets/nekomimi-llc/egemma-pii-secrets-synthetic): written to be hard | 1,397 | **55.5%** | not scored |
+| Tamarillo | 497 | **18.5%** | over 90% |
+| PII-TRACE: 9-digit access codes | 210 | **30.9%** | 30.9% |
+| **Tuned on their dev parts** | | | |
+| Nemotron-PII | 240 | 10.0% | not scored |
+| Gretel | 38 | 13.2% | not scored |
+| Privy | 50 | 0.0% | not scored |
+| Our own `secrets-test` | 883 | 1.6% | not scored |
+
+- **What it finds best:** keys whose issuer gives them a known start, private keys, web tokens, and logins in URLs. On Tamarillo it now misses none of the API keys, private keys and database logins, and 5.7% of the tokens.
+- **What it misses most:** passwords. 55% of Tamarillo's still leak, at least in part. In the hard set, short codes and PINs leak 74%, and passphrases of ordinary words 47%.
+- **False alarms are few:** 42 hits for secrets in the 2,337 lookalike texts, 10 in the 1,937 hard ones. The other alarms on those sets are for names, dates and links, which the sets don't label.
+- **Tamarillo isn't wholly fresh here.** Its earlier score, and samples of its values, had been seen before these rules were written. None were written from it. The egemma sets' labels were mapped, and the mapping committed, before anything was scored.
+- **In a URL only the login is redacted,** such as `user:password` in `postgres://user:password@host/`, and only that is required when scoring. The host stays readable.
 
 **How they are scored.** Each set's labels are mapped to qedact's types, in `tools/eval/third_party/labels.rs`, and the mapping was fixed before anything was scored. Labels for things qedact doesn't look for, such as job titles, company names, license plates, API keys and coordinates, count neither as leaks nor as false alarms. A third of each of the first four sets is dev and the rest test; the last two are all test. The labels were mapped from sample values of the whole sets, but only dev's leaks and false alarms were read. Privy marks emails, phones, SSNs, IPs and IBANs as nothing personal, so its labels are taken from the placeholders in its own templates instead. Of the larger sets, 3,000 texts spread evenly are used; ASQ-PHI has 1,051.

@@ -96,3 +96,9 @@ People type "thanks", "sounds good" and "port it to Go". A model that has learne
 - It leaks none of the 227 names.
 - 111 false alarms per 1,000 texts, on phrases such as "merry Christmas" and "port it to Go". The most common answers, such as "thanks" and "yes please", are in the training text, so real chats should see fewer.
 - `make eval-replies` scores it again.
+
+## Passwords and keys
+
+`secrets-test` has 1,200 texts: prompts with a pasted key, config files, logs, and talk about secrets that holds none, such as "password reset requested". It leaks 1.6% of 883 values, and none of its false alarms are for secrets. [Sets made by others](comparison.md#passwords-and-keys) are much harder, so trust those.
+
+The values are made up but look real enough for a secret scanner to refuse a push. So the files aren't in git: `make eval-secrets` writes them from their seeds, then scores them.

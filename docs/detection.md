@@ -41,6 +41,11 @@ A name model finds names, places, organizations, dates, record numbers and phone
   - **Numbers written in groups**: cards that fail their checksum (`5498 3672 1209 4567`), foreign bank accounts, UK National Insurance and Canadian social insurance numbers, and hyphenated plan numbers near a word like `beneficiary`.
   - **URLs** with a port, an IP address for a host, or `ftp://`. Hosts under `.local`, `.internal`, `.svc` and the like are left alone.
   - **ISO date-times** whole, such as `2024-02-18T12:00:00`, which Presidio's date pattern cuts short.
+  - **Passwords, keys and tokens,** as `SECRET`:
+    - keys whose issuer gives them a known start (AWS, GitHub, OpenAI, Anthropic, Stripe, Slack and about 20 more), web tokens, and private key blocks;
+    - what follows a label such as `password`, `api_key` or `token`, in a config, a table or a sentence. In a sentence the value has to look like one, so "the password is incorrect" stays;
+    - the login in a URL, such as `user:password` in `postgres://user:password@host/`;
+    - to turn it off, define the type `SECRET` with `enabled = false` in the [policy](custom-data-types.md).
 
 Context words raise scores, as Presidio's enhancer does. On 26,000 synthetic lines, all 85,313 hits match Presidio's spans and entities, and all but four of the scores. The port runs about 180 times faster.
 

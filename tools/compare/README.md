@@ -15,7 +15,7 @@ Every system reads the same texts, on the same four cores, and `tools/eval`'s sc
 |---|---|---|
 | `COMPARE_CORES` | `28-31` | the cores every system is pinned to |
 | `COMPARE_SYSTEMS` | all of them | which systems run |
-| `COMPARE_SPLITS` | `dev test stream-test` | which texts; `privy-test`, `nemotron-test`, `gretel-test`, `asq-phi-test`, `tamarillo-test` and `pii-trace-test` too, after `scripts/fetch-third-party.sh` |
+| `COMPARE_SPLITS` | `dev test stream-test` | which texts; `privy-test`, `nemotron-test`, `gretel-test`, `asq-phi-test`, `tamarillo-test`, `pii-trace-test`, `egemma-secrets-test` and `egemma-lookalikes-test` too, after `scripts/fetch-third-party.sh` |
 | `COMPARE_STREAM_SYSTEMS` | qedact, Presidio, the Collector | which systems run on the stream |
 | `COMPARE_MAX_LOAD` | `20` | a run waits while the machine's load is above this |
 | `COMPARE_TRAFFIC_REQUESTS` | `20` | requests of loadtest traffic for the timing run |

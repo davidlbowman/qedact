@@ -7,7 +7,7 @@
 - **Someone determined can get a value through.** Common disguises are undone before scanning; see [disguised values](evaluation.md#disguised-values). Encryption, compression, text encoded more than once or twice, spelled-out numbers, invented ciphers and images aren't. A number cut across consecutive messages is joined and found; one cut across JSON fields with names that say nothing, or described in words ("it ends with 8814"), can get through. The aim is data sent by accident.
 - **What it learns from templates can be fooled by repetition.** A value that never changes within a template, such as one patient's name in a heartbeat logged every minute, becomes part of the template's static part. The detectors still read it, but strict mode no longer redacts it as unverified, and slot evidence can't see it.
 - **Its default queue is in memory.** What it holds when qedact crashes or is killed is lost; see [when the upstream is down](adapters/otlp.md#when-the-upstream-is-down).
-- **It doesn't look for everything.** Names of hospitals, clinics and companies are left alone, and API keys, tokens, private keys and passwords in free text mostly get through (over 90% on one outside test set): only a key that names them gets them redacted.
+- **It doesn't look for everything.** Names of hospitals, clinics and companies are left alone. Passwords and keys are looked for, but [many still get through](comparison.md#passwords-and-keys): 7.3% in configs and logs, and 55.5% of a hard set with door codes, passphrases and passwords in chat.
 - **It doesn't scan everything.**
   - Numbers aren't scanned. An MRN logged as an integer is caught only by key rules.
   - Bytes that aren't UTF-8 text aren't scanned.

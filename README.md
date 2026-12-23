@@ -50,7 +50,9 @@ Leaks are the sensitive values that got through. These six test sets were made b
 
 **All of this is synthetic text. QEDact has not been measured on real data**, so label a sample of your own before you rely on it.
 
-**API keys and passwords in free text mostly get through**, more than 90% on Tamarillo, and aren't counted above. QEDact doesn't look for them yet.
+**Passwords, API keys, tokens and private keys** aren't counted above. QEDact now looks for them, though the 0.2.0 download doesn't yet. On two sets of them that nothing was tuned on:
+- **7.3% leaked** from configs, logs and code full of lookalikes such as commit hashes, with 42 false alarms for secrets in 2,337 texts.
+- **55.5% leaked** from a set written to be hard: door codes, passphrases of ordinary words, passwords shared in a casual chat. Don't count on QEDact to catch those. [More](docs/comparison.md#passwords-and-keys).
 
 - **False alarms:** on five of these six sets QEDact now raises between 63 and 1,496 per 1,000 texts, and 2,261 on Tamarillo's long ones. That is more than Presidio with BERT models on four of the six. [Every number](docs/comparison.md#on-test-sets-other-people-made).
 - **After tuning** on a separate part of four of the sets, leaks there fell to 1.6% to 2.1%, and to 21.8% on ASQ-PHI. Tamarillo and PII-TRACE have never been tuned on.

@@ -213,7 +213,9 @@ fn quoted_length(rest: &str, quote: char) -> Option<usize> {
 }
 
 fn starts_another_parameter(rest: &str) -> bool {
-    rest.strip_prefix('&').and_then(|rest| rest.split_once('=')).is_some_and(|(name, _)| !name.is_empty() && name.chars().all(|character| character.is_ascii_alphanumeric() || "_-.".contains(character)))
+    let Some(rest) = rest.strip_prefix('&') else { return false };
+    let after_name = rest.trim_start_matches(|character: char| character.is_ascii_alphanumeric() || "_-.".contains(character));
+    after_name.len() < rest.len() && after_name.starts_with('=')
 }
 
 fn unquoted_length(rest: &str) -> usize {
