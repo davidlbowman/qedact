@@ -3,6 +3,7 @@ use regex::{Error, Flags, Regex};
 use crate::iban::IbanFinder;
 use crate::phone::PhoneFinder;
 use crate::public_suffixes::PublicSuffixes;
+use crate::secrets::LabelledSecretFinder;
 use crate::text_facts::TextFacts;
 use crate::word_list::WordList;
 
@@ -76,6 +77,7 @@ pub enum Finder {
     Words { words: WordList, score: f64 },
     Iban(IbanFinder),
     Phone(PhoneFinder),
+    LabelledSecret(LabelledSecretFinder),
 }
 
 impl Finder {
@@ -85,6 +87,7 @@ impl Finder {
             Finder::Words { words, score } => words.find_all(text).into_iter().map(|(start, end)| Found { start, end, score: *score }).collect(),
             Finder::Iban(iban) if facts.has_digit => iban.find(text),
             Finder::Phone(phone) if facts.has_digit => phone.find(text),
+            Finder::LabelledSecret(secret) => secret.find(text, facts),
             Finder::Iban(_) | Finder::Phone(_) => Vec::new(),
         }
     }

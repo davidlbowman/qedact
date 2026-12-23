@@ -7,7 +7,7 @@ QUICK_TEXTS ?= 200
 
 export NER_THREADS
 
-NAMED_EVALS := $(addprefix eval-,prompts attributes tools attacks languages replies)
+NAMED_EVALS := $(addprefix eval-,prompts attributes tools attacks languages replies secrets)
 COMPOSE_LEAK_CHECKS := leakcheck leakcheck-prompts
 LEAK_CHECKS := $(COMPOSE_LEAK_CHECKS) leakcheck-clickhouse
 FLAG_LEAK_CHECKS := $(addsuffix -flag,$(LEAK_CHECKS))
@@ -37,6 +37,7 @@ help:
 	@echo "make eval-attacks           disguised values"
 	@echo "make eval-languages         twelve languages other than English"
 	@echo "make eval-replies           short chat answers"
+	@echo "make eval-secrets           passwords, keys and tokens"
 	@echo "make compare                run the other detectors on the same texts"
 	@echo "make bench-prompts          the latency the prompt adapter adds, by prompt size"
 	@echo
@@ -54,7 +55,8 @@ check:
 test: check
 
 build-eval:
-	$(NICE) $(BAZEL) build //tools/eval:eval
+	$(NICE) $(BAZEL) build //tools/eval:eval //tools/eval:make_corpus
+	./bazel-bin/tools/eval/make_corpus --secrets >/dev/null
 
 eval: build-eval
 	$(NICE) ./scripts/eval.sh test --compare tools/eval/baseline-test.json

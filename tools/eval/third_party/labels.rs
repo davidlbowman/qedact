@@ -23,6 +23,7 @@ const DETECTED: &[(&str, &[&str])] = &[
     ("IP_ADDRESS", &["ipv4", "ipv6", "ip_address"]),
     ("MAC_ADDRESS", &["mac_address"]),
     ("URL", &["url", "private_url"]),
+    ("SECRET", &["password", "api_key", "auth_token", "private_key", "secret", "login_in_url"]),
 ];
 
 pub const NOT_PERSONAL: &[&str] = &["string", "random_number", "boolean", "color"];

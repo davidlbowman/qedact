@@ -102,7 +102,15 @@ fn gretel(row: &Value) -> Result<Record, String> {
 }
 
 fn placed(text: &str, span: &Value) -> Result<LabeledValue, String> {
-    Ok(LabeledValue { label: string(span, "label")?.to_lowercase(), start: byte_offset(text, number(span, "start")?), end: byte_offset(text, number(span, "end")?) })
+    let value = LabeledValue { label: string(span, "label")?.to_lowercase(), start: byte_offset(text, number(span, "start")?), end: byte_offset(text, number(span, "end")?) };
+    Ok(if value.label == "database_uri" { login_in_url(text, &value).unwrap_or(value) } else { value })
+}
+
+fn login_in_url(text: &str, url: &LabeledValue) -> Option<LabeledValue> {
+    let address = &text[url.start..url.end];
+    let start = address.find("://")? + "://".len();
+    let end = address.rfind('@').filter(|&end| end > start)?;
+    Some(LabeledValue { label: "login_in_url".to_string(), start: url.start + start, end: url.start + end })
 }
 
 fn members<'a>(row: &'a Value, key: &str) -> Result<&'a [Value], String> {
@@ -201,6 +209,12 @@ mod tests {
         let records = reader("pii-trace").unwrap()(row).unwrap();
         assert_eq!(values_of(&records[0]), [("private_person", "Ann")]);
         assert_eq!((records.len(), records[1].text.as_str(), records[1].values.len()), (2, "Hi", 0));
+    }
+
+    #[test]
+    fn only_the_login_of_a_database_url_is_secret() {
+        let row = r#"{"text":"at redis://:pw@4@db:1/","domain":"x","spans":[{"label":"DATABASE_URI","start":3,"end":22}]}"#;
+        assert_eq!(values_of(&reader("tamarillo").unwrap()(row).unwrap()[0]), [("login_in_url", ":pw@4")]);
     }
 
     #[test]

@@ -11,6 +11,7 @@ mod phone;
 mod public_suffixes;
 mod recognizer;
 mod records;
+mod secrets;
 mod text_facts;
 mod timestamps;
 mod type_definition;
@@ -71,6 +72,12 @@ impl Recognizers {
             address::county(),
             generic::url_with_scheme(),
             grouped::dotted_date_starting_with_the_year(),
+            secrets::issued_key(),
+            secrets::private_key(),
+            secrets::web_token(),
+            secrets::authorization_header(),
+            secrets::login_in_url(),
+            secrets::labelled_secret(),
         ]);
         built_in
     }

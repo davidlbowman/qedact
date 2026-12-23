@@ -13,3 +13,4 @@ user.bazelrc
 /rust-project.json
 /.rust-analyzer/
 /tools/eval/corpus/third-party/
+/tools/eval/corpus/secrets-*.jsonl

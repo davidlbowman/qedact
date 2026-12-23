@@ -8,6 +8,7 @@ use crate::labeled_text::{LabeledText, Span};
 use crate::languages;
 use crate::prompts;
 use crate::replies;
+use crate::secrets;
 use crate::templates::{self, Category};
 use crate::tool_definitions;
 
@@ -80,6 +81,10 @@ pub fn generate_languages(split: Split, seed: u64, total: usize) -> Vec<Item> {
 
 pub fn generate_replies(split: Split, seed: u64, total: usize) -> Vec<Item> {
     generate_from(replies::CATEGORIES, split, seed, total)
+}
+
+pub fn generate_secrets(split: Split, seed: u64, total: usize) -> Vec<Item> {
+    generate_from(secrets::CATEGORIES, split, seed, total)
 }
 
 pub fn generate_attacks(split: Split, seed: u64, texts_per_attack: usize) -> Vec<Item> {
@@ -168,7 +173,7 @@ mod tests {
         let attributes = generate_attributes(Split::Test, 5, 400);
         let tool_definitions = generate_tool_definitions(Split::Test, 5, 400);
         assert!(attributes.iter().chain(&tool_definitions).all(|item| !item.field.is_empty() && !item.text.is_empty()));
-        for item in generate(Split::Test, 5, 400).into_iter().chain(attributes).chain(tool_definitions) {
+        for item in generate(Split::Test, 5, 400).into_iter().chain(attributes).chain(tool_definitions).chain(generate_secrets(Split::Test, 5, 400)) {
             if item.category.starts_with("neg_") {
                 assert!(item.spans.is_empty(), "{} has labels", item.id);
             } else {

@@ -8,6 +8,7 @@ use crate::dates::{date_segments, month_abbreviation, random_date, weekday_abbre
 use crate::labeled_text::{labeled, optionally_labeled, person_name, plain, LabeledText, Segment};
 use crate::names::{self, Origin};
 use crate::person::{fold_to_ascii, fold_to_capitalized_ascii, initial, Person, PersonKind};
+use crate::secrets;
 use crate::templates;
 
 #[derive(Clone)]
@@ -32,13 +33,7 @@ impl<'a> Filler<'a> {
     }
 
     pub fn format_index(&mut self, count: usize) -> usize {
-        match self.split {
-            Split::Test | Split::HeldOut => self.random.below(count as u64) as usize,
-            Split::Dev => {
-                let allowed: Vec<usize> = (0..count).filter(|index| count < 4 || !is_held_out_of_dev(*index)).collect();
-                *self.random.pick(&allowed)
-            }
-        }
+        format_index_for(self.split, self.random, count)
     }
 
     fn origins(&self) -> &'static [Origin] {
@@ -268,7 +263,7 @@ impl<'a> Filler<'a> {
                 vec![labeled(&format!("{zip}-{}", self.random.digits(4)), "US_ZIP_CODE")]
             }
             "csz" => self.city_state_and_zip(),
-            _ => return None,
+            other => return secrets::segments(other, self.random, |random, count| format_index_for(self.split, random, count)),
         };
         Some(segments)
     }
@@ -456,6 +451,16 @@ impl<'a> Filler<'a> {
             }
         }
         text.push(&plain(rest));
+    }
+}
+
+fn format_index_for(split: Split, random: &mut SplitMix64, count: usize) -> usize {
+    match split {
+        Split::Test | Split::HeldOut => random.below(count as u64) as usize,
+        Split::Dev => {
+            let allowed: Vec<usize> = (0..count).filter(|index| count < 4 || !is_held_out_of_dev(*index)).collect();
+            *random.pick(&allowed)
+        }
     }
 }
 

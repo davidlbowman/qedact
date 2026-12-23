@@ -18,6 +18,7 @@ fn readable(entity: &str) -> String {
         "US_SSN" => "a US Social Security number",
         "US_HEALTH_INSURANCE_MEMBER_ID" => "a health plan member id",
         "ID" => "an identifier",
+        "SECRET" => "a password, key or token",
         "URL" => "a web address",
         _ => return format!("a value of type {entity}"),
     };

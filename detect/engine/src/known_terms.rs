@@ -16,7 +16,7 @@ const CHART_WORDS: &str = "afib aflutter angina anemia apnea arrhythmia arthralg
     insomnia jaundice lethargy leukocytosis lymphadenopathy melena metastasis migraine myalgia nausea nephropathy neuropathy neutropenia nystagmus oliguria orthopnea osteoarthritis \
     osteoporosis palpitations palsy pancreatitis paresthesia pharyngitis pleurisy pneumonia polyuria proteinuria pruritus psoriasis pyelonephritis pyrexia rhinitis sciatica scoliosis \
     seizure sepsis sinusitis stenosis syncope tachycardia thrombocytopenia thrombosis thyroiditis tinnitus tonsillitis urticaria vertigo vitals vomiting";
-const SOFTWARE_WORDS: &str = "ansible apache2 bazel containerd cron dbus dockerd elasticsearch etcd fluentd gunicorn haproxy httpd kubelet kubernetes logrotate memcached mongodb mysql \
+const SOFTWARE_WORDS: &str = "ansible apache2 bazel bearer containerd cron dbus dockerd elasticsearch etcd fluentd gunicorn haproxy httpd kubelet kubernetes logrotate memcached mongodb mysql \
     nginx nodejs npm opensearch postgres postgresql prometheus rabbitmq redis sqlite sshd sudo systemd terraform uvicorn varnish zookeeper";
 const WEEKDAYS: &str = "Monday Tuesday Wednesday Thursday Friday Saturday Sunday";
 const POSSESSIVES: [&str; 2] = ["'s", "’s"];

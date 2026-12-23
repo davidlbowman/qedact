@@ -5,13 +5,15 @@ cd "$(dirname "$0")/.."
 split=${1:-dev}
 export EVAL_MODELS=${SCORE_MODELS:-models} EVAL_POLICY=${SCORE_POLICY:-apps/qedact/qedact.toml} NER_THREADS=8
 case $split in
-    dev | test) lanes=("attacks-$split" "languages-$split attributes-$split tools-$split" "$split prompts-$split replies-$split") ;;
+    dev | test) lanes=("attacks-$split" "languages-$split attributes-$split tools-$split" "$split prompts-$split replies-$split secrets-$split") ;;
     held-out) lanes=("tools-held-out" "attributes-held-out prompts-held-out" "held-out") ;;
     *) echo "usage: scripts/score.sh dev|test|held-out" >&2; exit 2 ;;
 esac
 out=${SCORE_OUT:-${TMPDIR:-/tmp}/qedact-score-$(id -u)}/$split
 mkdir -p "$out"
-taskset -c 8-31 nice -n 10 bazel build //tools/eval:eval 2>"$out/build.log" || { cat "$out/build.log" >&2; exit 1; }
+taskset -c 8-31 nice -n 10 bazel build //tools/eval:eval //tools/eval:make_corpus 2>"$out/build.log" || { cat "$out/build.log" >&2; exit 1; }
+
+[[ $split == held-out ]] || ./bazel-bin/tools/eval/make_corpus --secrets >/dev/null
 
 score_lane() {
     local cores=$1 corpus

@@ -14,5 +14,6 @@ pub mod prompts;
 pub mod recorded;
 pub mod replies;
 pub mod score;
+pub mod secrets;
 pub mod templates;
 pub mod tool_definitions;

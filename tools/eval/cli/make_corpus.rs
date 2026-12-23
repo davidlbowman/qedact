@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 
 use cli::{fail, workspace_path, Flags};
-use evaluation::corpus::{generate, generate_attacks, generate_attributes, generate_languages, generate_prompts, generate_replies, generate_stream, generate_tool_definitions, Split};
+use evaluation::corpus::{generate, generate_attacks, generate_attributes, generate_languages, generate_prompts, generate_replies, generate_secrets, generate_stream, generate_tool_definitions, Split};
 use evaluation::item::{to_json_lines, Item};
 
 const USAGE: &str = "make_corpus [--out DIR] [--check]
 make_corpus --stream dev|test --texts N --out FILE
+make_corpus --secrets [--out DIR]
 
 Writes tools/eval/corpus/dev.jsonl and test.jsonl from their seeds, and the chat prompt corpus
 prompts-*.jsonl, the span attribute corpus attributes-*.jsonl, and the corpus of tool definitions,
@@ -15,7 +16,9 @@ attacks.rs, and languages-*.jsonl texts in other languages, and replies-*.jsonl 
 answers people type in a chat. The held-out sets use test's templates with names of their own.
 With --stream, writes N texts of one split's templates
 in shuffled order instead, so each template comes back many times with new values, as telemetry
-does: a benchmark for what the detector learns from repetition.";
+does: a benchmark for what the detector learns from repetition. With --secrets, writes only
+secrets-*.jsonl, made-up passwords and keys, which git ignores: they look real enough for a secret
+scanner to refuse a push.";
 
 type Generator = fn(Split, u64, usize) -> Vec<Item>;
 
@@ -39,6 +42,7 @@ const SPLITS: [(&str, Generator, Split, u64, usize); 18] = [
     ("replies-", generate_replies, Split::Dev, 0x5EED_4E91_0DE5, 350),
     ("replies-", generate_replies, Split::Test, 0x5EED_4E91_7E57, 700),
 ];
+const SECRETS: [(Split, u64, usize); 2] = [(Split::Dev, 0x5EED_5EC4_0DE5, 600), (Split::Test, 0x5EED_5EC4_7E57, 1200)];
 const STREAM_SEEDS: [(Split, u64); 2] = [(Split::Dev, 0x5743_0DE5), (Split::Test, 0x5743_7E57)];
 const DEFAULT_STREAM_TEXTS: usize = 10_000;
 
@@ -50,6 +54,7 @@ struct CategoryTally {
 fn main() {
     let mut out: Option<String> = None;
     let mut check_only = false;
+    let mut secrets_only = false;
     let mut stream: Option<Split> = None;
     let mut stream_texts = DEFAULT_STREAM_TEXTS;
     let mut flags = Flags::new(USAGE);
@@ -57,6 +62,7 @@ fn main() {
         match flag.as_str() {
             "--out" => out = Some(flags.value(&flag)),
             "--check" => check_only = true,
+            "--secrets" => secrets_only = true,
             "--stream" => {
                 stream = match flags.value(&flag).as_str() {
                     "dev" => Some(Split::Dev),
@@ -74,6 +80,12 @@ fn main() {
         return;
     }
     let folder = workspace_path(&out.unwrap_or_else(|| "tools/eval/corpus".to_string()));
+    if secrets_only {
+        for (split, seed, texts) in SECRETS {
+            write_corpus(&format!("{folder}/secrets-{}.jsonl", split.name()), &generate_secrets(split, seed, texts));
+        }
+        return;
+    }
     let mut any_differ = false;
     for (prefix, generator, split, seed, texts) in SPLITS {
         let items = generator(split, seed, texts);
