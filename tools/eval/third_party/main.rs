@@ -8,36 +8,41 @@ use evaluation::labeled_text::Span;
 
 use crate::sources::{LabeledValue, Record};
 
-const USAGE: &str = "import_corpus --source privy|nemotron|gretel|asq-phi --rows FILE --out DIR
+const USAGE: &str = "import_corpus --source privy|nemotron|gretel|asq-phi|tamarillo|pii-trace --rows FILE --out DIR [--never-tuned]
 
 Turns a test set someone else made into the evaluation's format. Every third text goes to
 DIR/SOURCE-dev.jsonl and the others to DIR/SOURCE-test.jsonl. A label for something qedact doesn't
 look for is optional: neither a leak if left nor a false alarm if redacted. SOURCE-all-labels-test.jsonl
 holds the test texts with every personal label required, each under the set's own name for it.
+With --never-tuned every text is in the test files and there is no dev file.
 scripts/fetch-third-party.sh downloads the rows.";
 
 const ONE_IN_DEV: usize = 3;
 
 fn main() {
     let (mut source, mut rows, mut out) = (String::new(), String::new(), String::new());
+    let mut never_tuned = false;
     let mut flags = Flags::new(USAGE);
     while let Some(flag) = flags.next_flag() {
         match flag.as_str() {
             "--source" => source = flags.value(&flag),
             "--rows" => rows = flags.value(&flag),
             "--out" => out = flags.value(&flag),
+            "--never-tuned" => never_tuned = true,
             _ => flags.unknown(&flag),
         }
     }
     let read = sources::reader(&source).unwrap_or_else(|| fail(USAGE));
     let records = parse_file(&rows, read);
     let unplaced: usize = records.iter().map(|record| record.unplaced).sum();
-    let in_dev = |index: usize| index % ONE_IN_DEV == 0;
+    let in_dev = |index: usize| !never_tuned && index % ONE_IN_DEV == 0;
     let items = |wanted: &dyn Fn(usize) -> bool, spans: fn(&[LabeledValue]) -> Vec<Span>| -> Vec<Item> {
         records.iter().enumerate().filter(|(index, _)| wanted(*index)).map(|(index, record)| to_item(&source, index, record, spans)).collect()
     };
     let folder = workspace_path(&out);
-    write(&format!("{folder}/{source}-dev.jsonl"), &items(&in_dev, detected_spans));
+    if !never_tuned {
+        write(&format!("{folder}/{source}-dev.jsonl"), &items(&in_dev, detected_spans));
+    }
     write(&format!("{folder}/{source}-test.jsonl"), &items(&|index| !in_dev(index), detected_spans));
     write(&format!("{folder}/{source}-all-labels-test.jsonl"), &items(&|index| !in_dev(index), all_spans));
     if unplaced > 0 {

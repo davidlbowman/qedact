@@ -23,6 +23,8 @@ pub fn reader(source: &str) -> Option<Reader> {
         "nemotron" => Some(|rows| each_row(rows, nemotron)),
         "gretel" => Some(|rows| each_row(rows, gretel)),
         "asq-phi" => Some(asq_phi),
+        "tamarillo" => Some(|rows| each_row(rows, tamarillo)),
+        "pii-trace" => Some(pii_trace),
         _ => None,
     }
 }
@@ -99,6 +101,37 @@ fn gretel(row: &Value) -> Result<Record, String> {
     Ok(record)
 }
 
+fn placed(text: &str, span: &Value) -> Result<LabeledValue, String> {
+    Ok(LabeledValue { label: string(span, "label")?.to_lowercase(), start: byte_offset(text, number(span, "start")?), end: byte_offset(text, number(span, "end")?) })
+}
+
+fn members<'a>(row: &'a Value, key: &str) -> Result<&'a [Value], String> {
+    row.get(key).and_then(Value::as_array).map(|list| list.as_slice()).ok_or_else(|| format!("missing {key}"))
+}
+
+fn tamarillo(row: &Value) -> Result<Record, String> {
+    let text = string(row, "text")?;
+    let values = members(row, "spans")?.iter().map(|span| placed(text, span)).collect::<Result<Vec<LabeledValue>, String>>()?;
+    Ok(Record { category: category_name(string(row, "domain")?), text: text.to_string(), values, unplaced: 0 })
+}
+
+fn pii_trace(rows: &str) -> Result<Vec<Record>, String> {
+    let mut messages = Vec::new();
+    for line in rows.lines() {
+        let conversation = json::parse(line).map_err(|error| format!("{error:?}"))?;
+        let spans = members(&conversation, "spans")?;
+        for turn in members(&conversation, "turns")? {
+            for speaker in ["user", "assistant"] {
+                let text = string(turn, speaker)?;
+                let is_here = |span: &&Value| span.get("turn") == turn.get("turn") && span.get("source").and_then(Value::as_str) == Some(speaker);
+                let values = spans.iter().filter(is_here).map(|span| placed(text, span)).collect::<Result<Vec<LabeledValue>, String>>()?;
+                messages.push(Record { category: speaker.to_string(), text: text.to_string(), values, unplaced: 0 });
+            }
+        }
+    }
+    Ok(messages)
+}
+
 fn asq_phi(queries: &str) -> Result<Vec<Record>, String> {
     let mut records = Vec::new();
     for block in queries.split("===QUERY===\n").skip(1) {
@@ -160,6 +193,14 @@ mod tests {
         let records = reader("gretel").unwrap()(row).unwrap();
         assert_eq!(records[0].values.iter().map(|value| value.start).collect::<Vec<usize>>(), [0, 17]);
         assert_eq!(records[0].unplaced, 1);
+    }
+
+    #[test]
+    fn pii_trace_messages_are_texts_of_their_own() {
+        let row = r#"{"turns":[{"turn":0,"user":"é Ann","assistant":"Hi"}],"spans":[{"label":"private_person","turn":0,"source":"user","start":2,"end":5}]}"#;
+        let records = reader("pii-trace").unwrap()(row).unwrap();
+        assert_eq!(values_of(&records[0]), [("private_person", "Ann")]);
+        assert_eq!((records.len(), records[1].text.as_str(), records[1].values.len()), (2, "Hi", 0));
     }
 
     #[test]

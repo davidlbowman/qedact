@@ -9,6 +9,7 @@ pages=30
 parallel_requests=3
 
 privy_revision=dc137a6a976f6b5bb8768e9bb51ec58df930ccd1
+tamarillo_revision=6aff3d2484475f14b6cbb633308b083153d1a5e4
 asq_phi_revision=d8dec91a3bc127f7b438384b897a036501cca765
 
 matches() {
@@ -45,16 +46,29 @@ asq_phi_rows() {
     curl -fsSL --retry 3 -o "$1" "https://raw.githubusercontent.com/JamesWeatherhead/asq-phi/$asq_phi_revision/data/synthetic_clinical_queries.txt"
 }
 
+tamarillo_rows() {
+    curl -fsSL --retry 3 -o "$1" "https://huggingface.co/datasets/Tamarillo/agent-pii-secrets-2026/resolve/$tamarillo_revision/data/phi4_ood_test.jsonl"
+}
+
+pii_trace_rows() {
+    local offset
+    for offset in 0 100 200 300 400; do
+        curl -fsS --retry 8 --retry-all-errors --retry-delay 5 \
+            "https://datasets-server.huggingface.co/rows?dataset=perplexity-ai/PII-TRACE&config=conversations&split=train&offset=$offset&length=$rows_per_page" | jq -c '.rows[].row'
+    done >"$1"
+}
+
 import() {
     local source=$1 sha256=$2
     shift 2
-    local rows=$downloads/$source.rows
+    local rows=$downloads/$source.rows never_tuned=()
+    case $source in tamarillo | pii-trace) never_tuned=(--never-tuned) ;; esac
     if ! matches "$sha256" "$rows"; then
         echo "fetching $source"
         "$@" "$rows"
         matches "$sha256" "$rows" || { echo "$source isn't what was scored here: $(sha256sum "$rows")" >&2; exit 1; }
     fi
-    ./bazel-bin/tools/eval/import_corpus --source "$source" --rows "$rows" --out "$corpus"
+    ./bazel-bin/tools/eval/import_corpus --source "$source" --rows "$rows" --out "$corpus" "${never_tuned[@]}"
 }
 
 mkdir -p "$downloads" "$corpus"
@@ -63,3 +77,5 @@ import privy 665adf8ca77a4547ac95b4266d8526b72afde5801fc59611c9dc8bbf75096ce8 pr
 import nemotron aed0f381aa6cbe35bcf70dda83ade9d21f2a8aad8498441dc32ab17e79ef8a32 evenly_spaced_pages nvidia/Nemotron-PII 100000
 import gretel 3011436e9e5962b24abe28a01bdf1b9776c0fd2e007009746ff395ee9ff104c4 evenly_spaced_pages gretelai/gretel-pii-masking-en-v1 5000
 import asq-phi cf00e424b8d2347d019f9f34e2ad1510cb4d853605410f8314bef44df8021fc8 asq_phi_rows
+import tamarillo 5b60802dbe64eb0f2a4cee69aa417f5d3b9d26a2b734cedb826a7328550a931a tamarillo_rows
+import pii-trace 6852cae664206280c3eeb961b44041d271b2578f781ead95591025c708f1fe46 pii_trace_rows
