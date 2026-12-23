@@ -37,17 +37,17 @@ Leaks are the sensitive values that got through. Each test set is labeled, made 
 
 | | Leaked | False alarms per 1,000 texts |
 |---|---:|---:|
-| **QEDact, telemetry** | **0.6%** | **156** |
-| QEDact, telemetry, strict mode | 0.1% | 3,075 |
+| **QEDact, telemetry** | **0.6%** | **125** |
+| QEDact, telemetry, strict mode | 0.1% | 3,065 |
 | Presidio 2.2 with BERT models, telemetry | 11.9% | 617 |
 | OTel Collector `redaction` processor, telemetry | 91.2% | 4 |
-| **QEDact, AI prompts** | **0.3%** | **27** |
+| **QEDact, AI prompts** | **0.2%** | **21** |
 
-- **On test sets other people made** it leaks more: 4.0% to 7.1% on three of them, and 22.2% on clinical search questions, mostly hospital names, which it leaves alone by design. Three of the four also raise far more false alarms, 715 to 2,422 per 1,000 texts. [All four, against Presidio](docs/comparison.md#on-test-sets-other-people-made).
-- **Weakest spots, in telemetry:** member IDs (1.7% leak), phone numbers in unusual formats (1.6%), dates and names (under 1%), and record numbers in formats it has not seen. If you know your formats, [add them to the policy](docs/custom-data-types.md).
+- **On test sets other people made** it leaks more: 1.6% to 2.1% on three of them, and 21.8% on clinical search questions, mostly hospital names, which it leaves alone by design. Three of the four also raise more false alarms than Presidio with BERT models. Rules were tuned on a separate part of these sets. [All four, against Presidio](docs/comparison.md#on-test-sets-other-people-made).
+- **Weakest spots, in telemetry:** phone numbers in unusual formats (1.6% leak), dates (1.0%), names (0.7%), and record numbers in formats it has not seen. If you know your formats, [add them to the policy](docs/custom-data-types.md).
 - **Disguised values:** 0.8% leak when the same kinds of text are URL-encoded, base64, spaced out, in all capitals or [disguised in 19 other ways](docs/evaluation.md#disguised-values).
 - **Other languages:** 0.1% leak in [short requests in twelve languages](docs/evaluation.md#other-languages), three of which it was never trained on.
-- **Speed:** with every text read by the models, it's 15 times faster than Presidio with BERT models on the same four cores. Telemetry repeats itself, so in practice most of it is much faster. A new prompt adds about 12 ms at 200 bytes, 50 ms at 2 KB and 0.4 s at 20 KB ([measured with 16 threads](docs/adapters/openrouter.md#what-it-costs)); text it has already seen adds about a millisecond.
+- **Speed:** with every text read by the models, it's 13 times faster than Presidio with BERT models on the same four cores. Telemetry repeats itself, so in practice most of it is much faster. A new prompt adds about 12 ms at 200 bytes, 50 ms at 2 KB and 0.4 s at 20 KB ([measured with 16 threads](docs/adapters/openrouter.md#what-it-costs)); text it has already seen adds about a millisecond.
 - **Method and caveats:** [evaluation](docs/evaluation.md) and [comparison](docs/comparison.md).
 
 ## Try it

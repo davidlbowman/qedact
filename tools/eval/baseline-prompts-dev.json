@@ -7,7 +7,7 @@
   "warmup": null,
   "texts": 600,
   "negatives": 175,
-  "overall": {"values":1274,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9388,"false_alarms_per_1000":21.6667,"false_alarms_per_1000_not_date":21.6667,"date_false_alarms_per_1000":0.0000,"negatives_with_hit":0.0229,"negatives_with_hit_not_date":0.0229,"texts_per_second":298.2100},
+  "overall": {"values":1274,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9388,"false_alarms_per_1000":6.6667,"false_alarms_per_1000_not_date":6.6667,"date_false_alarms_per_1000":0.0000,"negatives_with_hit":0.0229,"negatives_with_hit_not_date":0.0229,"texts_per_second":114.4220},
   "by_entity": {
     "DATE_TIME": {"values":244,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
     "EMAIL_ADDRESS": {"values":59,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
@@ -25,7 +25,7 @@
     "prompt_clean": {"texts":175,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":22.8571},
     "prompt_note": {"texts":100,"values":396,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9066,"false_alarms_per_1000":0.0000},
     "prompt_pasted_code": {"texts":75,"values":153,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9346,"false_alarms_per_1000":0.0000},
-    "prompt_question": {"texts":150,"values":371,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9488,"false_alarms_per_1000":60.0000},
+    "prompt_question": {"texts":150,"values":371,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9488,"false_alarms_per_1000":0.0000},
     "prompt_tool_result": {"texts":100,"values":354,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9661,"false_alarms_per_1000":0.0000}
   },
   "by_origin": {
@@ -42,7 +42,6 @@
     "vietnamese": {"values":14,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000}
   },
   "false_alarms": {
-    "ID": {"hits":9,"per_1000":15.0000,"negatives_with":0.0000},
     "PERSON": {"hits":4,"per_1000":6.6667,"negatives_with":0.0229}
   }
 }

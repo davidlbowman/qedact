@@ -7,7 +7,7 @@
   "warmup": null,
   "texts": 1499,
   "negatives": 1087,
-  "overall": {"values":544,"leak_rate":0.0037,"missed_rate":0.0037,"partial_rate":0.0000,"char_recall":0.9976,"type_accuracy":0.9557,"false_alarms_per_1000":61.3742,"false_alarms_per_1000_not_date":61.3742,"date_false_alarms_per_1000":0.0000,"negatives_with_hit":0.0515,"negatives_with_hit_not_date":0.0515,"texts_per_second":927.0697},
+  "overall": {"values":544,"leak_rate":0.0037,"missed_rate":0.0037,"partial_rate":0.0000,"char_recall":0.9976,"type_accuracy":0.9557,"false_alarms_per_1000":41.3609,"false_alarms_per_1000_not_date":41.3609,"date_false_alarms_per_1000":0.0000,"negatives_with_hit":0.0515,"negatives_with_hit_not_date":0.0515,"texts_per_second":507.5242},
   "by_entity": {
     "DATE_TIME": {"values":27,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
     "EMAIL_ADDRESS": {"values":52,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
@@ -20,7 +20,7 @@
     "US_ZIP_CODE": {"values":14,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.0000}
   },
   "by_category": {
-    "attribute_free_text": {"texts":262,"values":394,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9518,"false_alarms_per_1000":122.1374},
+    "attribute_free_text": {"texts":262,"values":394,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9518,"false_alarms_per_1000":7.6336},
     "attribute_value": {"texts":150,"values":150,"leak_rate":0.0133,"missed_rate":0.0133,"partial_rate":0.0000,"char_recall":0.9921,"type_accuracy":0.9662,"false_alarms_per_1000":0.0000},
     "neg_attribute_code": {"texts":225,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":44.4444},
     "neg_attribute_database": {"texts":187,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":0.0000},
@@ -47,8 +47,7 @@
     "vietnamese": {"values":5,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000}
   },
   "false_alarms": {
-    "ID": {"hits":12,"per_1000":8.0053,"negatives_with":0.0000},
     "IP_ADDRESS": {"hits":16,"per_1000":10.6738,"negatives_with":0.0147},
-    "PERSON": {"hits":64,"per_1000":42.6951,"negatives_with":0.0368}
+    "PERSON": {"hits":46,"per_1000":30.6871,"negatives_with":0.0368}
   }
 }

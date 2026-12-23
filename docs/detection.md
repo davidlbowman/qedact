@@ -36,6 +36,10 @@ A name model finds names, places, organizations, dates, record numbers and phone
   - **ZIP codes**, after a state's code or name, or near words like "zip".
   - **Street addresses** whole: the house number, the street, and an apartment, suite or unit.
   - **Usernames** in home folders (`/home/…`, `/Users/…`, `C:\Users\…`), LDAP `uid=` and `cn=`, and @mentions. Shared accounts like `root`, `postgres` and `ubuntu` are left alone.
+  - **Counties**, which HIPAA counts as identifiers: `Tippecanoe County`, `County of Williamson`.
+  - **Postcodes** of the UK and Canada, and any after a label such as `Postcode:`.
+  - **Numbers written in groups**: cards that fail their checksum (`5498 3672 1209 4567`), foreign bank accounts, UK National Insurance and Canadian social insurance numbers, and hyphenated plan numbers near a word like `beneficiary`.
+  - **URLs** with a port, an IP address for a host, or `ftp://`. Hosts under `.local`, `.internal`, `.svc` and the like are left alone.
   - **ISO date-times** whole, such as `2024-02-18T12:00:00`, which Presidio's date pattern cuts short.
 
 Context words raise scores, as Presidio's enhancer does. On 26,000 synthetic lines, all 85,313 hits match Presidio's spans and entities, and all but four of the scores. The port runs about 180 times faster.
@@ -47,8 +51,13 @@ Context words raise scores, as Presidio's enhancer does. On 26,000 synthetic lin
 ## Values named by a key
 
 A log line often says what it holds: `mrn=G47-41535`, `"memberId":"MBR113"`, `rx: RX-0420`, `MRN 9124-7449`, `WHERE last_name = 'Tran'`, or an `INSERT`'s columns and values. `[detect.keyed_values]` in the policy names the entity for each key, and the value after it is redacted whatever its shape.
+- In HTML and XML, the tag is the key (`<city>Lund</city>`), and in a table row the heading is (`<th>city</th><td>Lund</td>`).
 - A key matches in any spelling (`patientId`, `patient_id` and `patient.id` are one key) and with any prefix (`patient_mrn` is an `mrn`). In a dotted key, the last part counts alone too, so `patient.first` is a `first`.
 - Placeholders (`null`, `none`, `***`, `<REDACTED>`) and shared accounts are left alone. A key of three letters or fewer, like `rx` or `ref`, needs a digit in its value. A label followed only by a space, as in `MRN 9124-7449`, needs a value of five characters or more with a digit in it.
+
+## Whole values
+
+A detector often sees only part of a value: `A279` of `A279-4K5-ZL91`, or `laura` of `laura_630`. A hit that lies in a longer value of a known shape is widened to all of it: a hyphenated or spaced identifier, a phone number with its extension, a username, a hyphenated surname, a street with its number, or a date with its weekday.
 
 ## What isn't personal
 
@@ -56,6 +65,8 @@ A log line often says what it holds: `mrn=G47-41535`, `"memberId":"MBR113"`, `rx
 - a cloud region, an IANA time zone, a UUID, a workload's generated name, or a package path that ends in a class;
 - less than half of a longer word, or only punctuation;
 - a term from a short list: a condition or test named after someone, as in `Crohn's disease` or `Holter monitor` (`Crohn` alone still counts), a word of clinical shorthand such as `afib`, or a program such as `nginx`;
+- a word that forms, invoices, SQL and charts use and people aren't named, such as `Borrower`, `Sincerely`, `metformin` or `CABG`. A word that is also a surname, like `Bank`, is dropped only when the model was unsure;
+- a year alone from 1940 on, which HIPAA lets stay. Earlier ones can give away an age over 89;
 - a label rather than a value: a word such as `SSN` or `MBI` that names a type, or one of the policy's keyed-value keys. A capitalized one, like the city of Mobile, still counts.
 
 Under the policy's [`[keys] machine_names`](configuration.md), such as `db.system.name`, `http.route` and `code.function.name`, a guess inside one word of the value is dropped too, so `check_eligibility` stays whole there and in the source location of findings. These still count in such a value: everything a pattern finds, a name written with a space, a capitalized word alone, `Ada_Okafor`, a user's home folder, and a word with a long number. A lowercase name joined into an identifier, as in `export_ada_okafor`, can't be told from code and is left. No rule here touches what patterns find.
@@ -134,7 +145,9 @@ The script prints whether the model it made is bit for bit the one measured here
 | test attributes | 0.5% | 0.5% | **48** | 55 |
 | test tool definitions | 2.1% | 2.1% | 119 | **93** |
 
+These scores are from when the model was made. Rules written since brought the false alarms down further; [tools/eval](../tools/eval/README.md#baseline) has today's.
+
 - **The cost** is a few more leaks: 65 of 9,941 held-out values against 57.
-- **Test and held-out were scored more than once.** An early first stage was scored on test, then trained again on more kinds of names, chosen from what dev missed. An early second stage, without the chat answers, was scored on both; it took most short answers for names, which showed on neither set, so it was trained again. The rule for known terms was also written after a first scoring of held-out, from what dev showed.
+- **Test and held-out were scored more than once.** The rules written from other people's test sets were tuned on dev parts only, then test and held-out were scored once: against the scores before, telemetry leaks 1 more value of 2,341 on test and 2 more of 4,689 on held-out (4 more names, 2 fewer member IDs: the cost of the word lists), disguised values 1 more of 4,542, and prompts and other languages leak fewer. An early first stage was scored on test, then trained again on more kinds of names, chosen from what dev missed. An early second stage, without the chat answers, was scored on both; it took most short answers for names, which showed on neither set, so it was trained again. The rule for known terms was also written after a first scoring of held-out, from what dev showed.
 
 **What it replaced.** qedact used to run every text through two 12-layer models. The one model does about a quarter of the work, leaks less on every set above, and raises fewer false alarms.

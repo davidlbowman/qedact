@@ -7,13 +7,13 @@
   "warmup": null,
   "texts": 700,
   "negatives": 500,
-  "overall": {"values":227,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000,"false_alarms_per_1000":111.4286,"false_alarms_per_1000_not_date":105.7143,"date_false_alarms_per_1000":5.7143,"negatives_with_hit":0.1460,"negatives_with_hit_not_date":0.1380,"texts_per_second":1777.1599},
+  "overall": {"values":227,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000,"false_alarms_per_1000":61.4286,"false_alarms_per_1000_not_date":55.7143,"date_false_alarms_per_1000":5.7143,"negatives_with_hit":0.0860,"negatives_with_hit_not_date":0.0780,"texts_per_second":1399.2728},
   "by_entity": {
     "PERSON": {"values":227,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000}
   },
   "by_category": {
-    "reply_clean": {"texts":500,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":146.0000},
-    "reply_name": {"texts":200,"values":227,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000,"false_alarms_per_1000":25.0000}
+    "reply_clean": {"texts":500,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":86.0000},
+    "reply_name": {"texts":200,"values":227,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000,"false_alarms_per_1000":0.0000}
   },
   "by_origin": {
     "african": {"values":16,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
@@ -30,6 +30,6 @@
   },
   "false_alarms": {
     "DATE_TIME": {"hits":4,"per_1000":5.7143,"negatives_with":0.0080},
-    "PERSON": {"hits":74,"per_1000":105.7143,"negatives_with":0.1380}
+    "PERSON": {"hits":39,"per_1000":55.7143,"negatives_with":0.0780}
   }
 }

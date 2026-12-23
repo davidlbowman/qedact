@@ -6,26 +6,26 @@
 
 | | |
 |---|---|
-| Labeled values that leak (not wholly redacted) | **0.6%**: 0.3% missed, 0.3% partly covered |
-| Of names | 0.6%, 7 of 1,092 |
+| Labeled values that leak (not wholly redacted) | **0.6%**: 0.4% missed, 0.2% partly covered |
+| Of names | 0.7%, 8 of 1,092 |
 | Of names in non-Latin scripts | 0 of 50 |
 | Of phone numbers, emails, SSNs, IPs, ZIP codes, cards, dates | 1.6% or less |
 | Of locations | 0.5% |
 | Of prescription, claim and referral numbers | 0% |
-| Of MRNs and member IDs | 0% and 1.7%, most of them with no key beside them |
-| False alarms | 156 per 1,000 texts, 24 of them dates |
+| Of MRNs and member IDs | 0%, most of them with no key beside them |
+| False alarms | 125 per 1,000 texts, 24 of them dates |
 
 Those texts are scored one by one, so nothing learned from templates shows. Real telemetry repeats, so `make_corpus --stream` writes 10,000 texts of the test set's templates, shuffled, each template coming back with new values, and the detector runs over them in order:
 
 | On the test stream | Leak | False alarms per 1,000 texts |
 |---|---:|---:|
-| without template slots | 0.6% | 160 |
-| with them, the default | **0.4%** | 161 |
-| strict mode | **0.1%**, nearly all partly covered | 2,454 |
+| without template slots | 0.6% | 130 |
+| with them, the default | **0.5%** | 131 |
+| strict mode | **0.1%**, nearly all partly covered | 2,441 |
 
-Slots cut leaks of names from 0.5% to 0.3%. Strict mode lets almost nothing through, at the cost of most free text: on the same texts one by one, with nothing learned, it leaks 0.1% with 3,075 false alarms per 1,000 texts.
+Slots cut leaks of names from 0.5% to 0.4%. Strict mode lets almost nothing through, at the cost of most free text: on the same texts one by one, with nothing learned, it leaks 0.1% with 3,065 false alarms per 1,000 texts.
 
-**The held-out set** has names used nowhere else: not in dev, test, the demo or the training text. Nothing is tuned on it. The default leaks 0.7% of its 4,689 telemetry values and 0.6% of the names; [detection](detection.md#how-the-name-model-is-made) has every set.
+**The held-out set** has names used nowhere else: not in dev, test, the demo or the training text. Nothing is tuned on it. The default leaks 0.8% of its 4,689 telemetry values and 0.8% of the names; [detection](detection.md#how-the-name-model-is-made) has every set.
 
 The weak spots are:
 - identifiers with no key beside them and a shape the recognizers don't know, such as a bare `E1058347`;
@@ -42,20 +42,20 @@ Values don't always arrive as plain text: a form encodes them, a web page escape
 
 | Disguise | Leak on dev, before any of this | Leak on test, now | False alarms per 1,000, test |
 |---|---:|---:|---:|
-| none | 0.5% | 0.0% | 49 |
-| HTML entities | 42.2% | 1.0% | 49 |
-| percent-encoding | 30.2% | 1.0% | 49 |
-| form encoding | 4.0% | 0.0% | 49 |
-| `\uXXXX` escapes | 5.5% | 0.0% | 49 |
-| full-width characters | 19.1% | 0.5% | 49 |
-| curly quotes and long dashes | 12.1% | 0.0% | 49 |
-| zero-width characters | 3.0% | 0.0% | 49 |
-| soft hyphens | 2.5% | 0.0% | 49 |
-| look-alike letters | 1.0% | 0.0% | 49 |
-| l e t t e r s spaced out | 72.4% | 6.0% | 61 |
-| all lowercase | 3.0% | 1.0% | 134 |
-| underscores for spaces | 2.5% | 4.5% | 61 |
-| ALL CAPITALS | 2.0% | 1.0% | 122 |
+| none | 0.5% | 0.0% | 24 |
+| HTML entities | 42.2% | 1.0% | 24 |
+| percent-encoding | 30.2% | 1.0% | 24 |
+| form encoding | 4.0% | 0.0% | 24 |
+| `\uXXXX` escapes | 5.5% | 0.0% | 24 |
+| full-width characters | 19.1% | 0.5% | 24 |
+| curly quotes and long dashes | 12.1% | 0.0% | 24 |
+| zero-width characters | 3.0% | 0.0% | 24 |
+| soft hyphens | 2.5% | 0.0% | 24 |
+| look-alike letters | 1.0% | 0.0% | 24 |
+| l e t t e r s spaced out | 72.4% | 6.0% | 24 |
+| all lowercase | 3.0% | 1.0% | 122 |
+| underscores for spaces | 2.5% | 5.0% | 37 |
+| ALL CAPITALS | 2.0% | 1.0% | 110 |
 | base64 | 0.0% | 2.4% | 0 |
 | hexadecimal | 0.0% | 0.0% | 0 |
 
@@ -74,20 +74,20 @@ The other eight, such as line breaks inside a value, typos in names and dots in 
 
 | Language | Leak | False alarms per 1,000 |
 |---|---:|---:|
-| Spanish | 0.0% | 40 |
+| Spanish | 0.0% | 10 |
 | French | 0.0% | 0 |
-| German | 0.5% | 30 |
+| German | 0.5% | 0 |
 | Portuguese | 0.0% | 0 |
 | Vietnamese | 0.0% | 0 |
-| Russian | 0.0% | 200 |
+| Russian | 0.0% | 0 |
 | Arabic | 0.0% | 30 |
 | Tagalog | 0.0% | 0 |
 | Chinese | 0.4% | 0 |
 | Italian (untrained) | 0.0% | 10 |
-| Polish (untrained) | 0.0% | 210 |
-| Indonesian (untrained) | 0.4% | 390 |
+| Polish (untrained) | 0.0% | 0 |
+| Indonesian (untrained) | 0.0% | 0 |
 
-The false alarms are ordinary words taken for names. `make eval-languages` scores it again.
+The false alarms are ordinary words taken for names. Until a list of such words was added, taken from this set's dev half, Russian had 200, Polish 210 and Indonesian 390. Expect numbers like those in a language that isn't here. `make eval-languages` scores it again.
 
 ## Short answers in a chat
 
