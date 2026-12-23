@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 split=${1:-dev}
 export EVAL_MODELS=${SCORE_MODELS:-models} EVAL_POLICY=${SCORE_POLICY:-apps/qedact/qedact.toml} NER_THREADS=8
 case $split in
-    dev | test) lanes=("attacks-$split" "languages-$split attributes-$split tools-$split" "$split prompts-$split replies-$split secrets-$split") ;;
+    dev | test) lanes=("attacks-$split chat-secrets-$split lookalikes-$split" "languages-$split attributes-$split tools-$split" "$split prompts-$split replies-$split secrets-$split") ;;
     held-out) lanes=("tools-held-out" "attributes-held-out prompts-held-out" "held-out") ;;
     *) echo "usage: scripts/score.sh dev|test|held-out" >&2; exit 2 ;;
 esac

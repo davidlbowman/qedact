@@ -41,7 +41,7 @@ pub struct Model {
     pub path: String,
     pub labels: Vec<(String, String)>,
     pub low_scores: Vec<(String, f64)>,
-    pub find_above: Option<f64>,
+    pub find_above: Option<ner::LeastProbabilities>,
     pub precision: ner::Precision,
 }
 
@@ -145,8 +145,29 @@ fn parse_strict(table: Option<&Value>) -> Result<(RegexSet, IdShapes), String> {
     Ok((full_match_set(&allowed_keys, "strict.allow_keys")?, shapes))
 }
 
+fn probability(value: &Value, setting: &str) -> Result<f32, String> {
+    let least = number(value, setting)?;
+    if least > 0.0 && least <= 1.0 {
+        Ok(least as f32)
+    } else {
+        Err(format!("[[detect.models]] {setting} must be above 0 and at most 1"))
+    }
+}
+
+fn parse_least_probabilities(model: &Value) -> Result<Option<ner::LeastProbabilities>, String> {
+    let mut by_label = Vec::new();
+    for (label, least) in table_members(model.get("find_label_above"), "find_label_above")? {
+        by_label.push((label.clone(), probability(least, &format!("find_label_above.{label}"))?));
+    }
+    match model.get("find_above") {
+        Some(least) => Ok(Some(ner::LeastProbabilities { by_default: probability(least, "find_above")?, by_label })),
+        None if by_label.is_empty() => Ok(None),
+        None => Err("[[detect.models]] find_label_above needs find_above".to_string()),
+    }
+}
+
 fn parse_model(model: &Value) -> Result<Model, String> {
-    refuse_unknown_keys(Some(model), "[[detect.models]]", &["name", "path", "labels", "low_scores", "find_above", "precision"])?;
+    refuse_unknown_keys(Some(model), "[[detect.models]]", &["name", "path", "labels", "low_scores", "find_above", "find_label_above", "precision"])?;
     let required_string = |key: &str| model.get(key).and_then(Value::as_str).map(str::to_string).ok_or_else(|| format!("[[detect.models]] needs {key}"));
     let mut labels = Vec::new();
     for (label, entity) in table_members(model.get("labels"), "labels")? {
@@ -157,10 +178,7 @@ fn parse_model(model: &Value) -> Result<Model, String> {
     for (label, factor) in table_members(model.get("low_scores"), "low_scores")? {
         low_scores.push((label.clone(), number(factor, label)?));
     }
-    let find_above = model.get("find_above").map(|least| number(least, "find_above")).transpose()?;
-    if find_above.is_some_and(|least| !(least > 0.0 && least <= 1.0)) {
-        return Err("[[detect.models]] find_above must be above 0 and at most 1".to_string());
-    }
+    let find_above = parse_least_probabilities(model)?;
     let precision = match model.get("precision").map(Value::as_str) {
         None | Some(Some("int16")) => ner::Precision::Int16,
         Some(Some("f32")) => ner::Precision::F32,
@@ -346,8 +364,9 @@ mod tests {
         assert_eq!(policy.models[0].precision, ner::Precision::F32);
         assert_eq!(policy.models[0].find_above, None);
         assert!(Policy::parse("[[detect.models]]\nname = 'a'\npath = 'b'\nfind_above = 0").is_err());
-        let policy = Policy::parse("[[detect.models]]\nname = 'a'\npath = 'b'\nfind_above = 0.2").unwrap();
-        assert_eq!(policy.models[0].find_above, Some(0.2));
+        let policy = Policy::parse("[[detect.models]]\nname = 'a'\npath = 'b'\nfind_above = 0.2\nfind_label_above = { SECRET = 0.6 }").unwrap();
+        assert_eq!(policy.models[0].find_above, Some(ner::LeastProbabilities { by_default: 0.2, by_label: vec![("SECRET".to_string(), 0.6)] }));
+        assert!(Policy::parse("[[detect.models]]\nname = 'a'\npath = 'b'\nfind_label_above = { PER = 0.6 }").is_err());
     }
 
     #[test]

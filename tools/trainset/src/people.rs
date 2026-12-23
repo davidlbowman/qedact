@@ -85,7 +85,7 @@ impl Pools {
         let (cities, countries) = (clean(CITIES), clean(COUNTRIES));
         let (streets, street_kinds) = match stage {
             Stage::Names => (STREET_NAMES.to_vec(), STREET_KINDS.to_vec()),
-            Stage::Styles => (clean(&[STREET_NAMES, MORE_STREET_NAMES].concat()), [STREET_KINDS, MORE_STREET_KINDS].concat()),
+            Stage::Styles | Stage::Forms => (clean(&[STREET_NAMES, MORE_STREET_NAMES].concat()), [STREET_KINDS, MORE_STREET_KINDS].concat()),
         };
         Pools { latin, native, cities, streets, street_kinds, countries, excluded }
     }

@@ -50,16 +50,16 @@ Leaks are the sensitive values that got through. These six test sets were made b
 
 **All of this is synthetic text. QEDact has not been measured on real data**, so label a sample of your own before you rely on it.
 
-**Passwords, API keys, tokens and private keys** are found since 0.3.0 and aren't counted above. You can [turn that off](docs/custom-data-types.md#passwords-and-keys). On two sets of them that nothing was tuned on:
-- **7.3% leaked** from configs, logs and code full of lookalikes such as commit hashes, with 42 false alarms for secrets in 2,337 texts.
-- **55.5% leaked** from a set written to be hard: door codes, passphrases of ordinary words, passwords shared in a casual chat. Don't count on QEDact to catch those. [More](docs/comparison.md#passwords-and-keys).
+**Passwords, API keys, tokens and private keys** aren't counted above. You can [turn that off](docs/custom-data-types.md#passwords-and-keys). On two sets of them that nothing was tuned on:
+- **1.1% leaked** from configs, logs and code full of strings that only look secret. The price is false alarms: about 4 for every 9 of those texts.
+- **11.0% leaked** from a set written to be hard: door codes, passphrases of ordinary words, passwords shared in a casual chat. In 0.3.0 it was 55.5%. [More](docs/comparison.md#passwords-and-keys).
 
-- **False alarms:** on five of these six sets version 0.3.0 raises between 63 and 1,504 per 1,000 texts, and 2,437 on Tamarillo's long ones. That is more than Presidio with BERT models on four of the six. [Every number](docs/comparison.md#on-test-sets-other-people-made).
-- **After tuning** on a separate part of four of the sets, leaks there are 1.8% to 2.1% with passwords and keys counted, and 21.8% on ASQ-PHI. Tamarillo and PII-TRACE have never been tuned on.
-- **On our own test sets** it leaks 0.6% of telemetry (125 false alarms per 1,000 texts) and 0.2% of AI prompts (21). We wrote those texts as well as the rules, so read them as a check that nothing broke, not as what to expect. Strict mode leaks 0.1% there, and redacts most free text.
-- **Weakest spots, in our own telemetry:** phone numbers in unusual formats (1.6% leak), dates (1.0%), names (0.7%), and record numbers in formats it has not seen.
-- **Disguised values:** 0.8% leak when the same kinds of text are URL-encoded, base64, spaced out, in all capitals or [disguised in 19 other ways](docs/evaluation.md#disguised-values).
-- **Other languages:** 0.1% leak in [short requests in twelve languages](docs/evaluation.md#other-languages), three of which it was never trained on.
+- **False alarms:** on five of these six sets version 0.4.0 raises between 51 and 1,468 per 1,000 texts, and 2,135 on Tamarillo's long ones. That is more than Presidio with BERT models on four of the six. [Every number](docs/comparison.md#on-test-sets-other-people-made).
+- **After tuning** on a separate part of four of the sets, leaks there are 1.2% to 2.1% with passwords and keys counted, and 20.0% on ASQ-PHI. Tamarillo and PII-TRACE have never been tuned on, and leak 5.0% and 12.1%.
+- **On our own test sets** it leaks 0.6% of telemetry (108 false alarms per 1,000 texts) and 0.2% of AI prompts (46). We wrote those texts as well as the rules, so read them as a check that nothing broke, not as what to expect. Strict mode leaks 0.2% there, and redacts most free text.
+- **Weakest spots, in our own telemetry:** dates (1.4% leak), places (0.9%), names (0.7%), and record numbers in formats it has not seen.
+- **Disguised values:** 1.1% leak when the same kinds of text are URL-encoded, base64, spaced out, in all capitals or [disguised in 19 other ways](docs/evaluation.md#disguised-values).
+- **Other languages:** 1 value of 2,774 leaks in [short requests in twelve languages](docs/evaluation.md#other-languages), three of which it was never trained on.
 - **Speed:** with every text read by the models, it's 13 times faster than Presidio with BERT models on the same four cores. Telemetry repeats itself, so in practice most of it is much faster. A new prompt adds about 12 ms at 200 bytes, 50 ms at 2 KB and 0.4 s at 20 KB ([measured with 16 threads](docs/adapters/openrouter.md#what-it-costs)); text it has already seen adds about a millisecond.
 - **Method and caveats:** [evaluation](docs/evaluation.md) and [comparison](docs/comparison.md).
 

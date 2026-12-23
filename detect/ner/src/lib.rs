@@ -9,6 +9,7 @@ mod tables;
 pub mod tile;
 mod tokenizer;
 
+pub use aggregate::LeastProbabilities;
 pub use attention::softmax;
 use bert::Bert;
 pub use bert::{gelu, normal_cdf, Config};
@@ -25,16 +26,16 @@ pub struct Model {
     threads: usize,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Aggregation {
     Simple,
-    WordsAbove(f32),
+    WordsAbove(LeastProbabilities),
     Max,
 }
 
 enum Aggregator {
     Simple,
-    WordsAbove(f32),
+    WordsAbove(LeastProbabilities),
     MaxExpandedToSpacyTokens(spacy::Tokenizer),
 }
 
@@ -116,7 +117,7 @@ impl Model {
                     .collect();
                 match &self.aggregator {
                     Aggregator::Simple => aggregate::simple(&scored, labels),
-                    Aggregator::WordsAbove(least) => aggregate::words_above(*least, &scored, labels),
+                    Aggregator::WordsAbove(least) => aggregate::words_above(least, &scored, labels),
                     Aggregator::MaxExpandedToSpacyTokens(spacy) => spacy.expand_to_whole_tokens(text, aggregate::max(&scored, labels)),
                 }
             })

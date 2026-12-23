@@ -1,5 +1,6 @@
 use random::SplitMix64;
 
+use crate::chat_secrets;
 use crate::labeled_text::{labeled, plain, Segment};
 use crate::templates::Category;
 
@@ -33,7 +34,7 @@ const PROMPTS: &[&str] = &[
     "My password for the portal used to be ‹secret_password›, is that strong enough?",
     "rotate the token please, the old one was ‹secret_issued›",
     "Log in as the test user with the passphrase ‹secret_password› and tell me what you see.",
-    "I set the client secret to ‹secret_opaque› but the OAuth flow still fails.",
+    "I set the client secret to ‹secret_opaque› but the OAuth flow fails.",
     "Translate to Spanish: Your new password: ‹secret_password›. Do not share it.",
     "The staging key (‹secret_issued›) leaked, what should I do first?",
 ];
@@ -160,7 +161,10 @@ pub fn segments(slot: &str, random: &mut SplitMix64, mut pick_format: impl FnMut
         "secret_pem" => private_key(random),
         "neg_sha" => return Some(vec![plain(&characters(random, HEX, 40))]),
         "neg_digest" => return Some(vec![plain(&characters(random, HEX, 64))]),
-        _ => return None,
+        other => match chat_secrets::lookalike(other, random) {
+            Some(text) => return Some(vec![plain(&text)]),
+            None => chat_secrets::value(other, random, pick_format)?,
+        },
     };
     let host = (slot == "secret_login").then(|| plain("@db.internal:5432/clinic"));
     Some([labeled(&value, "SECRET")].into_iter().chain(host).collect())

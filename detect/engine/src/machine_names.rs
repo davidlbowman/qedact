@@ -1,9 +1,12 @@
 use hits::Hit;
+use patterns::stands_for_a_secret;
 use regex::Regex;
 use strict::is_uuid;
 
 const LONGEST_DIGIT_RUN_IN_A_MACHINE_NAME: usize = 4;
 const FEWEST_DIGITS_OF_AN_IDENTIFIER: usize = 7;
+const SHORTEST_SECRET: usize = 3;
+const SHORTEST_HASH: usize = 7;
 const HOME_FOLDERS: &[&str] = &["home/", "Users/", "users/"];
 const CLOUD_REGION: &str = r"^(?:us|eu|ap|ca|sa|me|af|il|mx|cn|uk|asia|europe|northamerica|southamerica|australia)(?:-gov|-iso[a-z]?)?-(?:north|south|east|west|central){1,2}(?:-?\d[a-z]?|-[a-z]+)?$";
 const TIME_ZONE: &str = r"^(?:Africa|America|Antarctica|Asia|Atlantic|Australia|Europe|Indian|Pacific)/[A-Z][A-Za-z_/+-]*$";
@@ -25,6 +28,11 @@ fn is_word_joined_by(marks: &'static str) -> impl Fn(char) -> bool {
 fn is_minor_part_of_a_word(text: &str, hit: &Hit) -> bool {
     let guessed = &text[hit.start..hit.end];
     guessed.chars().all(char::is_alphabetic) && guessed.len() * 2 <= run_around(text, hit.start, hit.end, &char::is_alphabetic).len()
+}
+
+fn is_hash(word: &str) -> bool {
+    let has = |belongs: fn(&u8) -> bool| word.bytes().any(|byte| belongs(&byte));
+    word.len() >= SHORTEST_HASH && word.bytes().all(|byte| byte.is_ascii_hexdigit()) && has(u8::is_ascii_digit) && has(u8::is_ascii_alphabetic)
 }
 
 pub struct MachineShapes {
@@ -63,6 +71,7 @@ impl MachineShapes {
                     || self.workload_replica.is_match(hyphenated)
                     || self.ampersand_abbreviation.is_match(run("&"))
             }
+            "SECRET" => guessed.len() < SHORTEST_SECRET || is_hash(run("")) || stands_for_a_secret(run("_-.*$")) || stands_for_a_secret(guessed),
             "DATE_TIME" => guessed.contains("://") || self.decimal.is_match(guessed),
             _ => false,
         }
@@ -136,6 +145,11 @@ mod tests {
             ("Here is the H&P", "H&P", "PERSON"),
             ("a `quoted` word", "`", "PERSON"),
             ("amount 2043.83", "2043.83", "DATE_TIME"),
+            ("token = os.environ[name]", "environ", "SECRET"),
+            ("read from BILLING_API_KEY", "BILLING_API_KEY", "SECRET"),
+            ("mysql -p", "-p", "SECRET"),
+            ("revert 9f8e7d6 please", "9f8e7d6", "SECRET"),
+            ("etag 0d8f47968ed646c0a928e8cd2ca960ae", "8ed646c0a928", "SECRET"),
             ("id 0d8f4796-8ed6-46c0-a928-e8cd2ca960ae", "8ed6", "DATE_TIME"),
         ] {
             assert!(shapes.explain(text, &guess(text, guessed, entity)), "{text}");
@@ -146,6 +160,9 @@ mod tests {
             ("moved to Portland", "Portland", "LOCATION"),
             ("born 04.12.1961", "04.12.1961", "DATE_TIME"),
             ("mail ada.okafor", "ada", "PERSON"),
+            ("the gate wants 4417", "4417", "SECRET"),
+            ("the bank sent 88120467", "88120467", "SECRET"),
+            ("wifi is grapevine", "grapevine", "SECRET"),
         ] {
             assert!(!shapes.explain(text, &guess(text, guessed, entity)), "{text}");
         }

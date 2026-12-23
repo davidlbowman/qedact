@@ -28,10 +28,12 @@ Each eval scores one set of labeled texts, every text read by the model, and com
 | `make eval-languages` | twelve languages other than English |
 | `make eval-replies` | short chat answers |
 | `make eval-secrets` | passwords, keys and tokens |
+| `make eval-chat-secrets` | door codes, passphrases and logins as people share them |
+| `make eval-lookalikes` | hashes and ids that only look secret |
 
 These use the test texts, which stay out of tuning. While tuning, use dev:
 - `make eval-quick` scores 200 texts of dev, the same ones every run, in seconds. `QUICK_SPLIT` and `QUICK_TEXTS` change that.
-- `scripts/score.sh dev` scores all eight dev sets side by side.
+- `scripts/score.sh dev` scores all ten dev sets side by side.
 - `scripts/eval.sh prompts-dev --show-misses 20` scores one set and shows what it got wrong. [tools/eval](../tools/eval/README.md) has every flag.
 
 **Test sets other people made.** `scripts/fetch-third-party.sh` downloads eight and writes them to `tools/eval/corpus/third-party`, outside git. `scripts/eval.sh third-party/gretel-dev` scores one, and `COMPARE_SPLITS=gretel-test scripts/compare.sh` runs the other detectors on it. Read and tune on their dev files only; four of the eight have none and are never tuned on. The results are in [comparison](comparison.md#on-test-sets-other-people-made).
@@ -46,9 +48,9 @@ Each sends synthetic PHI through a running qedact and searches the other end for
 | `make leakcheck-prompts` | chat requests, whole and streamed | the pretend provider, and the replies |
 | `make leakcheck-clickhouse` | rows | a throwaway ClickHouse, and its query log |
 
-`make crashcheck` kills qedact again and again and checks that its [disk queue](operations.md#killing-it-with-a-disk-queue) lost nothing.
-
 Add `-flag` to run one in flag mode, where it must fail: that shows the check can see a leak.
+
+`make crashcheck` kills qedact again and again and checks that its [disk queue](operations.md#killing-it-with-a-disk-queue) lost nothing.
 
 ## Other commands
 

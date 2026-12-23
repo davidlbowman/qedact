@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0
+
+**Passwords are found much better.** The language model now looks for them too, not just the rules, so it finds what has no label: a door code in a chat, a WiFi passphrase of ordinary words, a password in a command.
+
+| Leaked, on test sets nothing was tuned on | 0.3.0 | 0.4.0 |
+|---|---:|---:|
+| Door codes, passphrases and passwords in chat | 55.5% | **11.0%** |
+| Configs, logs and code | 7.3% | **1.1%** |
+| Agent payloads and logs, everything counted | 8.7% | **5.0%** |
+| Chats with an AI, everything counted | 21.2% | **12.1%** |
+
+- **The cost:** more random ids and checksums are redacted as `<SECRET>`. In text full of them, about four texts in nine get one. To have fewer, raise `find_label_above = { SECRET = 0.6 }` in the policy. Some of our own sets leak slightly more than before. [Every number](https://github.com/davidlbowman/qedact/blob/main/docs/comparison.md#passwords-and-keys).
+- **There's a new model to download.** `make download` fetches it. It's the same size and speed as before.
+- **If you have your own policy file,** add the two new parts to `[[detect.models]]`, or the model's finds are ignored: `find_label_above = { SECRET = 0.6 }`, and `SECRET = "SECRET"` in `labels`.
+- **The Helm chart runs any input,** with a switch for each: telemetry, AI prompts, JSON and ClickHouse. [How](https://github.com/davidlbowman/qedact/blob/main/docs/operations.md#on-kubernetes).
+- **The disk queue has been crash-tested.** qedact was killed 29 times in 30 seconds under load, and none of the 256,859 records it had accepted was lost. `make crashcheck` does it again. [What was tested](https://github.com/davidlbowman/qedact/blob/main/docs/operations.md#killing-it-with-a-disk-queue).
+
 ## 0.3.0
 
 **After upgrading, passwords and keys are redacted too.** Where you used to see an API key, a token, a private key, a password after a label, or the login in a URL, you'll see `<SECRET>`. In AI prompts the provider gets a stand-in, and your app still gets the real value back. To leave them alone, add this to the policy:

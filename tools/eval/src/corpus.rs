@@ -1,6 +1,7 @@
 use random::SplitMix64;
 
 use crate::attacks::attack_all;
+use crate::chat_secrets;
 use crate::attributes::{self, FIELD_SEPARATOR};
 use crate::filler::Filler;
 use crate::item::Item;
@@ -85,6 +86,14 @@ pub fn generate_replies(split: Split, seed: u64, total: usize) -> Vec<Item> {
 
 pub fn generate_secrets(split: Split, seed: u64, total: usize) -> Vec<Item> {
     generate_from(secrets::CATEGORIES, split, seed, total)
+}
+
+pub fn generate_chat_secrets(split: Split, seed: u64, total: usize) -> Vec<Item> {
+    generate_from(chat_secrets::CATEGORIES, split, seed, total)
+}
+
+pub fn generate_lookalikes(split: Split, seed: u64, total: usize) -> Vec<Item> {
+    generate_from(chat_secrets::LOOKALIKE_CATEGORIES, split, seed, total)
 }
 
 pub fn generate_attacks(split: Split, seed: u64, texts_per_attack: usize) -> Vec<Item> {
@@ -173,7 +182,7 @@ mod tests {
         let attributes = generate_attributes(Split::Test, 5, 400);
         let tool_definitions = generate_tool_definitions(Split::Test, 5, 400);
         assert!(attributes.iter().chain(&tool_definitions).all(|item| !item.field.is_empty() && !item.text.is_empty()));
-        for item in generate(Split::Test, 5, 400).into_iter().chain(attributes).chain(tool_definitions).chain(generate_secrets(Split::Test, 5, 400)) {
+        for item in generate(Split::Test, 5, 400).into_iter().chain(attributes).chain(tool_definitions).chain(generate_secrets(Split::Test, 5, 400)).chain(generate_chat_secrets(Split::Test, 5, 400)).chain(generate_lookalikes(Split::Test, 5, 400)) {
             if item.category.starts_with("neg_") {
                 assert!(item.spans.is_empty(), "{} has labels", item.id);
             } else {

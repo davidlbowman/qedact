@@ -187,37 +187,40 @@ These numbers are for the shipped policy and its one model, the six-layer multil
 
 | | test | dev |
 |---|---:|---:|
-| **leak rate** | **0.6%** (14 of 2341) | 0.1% (1 of 1165) |
-| missed outright | 0.4% | 0.1% |
-| partly covered | 0.2% | 0.0% |
-| character recall | 99.8% | 100.0% |
-| type accuracy | 90.3% | 91.8% |
-| false alarms per 1000 texts | 124.5 | 68.0 |
+| **leak rate** | **0.6%** (14 of 2341) | 0% (0 of 1165) |
+| missed outright | 0.4% | 0% |
+| partly covered | 0.2% | 0% |
+| character recall | 99.7% | 100.0% |
+| type accuracy | 90.5% | 91.4% |
+| false alarms per 1000 texts | 107.5 | 72.0 |
 | of them `DATE_TIME` | 23.5 | 13.0 |
-| negative texts with a hit | 21.2% | 14.0% |
-| the same, not counting `DATE_TIME` | 15.1% | 10.7% |
-| throughput, `NER_THREADS=4` on four pinned cores | 191 texts/s | |
+| negative texts with a hit | 19.3% | 14.3% |
+| the same, not counting `DATE_TIME` | 13.1% | 11.0% |
+| throughput, `NER_THREADS=4` on four pinned cores | 217 texts/s | |
 
 The other test sets:
 
 | Test set | Leak | False alarms per 1000 texts |
 |---|---:|---:|
-| `prompts-test` | 0.2% | 20.8 |
-| `attributes-test` | 0.5% | 40.0 |
-| `tools-test` | 2.1% | 43.3 |
-| `attacks-test` | 0.8% | 30.0 |
-| `languages-test` | 0.1% | 4.2 |
-| `replies-test` | 0% | 61.4 |
+| `prompts-test` | 0.2% | 45.8 |
+| `attributes-test` | 0.7% | 59.2 |
+| `tools-test` | 2.1% | 74.2 |
+| `attacks-test` | 1.1% | 20.8 |
+| `languages-test` | under 0.1% | 14.2 |
+| `replies-test` | 0% | 32.9 |
+| `secrets-test` | 0% | 190.8 |
+| `chat-secrets-test` | 2.7% | 173.1 |
+| `lookalikes-test` | nothing to leak | 323.3 |
 
 Leak rate on test, by entity:
 
 | Entity | Values | Leak | Partial |
 |---|---:|---:|---:|
 | PERSON | 1092 | 0.7% | 0.2% |
-| DATE_TIME | 291 | 1.0% | 0.3% |
-| LOCATION | 221 | 0.5% | 0 |
+| DATE_TIME | 291 | 1.4% | 0.7% |
+| LOCATION | 221 | 0.9% | 0 |
 | MEDICAL_RECORD_NUMBER | 126 | 0 | 0 |
-| PHONE_NUMBER | 123 | 1.6% | 1.6% |
+| PHONE_NUMBER | 123 | 0 | 0 |
 | EMAIL_ADDRESS | 108 | 0 | 0 |
 | US_ZIP_CODE | 93 | 0 | 0 |
 | IP_ADDRESS | 61 | 0 | 0 |
@@ -234,34 +237,34 @@ Leak rate on test, by category:
 
 | Category | Leak | | Category | False alarms per 1000 texts |
 |---|---:|---|---|---:|
-| dates | 3.1% | | neg_bait | 428 |
-| clinical | 2.7% | | neg_timestamp | 300 |
-| username | 1.1% | | neg_infra | 178 |
-| url | 0.7% | | sql | 175 |
-| exception | 0.6% | | username | 175 |
-| printf | 0.3% | | ids | 111 |
-| json | 0.3% | | exception | 89 |
-| address | 0 | | neg_service | 89 |
-| fragment | 0 | | clinical | 83 |
-| header | 0 | | printf | 69 |
-| ids | 0 | | logfmt | 64 |
-| logfmt | 0 | | name_forms | 55 |
-| name_forms | 0 | | dates | 43 |
-| script | 0 | | url | 25 |
-| sql | 0 | | json | 20 |
-| | | | address | 0 |
+| dates | 4.2% | | neg_bait | 350 |
+| username | 2.2% | | neg_timestamp | 300 |
+| exception | 1.2% | | sql | 138 |
+| name_forms | 0.8% | | neg_infra | 128 |
+| printf | 0.7% | | neg_service | 111 |
+| url | 0.7% | | ids | 100 |
+| clinical | 0.4% | | printf | 92 |
+| json | 0.3% | | url | 88 |
+| address | 0 | | username | 88 |
+| fragment | 0 | | clinical | 67 |
+| header | 0 | | logfmt | 55 |
+| ids | 0 | | name_forms | 45 |
+| logfmt | 0 | | dates | 43 |
+| script | 0 | | json | 20 |
+| sql | 0 | | address | 0 |
+| | | | exception | 0 |
 | | | | fragment | 0 |
 | | | | header | 0 |
 | | | | script | 0 |
 
 For names, the leak rate by origin on test is:
 - names in a non-Latin script: 0 of 50;
-- japanese 3.7% and chinese 3.0%, one name each, african 2.6%, anglo 1.3%;
+- chinese 3.0% and korean 2.6%, one name each, african 2.6%, hispanic 1.1%, anglo 0.4%;
 - the rest 0%.
 
 ### Where it is weakest
 
-- **Identifiers with no key beside them.** With a key, prescription, claim, referral and license numbers no longer leak, but a record or member number named only by the sentence can: 3% of MRNs leak on the held-out set.
+- **Identifiers with no key beside them.** With a key, prescription, claim, referral and license numbers no longer leak, but a record or member number named only by the sentence can: 3.5% of MRNs leak on the held-out set.
   - A record number is still missed when it is grouped, as `⟦7-193-921⟧`, or has no telling word near enough.
   - The MRN recognizer is site-specific by design: give it your MRN's shape.
 - **Bare fragments,** such as a lone `⟦E1058347⟧` or `by ⟦Niamh⟧`.

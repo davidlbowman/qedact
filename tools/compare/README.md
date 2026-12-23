@@ -44,9 +44,9 @@ On the held-out test set (2,000 texts, 2,341 labeled values), four cores:
 
 | System | Leak | Missed | Partial | False alarms per 1,000 | Texts/s | Per core |
 |---|---:|---:|---:|---:|---:|---:|
-| qedact | **0.6%** | 0.4% | 0.2% | 125 | 190.6 | 47.7 |
-| qedact, one at a time | 0.6% | 0.4% | 0.2% | 125 | 81.4 | 20.3 |
-| qedact strict | **0.1%** | 0.0% | 0.1% | 3,065 | 204.0 | 51.0 |
+| qedact | **0.6%** | 0.4% | 0.2% | 108 | 217.2 | 54.3 |
+| qedact, one at a time | 0.6% | 0.4% | 0.2% | 108 | 84.5 | 21.1 |
+| qedact strict | **0.2%** | 0.0% | 0.2% | 3,075 | 216.7 | 54.2 |
 | Presidio with Stanford's and dslim's models | 11.9% | 6.9% | 5.0% | 617 | 14.6 | 3.6 |
 | Presidio with Stanford's and dslim's models, batched | 11.9% | 6.9% | 5.0% | 617 | 14.2 | 3.6 |
 | Presidio defaults | 31.4% | 23.4% | 8.0% | 688 | 244.8 | 61.2 |
@@ -62,10 +62,10 @@ Leak rate by entity on the test set:
 | Entity (values) | qedact | strict | Presidio, Stanford + dslim | Presidio defaults | Philter | GLiNER | scrubadub | Collector `redaction` |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | PERSON (1,092) | **0.7%** | 0% | 9.8% | 38.6% | 22.1% | 7.6% | 36.0% | 99.5% |
-| DATE_TIME (291) | **1.0%** | 1.0% | 4.5% | 8.6% | 0% | 21.0% | 92.4% | 100% |
-| LOCATION (221) | **0.5%** | 0% | 24.0% | 53.4% | 31.2% | 39.4% | 86.9% | 100% |
+| DATE_TIME (291) | **1.4%** | 1.4% | 4.5% | 8.6% | 0% | 21.0% | 92.4% | 100% |
+| LOCATION (221) | **0.9%** | 0% | 24.0% | 53.4% | 31.2% | 39.4% | 86.9% | 100% |
 | MEDICAL_RECORD_NUMBER (126) | **0%** | 0% | 45.2% | 28.6% | 7.1% | 80.2% | 82.5% | 100% |
-| PHONE_NUMBER (123) | 1.6% | 0% | **0.8%** | 5.7% | 5.7% | 12.2% | 6.5% | 100% |
+| PHONE_NUMBER (123) | **0%** | 0% | 0.8% | 5.7% | 5.7% | 12.2% | 6.5% | 100% |
 | EMAIL_ADDRESS (108) | **0%** | 0% | 0.9% | 2.8% | 13.9% | 21.3% | 2.8% | 5.6% |
 | US_ZIP_CODE (93) | **0%** | 0% | **0%** | 62.4% | 0% | 26.9% | 88.2% | 100% |
 | IP_ADDRESS (61) | **0%** | 0% | 0% | 0% | 100% | 36.1% | 93.4% | 23.0% |
@@ -77,8 +77,8 @@ On the stream of 10,000 test-template texts, where qedact runs as the service do
 
 | System | Leak | False alarms per 1,000 | Texts/s |
 |---|---:|---:|---:|
-| qedact | **0.5%** | 131 | 230.5 |
-| qedact strict | **0.1%** | 2,441 | 244.2 |
+| qedact | **0.4%** | 119 | 247.9 |
+| qedact strict | **0.1%** | 2,453 | 268.8 |
 | Presidio with Stanford's and dslim's models | 12.1% | 610 | 14.9 |
 | Presidio defaults | 30.3% | 681 | 260.7 |
 | Collector `transform` | 89.1% | 24 | 42,845 |
@@ -102,7 +102,7 @@ The stream's texts nearly all carry PHI, so the template cache saves little on i
 - **Speed against Presidio with the BERT models:** 13× faster with every text read (6× one text at a time), and more than 800× faster on realistic telemetry once qedact has seen some traffic. Cold, on the first 20 requests, it is 125× faster. Part of this is a smaller model: qedact's default is one of six layers, and Presidio's are two of twelve.
 - **Speed against Presidio's defaults:** qedact is 20× faster on warmed-up telemetry, but Presidio's spaCy model, batched, reads a text 2× faster than qedact's model does. The defaults leak more than 50 times as much.
 - **Where others win:** the Collector's processors are thousands of times faster, being a few regexes, and raise almost no false alarms. They leak about 90%, because nothing in them looks for names, places, dates or record numbers.
-- **Strict mode** leaks 0.1% where Philter leaks 19.1%, at a cost of 3,065 false alarms against Philter's 903.
+- **Strict mode** leaks 0.2% where Philter leaks 19.1%, at a cost of 3,075 false alarms against Philter's 903.
 
 ## Caveats
 

@@ -14,3 +14,5 @@ user.bazelrc
 /.rust-analyzer/
 /tools/eval/corpus/third-party/
 /tools/eval/corpus/secrets-*.jsonl
+/tools/eval/corpus/chat-secrets-*.jsonl
+/tools/eval/corpus/lookalikes-*.jsonl

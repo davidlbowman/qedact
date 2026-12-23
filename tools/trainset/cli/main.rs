@@ -4,14 +4,15 @@ use trainset::Stage;
 
 const USAGE: &str = "make_trainset: writes synthetic labeled telemetry for fine-tuning, disjoint from tools/eval.
 
-make_trainset --out FILE [--count N] [--seed N] [--id-prefix TEXT] [--vocabulary FILE] [--stage names|styles]
+make_trainset --out FILE [--count N] [--seed N] [--id-prefix TEXT] [--vocabulary FILE] [--stage names|styles|forms]
 
   --out FILE        where the JSON lines go
   --count N         examples (40000)
   --seed N          the generator's seed (1)
   --id-prefix TEXT  the start of each example's id (train)
   --vocabulary FILE a model's vocab.txt: write unlabeled text made of its words, for label_with_teachers
-  --stage STAGE     names: the first stage's text; styles (the default): also whole texts in one case, and other languages";
+  --stage STAGE     names: the first stage's text; styles (the default): also whole texts in one case, other languages,
+                    and secrets; forms: styles, and records, tables and code around people and secrets";
 
 fn main() {
     let mut flags = Flags::new(USAGE);
@@ -28,7 +29,8 @@ fn main() {
                 stage = match flags.value(&flag).as_str() {
                     "names" => Stage::Names,
                     "styles" => Stage::Styles,
-                    other => fail(&format!("--stage is names or styles, not {other}")),
+                    "forms" => Stage::Forms,
+                    other => fail(&format!("--stage is names, styles or forms, not {other}")),
                 }
             }
             "--id-prefix" => id_prefix = flags.value(&flag),

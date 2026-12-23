@@ -62,5 +62,6 @@ entities = ["EMAIL_ADDRESS", "US_SSN", "PHONE_NUMBER", "CREDIT_CARD", "IP_ADDRES
 name = "multilingual-bert-ner-compact"
 path = "multilingual-bert-ner-compact"
 find_above = 0.03
+find_label_above = { SECRET = 0.6 }
 low_scores = { ID = 0.8 }
-labels = { PER = "PERSON", LOC = "LOCATION", ORG = "ORGANIZATION", DATE = "DATE_TIME", ID = "ID", PHONE = "PHONE_NUMBER" }
+labels = { PER = "PERSON", LOC = "LOCATION", ORG = "ORGANIZATION", DATE = "DATE_TIME", ID = "ID", PHONE = "PHONE_NUMBER", SECRET = "SECRET" }

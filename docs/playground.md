@@ -29,7 +29,7 @@ The page works after any step from the second on. It says at the top which model
 | Loaded | Leak on test sets made by others | False alarms per 1,000 texts |
 |---|---:|---:|
 | Pattern rules only | not measured; most names and places in sentences are missed | not measured |
-| With the default model | [4% to 22% at first try](comparison.md) | 63 to 2,437, by set |
+| With the default model | [4% to 22% at first try](comparison.md) | 51 to 2,135, by set |
 
 Only the playground settles for less than the full set. `qedact` itself won't start if a model in its policy is missing.
 

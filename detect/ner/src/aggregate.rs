@@ -49,19 +49,31 @@ pub fn max(tokens: &[Scored], labels: &[String]) -> Vec<Entity> {
     group_neighbours(&words, labels)
 }
 
-pub fn words_above(least_probability: f32, tokens: &[Scored], labels: &[String]) -> Vec<Entity> {
+#[derive(Clone, Debug, PartialEq)]
+pub struct LeastProbabilities {
+    pub by_default: f32,
+    pub by_label: Vec<(String, f32)>,
+}
+
+impl LeastProbabilities {
+    fn of(&self, group: &str) -> f32 {
+        self.by_label.iter().find(|(label, _)| label == group).map_or(self.by_default, |(_, least)| *least)
+    }
+}
+
+pub fn words_above(least: &LeastProbabilities, tokens: &[Scored], labels: &[String]) -> Vec<Entity> {
     let mut words = Vec::new();
     let mut first = 0;
     while first < tokens.len() {
         let continuing = tokens[first + 1..].iter().take_while(|token| token.continues_word).count();
         let word = &tokens[first..first + 1 + continuing];
-        words.push(label_whole_word(word, least_probability, labels));
+        words.push(label_whole_word(word, least, labels));
         first += word.len();
     }
     group_neighbours(&words, labels)
 }
 
-fn label_whole_word(word: &[Scored], least_probability: f32, labels: &[String]) -> Labeled {
+fn label_whole_word(word: &[Scored], least: &LeastProbabilities, labels: &[String]) -> Labeled {
     let group_of = |label: usize| split_bio_tag(&labels[label]).1;
     let mean_of_group = |group: &str| {
         let total: f32 = word
@@ -74,17 +86,22 @@ fn label_whole_word(word: &[Scored], least_probability: f32, labels: &[String]) 
     };
     let opening = word[0].probabilities;
     let mut best = (0, f32::NEG_INFINITY);
+    let mut likeliest = 0.0f32;
     for label in (0..labels.len()).filter(|&label| group_of(label) != OUTSIDE) {
         let mean = mean_of_group(group_of(label));
+        likeliest = likeliest.max(mean);
+        if mean < least.of(group_of(label)) {
+            continue;
+        }
         let opens_likelier = mean == best.1 && group_of(label) == group_of(best.0) && opening[label] > opening[best.0];
         if mean > best.1 || opens_likelier {
             best = (label, mean);
         }
     }
-    let (label, score) = if best.1 >= least_probability {
+    let (label, score) = if best.1 > f32::NEG_INFINITY {
         (best.0, best.1.max(SCORE_OF_A_REPORTED_WORD))
     } else {
-        (labels.iter().position(|label| label == OUTSIDE).unwrap_or(0), 1.0 - best.1)
+        (labels.iter().position(|label| label == OUTSIDE).unwrap_or(0), 1.0 - likeliest)
     };
     Labeled { start: word[0].start, end: word[word.len() - 1].end, label, score }
 }
@@ -177,7 +194,17 @@ mod tests {
         let names = labels(&["O", "B-PER", "I-PER", "B-LOC"]);
         let probabilities = [[0.9, 0.05, 0.05, 0.0], [0.4, 0.1, 0.5, 0.0], [0.1, 0.8, 0.1, 0.0], [0.6, 0.1, 0.3, 0.0], [0.1, 0.1, 0.8, 0.0], [0.1, 0.8, 0.1, 0.0]];
         let tokens = scored(&[(0, 2, false), (2, 5, true), (6, 9, false), (9, 12, true), (13, 16, false), (17, 20, false)], &probabilities);
-        assert_entities(&words_above(0.5, &tokens, &names), &[(6, 16, "PER", 0.775), (17, 20, "PER", 0.9)]);
-        assert_entities(&words_above(0.3, &tokens, &names)[..1], &[(0, 5, "PER", 0.5)]);
+        let above = |least| LeastProbabilities { by_default: least, by_label: Vec::new() };
+        assert_entities(&words_above(&above(0.5), &tokens, &names), &[(6, 16, "PER", 0.775), (17, 20, "PER", 0.9)]);
+        assert_entities(&words_above(&above(0.3), &tokens, &names)[..1], &[(0, 5, "PER", 0.5)]);
+    }
+
+    #[test]
+    fn a_label_below_its_own_least_leaves_the_word_to_the_next_likeliest() {
+        let names = labels(&["O", "B-PER", "B-SECRET", "B-LOC"]);
+        let probabilities = [[0.5, 0.1, 0.4, 0.0], [0.2, 0.1, 0.7, 0.0], [0.6, 0.0, 0.4, 0.0]];
+        let tokens = scored(&[(0, 3, false), (4, 7, false), (8, 9, false)], &probabilities);
+        let least = LeastProbabilities { by_default: 0.05, by_label: vec![("SECRET".to_string(), 0.6)] };
+        assert_entities(&words_above(&least, &tokens, &names), &[(0, 3, "PER", 0.5), (4, 7, "SECRET", 0.7)]);
     }
 }

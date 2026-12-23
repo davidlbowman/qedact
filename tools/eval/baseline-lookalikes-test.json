@@ -1,0 +1,23 @@
+{
+  "corpus": "tools/eval/corpus/lookalikes-test.jsonl",
+  "policy": "apps/qedact/qedact.toml",
+  "models": ["multilingual-bert-ner-compact"],
+  "category": null,
+  "read_all": true,
+  "warmup": null,
+  "texts": 600,
+  "negatives": 600,
+  "overall": {"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":323.3333,"false_alarms_per_1000_not_date":323.3333,"date_false_alarms_per_1000":0.0000,"negatives_with_hit":0.2933,"negatives_with_hit_not_date":0.2933,"texts_per_second":80.1200},
+  "by_entity": {},
+  "by_category": {
+    "neg_lookalike": {"texts":600,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":323.3333}
+  },
+  "by_origin": {},
+  "false_alarms": {
+    "ID": {"hits":1,"per_1000":1.6667,"negatives_with":0.0017},
+    "MEDICAL_LICENSE": {"hits":12,"per_1000":20.0000,"negatives_with":0.0200},
+    "PERSON": {"hits":26,"per_1000":43.3333,"negatives_with":0.0417},
+    "PHONE_NUMBER": {"hits":6,"per_1000":10.0000,"negatives_with":0.0100},
+    "SECRET": {"hits":149,"per_1000":248.3333,"negatives_with":0.2333}
+  }
+}

@@ -21,6 +21,7 @@ mod word_list;
 
 pub use context::stop_words;
 pub use keyed::{keyed_values, KeyedValue, Separator};
+pub use secrets::stands_for_a_secret;
 pub use timestamps::EventTimes;
 pub use type_definition::{TypeDefinition, TypePattern, POLICY_RECOGNIZER};
 pub use usernames::is_shared_account;

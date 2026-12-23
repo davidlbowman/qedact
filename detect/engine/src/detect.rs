@@ -119,7 +119,7 @@ impl Detector {
         let mut models = Vec::new();
         for config in &policy.models {
             let path = if config.path.starts_with('/') { config.path.clone() } else { format!("{}/{}", models_folder.trim_end_matches('/'), config.path) };
-            let aggregation = config.find_above.map(|least| ner::Aggregation::WordsAbove(least as f32));
+            let aggregation = config.find_above.clone().map(ner::Aggregation::WordsAbove);
             let model = ner::Model::load_with_aggregation(&path, aggregation, config.precision).map_err(|error| format!("model {}: {error}", config.name))?;
             models.push(LoadedModel { config: config.clone(), model });
         }
@@ -406,7 +406,7 @@ impl Learning {
         let mut inferred = Vec::new();
         for (index, gap) in template.gaps.iter().enumerate() {
             let value = &text[gap.start..gap.end];
-            if is_covered(accepted, gap.start, gap.end) || is_placeholder(value) || patterns::is_shared_account(value) {
+            if is_covered(accepted, gap.start, gap.end) || is_placeholder(value) || is_an_option(value) || patterns::is_shared_account(value) {
                 continue;
             }
             let from_evidence = self.evidence.inference(template.signature, index, gap).map(|inference| (inference.entity, inference.share));
@@ -463,6 +463,10 @@ fn entities_overlapping(hits: &[Hit], gap: &Gap) -> Vec<String> {
         }
     }
     entities
+}
+
+fn is_an_option(value: &str) -> bool {
+    value.strip_prefix('-').is_some_and(|name| name.trim_start_matches('-').starts_with(|character: char| character.is_ascii_alphabetic()) && (name.len() == 1 || name.starts_with('-')))
 }
 
 fn is_covered(hits: &[Hit], start: usize, end: usize) -> bool {

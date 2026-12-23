@@ -45,6 +45,8 @@ A name model finds names, places, organizations, dates, record numbers and phone
     - keys whose issuer gives them a known start (AWS, GitHub, OpenAI, Anthropic, Stripe, Slack and about 20 more), web tokens, and private key blocks;
     - what follows a label such as `password`, `api_key` or `token`, in a config, a table or a sentence. In a sentence the value has to look like one, so "the password is incorrect" stays;
     - the login in a URL, such as `user:password` in `postgres://user:password@host/`;
+    - the option of a command that carries a password, such as `sshpass -p`, `redis-cli -a` and `curl -u user:`;
+    - what has no label or shape, such as a door code in a chat or a passphrase of ordinary words, is left to the name model. A bare hash with no label isn't taken for a secret;
     - to turn it off, define the type `SECRET` with `enabled = false` in the [policy](custom-data-types.md).
 
 Context words raise scores, as Presidio's enhancer does. On 26,000 synthetic lines, all 85,313 hits match Presidio's spans and entities, and all but four of the scores. The port runs about 180 times faster.
@@ -101,7 +103,7 @@ Free text in a slot, a word in a template not seen often enough yet, and anythin
 
 ## How the name model is made
 
-**The start** is layers 0, 2, 4, 6, 8 and 10 of [`Davlan/bert-base-multilingual-cased-ner-hrl`](https://huggingface.co/Davlan/bert-base-multilingual-cased-ner-hrl), multilingual BERT trained for NER on news in ten languages. Its vocabulary has 119,547 pieces and covers 104 languages, where an English vocabulary turns most names in other scripts into unknown tokens. The model says `PER`, `LOC`, `ORG`, `DATE` (birth and care dates; event timestamps are nothing), `ID` and `PHONE`.
+**The start** is layers 0, 2, 4, 6, 8 and 10 of [`Davlan/bert-base-multilingual-cased-ner-hrl`](https://huggingface.co/Davlan/bert-base-multilingual-cased-ner-hrl), multilingual BERT trained for NER on news in ten languages. Its vocabulary has 119,547 pieces and covers 104 languages, where an English vocabulary turns most names in other scripts into unknown tokens. The model says `PER`, `LOC`, `ORG`, `DATE` (birth and care dates; event timestamps are nothing), `ID`, `PHONE` and `SECRET`.
 
 **The trainer**, `tools/train`, is Rattle too. It has:
 - the backward pass of every layer: embeddings, LayerNorm, attention, GELU, the dense layers, and the classifier with cross-entropy;
@@ -111,12 +113,13 @@ Free text in a slot, a word in a template not seen often enough yet, and anythin
 
 Its tests check every tensor's gradient against finite differences, and that its forward pass gives what `detect/ner` infers.
 
-**The training text** is synthetic and disjoint from the evaluation. `tools/trainset` writes it, for two stages:
+**The training text** is synthetic and disjoint from the evaluation. `tools/trainset` writes it, for two stages, the second with two kinds of text:
 
 | Stage | Texts | What they hold |
 |---|---:|---|
 | names | 90,000 | log lines, clinical notes, chat questions, tool results and joined records, from its own templates, names and places. A third have nothing to find: code identifiers, stack frames, enum states, SQL, drug names, fonts and brands. Names come in fourteen non-Latin scripts and as Latin names with accents, lowercase and upper-case forms, lone surnames and given names, initials, family-name-first order, and usernames |
-| styles | 90,000 for each run | one text in eleven wholly in lowercase and as many wholly in capitals; everyday sentences in 14 languages other than English, about half with nothing to find; short chat answers such as "thanks" and "go on", and names said alone |
+| styles | 90,000 for each run | one text in eleven wholly in lowercase and as many wholly in capitals; everyday sentences in 14 languages other than English, about half with nothing to find; short chat answers such as "thanks" and "go on", and names said alone; passwords, PINs, passphrases and one-time codes as people and programs write them, and talk of codes and keys that gives none away |
+| forms | 90,000 for each run | the same, and Markdown fields, table rows, XML, JSON and SQL that hold people and passwords beside random filler; prices, file listings, cron lines and tool descriptions with nothing to find |
 | both | 15,000 each | random words from the vocabulary of Stanford's clinical model, to teach what isn't a name. `label_with_teachers` labels them: nothing where Stanford's model finds nothing, an entity where the Davlan model agrees on it, and "ignore" where they differ |
 
 Its tests check that:
@@ -124,10 +127,11 @@ Its tests check that:
 - no fragment of three words or more from `tools/eval`'s templates appears in its templates;
 - none of its decoy names appears in text the evaluation generates, and the vocabulary texts use no word the evaluation uses.
 
-**The method.** Each stage is two runs, and its result is the mean of their weights; in the first stage that did better on dev than either run alone. The first stage's runs differ in their text, one with the random words and one without; the second's in their seeds, and they start from the first stage's result.
+**The method.** The first stage is two runs, one with the random words and one without, and its result is the mean of their weights. That did better on dev than either run alone. The second stage starts from that result, with the label `SECRET` added. It is four runs, two on styles and two on forms, each with seeds of its own, and the model is the mean of all four.
+- **Why two kinds of text:** on dev, the styles runs alone found the most secrets but raised many false alarms on code and tables. The forms runs raised fewer, and missed more. The mean of both beat each.
 - A run stops at step 450 of a one-epoch schedule, at about 4,096 tokens a step.
 - AdamW: peak learning rate 5e-5, then 4e-5 in the second stage; 10% warmup, then linear decay; weight decay 0.01 on weights but not biases or norms; gradients clipped to norm 1.0.
-- In the policy, `find_above = 0.03` reports a word once any one label reaches 3%, because a missed name costs more than a false alarm, and `low_scores` holds `ID` below the rules, so that a claim number is called one and not just an id. Both were chosen on dev.
+- In the policy, `find_above = 0.03` reports a word once any one label reaches 3%, because a missed name costs more than a false alarm. `find_label_above` asks 60% of `SECRET`, because so many harmless strings look like one, and `low_scores` holds `ID` below the rules, so that a claim number is called one and not just an id. All were chosen on dev.
 
 To reproduce it:
 
@@ -135,11 +139,11 @@ To reproduce it:
 ./scripts/train-model.sh    # fetches the public models if needed; TRAIN_THREADS (4)
 ```
 
-The script prints whether the model it made is bit for bit the one measured here. Run from nothing on 2026-12-22, with 24 threads, it was, in 67 minutes. It resumes from its last checkpoint if stopped.
+The script prints whether the model it made is bit for bit the one measured here. The first stage was run from nothing on 2026-12-22 and came out bit for bit the same. The second hasn't been run again through the script: its texts and starting model were made again and are identical, and training gives the same weights at any number of threads. With 24 threads, expect about two hours in all. It resumes from its last checkpoint if stopped.
 
-**What the second stage bought.** Without it, the model was weak on text in one case and in other languages, and took ordinary words there for names.
+**What the second stage bought.** This was measured on version 0.2.0's model, before it learned secrets. Without the second stage, the model was weak on text in one case and in other languages, and took ordinary words there for names.
 
-| Set | Leak, first stage | Leak, shipped | False alarms per 1,000, first stage | Shipped |
+| Set | Leak, first stage | Leak, both | False alarms per 1,000, first stage | Both |
 |---|---:|---:|---:|---:|
 | held-out telemetry | 0.6% | 0.7% | 199 | **160** |
 | held-out prompts | 0.2% | 0.3% | 60 | **29** |
@@ -150,9 +154,15 @@ The script prints whether the model it made is bit for bit the one measured here
 | test attributes | 0.5% | 0.5% | **48** | 55 |
 | test tool definitions | 2.1% | 2.1% | 119 | **93** |
 
-These scores are from when the model was made. Rules written since brought the false alarms down further; [tools/eval](../tools/eval/README.md#baseline) has today's.
+These scores are from when that model was made. Rules written since brought the false alarms down further; [tools/eval](../tools/eval/README.md#baseline) has today's.
 
 - **The cost** is a few more leaks: 65 of 9,941 held-out values against 57.
 - **Test and held-out were scored more than once.** The rules written from other people's test sets were tuned on dev parts only, then test and held-out were scored once: against the scores before, telemetry leaks 1 more value of 2,341 on test and 2 more of 4,689 on held-out (4 more names, 2 fewer member IDs: the cost of the word lists), disguised values 1 more of 4,542, and prompts and other languages leak fewer. An early first stage was scored on test, then trained again on more kinds of names, chosen from what dev missed. An early second stage, without the chat answers, was scored on both; it took most short answers for names, which showed on neither set, so it was trained again. The rule for known terms was also written after a first scoring of held-out, from what dev showed.
+
+**What learning secrets changed.** Against 0.3.0 on test:
+- Secrets leak far less, on [every set](comparison.md#passwords-and-keys).
+- Held-out telemetry leaks 0.9% where it leaked 0.8%, disguised values 1.1% (0.8%), and span attributes 0.7% (0.5%). Held-out prompts leak 0.1% (0.2%).
+- False alarms fell on telemetry (108 per 1,000 texts, from 125) and short chat answers (33, from 61). They rose on prompts (46, from 21), tool definitions (74, from 43) and attributes (59, from 40).
+- Every test set was scored twice for it: once with the finished model, and again after the [rule about hashes](comparison.md#passwords-and-keys).
 
 **What it replaced.** qedact used to run every text through two 12-layer models. The one model does about a quarter of the work, leaks less on every set above, and raises fewer false alarms.

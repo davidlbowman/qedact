@@ -54,6 +54,20 @@ const KEY_LABEL: &str = concat!(
     "(?:api|secret|access|account|private|signing|encryption|master|auth|session|service|license)[ _-]{0,2}(?:access[ _-]?)?key",
     "|client[ _-]?secret|secret|token|credential"
 );
+const COMMANDS_TAKING_A_PASSWORD: &[(&str, &str, &str)] = &[
+    ("mysql", r"mysql(?:dump|admin|import|show)?", r"-p(?=\S)"),
+    ("mariadb", r"mariadb(?:-[a-z]+)?", r"-p(?=\S)"),
+    ("redis-cli", "redis-cli", r"(?:-a|--pass)[ =]+"),
+    ("sshpass", "sshpass", r"-p ?"),
+    ("mongo", r"mongo(?:sh|dump|restore|export|import)?", r"-p[ =]+"),
+    ("docker", "docker login", r"-p[ =]+"),
+    ("podman", "podman login", r"-p[ =]+"),
+    ("curl", "curl", r#"(?:-u|--user|--proxy-user)[ =]*["']?[^\s:"']{1,80}:"#),
+    ("openssl", r"openssl [a-z0-9]+", r"(?:-k +|-pass(?:in|out)? pass:)"),
+    ("ldap", r"ldap(?:search|modify|add|delete|passwd|whoami)", r"-w +"),
+    ("unzip", "unzip", r"-P ?"),
+    ("7z", "7z[ar]?", r"-p(?=\S)"),
+];
 const PLACEHOLDERS: &[&str] = &[
     "admin", "bearer", "changeme", "correct", "disabled", "empty", "enabled", "example", "expired", "false", "hidden", "incorrect", "invalid", "masked", "missing",
     "none", "null", "optional", "pass", "password", "password123", "redacted", "required", "reset", "secret", "string", "text", "token", "true", "undefined",
@@ -107,7 +121,7 @@ fn has_no_real_password(login: &str) -> bool {
     login.split_once(':').is_none_or(|(_, password)| stands_for_a_secret(password))
 }
 
-fn stands_for_a_secret(value: &str) -> bool {
+pub fn stands_for_a_secret(value: &str) -> bool {
     let is_mask = value.chars().all(|character| matches!(character, '*' | 'x' | 'X' | '#' | '-' | '.' | '?' | '_' | '•'));
     let is_variable_name = |name: &str| !name.is_empty() && name.chars().all(|character| character.is_ascii_uppercase() || character == '_');
     let is_expression = value.starts_with(['<', '{', '[', '(']) || value.starts_with("${") || value.starts_with("$(") || value.starts_with("%(") || value.contains("env.") || value.contains("environ");
@@ -128,7 +142,13 @@ struct Label {
     accepts: fn(&str, Link, bool) -> bool,
 }
 
+struct Command {
+    word: &'static str,
+    option: Regex,
+}
+
 pub struct LabelledSecretFinder {
+    commands: Vec<Command>,
     labels: Vec<Label>,
     assignment: Regex,
     sentence: Regex,
@@ -142,7 +162,9 @@ pub fn labelled_secret() -> Recognizer {
 impl LabelledSecretFinder {
     fn new() -> LabelledSecretFinder {
         let label = |words, shapes: &str, accepts| Label { words, regex: Regex::built_in(&format!(r"(?i)(?:{shapes})(?![A-Za-z])")), accepts };
+        let command = |&(word, name, option): &(&'static str, &str, &str)| Command { word, option: Regex::built_in(&format!(r"\b(?:{name})\b(?: [^\n|;]{{0,200}}?)? {option}")) };
         LabelledSecretFinder {
+            commands: COMMANDS_TAKING_A_PASSWORD.iter().map(command).collect(),
             labels: vec![label(&["pass", "pwd"], PASSWORD_LABEL, is_password as fn(&str, Link, bool) -> bool), label(&["key", "secret", "token", "credential"], KEY_LABEL, is_key)],
             assignment: Regex::built_in(r#"(?i)^(?:_{1,2}(?:hash|value))?(?:\\?["'`*]|\*\*){0,3}(?:</t[hd]>\s*<td>|(?: [a-z]+="[a-z]*")?>|\s{0,40}(?::=|=>|[:=|])(?:\*\*)?\s{0,40}(?:- )?)"#),
             sentence: Regex::built_in(r#"(?i)^["'`*)]{0,3},?\s(?:which |that )?(?:(?:(?:for|of) [\w@.-]+ )?(?:is|was|are|were|will be|would be|could be|should not be|should be|set to|changed to|reset to|hashed as|named|called)(?: now)?:?\s)"#),
@@ -155,6 +177,15 @@ impl LabelledSecretFinder {
         for label in self.labels.iter().filter(|label| label.words.iter().any(|word| facts.contains_word(word))) {
             for (_, label_end) in label.regex.find_all(text) {
                 if let Some((start, end)) = self.value_after(text, label_end, label.accepts) {
+                    found.push(Found { start, end, score: LABELLED_SCORE });
+                }
+            }
+        }
+        for command in self.commands.iter().filter(|command| facts.contains_word(command.word)) {
+            for (_, option_end) in command.option.find_all(text) {
+                let (start, end, _) = value_at(text, option_end);
+                let value = &text[start..end];
+                if !value.is_empty() && !value.starts_with('-') && !stands_for_a_secret(value) {
                     found.push(Found { start, end, score: LABELLED_SCORE });
                 }
             }
@@ -318,6 +349,34 @@ mod tests {
             ("password hashed as 'I8h_mdihaq&'.", "I8h_mdihaq&"),
         ] {
             assert_found(text, password);
+        }
+    }
+
+    #[test]
+    fn a_password_is_found_after_the_option_that_carries_it() {
+        for (text, password) in [
+            ("mysql -h db -u app -pgrapevine orders", "grapevine"),
+            ("redis-cli -h cache -a grapevine info", "grapevine"),
+            ("sshpass -p 'two words' ssh ops@host", "two words"),
+            ("curl -s -u svc:grapevine https://host/health", "grapevine"),
+            ("curl --user 'svc:grapevine' https://host/health", "grapevine"),
+            ("docker login host -u ci -p grapevine", "grapevine"),
+            ("openssl rsa -in key.pem -passin pass:grapevine", "grapevine"),
+            ("unzip -P grapevine archive.zip", "grapevine"),
+        ] {
+            assert_found(text, password);
+        }
+        for text in [
+            "mysql -h db -u app -p orders",
+            "mysql -P 3306 -h db",
+            "mongosh -p --host db",
+            "docker run -p 8080:80 web",
+            "curl -u \"$USER:$PASS\" https://host",
+            "curl -s https://host:8080/a",
+            "redis-cli -a \"$REDIS_PASSWORD\" info",
+            "unzip -p archive.zip notes.txt",
+        ] {
+            assert_eq!(secrets(text), Vec::<&str>::new(), "{text}");
         }
     }
 

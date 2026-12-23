@@ -1,8 +1,8 @@
 # multilingual-bert-ner-compact
 
-The language model QEDact uses by default to find names, places, organizations, dates, record numbers and phone numbers in text. It has six layers and reads many languages.
+The language model QEDact uses by default to find names, places, organizations, dates, record numbers, phone numbers and passwords in text. It has six layers and reads many languages.
 
-**This is a modified work.** David Bowman made it from [Davlan/bert-base-multilingual-cased-ner-hrl](https://huggingface.co/Davlan/bert-base-multilingual-cased-ner-hrl), by keeping six of its twelve layers, adding two labels and training it further on made-up text.
+**This is a modified work.** David Bowman made it from [Davlan/bert-base-multilingual-cased-ner-hrl](https://huggingface.co/Davlan/bert-base-multilingual-cased-ner-hrl), by keeping six of its twelve layers, adding three labels and training it further on made-up text.
 
 ## License
 

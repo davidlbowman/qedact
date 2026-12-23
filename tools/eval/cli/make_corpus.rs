@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use cli::{fail, workspace_path, Flags};
-use evaluation::corpus::{generate, generate_attacks, generate_attributes, generate_languages, generate_prompts, generate_replies, generate_secrets, generate_stream, generate_tool_definitions, Split};
+use evaluation::corpus::{generate, generate_attacks, generate_attributes, generate_chat_secrets, generate_languages, generate_lookalikes, generate_prompts, generate_replies, generate_secrets, generate_stream, generate_tool_definitions, Split};
 use evaluation::item::{to_json_lines, Item};
 
 const USAGE: &str = "make_corpus [--out DIR] [--check]
@@ -17,8 +17,9 @@ answers people type in a chat. The held-out sets use test's templates with names
 With --stream, writes N texts of one split's templates
 in shuffled order instead, so each template comes back many times with new values, as telemetry
 does: a benchmark for what the detector learns from repetition. With --secrets, writes only
-secrets-*.jsonl, made-up passwords and keys, which git ignores: they look real enough for a secret
-scanner to refuse a push.";
+secrets-*.jsonl, made-up passwords and keys, and chat-secrets-*.jsonl, door codes, passphrases
+and logins as people share them, and lookalikes-*.jsonl, hashes and ids that only look secret.
+Git ignores them all: they look real enough for a secret scanner to refuse a push.";
 
 type Generator = fn(Split, u64, usize) -> Vec<Item>;
 
@@ -42,7 +43,14 @@ const SPLITS: [(&str, Generator, Split, u64, usize); 18] = [
     ("replies-", generate_replies, Split::Dev, 0x5EED_4E91_0DE5, 350),
     ("replies-", generate_replies, Split::Test, 0x5EED_4E91_7E57, 700),
 ];
-const SECRETS: [(Split, u64, usize); 2] = [(Split::Dev, 0x5EED_5EC4_0DE5, 600), (Split::Test, 0x5EED_5EC4_7E57, 1200)];
+const SECRETS: [(&str, Generator, Split, u64, usize); 6] = [
+    ("secrets-", generate_secrets, Split::Dev, 0x5EED_5EC4_0DE5, 600),
+    ("secrets-", generate_secrets, Split::Test, 0x5EED_5EC4_7E57, 1200),
+    ("chat-secrets-", generate_chat_secrets, Split::Dev, 0x5EED_C0DE_0DE5, 800),
+    ("chat-secrets-", generate_chat_secrets, Split::Test, 0x5EED_C0DE_7E57, 1600),
+    ("lookalikes-", generate_lookalikes, Split::Dev, 0x5EED_A11C_0DE5, 300),
+    ("lookalikes-", generate_lookalikes, Split::Test, 0x5EED_A11C_7E57, 600),
+];
 const STREAM_SEEDS: [(Split, u64); 2] = [(Split::Dev, 0x5743_0DE5), (Split::Test, 0x5743_7E57)];
 const DEFAULT_STREAM_TEXTS: usize = 10_000;
 
@@ -81,8 +89,8 @@ fn main() {
     }
     let folder = workspace_path(&out.unwrap_or_else(|| "tools/eval/corpus".to_string()));
     if secrets_only {
-        for (split, seed, texts) in SECRETS {
-            write_corpus(&format!("{folder}/secrets-{}.jsonl", split.name()), &generate_secrets(split, seed, texts));
+        for (prefix, generator, split, seed, texts) in SECRETS {
+            write_corpus(&format!("{folder}/{prefix}{}.jsonl", split.name()), &generator(split, seed, texts));
         }
         return;
     }

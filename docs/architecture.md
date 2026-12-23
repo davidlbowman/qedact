@@ -81,6 +81,7 @@ tools/                everything that tests, measures or trains it
   clickhousecheck/      sends rows through the ClickHouse adapter and searches the table for what leaked
   leaks/                finding planted values in what arrived, for the leak checks
   promptcheck/          sends chat requests through the prompt adapter and searches mock-llm for what leaked
+  crashcheck/           sends records while its script kills qedact, and checks that the disk queue lost none
   promptload/           the latency the prompt adapter adds
   mock-llm/             a pretend AI provider that echoes what it is sent
   synth/                the synthetic patients the demo and the leak checks share, and OTLP value builders

@@ -7,7 +7,7 @@ description: Improve what qedact detects and measure it. Use when changing patte
 
 ## The loop
 
-1. Score dev: `scripts/score.sh dev`. It runs seven sets on cores 8-31 and prints each beside its baseline, where one is saved.
+1. Score dev: `scripts/score.sh dev`. It runs ten sets on cores 8-31 and prints each beside its baseline, where one is saved.
 2. Read the misses and false alarms in the `.txt` files it names. The totals hide things: a model once improved on every set while flagging "thanks" as a name.
 3. If no set covers what you are fixing, add one first (below).
 4. Change one thing. Prefer a rule in `detect/patterns` or `detect/engine` to retraining: minutes, not hours.
@@ -29,9 +29,10 @@ Training text (`tools/trainset`) must share no names and no phrases with it. The
 
 ## Retraining
 
-`scripts/train-model.sh` is the whole recipe: a first stage on names, then a second on styles, each the mean of two runs. A run takes about 16 minutes with `TRAIN_THREADS=24`.
+`scripts/train-model.sh` is the whole recipe: a first stage on names, then a second on styles and forms: four runs, whose mean is the model. A run takes about 16 minutes with `TRAIN_THREADS=24`. Two runs side by side with 10 threads each take 28 together, and the weights are the same.
 
 - It replaces `models/multilingual-bert-ner-compact`, which is not in git. Copy that folder somewhere safe first.
+- Adding a set to `evaluation_words` in `tools/trainset` changes the vocabulary text, and so the model. A set written after training stays out of it, and the docs say so.
 - To change only the second stage, leave the text of `--stage names` alone and start from a kept first-stage model.
 - Compare candidates with `SCORE_MODELS=<folder holding multilingual-bert-ner-compact> scripts/score.sh dev`. Compare against the shipped model, not only the last try.
 - If the shipped model changes, update `published_sha256` in the script.

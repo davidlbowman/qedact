@@ -1,6 +1,8 @@
+mod forms;
 mod languages;
 mod names;
 mod people;
+mod shared_secrets;
 mod small_talk;
 mod templates;
 mod values;
@@ -13,6 +15,8 @@ use names::{LATIN_ORIGINS, ORGANIZATIONS};
 use people::{is_clean, name_words, Pools};
 use random::SplitMix64;
 use std::collections::HashSet;
+use forms::FORM_FAMILIES;
+use shared_secrets::SECRET_FAMILIES;
 use small_talk::SMALL_TALK_FAMILY;
 use templates::*;
 use values::{any_phone, compact_date, noise, personal_date, record_number, street};
@@ -23,6 +27,7 @@ pub const LOCATION: &str = "LOCATION";
 pub const ORGANIZATION: &str = "ORGANIZATION";
 pub const PHONE_NUMBER: &str = "PHONE_NUMBER";
 pub const RECORD_NUMBER: &str = "MEDICAL_RECORD_NUMBER";
+pub const SECRET: &str = "SECRET";
 
 const JOINED_PERCENT_OF_EXAMPLES: u64 = 8;
 const MOST_JOINED_PARTS: u64 = 14;
@@ -46,6 +51,7 @@ pub struct Span {
 pub enum Stage {
     Names,
     Styles,
+    Forms,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -158,7 +164,10 @@ impl Builder<'_> {
             "zip" => (self.random.digits(5), Some(LOCATION)),
             "any_phone" => (any_phone(self.random), Some(PHONE_NUMBER)),
             "phone" => (format!("+1-{}-555-01{}", self.random.between(201, 989), self.random.digits(2)), Some(PHONE_NUMBER)),
-            other => (noise(other, self.random), None),
+            other => match shared_secrets::secret(other, self.random) {
+                Some(secret) => (secret, Some(SECRET)),
+                None => (shared_secrets::harmless(other, self.random).unwrap_or_else(|| noise(other, self.random)), None),
+            },
         };
         self.push(&value, entity);
     }
@@ -198,10 +207,14 @@ struct WeightedFamily {
 fn families_of(stage: Stage) -> Vec<WeightedFamily> {
     let as_listed = |family: &'static Family| WeightedFamily { weight: family.weight, family };
     let mut families: Vec<WeightedFamily> = FAMILIES.iter().map(as_listed).collect();
-    if stage == Stage::Styles {
+    if stage != Stage::Names {
         families.iter_mut().filter(|weighted| weighted.family.templates == LONE_NAMES).for_each(|weighted| weighted.weight = LONE_NAMES_WEIGHT_WITH_STYLES);
         families.extend(LANGUAGE_FAMILIES.iter().map(as_listed));
         families.push(as_listed(&SMALL_TALK_FAMILY));
+        families.extend(SECRET_FAMILIES.iter().map(as_listed));
+    }
+    if stage == Stage::Forms {
+        families.extend(FORM_FAMILIES.iter().map(as_listed));
     }
     families
 }
@@ -244,17 +257,17 @@ pub fn generate(stage: Stage, seed: u64, count: usize, id_prefix: &str) -> Vec<E
             first_family.get_or_insert(family_index);
         }
         let example = Example { id: format!("{id_prefix}-{index:06}"), family: first_family.unwrap_or(0), text: builder.text, spans: builder.spans };
-        examples.push(if stage == Stage::Styles { sometimes_recased(example, &mut random) } else { example });
+        examples.push(if stage == Stage::Names { example } else { sometimes_recased(example, &mut random) });
     }
     examples
 }
 
 fn evaluation_words(stage: Stage) -> HashSet<String> {
-    use evaluation::corpus::{generate, generate_attributes, generate_prompts, generate_languages, generate_replies, generate_tool_definitions, Split};
+    use evaluation::corpus::{generate, generate_attributes, generate_chat_secrets, generate_secrets, generate_prompts, generate_languages, generate_replies, generate_tool_definitions, Split};
     let mut words = HashSet::new();
     for split in [Split::Dev, Split::Test, Split::HeldOut] {
-        let makers = [generate, generate_prompts, generate_attributes, generate_tool_definitions, generate_languages, generate_replies];
-        let count = if stage == Stage::Styles { makers.len() } else { FIRST_STAGE_MAKERS };
+        let makers = [generate, generate_prompts, generate_attributes, generate_tool_definitions, generate_languages, generate_replies, generate_secrets, generate_chat_secrets];
+        let count = if stage == Stage::Names { FIRST_STAGE_MAKERS } else { makers.len() };
         for make in &makers[..count] {
             for item in make(split, EVALUATION_SEED, EVALUATION_TEXTS) {
                 words.extend(item.text.to_lowercase().split(|character: char| !character.is_alphanumeric()).map(String::from));
