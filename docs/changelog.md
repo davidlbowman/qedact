@@ -14,6 +14,7 @@ Fixed, all in rare cases:
 - **Settings:** `off` is read in any case and with spaces around it. `Content-Encoding: GZIP` is read like `gzip`. A timeout too large to hold is refused at startup instead of crashing it.
 - **The policy file:** an error is reported on its own line, not the next. A table repeated under each element of an array of tables is read. A file that can't be read is logged once, not on every poll.
 - **Metrics:** texts found inside base64 or hex are now counted in the detection counters and duration.
+- **Dates:** a year-first date written with dots and followed by a time, as in `2025.03.19T00:00:00`, is found. A dotted date alone is still left, since it is how versions are written.
 
 ## 0.4.0
 

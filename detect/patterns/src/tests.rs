@@ -185,6 +185,14 @@ fn finds_iso_date_times_whole() {
     assert_eq!(found_beyond_presidio(&recognizers, "build v2023-03-10T13:00:00"), vec![]);
 }
 
+#[test]
+fn finds_a_year_first_dotted_date_with_its_time() {
+    let recognizers = Recognizers::new();
+    let dates = |text| found_as(&recognizers, "DATE_TIME", text).into_iter().map(|(found, _)| found).collect::<Vec<_>>();
+    assert_eq!(dates("admitted on 2025.03.19T00:00:00Z with dizziness"), vec!["2025.03.19T00:00:00Z"]);
+    assert_eq!(dates("starts_at 2026.02.13T16:00:00 in room 4"), vec!["2026.02.13T16:00:00"]);
+}
+
 fn definition(entity: &str) -> TypeDefinition {
     TypeDefinition {
         entity: entity.to_string(),

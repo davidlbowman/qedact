@@ -125,6 +125,7 @@ pub fn date_time() -> Recognizer {
         date(format!(r"{DAY_NUMBER}-{MONTH_NUMBER}-\d{{4}}"), 0.6),
         date(format!(r"\d{{4}}-{MONTH_NUMBER}-{DAY_NUMBER}"), 0.6),
         date(format!(r"{DAY_NUMBER}\.{MONTH_NUMBER}\.{TWO_OR_FOUR_DIGIT_YEAR}"), 0.6),
+        date(format!(r"\d{{4}}\.{MONTH_NUMBER}\.{DAY_NUMBER}{iso_time}(?:{iso_seconds})?{ISO_ZONE}?"), 0.6),
         date(format!("{DAY_NUMBER}-{MONTH_ABBREVIATION}-{TWO_OR_FOUR_DIGIT_YEAR}"), 0.6),
         date(format!("{MONTH_ABBREVIATION}-{TWO_OR_FOUR_DIGIT_YEAR}"), 0.6),
         date(format!("{DAY_NUMBER}-{MONTH_ABBREVIATION}"), 0.6),
