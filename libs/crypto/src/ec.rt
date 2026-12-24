@@ -13,6 +13,42 @@ const UNCOMPRESSED_POINT: u8 = 4;
 const DER_INTEGER: u8 = 0x02;
 const DER_SEQUENCE: u8 = 0x30;
 const DER_ONE_LENGTH_BYTE: u8 = 0x81;
+const MAX_FIELD_LIMBS: usize = 8;
+
+#[derive(Clone)]
+struct FieldElement {
+    limbs: [u64; MAX_FIELD_LIMBS],
+    used: usize,
+    ghost within: { used ≤ 8 },
+}
+
+impl FieldElement {
+    #[never_panics]
+    fn zero(used: usize) -> FieldElement
+        requires { used ≤ 8 }
+        ensures { result.used ≡ used }
+    {
+        FieldElement { limbs: [0; MAX_FIELD_LIMBS], used }
+    }
+
+    #[never_panics]
+    fn from_limbs(limbs: &[u64]) -> FieldElement
+        requires { length limbs.now ≤ 8 }
+        ensures { result.used ≡ length limbs.now }
+    {
+        let used = limbs.len();
+        let mut copied = [0u64; MAX_FIELD_LIMBS];
+        copied[..used].copy_from_slice(limbs);
+        FieldElement { limbs: copied, used }
+    }
+
+    #[never_panics]
+    fn value(&self) -> &[u64]
+        ensures { length result.now ≡ self.now.used }
+    {
+        &self.limbs[..self.used]
+    }
+}
 
 pub struct Curve {
     field: Modulus,
@@ -22,15 +58,15 @@ pub struct Curve {
     generator: Point,
     ghost shaped: {
         (length field.value ≤ 8) × (length order.value ≡ length field.value) × (length constant_term ≡ length field.value)
-        × (field_size ≡ 8 * length field.value) × Coordinates (length field.value) generator.horizontal generator.vertical generator.scale
+        × (field_size ≡ 8 * length field.value) × Coordinates (length field.value) generator.horizontal.used generator.vertical.used generator.scale.used
     },
 }
 
 #[derive(Clone)]
 pub struct Point {
-    horizontal: Vec<u64>,
-    vertical: Vec<u64>,
-    scale: Vec<u64>,
+    horizontal: FieldElement,
+    vertical: FieldElement,
+    scale: FieldElement,
 }
 
 struct CurveParameters {
@@ -70,9 +106,9 @@ impl Curve {
         let order = Modulus::new(parameters.order);
         let constant_term = field.to_montgomery(parameters.constant_term);
         let generator = Point {
-            horizontal: field.to_montgomery(parameters.generator_horizontal),
-            vertical: field.to_montgomery(parameters.generator_vertical),
-            scale: field.montgomery_one.clone(),
+            horizontal: FieldElement::from_limbs(&field.to_montgomery(parameters.generator_horizontal)),
+            vertical: FieldElement::from_limbs(&field.to_montgomery(parameters.generator_vertical)),
+            scale: FieldElement::from_limbs(&field.montgomery_one),
         };
         let field_size = field.limbs() * 8;
         Curve { field, order, field_size, constant_term, generator }
@@ -91,107 +127,137 @@ impl Curve {
     }
 
     #[never_panics]
-    fn field_multiply(&self, left: &[u64], right: &[u64]) -> Vec<u64>
+    fn field_multiply(&self, left: &[u64], right: &[u64]) -> FieldElement
         requires { (length left.now ≡ length self.now.field.value) × (length right.now ≡ length self.now.field.value) }
-        ensures { length result ≡ length self.now.field.value }
+        ensures { result.used ≡ length self.now.field.value }
     {
-        let mut product = vec![0; left.len()];
-        self.field.montgomery_multiply(&mut product, left, right);
-        product
+        let used = self.field.limbs();
+        let mut product = [0u64; MAX_FIELD_LIMBS];
+        self.field.montgomery_multiply(&mut product[..used], left, right);
+        FieldElement { limbs: product, used }
     }
 
     #[never_panics]
-    fn field_add(&self, left: &[u64], right: &[u64]) -> Vec<u64>
+    fn field_add(&self, left: &[u64], right: &[u64]) -> FieldElement
         requires { (length left.now ≡ length self.now.field.value) × (length right.now ≡ length self.now.field.value) }
-        ensures { length result ≡ length self.now.field.value }
+        ensures { result.used ≡ length self.now.field.value }
     {
-        let mut sum = vec![0; left.len()];
-        self.field.add(&mut sum, left, right);
-        sum
+        let used = self.field.limbs();
+        let mut sum = [0u64; MAX_FIELD_LIMBS];
+        self.field.add(&mut sum[..used], left, right);
+        FieldElement { limbs: sum, used }
     }
 
     #[never_panics]
-    fn field_subtract(&self, left: &[u64], right: &[u64]) -> Vec<u64>
+    fn field_subtract(&self, left: &[u64], right: &[u64]) -> FieldElement
         requires { (length left.now ≡ length self.now.field.value) × (length right.now ≡ length self.now.field.value) }
-        ensures { length result ≡ length self.now.field.value }
+        ensures { result.used ≡ length self.now.field.value }
     {
-        let mut difference = vec![0; left.len()];
-        self.field.subtract(&mut difference, left, right);
-        difference
+        let used = self.field.limbs();
+        let mut difference = [0u64; MAX_FIELD_LIMBS];
+        self.field.subtract(&mut difference[..used], left, right);
+        FieldElement { limbs: difference, used }
     }
 
     #[never_panics]
-    fn field_triple(&self, value: &[u64]) -> Vec<u64>
+    fn field_select(&self, mask: u64, if_set: &[u64], if_clear: &[u64]) -> FieldElement
+        requires { (length if_set.now ≡ length self.now.field.value) × (length if_clear.now ≡ length self.now.field.value) }
+        ensures { result.used ≡ length self.now.field.value }
+    {
+        let used = self.field.limbs();
+        let mut chosen = [0u64; MAX_FIELD_LIMBS];
+        bignum::select(&mut chosen[..used], mask, if_set, if_clear);
+        FieldElement { limbs: chosen, used }
+    }
+
+    #[never_panics]
+    fn field_triple(&self, value: &[u64]) -> FieldElement
         requires { length value.now ≡ length self.now.field.value }
-        ensures { length result ≡ length self.now.field.value }
+        ensures { result.used ≡ length self.now.field.value }
     {
-        self.field_add(&self.field_add(value, value), value)
+        self.field_add(self.field_add(value, value).value(), value)
     }
 
     #[never_panics]
     fn identity(&self) -> Point
-        ensures { Coordinates (length self.now.field.value) result.horizontal result.vertical result.scale }
+        ensures { Coordinates (length self.now.field.value) result.horizontal.used result.vertical.used result.scale.used }
     {
-        let zero = vec![0; self.field.limbs()];
-        Point { horizontal: zero.clone(), vertical: self.field.montgomery_one.clone(), scale: zero }
+        let used = self.field.limbs();
+        Point { horizontal: FieldElement::zero(used), vertical: FieldElement::from_limbs(&self.field.montgomery_one), scale: FieldElement::zero(used) }
     }
 
     #[never_panics]
-    fn cross_terms(&self, left_first: &[u64], left_second: &[u64], right_first: &[u64], right_second: &[u64], diagonal_sum: &[u64]) -> Vec<u64>
+    fn cross_terms(&self, left_first: &[u64], left_second: &[u64], right_first: &[u64], right_second: &[u64], diagonal_sum: &[u64]) -> FieldElement
         requires {
             (length left_first.now ≡ length self.now.field.value) × (length left_second.now ≡ length self.now.field.value)
             × (length right_first.now ≡ length self.now.field.value) × (length right_second.now ≡ length self.now.field.value)
             × (length diagonal_sum.now ≡ length self.now.field.value)
         }
-        ensures { length result ≡ length self.now.field.value }
+        ensures { result.used ≡ length self.now.field.value }
     {
-        self.field_subtract(&self.field_multiply(&self.field_add(left_first, left_second), &self.field_add(right_first, right_second)), diagonal_sum)
+        let left_sum = self.field_add(left_first, left_second);
+        let right_sum = self.field_add(right_first, right_second);
+        self.field_subtract(self.field_multiply(left_sum.value(), right_sum.value()).value(), diagonal_sum)
     }
 
     #[never_panics]
     fn add(&self, left: &Point, right: &Point) -> Point
         requires {
-            Coordinates (length self.now.field.value) left.now.horizontal left.now.vertical left.now.scale
-            × Coordinates (length self.now.field.value) right.now.horizontal right.now.vertical right.now.scale
+            Coordinates (length self.now.field.value) left.now.horizontal.used left.now.vertical.used left.now.scale.used
+            × Coordinates (length self.now.field.value) right.now.horizontal.used right.now.vertical.used right.now.scale.used
         }
-        ensures { Coordinates (length self.now.field.value) result.horizontal result.vertical result.scale }
+        ensures { Coordinates (length self.now.field.value) result.horizontal.used result.vertical.used result.scale.used }
     {
-        let horizontal_product = self.field_multiply(&left.horizontal, &right.horizontal);
-        let vertical_product = self.field_multiply(&left.vertical, &right.vertical);
-        let scale_product = self.field_multiply(&left.scale, &right.scale);
+        let horizontal_product = self.field_multiply(left.horizontal.value(), right.horizontal.value());
+        let vertical_product = self.field_multiply(left.vertical.value(), right.vertical.value());
+        let scale_product = self.field_multiply(left.scale.value(), right.scale.value());
         let horizontal_vertical_terms = self.cross_terms(
-            &left.horizontal,
-            &left.vertical,
-            &right.horizontal,
-            &right.vertical,
-            &self.field_add(&horizontal_product, &vertical_product),
+            left.horizontal.value(),
+            left.vertical.value(),
+            right.horizontal.value(),
+            right.vertical.value(),
+            self.field_add(horizontal_product.value(), vertical_product.value()).value(),
         );
-        let vertical_scale_terms =
-            self.cross_terms(&left.vertical, &left.scale, &right.vertical, &right.scale, &self.field_add(&vertical_product, &scale_product));
-        let horizontal_scale_terms =
-            self.cross_terms(&left.horizontal, &left.scale, &right.horizontal, &right.scale, &self.field_add(&horizontal_product, &scale_product));
-        let scale_correction =
-            self.field_triple(&self.field_subtract(&horizontal_scale_terms, &self.field_multiply(&self.constant_term, &scale_product)));
-        let lower_vertical = self.field_subtract(&vertical_product, &scale_correction);
-        let upper_vertical = self.field_add(&vertical_product, &scale_correction);
-        let tripled_scale = self.field_triple(&scale_product);
-        let constant_correction = self.field_triple(&self.field_subtract(
-            &self.field_multiply(&self.constant_term, &horizontal_scale_terms),
-            &self.field_add(&tripled_scale, &horizontal_product),
-        ));
-        let slope_term = self.field_subtract(&self.field_triple(&horizontal_product), &tripled_scale);
+        let vertical_scale_terms = self.cross_terms(
+            left.vertical.value(),
+            left.scale.value(),
+            right.vertical.value(),
+            right.scale.value(),
+            self.field_add(vertical_product.value(), scale_product.value()).value(),
+        );
+        let horizontal_scale_terms = self.cross_terms(
+            left.horizontal.value(),
+            left.scale.value(),
+            right.horizontal.value(),
+            right.scale.value(),
+            self.field_add(horizontal_product.value(), scale_product.value()).value(),
+        );
+        let scale_correction = self.field_triple(
+            self.field_subtract(horizontal_scale_terms.value(), self.field_multiply(&self.constant_term, scale_product.value()).value()).value(),
+        );
+        let lower_vertical = self.field_subtract(vertical_product.value(), scale_correction.value());
+        let upper_vertical = self.field_add(vertical_product.value(), scale_correction.value());
+        let tripled_scale = self.field_triple(scale_product.value());
+        let constant_correction = self.field_triple(
+            self.field_subtract(
+                self.field_multiply(&self.constant_term, horizontal_scale_terms.value()).value(),
+                self.field_add(tripled_scale.value(), horizontal_product.value()).value(),
+            )
+            .value(),
+        );
+        let slope_term = self.field_subtract(self.field_triple(horizontal_product.value()).value(), tripled_scale.value());
         Point {
             horizontal: self.field_subtract(
-                &self.field_multiply(&upper_vertical, &horizontal_vertical_terms),
-                &self.field_multiply(&vertical_scale_terms, &constant_correction),
+                self.field_multiply(upper_vertical.value(), horizontal_vertical_terms.value()).value(),
+                self.field_multiply(vertical_scale_terms.value(), constant_correction.value()).value(),
             ),
             vertical: self.field_add(
-                &self.field_multiply(&upper_vertical, &lower_vertical),
-                &self.field_multiply(&slope_term, &constant_correction),
+                self.field_multiply(upper_vertical.value(), lower_vertical.value()).value(),
+                self.field_multiply(slope_term.value(), constant_correction.value()).value(),
             ),
             scale: self.field_add(
-                &self.field_multiply(&lower_vertical, &vertical_scale_terms),
-                &self.field_multiply(&horizontal_vertical_terms, &slope_term),
+                self.field_multiply(lower_vertical.value(), vertical_scale_terms.value()).value(),
+                self.field_multiply(horizontal_vertical_terms.value(), slope_term.value()).value(),
             ),
         }
     }
@@ -199,17 +265,16 @@ impl Curve {
     #[never_panics]
     fn select(&self, mask: u64, if_set: &Point, if_clear: &Point) -> Point
         requires {
-            Coordinates (length self.now.field.value) if_set.now.horizontal if_set.now.vertical if_set.now.scale
-            × Coordinates (length self.now.field.value) if_clear.now.horizontal if_clear.now.vertical if_clear.now.scale
+            Coordinates (length self.now.field.value) if_set.now.horizontal.used if_set.now.vertical.used if_set.now.scale.used
+            × Coordinates (length self.now.field.value) if_clear.now.horizontal.used if_clear.now.vertical.used if_clear.now.scale.used
         }
-        ensures { Coordinates (length self.now.field.value) result.horizontal result.vertical result.scale }
+        ensures { Coordinates (length self.now.field.value) result.horizontal.used result.vertical.used result.scale.used }
     {
-        let limbs = self.field.limbs();
-        let mut chosen = Point { horizontal: vec![0; limbs], vertical: vec![0; limbs], scale: vec![0; limbs] };
-        bignum::select(&mut chosen.horizontal, mask, &if_set.horizontal, &if_clear.horizontal);
-        bignum::select(&mut chosen.vertical, mask, &if_set.vertical, &if_clear.vertical);
-        bignum::select(&mut chosen.scale, mask, &if_set.scale, &if_clear.scale);
-        chosen
+        Point {
+            horizontal: self.field_select(mask, if_set.horizontal.value(), if_clear.horizontal.value()),
+            vertical: self.field_select(mask, if_set.vertical.value(), if_clear.vertical.value()),
+            scale: self.field_select(mask, if_set.scale.value(), if_clear.scale.value()),
+        }
     }
 
     #[never_panics]
@@ -217,9 +282,9 @@ impl Curve {
         requires {
             (0 < length table.now)
             × ((position : ℕ) → (point : _) → get_elem? table.now position ≡ Some point
-                → Coordinates (length self.now.field.value) point.horizontal point.vertical point.scale)
+                → Coordinates (length self.now.field.value) point.horizontal.used point.vertical.used point.scale.used)
         }
-        ensures { Coordinates (length self.now.field.value) result.horizontal result.vertical result.scale }
+        ensures { Coordinates (length self.now.field.value) result.horizontal.used result.vertical.used result.scale.used }
     {
         let mut chosen = table[0].clone();
         for position in 0..table.len() {
@@ -230,8 +295,8 @@ impl Curve {
 
     #[never_panics]
     fn multiply(&self, scalar: &[u8], point: &Point) -> Point
-        requires { Coordinates (length self.now.field.value) point.now.horizontal point.now.vertical point.now.scale }
-        ensures { Coordinates (length self.now.field.value) result.horizontal result.vertical result.scale }
+        requires { Coordinates (length self.now.field.value) point.now.horizontal.used point.now.vertical.used point.now.scale.used }
+        ensures { Coordinates (length self.now.field.value) result.horizontal.used result.vertical.used result.scale.used }
     {
         let mut table = vec![self.identity()];
         for multiple in 1..16 {
@@ -253,24 +318,24 @@ impl Curve {
 
     #[never_panics]
     fn to_affine(&self, point: &Point) -> Option<(Vec<u64>, Vec<u64>)>
-        requires { Coordinates (length self.now.field.value) point.now.horizontal point.now.vertical point.now.scale }
+        requires { Coordinates (length self.now.field.value) point.now.horizontal.used point.now.vertical.used point.now.scale.used }
         ensures {
             (horizontal vertical : List ℕ) → result ≡ Some (horizontal, vertical)
             → (length horizontal ≡ length self.now.field.value) × (length vertical ≡ length self.now.field.value)
         }
     {
-        if bignum::zero_mask(&point.scale) != 0 {
+        if bignum::zero_mask(point.scale.value()) != 0 {
             return None;
         }
-        let inverse_scale = self.field.invert_modulo_prime(&point.scale);
-        let horizontal = self.field.from_montgomery(&self.field_multiply(&point.horizontal, &inverse_scale));
-        let vertical = self.field.from_montgomery(&self.field_multiply(&point.vertical, &inverse_scale));
+        let inverse_scale = self.field.invert_modulo_prime(point.scale.value());
+        let horizontal = self.field.from_montgomery(self.field_multiply(point.horizontal.value(), &inverse_scale).value());
+        let vertical = self.field.from_montgomery(self.field_multiply(point.vertical.value(), &inverse_scale).value());
         Some((horizontal, vertical))
     }
 
     #[never_panics]
     pub fn encode(&self, point: &Point) -> Option<Vec<u8>>
-        requires { Coordinates (length self.now.field.value) point.now.horizontal point.now.vertical point.now.scale }
+        requires { Coordinates (length self.now.field.value) point.now.horizontal.used point.now.vertical.used point.now.scale.used }
     {
         let (horizontal, vertical) = self.to_affine(point)?;
         let mut encoded = vec![UNCOMPRESSED_POINT];
@@ -281,7 +346,7 @@ impl Curve {
 
     #[never_panics]
     pub fn decode(&self, bytes: &[u8]) -> Option<Point>
-        ensures { (point : _) → result ≡ Some point → Coordinates (length self.now.field.value) point.horizontal point.vertical point.scale }
+        ensures { (point : _) → result ≡ Some point → Coordinates (length self.now.field.value) point.horizontal.used point.vertical.used point.scale.used }
     {
         let size = self.field_size;
         if bytes.len() != 1 + 2 * size || bytes[0] != UNCOMPRESSED_POINT {
@@ -295,12 +360,17 @@ impl Curve {
         let horizontal = self.field.to_montgomery(&horizontal);
         let vertical = self.field.to_montgomery(&vertical);
         let vertical_squared = self.field_multiply(&vertical, &vertical);
-        let horizontal_cubed = self.field_multiply(&self.field_multiply(&horizontal, &horizontal), &horizontal);
-        let curve_equation_value = self.field_add(&self.field_subtract(&horizontal_cubed, &self.field_triple(&horizontal)), &self.constant_term);
-        if bignum::equal_mask(&vertical_squared, &curve_equation_value) == 0 {
+        let horizontal_cubed = self.field_multiply(self.field_multiply(&horizontal, &horizontal).value(), &horizontal);
+        let curve_equation_value =
+            self.field_add(self.field_subtract(horizontal_cubed.value(), self.field_triple(&horizontal).value()).value(), &self.constant_term);
+        if bignum::equal_mask(vertical_squared.value(), curve_equation_value.value()) == 0 {
             return None;
         }
-        Some(Point { horizontal, vertical, scale: self.field.montgomery_one.clone() })
+        Some(Point {
+            horizontal: FieldElement::from_limbs(&horizontal),
+            vertical: FieldElement::from_limbs(&vertical),
+            scale: FieldElement::from_limbs(&self.field.montgomery_one),
+        })
     }
 
     #[never_panics]
@@ -535,6 +605,16 @@ fn read_der_length(input: &[u8], at: &mut usize) -> Option<usize>
 }
 
 #[never_panics]
+pub fn der_unsigned_magnitude(contents: &[u8]) -> Option<&[u8]> {
+    let is_negative = contents.is_empty() || contents[0] & 0x80 != 0;
+    let has_needless_leading_zero = contents.len() > 1 && contents[0] == 0 && contents[1] & 0x80 == 0;
+    if is_negative || has_needless_leading_zero {
+        return None;
+    }
+    Some(if contents[0] == 0 { &contents[1..] } else { contents })
+}
+
+#[never_panics]
 fn read_der_positive_integer(input: &[u8], at: &mut usize, size: usize) -> Option<Vec<u8>>
     requires { at.old ≤ length input.now }
     ensures { at.new ≤ length input.now }
@@ -547,12 +627,7 @@ fn read_der_positive_integer(input: &[u8], at: &mut usize, size: usize) -> Optio
     let end = at.checked_add(length)?;
     let body = input.get(*at..end)?;
     *at = end;
-    let is_negative = body.is_empty() || body[0] & 0x80 != 0;
-    let has_needless_leading_zero = body.len() > 1 && body[0] == 0 && body[1] & 0x80 == 0;
-    if is_negative || has_needless_leading_zero {
-        return None;
-    }
-    let magnitude = if body[0] == 0 { &body[1..] } else { body };
+    let magnitude = der_unsigned_magnitude(body)?;
     if magnitude.len() > size {
         return None;
     }

@@ -36,4 +36,4 @@ ec-impl-Curve-multiply-loop-multiple-preserved known =
     let next : (i + 1) % address_space known.target ≡ i + 1 = grind (known.loop-multiple-test.is) in
     rw (next, pushed)
       ( grind (lengths, invariant.0)
-      , all_after_push (λ point. Coordinates size point.horizontal point.vertical point.scale) known.loop-multiple.table known.add-next.result invariant.1 known.add-next.ensures.value)
+      , all_after_push (λ point. Coordinates size point.horizontal.used point.vertical.used point.scale.used) known.loop-multiple.table known.add-next.result invariant.1 known.add-next.ensures.value)

@@ -1,6 +1,7 @@
 #![dialect(Rust)]
 
 use crate::error::Error;
+use crypto::ec::der_unsigned_magnitude;
 
 pub const BOOLEAN: u8 = 0x01;
 pub const INTEGER: u8 = 0x02;
@@ -116,15 +117,10 @@ pub fn only_element(input: &[u8], tag: u8) -> Result<&[u8], Error> {
 
 #[never_panics]
 pub fn unsigned_magnitude(contents: &[u8]) -> Result<&[u8], Error> {
-    let is_negative = contents.first().map_or(true, |first| first & 0x80 != 0);
-    if is_negative {
-        return Err(malformed());
+    match der_unsigned_magnitude(contents) {
+        Some(magnitude) => Ok(magnitude),
+        None => Err(malformed()),
     }
-    let has_leading_zero = contents.len() > 1 && contents[0] == 0;
-    if has_leading_zero && contents[1] & 0x80 == 0 {
-        return Err(malformed());
-    }
-    Ok(if has_leading_zero { &contents[1..] } else { contents })
 }
 
 #[never_panics]

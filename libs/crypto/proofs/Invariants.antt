@@ -122,16 +122,16 @@ bignum-impl-Modulus-reduce_big_endian = record {
 
 abbrev pub ec-impl-Curve-lookup {𝓁} : ec-impl-Curve-lookup-given {𝓁, _}
 ec-impl-Curve-lookup = record {
-  loop-position = λ now. Coordinates (length now.self.now.field.value) now.chosen.horizontal now.chosen.vertical now.chosen.scale;
+  loop-position = λ now. Coordinates (length now.self.now.field.value) now.chosen.horizontal.used now.chosen.vertical.used now.chosen.scale.used;
 }
 
 abbrev pub ec-impl-Curve-multiply {𝓁} : ec-impl-Curve-multiply-given {𝓁, _}
 ec-impl-Curve-multiply = record {
   loop-multiple = λ now. (length now.table ≡ now.multiple)
-    × ((position : ℕ) → (point : _) → get_elem? now.table position ≡ Some point → Coordinates (length now.self.now.field.value) point.horizontal point.vertical point.scale);
-  loop-byte = λ now. Coordinates (length now.self.now.field.value) now.result.horizontal now.result.vertical now.result.scale;
-  loop-nibble = λ now. Coordinates (length now.self.now.field.value) now.result.horizontal now.result.vertical now.result.scale;
-  loop-result = λ now. Coordinates (length now.self.now.field.value) now.result.horizontal now.result.vertical now.result.scale;
+    × ((position : ℕ) → (point : _) → get_elem? now.table position ≡ Some point → Coordinates (length now.self.now.field.value) point.horizontal.used point.vertical.used point.scale.used);
+  loop-byte = λ now. Coordinates (length now.self.now.field.value) now.result.horizontal.used now.result.vertical.used now.result.scale.used;
+  loop-nibble = λ now. Coordinates (length now.self.now.field.value) now.result.horizontal.used now.result.vertical.used now.result.scale.used;
+  loop-result = λ now. Coordinates (length now.self.now.field.value) now.result.horizontal.used now.result.vertical.used now.result.scale.used;
 }
 
 abbrev pub rsa-strip_leading_zeros {𝓁} : rsa-strip_leading_zeros-given {𝓁, _}

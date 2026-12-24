@@ -1,4 +1,4 @@
-from RattleGenerated.Prelude use List, length, ℕ, ◌≡◌
+from RattleGenerated.Prelude use ℕ, ◌≡◌
 
-abbrev pub Coordinates : (size : ℕ) (horizontal vertical scale : List ℕ) → Type 0
-Coordinates size horizontal vertical scale = (length horizontal ≡ size) × (length vertical ≡ size) × (length scale ≡ size)
+abbrev pub Coordinates : (size : ℕ) (horizontal vertical scale : ℕ) → Type 0
+Coordinates size horizontal vertical scale = (horizontal ≡ size) × (vertical ≡ size) × (scale ≡ size)
