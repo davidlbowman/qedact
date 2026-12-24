@@ -57,8 +57,10 @@ fn category_name(name: &str) -> String {
 }
 
 fn python_list(row: &Value, key: &str) -> Result<Vec<Value>, String> {
-    let list = json::parse(&python_literal::to_json(string(row, key)?)?).map_err(|error| format!("{key}: {error:?}"))?;
-    list.as_array().cloned().ok_or_else(|| format!("{key} isn't a list"))
+    match json::parse(&python_literal::to_json(string(row, key)?)?).map_err(|error| format!("{key}: {error:?}"))? {
+        Value::Array(items) => Ok(items),
+        _ => Err(format!("{key} isn't a list")),
+    }
 }
 
 fn trace_format(text: &str) -> &'static str {

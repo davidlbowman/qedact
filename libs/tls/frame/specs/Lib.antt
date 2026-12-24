@@ -8,7 +8,7 @@ abbrev pub max_ciphertext : ℕ
 max_ciphertext = 16640
 
 abbrev pub byte_or_zero : List ℕ → ℕ → ℕ
-byte_or_zero bytes i = get_or bytes i 0
+byte_or_zero bytes index = get_or bytes index 0
 
 abbrev pub record_header : List ℕ → Option (ℕ × ℕ × ℕ)
 record_header bytes =

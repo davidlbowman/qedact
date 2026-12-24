@@ -22,7 +22,7 @@ impl Tensors {
         Tensors::parse(file).map_err(|error| format!("{path}: {error}"))
     }
 
-    pub fn parse(file: Vec<u8>) -> Result<Tensors, String> {
+    fn parse(file: Vec<u8>) -> Result<Tensors, String> {
         let Some((length, rest)) = file.split_first_chunk::<HEADER_LENGTH_BYTES>() else {
             return Err("too short for a header".to_string());
         };

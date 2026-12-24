@@ -3,15 +3,15 @@ from RattleGenerated.Prelude use
 from Rattle.protobuf.specs use Field, field, payload, varint, varint_from
 from native.List use drop, lengths
 
-pub option-cases : {A : Type 0} (option : Option A) → (option ≡ None) ⊎ ((value : A) × (option ≡ Some value))
+pub option-cases : {Item : Type 0} (option : Option Item) → (option ≡ None) ⊎ ((value : Item) × (option ≡ Some value))
 option-cases None = inl refl
 option-cases (Some value) = inr (value, refl)
 
-pub varint_from-within : (i v s : ℕ) (bytes : List ℕ) (value used : ℕ)
-    → varint_from i v s bytes ≡ Some (value, used) → (i < used) × (used ≤ i + length bytes)
-varint_from-within i v s [] value used read = absurd (grind read)
-varint_from-within i v s (byte ∷ rest) value used read =
-  let later = varint_from-within (i + 1) (v + byte % 128 * s) (s * 128) rest value used in
+pub varint_from-within : (bytes_read partial scale : ℕ) (bytes : List ℕ) (value used : ℕ)
+    → varint_from bytes_read partial scale bytes ≡ Some (value, used) → (bytes_read < used) × (used ≤ bytes_read + length bytes)
+varint_from-within bytes_read partial scale [] value used read = absurd (grind read)
+varint_from-within bytes_read partial scale (byte ∷ rest) value used read =
+  let later = varint_from-within (bytes_read + 1) (partial + byte % 128 * scale) (scale * 128) rest value used in
   grind (read, later)
 
 pub varint-within : (bytes : List ℕ) (value used : ℕ)

@@ -1,5 +1,5 @@
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, max, not, take, true, ℕ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌+◌, ◌-◌,
+    Bool, List, None, Option, Some, [], cond, eqb, false, leb, length, ltb, not, true, ℕ, ⊤, ◌%◌, ◌&&◌, ◌*◌, ◌+◌, ◌-◌,
     ◌++◌, ◌/◌, ◌<◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
 from Prim.Native.Nat use suc, zero
 from Rattle.core.specs.Text.Char use is_ascii_alphanumeric, is_ascii_digit, is_within
@@ -11,7 +11,7 @@ from Rattle.matcher.types use
 use Rattle.matcher.types as types
 from native.List use get_elem?, get_or, set
 
-abbrev pub Member : {A : Type 0} → A → List A → Type 0
+abbrev pub Member : {Item : Type 0} → Item → List Item → Type 0
 Member value values = (index : ℕ) × (get_elem? values index ≡ Some value)
 
 abbrev pub AllBelow : ℕ → List ℕ → Type 0
@@ -30,7 +30,7 @@ pub record IsConsistent (members marks : List ℕ) (generation : ℕ) : Type 0 w
 abbrev pub room : ThreadSet → ℕ
 room threads = length threads.marks - length threads.members
 
-abbrev pub work : {A : Type 0} → ThreadSet → List A → ℕ
+abbrev pub work : {Item : Type 0} → ThreadSet → List Item → ℕ
 work threads pending = 3 * room threads + length pending
 
 abbrev pub empty_matches_left : Option ℕ → ℕ → ℕ

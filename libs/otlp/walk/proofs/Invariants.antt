@@ -38,67 +38,67 @@ last_run = record {
 }
 
 abbrev pub walk_value-size {𝓁} : given.walk_value-size-type {𝓁}
-walk_value-size V V-Visitor visitor input scan nesting = 8 * nesting
+walk_value-size Visiting Visiting-Visitor visitor input scan nesting = 8 * nesting
 
 abbrev pub walk_list-size {𝓁} : given.walk_list-size-type {𝓁}
-walk_list-size V V-Visitor visitor input holds_key_values scan nesting = 8 * nesting + 5
+walk_list-size Visiting Visiting-Visitor visitor input holds_key_values scan nesting = 8 * nesting + 5
 
 abbrev pub walk_element-size {𝓁} : given.walk_element-size-type {𝓁}
-walk_element-size V V-Visitor visitor input scan nesting = 8 * nesting + 1
+walk_element-size Visiting Visiting-Visitor visitor input scan nesting = 8 * nesting + 1
 
 abbrev pub walk_key_value-size {𝓁} : given.walk_key_value-size-type {𝓁}
-walk_key_value-size V V-Visitor visitor input scan nesting = 8 * nesting + 3
+walk_key_value-size Visiting Visiting-Visitor visitor input scan nesting = 8 * nesting + 3
 
 abbrev pub walk_entry_value-size {𝓁} : given.walk_entry_value-size-type {𝓁}
-walk_entry_value-size V V-Visitor visitor input values rule scan nesting = 8 * nesting + 2
+walk_entry_value-size Visiting Visiting-Visitor visitor input values rule scan nesting = 8 * nesting + 2
 
 abbrev pub walk_held_value-size {𝓁} : given.walk_held_value-size-type {𝓁}
-walk_held_value-size V V-Visitor visitor input values scan nesting = 8 * nesting + 1
+walk_held_value-size Visiting Visiting-Visitor visitor input values scan nesting = 8 * nesting + 1
 
 abbrev pub walk_message-size {𝓁} : given.walk_message-size-type {𝓁}
-walk_message-size V V-Visitor visitor message_type input height nesting = 5 * height
+walk_message-size Visiting Visiting-Visitor visitor message_type input height nesting = 5 * height
 
 abbrev pub walk_field-size {𝓁} : given.walk_field-size-type {𝓁}
-walk_field-size V V-Visitor visitor parent field input records height nesting output = 5 * height + 4
+walk_field-size Visiting Visiting-Visitor visitor parent field input records height nesting output = 5 * height + 4
 
 abbrev pub walk_repeated-size {𝓁} : given.walk_repeated-size-type {𝓁}
-walk_repeated-size V V-Visitor visitor parent field input found height nesting output = 5 * height + 3
+walk_repeated-size Visiting Visiting-Visitor visitor parent field input found height nesting output = 5 * height + 3
 
 abbrev pub walk_occurrence-size {𝓁} : given.walk_occurrence-size-type {𝓁}
-walk_occurrence-size V V-Visitor visitor parent field content original height nesting output = 5 * height + 2
+walk_occurrence-size Visiting Visiting-Visitor visitor parent field content original height nesting output = 5 * height + 2
 
 abbrev pub walk_list {𝓁} : ⦃the-string-String-read : string-String-read-Hidden {𝓁}⦄ → (generics : _) → walk_list-given {𝓁, _} generics
 walk_list generics = record {
   loop-item = λ now.
-    (final : generics.V-Visitor.State) (more : List ℕ)
-    → specs.Each (specs.ItemIn (specs.Value_in generics.V-Visitor.asked generics.V-Visitor.ruled now.nesting) generics.V-Visitor.asked generics.V-Visitor.ruled now.holds_key_values now.scan now.input.now) now.item-iterator (generics.V-Visitor.view now.visitor.old) more final
-    → specs.Each (specs.ItemIn (specs.Value_in generics.V-Visitor.asked generics.V-Visitor.ruled now.nesting) generics.V-Visitor.asked generics.V-Visitor.ruled now.holds_key_values now.scan now.input.now) now.items (generics.V-Visitor.view now.args.visitor.old) (now.output.bytes ++ more) final;
+    (final : generics.Visiting-Visitor.State) (more : List ℕ)
+    → specs.Each (specs.ItemIn (specs.Value_in generics.Visiting-Visitor.asked generics.Visiting-Visitor.ruled now.nesting) generics.Visiting-Visitor.asked generics.Visiting-Visitor.ruled now.holds_key_values now.scan now.input.now) now.item-iterator (generics.Visiting-Visitor.view now.visitor.old) more final
+    → specs.Each (specs.ItemIn (specs.Value_in generics.Visiting-Visitor.asked generics.Visiting-Visitor.ruled now.nesting) generics.Visiting-Visitor.asked generics.Visiting-Visitor.ruled now.holds_key_values now.scan now.input.now) now.items (generics.Visiting-Visitor.view now.args.visitor.old) (now.output.bytes ++ more) final;
 }
 
 abbrev pub walk_message {𝓁} : ⦃the-string-String-read : string-String-read-Hidden {𝓁}⦄ → (generics : _) → walk_message-given {𝓁, _} generics
 walk_message generics = record {
   loop-field = λ now.
-    (final : generics.V-Visitor.State) (more : List ℕ)
-    → specs.Each (specs.FieldIn (specs.Message generics.V-Visitor.asked generics.V-Visitor.ruled now.nesting (now.height - 1)) generics.V-Visitor.asked generics.V-Visitor.ruled now.nesting now.input.now now.records) now.field-iterator (generics.V-Visitor.view now.visitor.old) more final
-    → specs.Each (specs.FieldIn (specs.Message generics.V-Visitor.asked generics.V-Visitor.ruled now.nesting (now.height - 1)) generics.V-Visitor.asked generics.V-Visitor.ruled now.nesting now.input.now now.records) (specs.schema now.message_type) (generics.V-Visitor.view now.args.visitor.old) (now.output.bytes ++ more) final;
+    (final : generics.Visiting-Visitor.State) (more : List ℕ)
+    → specs.Each (specs.FieldIn (specs.Message generics.Visiting-Visitor.asked generics.Visiting-Visitor.ruled now.nesting (now.height - 1)) generics.Visiting-Visitor.asked generics.Visiting-Visitor.ruled now.nesting now.input.now now.records) now.field-iterator (generics.Visiting-Visitor.view now.visitor.old) more final
+    → specs.Each (specs.FieldIn (specs.Message generics.Visiting-Visitor.asked generics.Visiting-Visitor.ruled now.nesting (now.height - 1)) generics.Visiting-Visitor.asked generics.Visiting-Visitor.ruled now.nesting now.input.now now.records) (specs.schema now.message_type) (generics.Visiting-Visitor.view now.args.visitor.old) (now.output.bytes ++ more) final;
 }
 
 abbrev pub walk_repeated {𝓁} : ⦃the-string-String-read : string-String-read-Hidden {𝓁}⦄ → (generics : _) → walk_repeated-given {𝓁, _} generics
 walk_repeated generics = record {
   loop-record = λ now. (added : List ℕ) × (now.output.old.bytes ≡ now.args.output.old.bytes ++ added)
-    × ((final : generics.V-Visitor.State) (more : List ℕ)
-    → specs.Each (specs.RepeatedStep (specs.Message generics.V-Visitor.asked generics.V-Visitor.ruled now.nesting now.height) generics.V-Visitor.asked generics.V-Visitor.ruled now.nesting now.input.now now.field) now.record-iterator (generics.V-Visitor.view now.visitor.old) more final
-    → specs.Each (specs.RepeatedStep (specs.Message generics.V-Visitor.asked generics.V-Visitor.ruled now.nesting now.height) generics.V-Visitor.asked generics.V-Visitor.ruled now.nesting now.input.now now.field) now.found.now (generics.V-Visitor.view now.args.visitor.old) (added ++ more) final);
+    × ((final : generics.Visiting-Visitor.State) (more : List ℕ)
+    → specs.Each (specs.RepeatedStep (specs.Message generics.Visiting-Visitor.asked generics.Visiting-Visitor.ruled now.nesting now.height) generics.Visiting-Visitor.asked generics.Visiting-Visitor.ruled now.nesting now.input.now now.field) now.record-iterator (generics.Visiting-Visitor.view now.visitor.old) more final
+    → specs.Each (specs.RepeatedStep (specs.Message generics.Visiting-Visitor.asked generics.Visiting-Visitor.ruled now.nesting now.height) generics.Visiting-Visitor.asked generics.Visiting-Visitor.ruled now.nesting now.input.now now.field) now.found.now (generics.Visiting-Visitor.view now.args.visitor.old) (added ++ more) final);
 }
 
 abbrev pub walk_member-size {𝓁} : given.walk_member-size-type {𝓁}
-walk_member-size V V-Visitor visitor kind number input run content original scan nesting output = 8 * nesting + 7
+walk_member-size Visiting Visiting-Visitor visitor kind number input run content original scan nesting output = 8 * nesting + 7
 
 abbrev pub walk_list_member-size {𝓁} : given.walk_list_member-size-type {𝓁}
-walk_list_member-size V V-Visitor visitor number items holds_key_values scan nesting output = 8 * nesting + 6
+walk_list_member-size Visiting Visiting-Visitor visitor number items holds_key_values scan nesting output = 8 * nesting + 6
 
 abbrev pub walk_item-size {𝓁} : given.walk_item-size-type {𝓁}
-walk_item-size V V-Visitor visitor input holds_key_values scan nesting = 8 * nesting + 4
+walk_item-size Visiting Visiting-Visitor visitor input holds_key_values scan nesting = 8 * nesting + 4
 
 abbrev pub walk_submessage-size {𝓁} : given.walk_submessage-size-type {𝓁}
-walk_submessage-size V V-Visitor visitor parent inner number content height nesting output = 5 * height + 1
+walk_submessage-size Visiting Visiting-Visitor visitor parent inner number content height nesting output = 5 * height + 1

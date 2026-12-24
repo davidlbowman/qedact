@@ -13,7 +13,7 @@ pub mod Transfers
 
 from RattleGenerated.Prelude use Bool, List, false, true, ◌%◌, None, Some, [], ◌++◌, ◌∷◌, inl, inr, length, refl, ℕ, ◌*◌, ◌/◌, ◌^◌, ◌+◌, ◌≡◌, ◌≢◌, ◌<◌, ◌≤◌, ◌⊎◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_elements
-from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_end, at_front, at_set_other, at_set_same
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_front, at_set_other, at_set_same
 from Rattle.matcher.crate.needs use
     search-find-prove-goal,
     search-find-loop-dfa-preserved-goal,
@@ -65,19 +65,19 @@ from Rattle.matcher.crate.needs use
     thread_set-impl-ThreadSet-clear_with_capacity-invariant_of-self-goal, thread_set-impl-ThreadSet-insert-invariant_of-self-goal,
     thread_set-impl-ThreadSet-insert-returns-clause-takes_room-goal, thread_set-zeros-loop-zeros-preserved-goal,
     text-character_or_replacement-returns-goal, text-character_or_replacement-returns-in-Some-goal
-from Rattle.matcher.specs use IsHonest, IsReady, Matches, MaybeReady, Scans, surely, possibly, Follows, signature, starting_state, Found, StartedHopes, AllBelow, character_at,  IsConsistent, Hopes, KeepsWaiting, MayStart, MayStartWith, ThreadsRun, Member, Progresses, Waits
-from Rattle.matcher.types use dfa-Dfa as Dfa, pike-Frame as Frame, pike-Search as Search, pike-Threads as Threads, program-Program as Program
+from Rattle.matcher.specs use IsReady, Scans, possibly, Follows, signature, starting_state, StartedHopes, AllBelow, character_at, MayStart, MayStartWith, ThreadsRun
+from Rattle.matcher.types use dfa-Dfa as Dfa, pike-Search as Search, pike-Threads as Threads, program-Program as Program
 use Rattle.matcher.types as types
 from Exploring use adds-one, carried, drops-one, still-member
 from Transfers use decided-surely, neighbour-surely
-from Table use ends-learned, fits-on, grows-refl, grows-trans, leads-now, leads-on, learns, never-ends, not-last, present, slot-parts
+from Table use ends-learned, fits-on, grows-trans, leads-now, learns, never-ends, not-last, present, slot-parts
 from Tracking use is-first-byte, nothing-left, sorts-one, starts-fit, starts-on-track, stays-on-track
 from Decoding use newline-is
 from Rattle.core.specs.Lemmas.Traits.Clone use equal_clones
 from Rounds use after-last, run-forward, scans-bounded
-from Following use explored, nothing-yet, restored, settled, stepped
+from Following use explored, restored, settled, stepped
 from Searching use scans-forward, ascii-at, begins-hopeful, begins-sound, empty-has-none, moves-on, no-threads, nowhere-to-start, skips-hopeful, text-is-over, too-late, waits-hopeful, scans-further, took, unflagged
-from ThreadSets use added, below-append, cleared, get_elem?-none, member-kept, member-last, member-split, popped, set-beyond
+from ThreadSets use added, below-append, cleared, element-split, get_elem?-none, member-kept, member-last, member-split, popped, set-beyond
 from native.List use elements, get_elem?, lengths, set
 from native.Nat use mod-le, mul-le-mul
 from std.List use append-nil, append_assoc
@@ -927,16 +927,6 @@ dfa-impl-Dfa-new-returns known dfa is =
       | types.dfa-CharBefore.Other ↦ refl
     ]) )
 
-member-is : {A : Type 0} (values : List A) (last : A) (index : ℕ) (value : A) → get_elem? (values ++ [ last ]) index ≡ Some value
-    → (get_elem? values index ≡ Some value) ⊎ (value ≡ last)
-member-is values last index value found =
-  let cases : (index < length values) ⊎ (index ≡ length values) ⊎ (length values < index) = omega in
-  elim cases [
-    | inl inside ↦ inl (sym (at_front values [ last ] index inside) ∙ found)
-    | inr (inl is) ↦ inr (grind only (ap (get_elem? (values ++ [ last ])) is, at_end values last, found))
-    | inr (inr beyond) ↦ absurd (grind (at_bound (values ++ [ last ]) index found, beyond, lengths))
-  ]
-
 pub search-successive_matches-loop-start-preserved {𝓁} : search-successive_matches-loop-start-preserved-goal {𝓁}
 search-successive_matches-loop-start-preserved known =
   let so_far = known.loop-start.invariant in
@@ -949,7 +939,7 @@ search-successive_matches-loop-start-preserved known =
   ( grind only (so_far.0, found.keeps_length, known.deref_mut.ensures.before, after-is)
   , λ ready. found.keeps_table (so_far.1 ready)
   , λ index slots is.
-      elim (member-is known.loop-start.matches known.clone.result index slots (rw pushed at is)) [
+      elim (element-split known.loop-start.matches known.clone.result index slots (rw pushed at is)) [
         | inl old ↦ so_far.2 index slots old
         | inr new ↦ rw (new, copied) (real.0, real.1, real.2, real.3, omega, (λ none. absurd (grind only none)), real.6)
       ]

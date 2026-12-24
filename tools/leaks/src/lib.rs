@@ -47,7 +47,7 @@ fn is_word_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric()
 }
 
-pub fn contains_value(haystack: &str, value: &str) -> bool {
+fn contains_value(haystack: &str, value: &str) -> bool {
     let haystack = haystack.to_lowercase();
     let needle = value.to_lowercase();
     let bytes = haystack.as_bytes();
@@ -65,8 +65,12 @@ pub fn contains_value(haystack: &str, value: &str) -> bool {
     false
 }
 
+fn any_contains(strings: &[String], value: &str) -> bool {
+    strings.iter().any(|text| contains_value(text, value))
+}
+
 pub fn values_missing_from(strings: &[String], patient: &Patient) -> Vec<(Kind, String)> {
-    patient.planted_values().into_iter().filter(|(_, value)| !strings.iter().any(|text| contains_value(text, value))).collect()
+    patient.planted_values().into_iter().filter(|(_, value)| !any_contains(strings, value)).collect()
 }
 
 #[derive(Default)]
@@ -84,7 +88,7 @@ impl LeakTally {
     pub fn count(patients: &[Patient], strings: &[String]) -> LeakTally {
         let mut tally = LeakTally::default();
         for (kind, value) in patients.iter().flat_map(Patient::planted_values) {
-            tally.add(kind, strings.iter().any(|text| contains_value(text, &value)));
+            tally.add(kind, any_contains(strings, &value));
         }
         tally
     }

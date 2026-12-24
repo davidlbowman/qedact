@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
@@ -94,13 +95,13 @@ fn exit_after_answering() {
 
 fn protobuf_body(signal: Signal, request: &Request, is_json: bool) -> Result<Vec<u8>, String> {
     let body = match request.headers.get("Content-Encoding").map(str::trim) {
-        None | Some("") | Some("identity") => request.body.clone(),
-        Some("gzip") => gzip::decompress(&request.body, MAX_BODY).map_err(|error| format!("bad gzip: {error:?}"))?,
+        None | Some("") | Some("identity") => Cow::Borrowed(request.body.as_slice()),
+        Some("gzip") => Cow::Owned(gzip::decompress(&request.body, MAX_BODY).map_err(|error| format!("bad gzip: {error:?}"))?),
         Some(other) => return Err(format!("unsupported Content-Encoding {other}")),
     };
     if is_json {
         otlp::json::decode(signal, &body).map_err(|error| format!("not OTLP/JSON: {error:?}"))
     } else {
-        Ok(body)
+        Ok(body.into_owned())
     }
 }

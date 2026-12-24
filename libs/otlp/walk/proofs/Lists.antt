@@ -61,7 +61,3 @@ records-after-first at (byte ∷ rest) found read left =
 pub records-unread : (at : ℕ) (bytes : List ℕ) → wire.field bytes ≡ None → 0 < length bytes → records_at at bytes ≡ None
 records-unread at [] unread left = absurd omega
 records-unread at (byte ∷ rest) unread left = grind (unread)
-
-pub numbered-snoc : (number : ℕ) (found : List Record) (rest : List Record) (first : Record)
-    → first.number ≡ number → (found ++ [ first ]) ++ numbered number rest ≡ found ++ numbered number (first ∷ rest)
-numbered-snoc number found rest first same = grind (append_assoc, same)

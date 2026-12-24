@@ -21,13 +21,13 @@ impl PerlClass {
     }
 }
 
-pub fn is_digit(character: char) -> bool
+fn is_digit(character: char) -> bool
     ensures { specs.DigitSays character result }
 {
     if character.is_ascii() { character.is_ascii_digit() } else { character.is_numeric() }
 }
 
-pub fn is_word(character: char) -> bool
+pub(crate) fn is_word(character: char) -> bool
     ensures { specs.WordSays character result }
 {
     if character.is_ascii() { character.is_ascii_alphanumeric() || character == '_' } else { character.is_alphanumeric() }

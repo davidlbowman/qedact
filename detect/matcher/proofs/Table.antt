@@ -1,24 +1,21 @@
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, length, not, refl, true, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌,
-    ◌≤◌, ◌⊎◌
-from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_end, at_front, at_set
+    Bool, List, None, Option, Some, [], eqb, false, inl, inr, length, refl, true, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌,
+    ◌⊎◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_set
 from Rattle.matcher.specs use
-    Alike, Carries, Describes, Extends, Fits, Follows, Grows, IsKindOf, Leads, NeverEnds, Starts, WordSays, character_after,
-    character_at, signature
+    Alike, Carries, Describes, Fits, Follows, Grows, IsKindOf, Leads, NeverEnds, character_after,
+    character_at
 from Rattle.matcher.types use
     dfa-CharAfter as CharAfter, dfa-CharBefore as CharBefore, dfa-Dfa as Dfa, dfa-MatchAtTextEnd as MatchAtTextEnd, dfa-State as State,
     program-Program as Program
 use Rattle.matcher.types as types
 from Rattle.matcher.crate.proofs.Decoding use size-is, steps-back
-from Rattle.matcher.crate.proofs.ThreadSets use member-split
+from Rattle.matcher.crate.proofs.ThreadSets use element-split
 from Rattle.matcher.crate.proofs.Transfers use newline-alike, word-alike
 from native.List use get_elem?, set
 from native.Nat use add-mul-div_right, add-mul-mod_self_right, div-eq_of_lt, mod-eq_of_lt
-from std.Path use ap, subst, sym, ◌∙◌
-
-pub grows-refl : (dfa : Dfa) → Grows dfa dfa
-grows-refl dfa = ((λ state here found. found, refl, refl, omega), λ slot transition found known. found, λ state found. found)
+from std.Path use subst, sym, ◌∙◌
 
 pub grows-trans : (one two three : Dfa) → Grows one two → Grows two three → Grows one three
 grows-trans one two three first second =
@@ -29,14 +26,14 @@ grows-trans one two three first second =
   , λ slot transition found known. first.1 slot transition (second.1 slot transition found known) known
   , λ state found. first.2 state (second.2 state found) )
 
-pub not-last : {A : Type 0} (values : List A) (last value : A) (index : ℕ) → get_elem? (values ++ [ last ]) index ≡ Some value
+pub not-last : {Item : Type 0} (values : List Item) (last value : Item) (index : ℕ) → get_elem? (values ++ [ last ]) index ≡ Some value
     → value ≢ last → get_elem? values index ≡ Some value
-not-last [] last value zero found other = absurd (other (grind only found))
-not-last [] last value (suc index) found other = absurd (grind (at_bound [] index found))
-not-last (first ∷ rest) last value zero found other = found
-not-last (first ∷ rest) last value (suc index) found other = not-last rest last value index found other
+not-last values last value index found other = elim (element-split values last index value found) [
+  | inl before ↦ before
+  | inr same ↦ absurd (other same)
+]
 
-pub present : {A : Type 0} (values : List A) (index : ℕ) → index < length values → (value : A) × (get_elem? values index ≡ Some value)
+pub present : {Item : Type 0} (values : List Item) (index : ℕ) → index < length values → (value : Item) × (get_elem? values index ≡ Some value)
 present [] index inside = absurd omega
 present (first ∷ rest) zero inside = (first, refl)
 present (first ∷ rest) (suc index) inside = present rest index omega

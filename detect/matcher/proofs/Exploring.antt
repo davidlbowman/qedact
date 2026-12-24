@@ -1,10 +1,10 @@
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, length, not, refl, true, ℕ, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌,
+    Bool, List, None, Option, Some, [], inl, inr, length, refl, true, ℕ, ◌++◌, ◌+◌, ◌-◌, ◌∷◌, ◌≡◌,
     ◌≤◌, ◌⊎◌
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Rattle.matcher.specs use
-    Alike, Carries, Describes, Explored, Finishes, Follows, GoesOn, IsClosedIn, Member, ReachedIn, Reads, Starts, character_after,
+    Alike, Carries, Describes, Explored, Follows, GoesOn, IsClosedIn, Member, ReachedIn, Reads, Starts, character_after,
     character_at, surely
 from Rattle.matcher.types use
     dfa-CharAfter as CharAfter, dfa-CharBefore as CharBefore, program-Instruction as Instruction, program-Program as Program
@@ -17,7 +17,7 @@ from std.List use Permᴰ
 use std.List.Permᴰ
 from std.Path use ap, subst, sym, ◌∙◌
 
-pub still-member : {A : Type 0} (before after : List A) → Permᴰ before after → (value : A) → Member value before → Member value after
+pub still-member : {Item : Type 0} (before after : List Item) → Permᴰ before after → (value : Item) → Member value before → Member value after
 still-member _ _ Permᴰ.nil value found = found
 still-member _ _ (Permᴰ.cons {b} {l₁} {l₂} same rest) value (zero, found) = (0, cc)
 still-member _ _ (Permᴰ.cons {b} {l₁} {l₂} same rest) value (suc index, found) =
@@ -26,10 +26,6 @@ still-member _ _ (Permᴰ.swap first second) value (zero, found) = (1, cc)
 still-member _ _ (Permᴰ.swap first second) value (suc zero, found) = (0, cc)
 still-member _ _ (Permᴰ.swap first second) value (suc (suc index), found) = (suc (suc index), found)
 still-member _ _ (Permᴰ.trans {l₁} {l₂} {l₃} one two) value found = still-member l₂ l₃ two value (still-member l₁ l₂ one value found)
-
-pub member-of-rest : {A : Type 0} (first value : A) (rest : List A) → Member value (first ∷ rest) → (value ≡ first) ⊎ Member value rest
-member-of-rest first value rest (zero, found) = inl (grind only found)
-member-of-rest first value rest (suc index, found) = inr (index, found)
 
 mod _ (program : Program) (before : CharBefore) (after : CharAfter) (roots members : List ℕ) where
 

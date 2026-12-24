@@ -28,14 +28,14 @@ pub fn environment(name: &str) -> Option<String> {
 }
 
 pub fn environment_or(name: &str, default: &str) -> String {
-    environment(name).unwrap_or_else(|| default.to_string())
+    settings::text_or(name, default)
 }
 
 pub fn environment_switch(name: &str) -> bool {
     settings::switch(name)
 }
 
-pub fn environment_number<T: FromStr>(name: &str, default: T) -> T {
+pub fn environment_number<Number: FromStr>(name: &str, default: Number) -> Number {
     settings::number(name, default).unwrap_or_else(|error| fail(&error))
 }
 
@@ -78,7 +78,7 @@ impl Flags {
         self.arguments.next().unwrap_or_else(|| fail(&format!("{flag} needs a value")))
     }
 
-    pub fn number<T: FromStr>(&mut self, flag: &str) -> T {
+    pub fn number<Number: FromStr>(&mut self, flag: &str) -> Number {
         let value = self.value(flag);
         value.parse().unwrap_or_else(|_| fail(&format!("{flag} takes a number, not {value}")))
     }

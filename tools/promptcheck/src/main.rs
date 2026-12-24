@@ -120,7 +120,7 @@ fn conversations(patient: &Patient, streams: bool) -> Vec<Conversation> {
     vec![
         Conversation { body: offering_tools, last_user_text: reminder, streams },
         Conversation { body: after_a_tool_result, last_user_text: follow_up.clone(), streams },
-        Conversation { body: in_every_other_field, last_user_text: follow_up.clone(), streams },
+        Conversation { body: in_every_other_field, last_user_text: follow_up, streams },
         Conversation { body: pasting_a_log, last_user_text: pasted_log, streams },
     ]
 }
@@ -139,17 +139,17 @@ struct Reply {
     tool_arguments: String,
 }
 
-fn text_member(message: &Value, key: &str) -> Option<String> {
-    message.get(key).and_then(Value::as_str).map(str::to_string)
+fn text_member<'a>(message: &'a Value, key: &str) -> Option<&'a str> {
+    message.get(key).and_then(Value::as_str)
 }
 
 fn collect_message(message: &Value, reply: &mut Reply) {
     if let Some(content) = text_member(message, "content") {
-        reply.content.push_str(&content);
+        reply.content.push_str(content);
     }
     for call in message.get("tool_calls").and_then(Value::as_array).into_iter().flatten() {
         if let Some(arguments) = call.get("function").and_then(|function| text_member(function, "arguments")) {
-            reply.tool_arguments.push_str(&arguments);
+            reply.tool_arguments.push_str(arguments);
         }
     }
 }
@@ -191,11 +191,11 @@ fn received_strings(mock: &Client) -> Result<Vec<String>, String> {
     let response = mock.send("GET", "/received", &Headers::new(), b"").map_err(|error| format!("mock-llm: {error}"))?;
     let bodies = json::parse(&String::from_utf8_lossy(&response.body)).map_err(|_| "mock-llm's /received isn't JSON".to_string())?;
     let mut strings = Vec::new();
-    for body in bodies.as_array().cloned().unwrap_or_default() {
-        let text = body.as_str().unwrap_or("").to_string();
-        match json::parse(&text) {
+    for body in bodies.as_array().into_iter().flatten() {
+        let text = body.as_str().unwrap_or("");
+        match json::parse(text) {
             Ok(parsed) => collect_strings(&parsed, &mut strings),
-            Err(_) => strings.push(text),
+            Err(_) => strings.push(text.to_string()),
         }
     }
     Ok(strings)
@@ -215,7 +215,7 @@ fn restoration_problems(conversation: &Conversation, reply: &Reply) -> Vec<Strin
     if reply.content != format!("You said: {}", conversation.last_user_text) {
         problems.push(format!("content came back as {:?}", reply.content));
     }
-    let echoed_arguments = json::parse(&reply.tool_arguments).ok().and_then(|arguments| text_member(&arguments, "echo"));
+    let echoed_arguments = json::parse(&reply.tool_arguments).ok().and_then(|arguments| text_member(&arguments, "echo").map(str::to_string));
     if conversation.body.contains("\"tools\"") && echoed_arguments.as_deref() != Some(conversation.last_user_text.as_str()) {
         problems.push(format!("tool call arguments came back as {:?}", reply.tool_arguments));
     }

@@ -37,7 +37,7 @@ fn content_text(content: &Value) -> String {
 }
 
 fn last_user_text(request: &Value) -> String {
-    let messages = request.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
+    let messages: &[Value] = request.get("messages").and_then(Value::as_array).map_or(&[], Vec::as_slice);
     let last_user = messages.iter().rev().find(|message| message.get("role").and_then(Value::as_str) == Some("user"));
     match last_user.and_then(|message| message.get("content")) {
         Some(content) => content_text(content),
@@ -184,10 +184,10 @@ mod tests {
         let request = json::parse(r#"{"messages":[{"role":"user","content":"first"},{"role":"assistant","content":"ok"},{"role":"user","content":[{"type":"text","text":"say \"hi\""}]}],"tools":[{"type":"function","function":{"name":"lookup"}}]}"#).unwrap();
         assert_eq!(last_user_text(&request), "say \"hi\"");
         let whole = json::parse(&whole_reply("say \"hi\"", Some("lookup"))).unwrap();
-        let message = whole.get("choices").and_then(Value::as_array).unwrap()[0].get("message").unwrap().clone();
+        let message = whole.get("choices").and_then(Value::as_array).unwrap()[0].get("message").unwrap();
         assert_eq!(message.get("content").and_then(Value::as_str), Some("You said: say \"hi\""));
-        let arguments = message.get("tool_calls").and_then(Value::as_array).unwrap()[0].get("function").unwrap().get("arguments").and_then(Value::as_str).unwrap().to_string();
-        assert_eq!(json::parse(&arguments).unwrap().get("echo").and_then(Value::as_str), Some("say \"hi\""));
+        let arguments = message.get("tool_calls").and_then(Value::as_array).unwrap()[0].get("function").unwrap().get("arguments").and_then(Value::as_str).unwrap();
+        assert_eq!(json::parse(arguments).unwrap().get("echo").and_then(Value::as_str), Some("say \"hi\""));
         let events = streamed_events("abc", Some("lookup"));
         assert!(events.first().unwrap().starts_with(':') && events.last().unwrap() == "data: [DONE]\n\n");
         let streamed_arguments: String = events

@@ -1,5 +1,5 @@
 from RattleGenerated.Prelude use
-    Bool, List, [], cond, drop, false, leb, length, ltb, max, take, true, ℕ, ◌&&◌, ◌++◌, ◌||◌, ◌∷◌
+    Bool, List, [], cond, drop, false, leb, ltb, max, take, true, ℕ, ◌&&◌, ◌++◌, ◌||◌, ◌∷◌
 
 abbrev pub Piece : Type 0
 Piece = ℕ × ℕ × List ℕ

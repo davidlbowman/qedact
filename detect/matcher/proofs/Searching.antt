@@ -1,17 +1,16 @@
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, leb, length, ltb, not, refl, true, ℕ, ◌++◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌,
+    Bool, List, None, Option, Some, [], false, inl, inr, leb, length, ltb, refl, true, ℕ, ◌+◌, ◌<◌, ◌≡◌, ◌≢◌,
     ◌≤◌, ◌⊎◌
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Rattle.matcher.specs use
-    Finishes, GoesOn, HasRoomFor, HasTaken, Hopes, IsClosed, IsClosedIn, IsHonest, IsLive, IsWanted, Matches, MayStart, MayStartWith, Member, NextIsClosed, NextRuns, Progresses,
+    Finishes, HasRoomFor, HasTaken, Hopes, IsClosed, IsClosedIn, IsLive, IsWanted, Matches, MayStart, MayStartWith, Member, NextIsClosed, NextRuns, Progresses,
     Reached, ReachedIn, Reads, Run, Scans, StartedHopes, StartedRun, ThreadsRun, arrived, begins, character_at, ends, goes, goes_on, possibly, reads,
     scans_on, surely, takes
 from Rattle.matcher.types use
     pike-Search as Search, pike-Threads as Threads, program-Instruction as Instruction, program-Program as Program
 use Rattle.matcher.types as types
 from Rattle.matcher.crate.proofs.Following use Ahead
-from native.List use elements, get_elem?, get_elem?-eq-get_or, get_or, lengths
+from native.List use get_elem?, get_elem?-eq-get_or, get_or
 from std.Path use ap, subst, sym, ◌∙◌
 
 pub scans-further : (text : List ℕ) (to at : ℕ) → Scans text to at

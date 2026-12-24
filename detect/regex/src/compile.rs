@@ -120,13 +120,12 @@ impl Compiler {
             }
             Node::Lookaround { node: inner, ahead, negated } => {
                 let single_char_class = match inner.as_ref() {
-                    Node::Char(character) => Some(class::of_char(*character, false)),
-                    Node::Class(class) => Some(class.clone()),
+                    Node::Char(character) => Some(builder.class_index(&class::of_char(*character, false))),
+                    Node::Class(class) => Some(builder.class_index(class)),
                     _ => None,
                 };
                 match single_char_class {
                     Some(class) => {
-                        let class = builder.class_index(&class);
                         builder.push(Instruction::NeighbourInClass { ahead: *ahead, negated: *negated, class });
                     }
                     None => {

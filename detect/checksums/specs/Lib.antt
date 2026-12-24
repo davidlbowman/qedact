@@ -1,9 +1,9 @@
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], bit_and, bit_xor, cond, drop, eqb, false, leb, length, ltb, not, take, true, ℕ,
-    ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+    Bool, List, [], bit_xor, cond, drop, eqb, false, leb, length, ltb, not, take, true, ℕ,
+    ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌||◌, ◌∷◌, ◌≡◌
 pub from Rattle.core.specs.Text.Char use
     is_ascii_alphanumeric, is_ascii_digit, is_ascii_hexdigit, is_ascii_lowercase, is_ascii_uppercase, is_within, to_ascii_lowercase, to_ascii_uppercase
-from native.List use get_elem?, get_or, replicate
+from native.List use get_or, replicate
 use Rattle.checksums.types as types
 
 abbrev pub without_separators : List ℕ → List ℕ

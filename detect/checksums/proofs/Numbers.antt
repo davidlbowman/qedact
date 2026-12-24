@@ -72,8 +72,10 @@ value-append (first ∷ rest) byte = grind (value-append rest byte, power-next (
 pub carried : (scale value rest : ℕ) → scale * (value % 256) + scale * 256 * (value / 256 + 58 * rest) ≡ scale * (value + 58 * (256 * rest))
 carried scale value rest = grind
 
-pub all-hold : (a b c d e f : Bool) → a ≡ true → b ≡ true → c ≡ true → d ≡ true → e ≡ true → (a && b && c && d && e && f) ≡ f
-all-hold a b c d e f p q r s t = grind only (p, q, r, s, t)
+pub all-hold : (first second third fourth fifth last : Bool) → first ≡ true → second ≡ true → third ≡ true → fourth ≡ true → fifth ≡ true
+    → (first && second && third && fourth && fifth && last) ≡ last
+all-hold first second third fourth fifth last first_holds second_holds third_holds fourth_holds fifth_holds =
+  grind only (first_holds, second_holds, third_holds, fourth_holds, fifth_holds)
 
 pub decided-by : (checksum : ℕ) (value : Bool)
     → (((checksum ≡ 1) ⊎ (checksum ≡ 0x2bc830a3)) × (value ≡ true)) ⊎ (¬ (checksum ≡ 1) × ¬ (checksum ≡ 0x2bc830a3) × (value ≡ false))

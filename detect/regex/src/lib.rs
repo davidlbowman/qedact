@@ -55,7 +55,7 @@ impl Regex {
     }
 
     pub fn is_full_match(&self, text: &str) -> bool {
-        with_thread_cache(|cache| matcher::search(&self.compiled, text.as_bytes(), Search::whole_text(true), &mut cache.matcher, &mut [UNSET; 2]))
+        matches_whole_text(&self.compiled, text)
     }
 
     pub fn find_at(&self, text: &str, start: usize) -> Option<Span> {
@@ -152,8 +152,12 @@ thread_local! {
         RefCell::new(ThreadCache { matcher: Cache::new(), dfas_by_regex: HashMap::new() });
 }
 
-fn with_thread_cache<T>(search: impl FnOnce(&mut ThreadCache) -> T) -> T {
+fn with_thread_cache<Found>(search: impl FnOnce(&mut ThreadCache) -> Found) -> Found {
     THREAD_CACHE.with(|cache| search(&mut cache.borrow_mut()))
+}
+
+fn matches_whole_text(compiled: &Compiled, text: &str) -> bool {
+    with_thread_cache(|cache| matcher::search(compiled, text.as_bytes(), Search::whole_text(true), &mut cache.matcher, &mut [UNSET; 2]))
 }
 
 pub struct RegexSet {
@@ -174,7 +178,7 @@ impl RegexSet {
     }
 
     pub fn is_full_match_any(&self, text: &str) -> bool {
-        with_thread_cache(|cache| matcher::search(&self.compiled, text.as_bytes(), Search::whole_text(true), &mut cache.matcher, &mut [UNSET; 2]))
+        matches_whole_text(&self.compiled, text)
     }
 }
 

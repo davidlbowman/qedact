@@ -58,7 +58,7 @@ fn main() {
     let run_number = synth::parse_run_id(&run).unwrap_or_else(|error| fail(&error));
     let url = Url::parse(&options.endpoint).unwrap_or_else(|error| fail(&error));
     let client = Client::new(&url, Duration::from_secs(30));
-    let base_path = url.base_path().to_string();
+    let base_path = url.base_path();
     println!("run id {run}: service.instance.id run-{run}");
 
     let attempts = if options.sends_once() { SEND_ATTEMPTS_WHILE_THE_RECEIVER_STARTS } else { 1 };
@@ -68,7 +68,7 @@ fn main() {
         if options.hostile {
             batch.traces.extend_from_slice(&hostile::traces_with_every_trick(run_number, batch_number));
         }
-        match send_batch(&client, &base_path, &batch, attempts) {
+        match send_batch(&client, base_path, &batch, attempts) {
             Ok(()) => println!("batch {batch_number}: sent {} spans and {} log records", batch.span_count, batch.record_count),
             Err(error) if options.sends_once() => {
                 eprintln!("batch {batch_number}: {error}");

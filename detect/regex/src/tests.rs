@@ -5,10 +5,7 @@ fn flags(letters: &str) -> Flags {
 }
 
 fn compile(pattern: &str, letters: &str) -> Regex {
-    match Regex::with_flags(pattern, flags(letters)) {
-        Ok(regex) => regex,
-        Err(error) => panic!("{:?} refused: {:?}", pattern, error),
-    }
+    Regex::built_in_with_flags(pattern, flags(letters))
 }
 
 fn assert_finds(pattern: &str, letters: &str, text: &str, want: &[Span]) {

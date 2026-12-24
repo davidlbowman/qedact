@@ -16,7 +16,7 @@ pub fn count_from_environment(name: &str) -> Option<usize> {
     std::env::var(name).ok()?.trim().parse().ok()
 }
 
-pub fn map<T: Send, F: Fn(usize, usize) -> T + Sync>(tasks: usize, workers: usize, work: &F) -> Vec<T> {
+pub fn map<Output: Send, Work: Fn(usize, usize) -> Output + Sync>(tasks: usize, workers: usize, work: &Work) -> Vec<Output> {
     let workers = workers.min(tasks).max(1);
     let next_task = AtomicUsize::new(0);
     let take_tasks = |worker: usize| {
@@ -30,7 +30,7 @@ pub fn map<T: Send, F: Fn(usize, usize) -> T + Sync>(tasks: usize, workers: usiz
         }
     };
     let take_tasks = &take_tasks;
-    let mut done: Vec<(usize, T)> = std::thread::scope(|scope| {
+    let mut done: Vec<(usize, Output)> = std::thread::scope(|scope| {
         let handles: Vec<_> = (1..workers).map(|worker| scope.spawn(move || take_tasks(worker))).collect();
         let mut all = take_tasks(0);
         for handle in handles {
@@ -54,7 +54,7 @@ struct Shared {
     alternating_part_sets: [Vec<RwLock<Vec<f32>>>; 2],
 }
 
-pub fn run_team<T, F: Fn(&Team) -> T + Sync>(members: usize, work: &F) -> T {
+pub fn run_team<Output, Work: Fn(&Team) -> Output + Sync>(members: usize, work: &Work) -> Output {
     let members = members.max(1);
     let part_set = || (0..members).map(|_| RwLock::new(Vec::new())).collect();
     let shared = Shared { barrier: SpinBarrier::new(members), alternating_part_sets: [part_set(), part_set()] };
@@ -70,7 +70,7 @@ pub fn run_team<T, F: Fn(&Team) -> T + Sync>(members: usize, work: &F) -> T {
 }
 
 impl Team<'_> {
-    pub fn exchange<T, F: FnOnce(&[&[f32]]) -> T>(&self, mine: Vec<f32>, with_every_part: F) -> T {
+    pub fn exchange<Output, Use: FnOnce(&[&[f32]]) -> Output>(&self, mine: Vec<f32>, with_every_part: Use) -> Output {
         if self.members == 1 {
             return with_every_part(&[&mine]);
         }

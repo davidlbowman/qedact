@@ -115,21 +115,26 @@ impl Tokenizer {
             loop {
                 let piece = &text[start..end];
                 let prefix = prefix_length(piece);
-                if prefix.is_none() && suffix_start(piece).is_none() {
+                let suffix_without_prefix = if prefix.is_none() { suffix_start(piece) } else { None };
+                if prefix.is_none() && suffix_without_prefix.is_none() {
                     break;
                 }
                 if self.push_special_case(piece, start, special_cases, tokens) {
                     start = end;
                     break 'pieces;
                 }
-                if let Some(length) = prefix {
-                    tokens.push((start, start + length));
-                    start += length;
-                    if special_cases == SpecialCases::Applied && self.special_cases.contains_key(&text[start..end]) {
-                        continue 'pieces;
+                let suffix = match prefix {
+                    Some(length) => {
+                        tokens.push((start, start + length));
+                        start += length;
+                        if special_cases == SpecialCases::Applied && self.special_cases.contains_key(&text[start..end]) {
+                            continue 'pieces;
+                        }
+                        suffix_start(&text[start..end])
                     }
-                }
-                if let Some(suffix) = suffix_start(&text[start..end]) {
+                    None => suffix_without_prefix,
+                };
+                if let Some(suffix) = suffix {
                     suffixes.push((start + suffix, end));
                     end = start + suffix;
                 }
@@ -266,9 +271,8 @@ fn is_url(piece: &str) -> bool {
             rest = &piece[at + 3..];
         }
     }
-    let mut host_starts_after_each_user = vec![0];
-    host_starts_after_each_user.extend(rest.match_indices('@').map(|(at, _)| at + 1).filter(|&host_start| host_start > 1));
-    host_starts_after_each_user.iter().any(|&host_start| is_host_and_path(&rest[host_start..]))
+    let host_starts_after_each_user = rest.match_indices('@').map(|(at, _)| at + 1).filter(|&host_start| host_start > 1);
+    std::iter::once(0).chain(host_starts_after_each_user).any(|host_start| is_host_and_path(&rest[host_start..]))
 }
 
 fn is_host_and_path(text: &str) -> bool {
@@ -284,20 +288,18 @@ fn is_host_and_path(text: &str) -> bool {
 }
 
 fn is_ipv4(host: &str) -> bool {
-    let octets: Vec<&str> = host.split('.').collect();
-    let is_octet = |octet: &&str| {
+    let is_octet = |octet: &str| {
         (1..=3).contains(&octet.len()) && octet.bytes().all(|byte| byte.is_ascii_digit()) && octet.parse::<u32>().is_ok_and(|value| value <= 255)
     };
-    octets.len() == 4 && octets.iter().all(is_octet)
+    host.split('.').count() == 4 && host.split('.').all(is_octet)
 }
 
 fn is_domain(host: &str) -> bool {
-    let labels: Vec<&str> = host.split('.').collect();
-    let Some((top_level, names)) = labels.split_last() else {
+    let Some((names, top_level)) = host.rsplit_once('.') else {
         return false;
     };
     let is_name_character = |character: char| character.is_ascii_alphanumeric() || ('\u{A1}'..='\u{FFFF}').contains(&character);
-    let is_good_name = |name: &&str| {
+    let is_good_name = |name: &str| {
         let length = name.chars().count();
         (1..=64).contains(&length)
             && name.chars().all(|character| is_name_character(character) || character == '_' || character == '-')
@@ -305,7 +307,7 @@ fn is_domain(host: &str) -> bool {
             && name.chars().last().is_some_and(is_name_character)
     };
     let top_level_length = top_level.chars().count();
-    !names.is_empty() && names.iter().all(is_good_name) && (2..=63).contains(&top_level_length) && top_level.chars().all(is_lower_or_caseless)
+    names.split('.').all(is_good_name) && (2..=63).contains(&top_level_length) && top_level.chars().all(is_lower_or_caseless)
 }
 
 fn split_at_infixes(piece: &str, offset: usize, tokens: &mut Vec<(usize, usize)>) {

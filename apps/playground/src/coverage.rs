@@ -9,7 +9,7 @@ const FETCH_MODEL: &str = "make download";
 #[derive(Clone, Debug, PartialEq)]
 pub struct Coverage {
     pub level: &'static str,
-    pub headline: String,
+    pub headline: &'static str,
     pub detail: &'static str,
     pub command: Option<&'static str>,
     pub models: Vec<String>,
@@ -48,5 +48,5 @@ pub fn describe(models: &[Model]) -> Coverage {
             Some(FETCH_MODEL),
         )
     };
-    Coverage { level, headline: headline.to_string(), detail, command, models: names }
+    Coverage { level, headline, detail, command, models: names }
 }

@@ -1,5 +1,5 @@
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], false, length, leb, ltb, refl, true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌<◌, ◌||◌, ◌∷◌,
+    Bool, List, Some, [], false, length, leb, ltb, refl, true, ℕ, ◌&&◌, ◌+◌, ◌<◌, ◌∷◌,
     ◌≡◌, ◌≤◌
 from Rattle.splice.specs use Piece, covered, detected, fits, merge, outside, sorted_from, spans_of, splice_from
 from Rattle.splice.crate.proofs.Merge use merge-covers
@@ -18,16 +18,16 @@ pub splice-agrees-outside-pieces : (text other : List ℕ) (position : ℕ) (pie
     → splice_from text position pieces ≡ splice_from other position pieces
 splice-agrees-outside-pieces text other position [] fitting within same agree =
   ext_get_or 0 _ _ (omega (lengths, same))
-    (λ i below. grind (lengths, elements, agree (position + i) omega refl))
+    (λ offset below. grind (lengths, elements, agree (position + offset) omega refl))
 splice-agrees-outside-pieces text other position (piece ∷ rest) fitting within same agree =
   let ordered : (position ≤ piece.0) × (piece.0 ≤ piece.1) × (piece.1 ≤ length text) = grind in
   let rest_fits : fits piece.1 (length text) rest ≡ true = grind in
   let front : drop position (take piece.0 text) ≡ drop position (take piece.0 other) =
     ext_get_or 0 _ _ (omega (lengths, same))
-      (λ i below.
-        let at_is_before : position + i < piece.0 = omega (lengths, below) in
-        let clear_of_rest = outside-before-every-piece (position + i) piece.1 (length text) rest rest_fits omega in
-        grind (lengths, elements, agree (position + i) omega (grind (clear_of_rest)))) in
+      (λ offset below.
+        let at_is_before : position + offset < piece.0 = omega (lengths, below) in
+        let clear_of_rest = outside-before-every-piece (position + offset) piece.1 (length text) rest rest_fits omega in
+        grind (lengths, elements, agree (position + offset) omega (grind (clear_of_rest)))) in
   let back = splice-agrees-outside-pieces text other piece.1 rest rest_fits ordered.2 same
       (λ at after clear. agree at omega (grind (clear))) in
   grind (front, back)
@@ -35,7 +35,7 @@ splice-agrees-outside-pieces text other position (piece ∷ rest) fitting within
 pub covered-by-head-or-rest : (start end at : ℕ) (piece : Piece) (rest : List Piece)
     → covered start end (spans_of (piece ∷ rest)) ≡ true → start ≤ at → at < end
     → (covered start end (spans_of rest) ≡ true → start ≤ at → at < end → outside at rest ≡ false)
-    → (b : Bool) → covered start end (spans_of rest) ≡ b → outside at (piece ∷ rest) ≡ false
+    → (covered_by_rest : Bool) → covered start end (spans_of rest) ≡ covered_by_rest → outside at (piece ∷ rest) ≡ false
 covered-by-head-or-rest start end at piece rest cover after before later true by_rest =
   grind (later by_rest after before)
 covered-by-head-or-rest start end at piece rest cover after before later false by_rest =
@@ -55,7 +55,7 @@ Detection at detections =
 pub detection-in-head-or-rest : (at : ℕ) (span : ℕ × ℕ) (rest : List (ℕ × ℕ))
     → detected at (span ∷ rest) ≡ true
     → (detected at rest ≡ true → Detection at rest)
-    → (b : Bool) → (leb span.0 at && ltb at span.1) ≡ b → Detection at (span ∷ rest)
+    → (in_first : Bool) → (leb span.0 at && ltb at span.1) ≡ in_first → Detection at (span ∷ rest)
 detection-in-head-or-rest at span rest found later true inside = (0, span, grind, grind (inside), grind (inside))
 detection-in-head-or-rest at span rest found later false inside =
   let deeper = later (grind (found, inside)) in
@@ -78,7 +78,7 @@ detected-bytes-are-not-outside at detections pieces sorted same found =
 
 pub undetected-when-outside : (at : ℕ) (detections : List (ℕ × ℕ)) (pieces : List Piece)
     → sorted_from 0 detections ≡ true → spans_of pieces ≡ merge detections → outside at pieces ≡ true
-    → (b : Bool) → detected at detections ≡ b → detected at detections ≡ false
+    → (is_detected : Bool) → detected at detections ≡ is_detected → detected at detections ≡ false
 undetected-when-outside at detections pieces sorted same clear true found =
   absurd (grind (clear, detected-bytes-are-not-outside at detections pieces sorted same found))
 undetected-when-outside at detections pieces sorted same clear false found = found
@@ -97,7 +97,7 @@ covered-detections-are-not-outside at detections pieces covers found =
 
 pub undetected-when-outside-covers : (at : ℕ) (detections : List (ℕ × ℕ)) (pieces : List Piece)
     → Covers detections pieces → outside at pieces ≡ true
-    → (b : Bool) → detected at detections ≡ b → detected at detections ≡ false
+    → (is_detected : Bool) → detected at detections ≡ is_detected → detected at detections ≡ false
 undetected-when-outside-covers at detections pieces covers clear true found =
   absurd (grind (clear, covered-detections-are-not-outside at detections pieces covers found))
 undetected-when-outside-covers at detections pieces covers clear false found = found

@@ -307,13 +307,10 @@ impl<'a> Parser<'a> {
                     self.flags = flags;
                     return Ok(None);
                 }
-                'a' | 'L' | 'x' => {
+                other => {
                     let flag = self.cursor - 1;
-                    return Err(self.error_at(flag, "this flag is not supported"));
-                }
-                _ => {
-                    let flag = self.cursor - 1;
-                    return Err(self.error_at(flag, "unknown flag"));
+                    let reason = if matches!(other, 'a' | 'L' | 'x') { "this flag is not supported" } else { "unknown flag" };
+                    return Err(self.error_at(flag, reason));
                 }
             }
         }

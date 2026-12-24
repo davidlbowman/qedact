@@ -1,7 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from RattleGenerated.Prelude use List, [], ◌∷◌, None, Some, false, true, cond, length, ⊤, ◌++◌, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≢◌, ◌≤◌
+from RattleGenerated.Prelude use List, [], ◌∷◌, None, Some, false, true, cond, length, ⊤, ◌++◌, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌
 from Rattle.matcher.crate.given use
     class-impl-CharacterClass-has_in_a_perl_class-given, class-impl-CharacterClass-has_in_a_range-given,
     dfa-impl-Dfa-find-given, dfa-impl-Dfa-new-given, dfa-step-given, dfa-byte_signature-given, dfa-impl-Dfa-add_state-given, dfa-position_of-given, search-find-given,

@@ -1,8 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use suc
-from RattleGenerated.Prelude use Some, [], cond, drop, eqb, false, inl, inr, length, take, true, ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌
+from RattleGenerated.Prelude use Some, [], drop, eqb, false, inl, inr, length, take, true, ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌||◌, ◌∷◌, ◌≡◌
 from Rattle.checksums.crate.needs use
     assigned-starts_with_at-loop-byte-preserved-goal, assigned-starts_with_at-returns-then-rest-byte-goal,
     base58-decode_base58-loop-index-init-goal, base58-decode_base58-loop-index-preserved-goal,
@@ -10,7 +9,7 @@ from Rattle.checksums.crate.needs use
     base58-times_58_plus-loop-byte-preserved-goal, base58-times_58_plus-returns-goal, bech32-is_valid_bech32-returns-goal,
     iban_check_digits_match-returns-goal, iban_remainder-loop-byte-preserved-goal
 from Rattle.checksums.crate.proofs.Numbers use
-    all-hold, big-endian-of-zeros, big-endian-reversed, checksum-in-parts, decided-by, product-continues, replicate-front, starts-with-next, starts-with-nothing, iban-appended-mod, iban-number-mod, iban-parts, no-zeros-left, value-append
+    all-hold, big-endian-of-zeros, big-endian-reversed, checksum-in-parts, decided-by, product-continues, replicate-front, starts-with-next, starts-with-nothing, iban-number-mod, iban-parts, no-zeros-left, value-append
 from Rattle.core.specs.Lemmas.Unsafe.Elements use take_next
 from Rattle.core.specs.Lemmas.Auto use auto, with_elements
 from native.List use elements, get_elem?-eq-get_or, get_elem?, get_or, lengths, replicate, take-length

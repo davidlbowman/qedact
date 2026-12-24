@@ -1,11 +1,10 @@
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], eqb, false, inl, inr, length, refl, true, ℕ, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
-from Rattle.matcher.specs use Matches, Mode, Run, Scans, arrived, begins, character_at, goes_on, reads, scans_on
+    List, Some, inl, inr, length, refl, ℕ, ◌+◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.matcher.specs use Mode, Run, Scans, arrived, begins, character_at, goes_on, reads, scans_on
 from Rattle.matcher.types use program-Program as Program
 from Rattle.matcher.crate.proofs.Decoding use size-is
 from Rattle.matcher.crate.proofs.Searching use scans-forward, scans-further
-from std.Path use ap, subst, sym, ◌∙◌
+from std.Path use subst
 
 pub scans-bounded : (text : List ℕ) (to from : ℕ) → Scans text to from → (to ≡ from) ⊎ (to ≤ length text)
 scans-bounded text to _ arrived = inl refl

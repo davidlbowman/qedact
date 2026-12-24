@@ -41,9 +41,12 @@ fn clinical_text(request: u32, size: usize) -> String {
     let mut text = String::new();
     let mut line = 0;
     while text.len() < size {
-        let patient = Patient::new(request, line as u64 / 8, (line % 8) as u32);
-        let sentence = if line % 2 == 0 { line_about(&patient, line / 2) } else { PROSE[line % PROSE.len()].to_string() };
-        text.push_str(&sentence);
+        if line % 2 == 0 {
+            let patient = Patient::new(request, line as u64 / 8, (line % 8) as u32);
+            text.push_str(&line_about(&patient, line / 2));
+        } else {
+            text.push_str(PROSE[line % PROSE.len()]);
+        }
         text.push(if line % 3 == 2 { '\n' } else { ' ' });
         line += 1;
     }

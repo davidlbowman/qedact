@@ -21,21 +21,21 @@ pub fn simplify(node: Node) -> Node {
 }
 
 #[derive(Clone)]
-struct LiteralChar {
+struct LiteralChar<'a> {
     members: Vec<char>,
-    node: Node,
+    node: &'a Node,
 }
 
-fn literal_char(node: &Node) -> Option<LiteralChar> {
+fn literal_char(node: &Node) -> Option<LiteralChar<'_>> {
     let members = match node {
         Node::Char(character) => vec![*character],
         Node::Class(class) => class::small_members(class)?,
         _ => return None,
     };
-    Some(LiteralChar { members, node: node.clone() })
+    Some(LiteralChar { members, node })
 }
 
-fn literal_word(node: &Node) -> Option<Vec<LiteralChar>> {
+fn literal_word(node: &Node) -> Option<Vec<LiteralChar<'_>>> {
     match node {
         Node::Empty => Some(Vec::new()),
         Node::Concatenation(items) => items.iter().map(literal_char).collect(),
@@ -43,19 +43,19 @@ fn literal_word(node: &Node) -> Option<Vec<LiteralChar>> {
     }
 }
 
-struct Trie {
+struct Trie<'a> {
     priority_of_word_ending_here: Option<usize>,
-    children: Vec<(LiteralChar, Trie)>,
+    children: Vec<(LiteralChar<'a>, Trie<'a>)>,
     lowest_priority: usize,
     highest_priority: usize,
 }
 
-impl Trie {
-    fn new(priority: usize) -> Trie {
+impl<'a> Trie<'a> {
+    fn new(priority: usize) -> Trie<'a> {
         Trie { priority_of_word_ending_here: None, children: Vec::new(), lowest_priority: priority, highest_priority: priority }
     }
 
-    fn insert(&mut self, word: &[LiteralChar], priority: usize) -> bool {
+    fn insert(&mut self, word: &[LiteralChar<'a>], priority: usize) -> bool {
         self.lowest_priority = self.lowest_priority.min(priority);
         self.highest_priority = self.highest_priority.max(priority);
         let Some((first, rest)) = word.split_first() else {
@@ -111,7 +111,7 @@ impl Trie {
 }
 
 fn trie_of_literal_words(branches: &[Node]) -> Option<Node> {
-    let words: Vec<Vec<LiteralChar>> = branches.iter().map(literal_word).collect::<Option<Vec<_>>>()?;
+    let words: Vec<Vec<LiteralChar<'_>>> = branches.iter().map(literal_word).collect::<Option<Vec<_>>>()?;
     let mut root = Trie::new(0);
     for (priority, word) in words.iter().enumerate() {
         if !root.insert(word, priority) {

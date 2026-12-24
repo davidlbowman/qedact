@@ -1,12 +1,12 @@
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, leb, length, ltb, not, refl, true, ℕ, ◌%◌, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌,
-    ◌≢◌, ◌≤◌, ◌||◌, ◌⊎◌
+    List, None, Option, Some, eqb, false, inl, inr, length, ltb, refl, true, ℕ, ◌%◌, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌≡◌,
+    ◌≢◌, ◌≤◌, ◌⊎◌
 from Rattle.matcher.specs use
     character_at, character_before, character_ending, character_or_replacement, continued, decode_long, first_byte_from, is_continuation,
     is_newline_at
 from native.List use get_or
-from std.Path use ap, subst, sym, ◌∙◌
+from std.Path use ap, subst, ◌∙◌
 
 abbrev pub IsDecoded : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
 IsDecoded left second third fourth character size =

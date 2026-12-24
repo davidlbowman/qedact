@@ -275,7 +275,7 @@ impl LayerNorm {
     }
 }
 
-fn sum_of<F: Fn(f32x8) -> f32x8>(row: &[f32], term: F) -> f32 {
+fn sum_of<Term: Fn(f32x8) -> f32x8>(row: &[f32], term: Term) -> f32 {
     row.chunks_exact(LANES).fold(f32x8::splat(0.0), |sum, lanes| sum + term(f32x8::from_slice(lanes))).reduce_sum()
 }
 

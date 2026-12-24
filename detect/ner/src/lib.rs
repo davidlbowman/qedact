@@ -224,7 +224,7 @@ mod tests {
 
     #[test]
     fn models_are_shared_between_threads() {
-        fn shared<T: Send + Sync>() {}
+        fn shared<Checked: Send + Sync>() {}
         shared::<Model>();
     }
 

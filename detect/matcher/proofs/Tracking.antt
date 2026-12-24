@@ -1,18 +1,17 @@
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, leb, length, ltb, refl, true, ℕ, ◌%◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌,
+    Bool, List, Some, [], eqb, false, inl, inr, length, refl, ℕ, ◌%◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌,
     ◌≢◌, ◌≤◌, ◌⊎◌
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_end, at_front
 from Rattle.matcher.specs use
-    Alike, Carries, Describes, Finishes, Fits, Follows, HasStarts, IsOnTrack, IsReady, IsSorted, Leads, Matches, Member, NeverEnds, Scans, arrived,
-    character_at, character_before, scans_on, signature, starting_state, surely, Starts
+    Carries, Describes, Finishes, Fits, Follows, HasStarts, IsOnTrack, IsSorted, Leads, Matches, Member, NeverEnds, Scans, arrived,
+    character_at, scans_on, signature, starting_state, surely, Starts
 from Rattle.matcher.types use
     dfa-CharAfter as CharAfter, dfa-CharBefore as CharBefore, dfa-Dfa as Dfa, dfa-State as State, program-Program as Program
 use Rattle.matcher.types as types
-from Rattle.matcher.crate.proofs.Decoding use decoded, size-is
+from Rattle.matcher.crate.proofs.Decoding use decoded
 from Rattle.matcher.crate.proofs.Searching use finishes, scans-further
-from native.List use elements, get_elem?, get_elem?-eq-get_or, get_or, lengths
-from std.Path use ap, subst, sym, ◌∙◌
+from native.List use get_elem?, get_elem?-eq-get_or, get_or, lengths
+from std.Path use subst, sym, ◌∙◌
 
 pub scans-through : (text : List ℕ) (at from character size : ℕ) → Scans text at from → character_at text at ≡ Some (character, size)
     → Scans text (at + size) from
@@ -164,5 +163,5 @@ starts-fit program dfa signatures few sorted transitions endings = record {
   endings = λ state found. absurd (none dfa.matches_at_text_end endings state _ found);
 }
   where
-    none : {A : Type 0} (values : List A) → values ≡ [] → (index : ℕ) (value : A) → get_elem? values index ≡ Some value → ⊥
+    none : {Item : Type 0} (values : List Item) → values ≡ [] → (index : ℕ) (value : Item) → get_elem? values index ≡ Some value → ⊥
     none values empty index value found = grind (at_bound values index found, empty)

@@ -48,7 +48,7 @@ fn word_shape(word: &str) -> &str {
     }
 }
 
-pub fn shape(text: &str) -> String {
+fn shape(text: &str) -> String {
     let mut shape = String::with_capacity(text.len());
     let mut word_start = None;
     for (at, character) in text.char_indices() {

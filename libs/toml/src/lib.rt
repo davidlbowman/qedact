@@ -385,7 +385,7 @@ impl<'a> Parser<'a> {
                 Some(_) => self.at += 1,
             }
         }
-        let quoted_with_json_escapes = String::from_utf8_lossy(&self.bytes[start..self.at]).into_owned();
+        let quoted_with_json_escapes = String::from_utf8_lossy(&self.bytes[start..self.at]);
         match json::parse(&quoted_with_json_escapes) {
             Ok(Value::String(text)) => Ok(text),
             _ => Err(self.error("bad string")),

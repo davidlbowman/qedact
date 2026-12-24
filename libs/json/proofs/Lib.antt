@@ -5,9 +5,9 @@ from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     List, None, Option, Some, [], cond, eqb, length, ltb, refl, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, inl, inr
 from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.core.specs.Text.Utf8 use IsScalar, encode, last_bits
+from Rattle.core.specs.Text.Utf8 use IsScalar, encode
 from Rattle.json.crate.needs use strings-character_of-returns-goal, strings-unescape-loop-rest-preserved-goal
-from Rattle.json.specs use escape, escape_byte, escaped, unescape_from, written
+from Rattle.json.specs use escaped, unescape_from
 from native.List use drop, lengths
 from std.List use append-nil, append_assoc, ◌++◌
 from std.Path use ap, subst, sym, ◌∙◌
@@ -32,21 +32,7 @@ escape-step zero byte character text rest after whole enough same backslash read
 escape-step (suc fuel) byte character text rest after whole enough same backslash read shorter =
   let step : unescape_from (suc fuel) text (92 ∷ rest) ≡ unescape_from fuel (text ++ encode character) after =
     rw read refl in
-  (fuel, omega (lengths, enough, shorter), same ∙ ap (λ b. unescape_from (suc fuel) text (b ∷ rest)) backslash ∙ step)
-
-pub high-byte : (byte : ℕ) → 128 ≤ byte → escape_byte byte ≡ [ byte ]
-high-byte byte high = grind
-
-pub escape-first : (character : ℕ) (rest : List ℕ) → escape (encode character ++ rest) ≡ written character ++ escape rest
-unfolding ◌++◌
-escape-first character rest =
-  let first = high-byte (192 + character / 64) omega in
-  let second = high-byte (224 + character / 4096) omega in
-  let third = high-byte (240 + character / 262144) omega in
-  let last = high-byte (last_bits character) omega in
-  let middle = high-byte (last_bits (character / 64)) omega in
-  let early = high-byte (last_bits (character / 4096)) omega in
-  grind only (first, second, third, last, middle, early)
+  (fuel, omega (lengths, enough, shorter), same ∙ ap (λ first. unescape_from (suc fuel) text (first ∷ rest)) backslash ∙ step)
 
 pub strings-unescape-loop-rest-preserved {𝓁} : strings-unescape-loop-rest-preserved-goal {𝓁}
 strings-unescape-loop-rest-preserved known =

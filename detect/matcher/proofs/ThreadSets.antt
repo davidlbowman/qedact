@@ -1,10 +1,10 @@
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, length, refl, take, true, ℕ, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌,
+    List, None, Some, [], inl, inr, length, refl, take, ℕ, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌,
     ◌⊎◌
-from Rattle.core.specs.Lemmas.Unsafe.Elements use at_back, at_bound, at_end, at_front, at_set, at_set_other, at_set_same, take_next
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_end, at_front, at_set, at_set_other, at_set_same, take_next
 from Rattle.matcher.specs use AllBelow, IsConsistent, Member, unmarked
-from native.List use elements, get_elem?, lengths, set, take-length
+from native.List use get_elem?, lengths, set, take-length
 from std.Path use ap, subst, sym, ◌∙◌
 
 pub below-append : (limit : ℕ) (values : List ℕ) (value : ℕ) → AllBelow limit values → value < limit
@@ -17,21 +17,29 @@ below-append limit values value below small index found is =
     | inr (inr beyond) ↦ absurd (grind (at_bound (values ++ [ value ]) index is, beyond, lengths))
   ]
 
-pub member-kept : {A : Type 0} (values more : List A) (value : A) → Member value values → Member value (values ++ more)
+pub member-kept : {Item : Type 0} (values more : List Item) (value : Item) → Member value values → Member value (values ++ more)
 member-kept values more value found =
   (found.0, at_front values more found.0 (at_bound values found.0 found.1) ∙ found.1)
 
-pub member-last : {A : Type 0} (values : List A) (value : A) → Member value (values ++ [ value ])
+pub member-last : {Item : Type 0} (values : List Item) (value : Item) → Member value (values ++ [ value ])
 member-last values value = (length values, at_end values value)
 
-pub member-split : {A : Type 0} (values : List A) (last value : A) → Member value (values ++ [ last ]) → Member value values ⊎ (value ≡ last)
-member-split values last value found =
-  let cases : (found.0 < length values) ⊎ (found.0 ≡ length values) ⊎ (length values < found.0) = omega in
+pub element-split : {Item : Type 0} (values : List Item) (last : Item) (index : ℕ) (value : Item)
+    → get_elem? (values ++ [ last ]) index ≡ Some value → (get_elem? values index ≡ Some value) ⊎ (value ≡ last)
+element-split values last index value found =
+  let cases : (index < length values) ⊎ (index ≡ length values) ⊎ (length values < index) = omega in
   elim cases [
-    | inl inside ↦ inl (found.0, sym (at_front values [ last ] found.0 inside) ∙ found.1)
-    | inr (inl is) ↦ inr (grind only (ap (get_elem? (values ++ [ last ])) is, at_end values last, found.1))
-    | inr (inr beyond) ↦ absurd (grind (at_bound (values ++ [ last ]) found.0 found.1, beyond, lengths))
+    | inl inside ↦ inl (sym (at_front values [ last ] index inside) ∙ found)
+    | inr (inl is) ↦ inr (grind only (ap (get_elem? (values ++ [ last ])) is, at_end values last, found))
+    | inr (inr beyond) ↦ absurd (grind (at_bound (values ++ [ last ]) index found, beyond, lengths))
   ]
+
+pub member-split : {Item : Type 0} (values : List Item) (last value : Item) → Member value (values ++ [ last ])
+    → Member value values ⊎ (value ≡ last)
+member-split values last value found = elim (element-split values last found.0 value found.1) [
+  | inl before ↦ inl (found.0, before)
+  | inr same ↦ inr same
+]
 
 all-unmarked : (generation : ℕ) (marks : List ℕ) → AllBelow generation marks → unmarked generation marks ≡ length marks
 all-unmarked generation [] below = refl
@@ -78,19 +86,19 @@ added generation members marks value mark is found other = record {
   counted = grind (is.counted, marked-once generation marks value mark found other, lengths);
 }
 
-pub set-beyond : {A : Type 0} (values : List A) (index : ℕ) (value : A) → length values ≤ index → set values index value ≡ values
+pub set-beyond : {Item : Type 0} (values : List Item) (index : ℕ) (value : Item) → length values ≤ index → set values index value ≡ values
 set-beyond [] index value beyond = refl
 set-beyond (first ∷ rest) zero value beyond = absurd omega
 set-beyond (first ∷ rest) (suc index) value beyond = ap (λ it. first ∷ it) (set-beyond rest index value omega)
 
-pub popped : {A : Type 0} (values : List A) (last : A) → get_elem? values (length values - 1) ≡ Some last
+pub popped : {Item : Type 0} (values : List Item) (last : Item) → get_elem? values (length values - 1) ≡ Some last
     → values ≡ take (length values - 1) values ++ [ last ]
 popped values last found =
   let inside : length values - 1 < length values = at_bound values (length values - 1) found in
   let whole : length values - 1 + 1 ≡ length values = omega in
   sym (take-length values) ∙ ap (λ it. take it values) (sym whole) ∙ take_next values (length values - 1) found
 
-pub get_elem?-none : {A : Type 0} (values : List A) (index : ℕ) → get_elem? values index ≡ None → length values ≤ index
+pub get_elem?-none : {Item : Type 0} (values : List Item) (index : ℕ) → get_elem? values index ≡ None → length values ≤ index
 get_elem?-none [] index is = omega
 get_elem?-none (first ∷ rest) zero is = absurd (grind only is)
 get_elem?-none (first ∷ rest) (suc index) is = let below = get_elem?-none rest index is in omega

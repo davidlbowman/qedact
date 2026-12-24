@@ -1,31 +1,21 @@
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, length, not, refl, true, ℕ, ◌++◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌,
+    List, None, Option, Some, [], inl, inr, length, refl, ℕ, ◌++◌, ◌+◌, ◌∷◌, ◌≡◌,
     ◌≤◌, ◌⊎◌
-from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_set
+from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set
 from Rattle.matcher.specs use
-    Adds, FramesRun, GoesOn, HasRoomFor, IsClosed, KeepsWaiting, Member, Progresses, Reached, Run, StartedRun, ThreadsRun, Waits,
+    Adds, GoesOn, HasRoomFor, IsClosed, KeepsWaiting, Member, Progresses, Reached, StartedRun, ThreadsRun, Waits,
     goes_on, possibly, surely
 from Rattle.matcher.types use
     pike-Frame as Frame, pike-Search as Search, pike-Threads as Threads, program-Instruction as Instruction, program-Program as Program
 use Rattle.matcher.types as types
 from Rattle.matcher.crate.proofs.ThreadSets use member-kept, member-last, member-split
-from native.List use elements, get_elem?, lengths, set
-from std.Path use ap, subst, sym, ◌∙◌
+from native.List use get_elem?, lengths
+from std.Path use subst, sym, ◌∙◌
 
 abbrev pub Ahead : List Frame → Option ℕ → ℕ → Type 0
 Ahead pending ahead index = Waits pending index ⊎ (ahead ≡ Some index)
 
 mod _ (program : Program) (text : List ℕ) (at thread_start first : ℕ) (before : Threads) (waiting : List Frame) where
-
-  pub nothing-yet : Progresses program text at thread_start first before waiting before waiting (Some first)
-  nothing-yet = record {
-    grows = λ index found. found;
-    same_room = (refl, refl);
-    sound = λ search threads start frames.
-      (threads, frames, λ index is. subst (λ it. StartedRun search program text it at thread_start) (grind only is) start);
-    closes = λ closed room. (closed, inr (inl (inr refl)));
-  }
 
   pub settled : (now : Threads) (pending : List Frame) (index : ℕ)
       → Progresses program text at thread_start first before waiting now pending (Some index)
@@ -115,28 +105,6 @@ mod _ (program : Program) (text : List ℕ) (at thread_start first : ℕ) (befor
         ]
 
 mod _ (program : Program) (text : List ℕ) (at thread_start start : ℕ) (before : Threads) where
-
-  pub waits-for-start : Progresses program text at thread_start start before [] before [ types.pike-Frame.Explore start ] None
-  waits-for-start = record {
-    grows = λ index found. found;
-    same_room = (refl, refl);
-    sound = λ search threads started frames.
-      ( threads
-      , λ index waits. subst (λ it. StartedRun search program text it at thread_start) (only index waits) started
-      , λ index is. absurd (grind only is) );
-    closes = λ closed room.
-      ( λ from next instruction member is goes. elim (closed from next instruction member is goes) [
-          | inl found ↦ inl found
-          | inr (inl (inl waits)) ↦ absurd (grind (at_bound [] waits.0 waits.1))
-          | inr (inl (inr same)) ↦ inr (inl (inl (subst (Waits [ types.pike-Frame.Explore start ]) (grind only same) (0, refl))))
-          | inr (inr beyond) ↦ inr (inr beyond)
-        ]
-      , inr (inl (inl (0, refl))) );
-  }
-    where
-      only : (index : ℕ) → Waits [ types.pike-Frame.Explore start ] index → start ≡ index
-      only index (zero, found) = grind only found
-      only index (suc position, found) = absurd (grind (at_bound [ types.pike-Frame.Explore start ] (suc position) found))
 
   pub restored : (now : Threads) (pending : List Frame) (slot value : ℕ)
       → Progresses program text at thread_start start before [] now (pending ++ [ types.pike-Frame.RestoreSlot slot value ]) None

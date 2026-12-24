@@ -37,7 +37,7 @@ fn is_json(request: &Request) -> bool {
     content_type.split(';').next().unwrap_or_default().trim().eq_ignore_ascii_case("application/json")
 }
 
-pub fn inspection_json(source: &str, inspection: &Inspection, model_names: &[String]) -> Value {
+fn inspection_json(source: &str, inspection: &Inspection, model_names: &[String]) -> Value {
     let mut segments = Vec::new();
     let mut at = 0;
     for finding in &inspection.findings {
@@ -104,7 +104,7 @@ impl Playground {
         let coverage = &self.inspector.coverage;
         let value = object(vec![
             ("level", text(coverage.level)),
-            ("headline", text(&coverage.headline)),
+            ("headline", text(coverage.headline)),
             ("detail", text(coverage.detail)),
             ("command", coverage.command.map_or(Value::Null, text)),
             ("models", Value::Array(coverage.models.iter().map(|name| text(name)).collect())),

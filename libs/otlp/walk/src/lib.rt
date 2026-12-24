@@ -372,7 +372,7 @@ fn whole<'a>(input: &'a [u8], record: &Record) -> Result<&'a [u8], Error>
     }
 }
 
-pub fn numbered(records: &[Record], number: u64) -> Vec<Record>
+fn numbered(records: &[Record], number: u64) -> Vec<Record>
     ensures { result ≡ specs.numbered number records.now }
 {
     let mut found = Vec::new();
@@ -384,7 +384,7 @@ pub fn numbered(records: &[Record], number: u64) -> Vec<Record>
     found
 }
 
-pub fn merged(input: &[u8], records: &[Record]) -> Result<Vec<u8>, Error>
+fn merged(input: &[u8], records: &[Record]) -> Result<Vec<u8>, Error>
     ensures { (bytes : _) → result ≡ Ok bytes → bytes ≡ specs.merged input.now records.now }
 {
     let mut bytes = Vec::new();
@@ -488,11 +488,11 @@ fn text(bytes: &[u8]) -> Result<&str, Error>
     }
 }
 
-fn walk_text<V: Visitor>(visitor: &mut V, slot: Slot, number: u64, payload: &str, whole: &[u8], output: &mut Encoded) -> Result<(), Error>
+fn walk_text<Visiting: Visitor>(visitor: &mut Visiting, slot: Slot, number: u64, payload: &str, whole: &[u8], output: &mut Encoded) -> Result<(), Error>
     ensures {
         result ≡ Ok tt → specs.Adds
-          (specs.Scanned V-Visitor.asked slot number payload.now whole.now)
-          (V-Visitor.view visitor.old) (V-Visitor.view visitor.new) output.old.bytes output.new.bytes
+          (specs.Scanned Visiting-Visitor.asked slot number payload.now whole.now)
+          (Visiting-Visitor.view visitor.old) (Visiting-Visitor.view visitor.new) output.old.bytes output.new.bytes
     }
 {
     match visitor.ask(slot, payload) {
@@ -501,11 +501,11 @@ fn walk_text<V: Visitor>(visitor: &mut V, slot: Slot, number: u64, payload: &str
     }
 }
 
-fn walk_scanned<V: Visitor>(visitor: &mut V, scan: bool, slot: Slot, number: u64, payload: &str, whole: &[u8], output: &mut Encoded) -> Result<(), Error>
+fn walk_scanned<Visiting: Visitor>(visitor: &mut Visiting, scan: bool, slot: Slot, number: u64, payload: &str, whole: &[u8], output: &mut Encoded) -> Result<(), Error>
     ensures {
         result ≡ Ok tt → specs.Adds
-          (specs.ScannedIf V-Visitor.asked scan slot number payload.now whole.now)
-          (V-Visitor.view visitor.old) (V-Visitor.view visitor.new) output.old.bytes output.new.bytes
+          (specs.ScannedIf Visiting-Visitor.asked scan slot number payload.now whole.now)
+          (Visiting-Visitor.view visitor.old) (Visiting-Visitor.view visitor.new) output.old.bytes output.new.bytes
     }
 {
     if scan {
@@ -515,7 +515,7 @@ fn walk_scanned<V: Visitor>(visitor: &mut V, scan: bool, slot: Slot, number: u64
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum MemberKind {
+enum MemberKind {
     StringMember,
     BytesMember,
     ArrayMember,
@@ -524,7 +524,7 @@ pub enum MemberKind {
     UnknownMember,
 }
 
-pub fn member_kind(number: u64) -> MemberKind
+fn member_kind(number: u64) -> MemberKind
     ensures { result ≡ specs.member_kind number }
 {
     match number {
@@ -551,7 +551,7 @@ fn is_member(number: u64) -> bool
     1 <= number && number <= 8
 }
 
-pub fn last_run(records: &[Record]) -> Result<Vec<Record>, Error>
+fn last_run(records: &[Record]) -> Result<Vec<Record>, Error>
     ensures { (found : _) → result ≡ Ok found → found ≡ specs.last_run [] records.now }
 {
     let mut run = Vec::new();
@@ -578,10 +578,10 @@ fn continues(run: &[Record], number: u64) -> bool
     }
 }
 
-fn walk_value<V: Visitor>(visitor: &mut V, input: &[u8], scan: bool, nesting: usize) -> Result<Encoded, Error>
+fn walk_value<Visiting: Visitor>(visitor: &mut Visiting, input: &[u8], scan: bool, nesting: usize) -> Result<Encoded, Error>
     ensures {
-        (written : _) → result ≡ Ok written → specs.Value_in V-Visitor.asked V-Visitor.ruled nesting scan input.now
-          (V-Visitor.view visitor.old) written.bytes (V-Visitor.view visitor.new)
+        (written : _) → result ≡ Ok written → specs.Value_in Visiting-Visitor.asked Visiting-Visitor.ruled nesting scan input.now
+          (Visiting-Visitor.view visitor.old) written.bytes (Visiting-Visitor.view visitor.new)
     }
 {
     if nesting == 0 {
@@ -601,8 +601,8 @@ fn walk_value<V: Visitor>(visitor: &mut V, input: &[u8], scan: bool, nesting: us
     Ok(output)
 }
 
-fn walk_member<V: Visitor>(
-    visitor: &mut V,
+fn walk_member<Visiting: Visitor>(
+    visitor: &mut Visiting,
     kind: MemberKind,
     number: u64,
     input: &[u8],
@@ -615,8 +615,8 @@ fn walk_member<V: Visitor>(
 ) -> Result<(), Error>
     ensures {
         result ≡ Ok tt → specs.Adds
-          (specs.Member (specs.Value_in V-Visitor.asked V-Visitor.ruled nesting) V-Visitor.asked V-Visitor.ruled kind scan number content.now (specs.merged input.now run.now) original.now)
-          (V-Visitor.view visitor.old) (V-Visitor.view visitor.new) output.old.bytes output.new.bytes
+          (specs.Member (specs.Value_in Visiting-Visitor.asked Visiting-Visitor.ruled nesting) Visiting-Visitor.asked Visiting-Visitor.ruled kind scan number content.now (specs.merged input.now run.now) original.now)
+          (Visiting-Visitor.view visitor.old) (Visiting-Visitor.view visitor.new) output.old.bytes output.new.bytes
     }
 {
     match kind {
@@ -629,11 +629,11 @@ fn walk_member<V: Visitor>(
     }
 }
 
-fn walk_bytes_member<V: Visitor>(visitor: &mut V, number: u64, content: &[u8], original: &[u8], scan: bool, output: &mut Encoded) -> Result<(), Error>
+fn walk_bytes_member<Visiting: Visitor>(visitor: &mut Visiting, number: u64, content: &[u8], original: &[u8], scan: bool, output: &mut Encoded) -> Result<(), Error>
     ensures {
         result ≡ Ok tt → specs.Adds
-          (specs.BytesMemberWalk V-Visitor.asked scan number content.now original.now)
-          (V-Visitor.view visitor.old) (V-Visitor.view visitor.new) output.old.bytes output.new.bytes
+          (specs.BytesMemberWalk Visiting-Visitor.asked scan number content.now original.now)
+          (Visiting-Visitor.view visitor.old) (Visiting-Visitor.view visitor.new) output.old.bytes output.new.bytes
     }
 {
     match std::str::from_utf8(content) {
@@ -642,22 +642,22 @@ fn walk_bytes_member<V: Visitor>(visitor: &mut V, number: u64, content: &[u8], o
     }
 }
 
-fn walk_list_member<V: Visitor>(visitor: &mut V, number: u64, items: &[u8], holds_key_values: bool, scan: bool, nesting: usize, output: &mut Encoded) -> Result<(), Error>
+fn walk_list_member<Visiting: Visitor>(visitor: &mut Visiting, number: u64, items: &[u8], holds_key_values: bool, scan: bool, nesting: usize, output: &mut Encoded) -> Result<(), Error>
     ensures {
         result ≡ Ok tt → specs.Adds
-          (specs.Nested_in number (specs.Items (specs.Value_in V-Visitor.asked V-Visitor.ruled nesting) V-Visitor.asked V-Visitor.ruled holds_key_values scan items.now))
-          (V-Visitor.view visitor.old) (V-Visitor.view visitor.new) output.old.bytes output.new.bytes
+          (specs.Nested_in number (specs.Items (specs.Value_in Visiting-Visitor.asked Visiting-Visitor.ruled nesting) Visiting-Visitor.asked Visiting-Visitor.ruled holds_key_values scan items.now))
+          (Visiting-Visitor.view visitor.old) (Visiting-Visitor.view visitor.new) output.old.bytes output.new.bytes
     }
 {
     let list = walk_list(visitor, items, holds_key_values, scan, nesting)?;
     emit(output, number, list.as_bytes())
 }
 
-fn walk_list<V: Visitor>(visitor: &mut V, input: &[u8], holds_key_values: bool, scan: bool, nesting: usize) -> Result<Encoded, Error>
+fn walk_list<Visiting: Visitor>(visitor: &mut Visiting, input: &[u8], holds_key_values: bool, scan: bool, nesting: usize) -> Result<Encoded, Error>
     ensures {
         (written : _) → result ≡ Ok written → specs.Items
-          (specs.Value_in V-Visitor.asked V-Visitor.ruled nesting) V-Visitor.asked V-Visitor.ruled holds_key_values scan input.now
-          (V-Visitor.view visitor.old) written.bytes (V-Visitor.view visitor.new)
+          (specs.Value_in Visiting-Visitor.asked Visiting-Visitor.ruled nesting) Visiting-Visitor.asked Visiting-Visitor.ruled holds_key_values scan input.now
+          (Visiting-Visitor.view visitor.old) written.bytes (Visiting-Visitor.view visitor.new)
     }
 {
     let Some(records) = read_records(input) else {
@@ -676,11 +676,11 @@ fn walk_list<V: Visitor>(visitor: &mut V, input: &[u8], holds_key_values: bool, 
     Ok(output)
 }
 
-fn walk_item<V: Visitor>(visitor: &mut V, input: &[u8], holds_key_values: bool, scan: bool, nesting: usize) -> Result<Encoded, Error>
+fn walk_item<Visiting: Visitor>(visitor: &mut Visiting, input: &[u8], holds_key_values: bool, scan: bool, nesting: usize) -> Result<Encoded, Error>
     ensures {
         (written : _) → result ≡ Ok written → specs.Item
-          (specs.Value_in V-Visitor.asked V-Visitor.ruled nesting) V-Visitor.asked V-Visitor.ruled holds_key_values scan input.now
-          (V-Visitor.view visitor.old) written.bytes (V-Visitor.view visitor.new)
+          (specs.Value_in Visiting-Visitor.asked Visiting-Visitor.ruled nesting) Visiting-Visitor.asked Visiting-Visitor.ruled holds_key_values scan input.now
+          (Visiting-Visitor.view visitor.old) written.bytes (Visiting-Visitor.view visitor.new)
     }
 {
     if holds_key_values {
@@ -689,10 +689,10 @@ fn walk_item<V: Visitor>(visitor: &mut V, input: &[u8], holds_key_values: bool, 
     walk_element(visitor, input, scan, nesting)
 }
 
-fn walk_element<V: Visitor>(visitor: &mut V, input: &[u8], scan: bool, nesting: usize) -> Result<Encoded, Error>
+fn walk_element<Visiting: Visitor>(visitor: &mut Visiting, input: &[u8], scan: bool, nesting: usize) -> Result<Encoded, Error>
     ensures {
-        (written : _) → result ≡ Ok written → specs.Value_in V-Visitor.asked V-Visitor.ruled nesting scan input.now
-          (V-Visitor.view visitor.old) written.bytes (V-Visitor.view visitor.new)
+        (written : _) → result ≡ Ok written → specs.Value_in Visiting-Visitor.asked Visiting-Visitor.ruled nesting scan input.now
+          (Visiting-Visitor.view visitor.old) written.bytes (Visiting-Visitor.view visitor.new)
     }
 {
     visitor.enter(Place::InElement, input, &[]);
@@ -728,11 +728,11 @@ fn shown_key<'a>(answer: &'a Option<String>, key: &'a str) -> &'a str
     }
 }
 
-fn walk_key_value<V: Visitor>(visitor: &mut V, input: &[u8], scan: bool, nesting: usize) -> Result<Encoded, Error>
+fn walk_key_value<Visiting: Visitor>(visitor: &mut Visiting, input: &[u8], scan: bool, nesting: usize) -> Result<Encoded, Error>
     ensures {
         (written : _) → result ≡ Ok written → specs.Entry
-          (specs.Value_in V-Visitor.asked V-Visitor.ruled nesting) V-Visitor.asked V-Visitor.ruled scan input.now
-          (V-Visitor.view visitor.old) written.bytes (V-Visitor.view visitor.new)
+          (specs.Value_in Visiting-Visitor.asked Visiting-Visitor.ruled nesting) Visiting-Visitor.asked Visiting-Visitor.ruled scan input.now
+          (Visiting-Visitor.view visitor.old) written.bytes (Visiting-Visitor.view visitor.new)
     }
 {
     let Some(records) = read_records(input) else {
@@ -756,11 +756,11 @@ fn walk_key_value<V: Visitor>(visitor: &mut V, input: &[u8], scan: bool, nesting
     Ok(output)
 }
 
-fn walk_entry_value<V: Visitor>(visitor: &mut V, input: &[u8], values: &[Record], rule: KeyRule, scan: bool, nesting: usize) -> Result<Encoded, Error>
+fn walk_entry_value<Visiting: Visitor>(visitor: &mut Visiting, input: &[u8], values: &[Record], rule: KeyRule, scan: bool, nesting: usize) -> Result<Encoded, Error>
     ensures {
         (written : _) → result ≡ Ok written → specs.EntryValue
-          (specs.Value_in V-Visitor.asked V-Visitor.ruled nesting) V-Visitor.asked rule scan input.now values.now
-          (V-Visitor.view visitor.old) written.bytes (V-Visitor.view visitor.new)
+          (specs.Value_in Visiting-Visitor.asked Visiting-Visitor.ruled nesting) Visiting-Visitor.asked rule scan input.now values.now
+          (Visiting-Visitor.view visitor.old) written.bytes (Visiting-Visitor.view visitor.new)
     }
 {
     match rule {
@@ -779,11 +779,11 @@ fn walk_entry_value<V: Visitor>(visitor: &mut V, input: &[u8], values: &[Record]
     }
 }
 
-fn walk_held_value<V: Visitor>(visitor: &mut V, input: &[u8], values: &[Record], scan: bool, nesting: usize) -> Result<Encoded, Error>
+fn walk_held_value<Visiting: Visitor>(visitor: &mut Visiting, input: &[u8], values: &[Record], scan: bool, nesting: usize) -> Result<Encoded, Error>
     ensures {
         (written : _) → result ≡ Ok written → specs.HeldValue
-          (specs.Value_in V-Visitor.asked V-Visitor.ruled nesting) scan input.now values.now
-          (V-Visitor.view visitor.old) written.bytes (V-Visitor.view visitor.new)
+          (specs.Value_in Visiting-Visitor.asked Visiting-Visitor.ruled nesting) scan input.now values.now
+          (Visiting-Visitor.view visitor.old) written.bytes (Visiting-Visitor.view visitor.new)
     }
 {
     let mut output = empty()?;
@@ -821,10 +821,10 @@ fn is_merged(kind: Kind) -> bool
     }
 }
 
-fn walk_message<V: Visitor>(visitor: &mut V, message_type: MessageType, input: &[u8], height: usize, nesting: usize) -> Result<Encoded, Error>
+fn walk_message<Visiting: Visitor>(visitor: &mut Visiting, message_type: MessageType, input: &[u8], height: usize, nesting: usize) -> Result<Encoded, Error>
     ensures {
-        (written : _) → result ≡ Ok written → specs.Message V-Visitor.asked V-Visitor.ruled nesting height message_type input.now
-          (V-Visitor.view visitor.old) written.bytes (V-Visitor.view visitor.new)
+        (written : _) → result ≡ Ok written → specs.Message Visiting-Visitor.asked Visiting-Visitor.ruled nesting height message_type input.now
+          (Visiting-Visitor.view visitor.old) written.bytes (Visiting-Visitor.view visitor.new)
     }
 {
     if height == 0 {
@@ -842,8 +842,8 @@ fn walk_message<V: Visitor>(visitor: &mut V, message_type: MessageType, input: &
     Ok(output)
 }
 
-fn walk_field<V: Visitor>(
-    visitor: &mut V,
+fn walk_field<Visiting: Visitor>(
+    visitor: &mut Visiting,
     parent: MessageType,
     field: Field,
     input: &[u8],
@@ -854,8 +854,8 @@ fn walk_field<V: Visitor>(
 ) -> Result<(), Error>
     ensures {
         result ≡ Ok tt → specs.Adds
-          (specs.FieldIn (specs.Message V-Visitor.asked V-Visitor.ruled nesting height) V-Visitor.asked V-Visitor.ruled nesting input.now records.now field)
-          (V-Visitor.view visitor.old) (V-Visitor.view visitor.new) output.old.bytes output.new.bytes
+          (specs.FieldIn (specs.Message Visiting-Visitor.asked Visiting-Visitor.ruled nesting height) Visiting-Visitor.asked Visiting-Visitor.ruled nesting input.now records.now field)
+          (Visiting-Visitor.view visitor.old) (Visiting-Visitor.view visitor.new) output.old.bytes output.new.bytes
     }
 {
     let found = numbered(records, field.number);
@@ -876,8 +876,8 @@ fn walk_field<V: Visitor>(
     walk_occurrence(visitor, parent, field, payload(input, &chosen)?, original, height, nesting, output)
 }
 
-fn walk_repeated<V: Visitor>(
-    visitor: &mut V,
+fn walk_repeated<Visiting: Visitor>(
+    visitor: &mut Visiting,
     parent: MessageType,
     field: Field,
     input: &[u8],
@@ -888,8 +888,8 @@ fn walk_repeated<V: Visitor>(
 ) -> Result<(), Error>
     ensures {
         result ≡ Ok tt → specs.Adds
-          (specs.Repeated (specs.Message V-Visitor.asked V-Visitor.ruled nesting height) V-Visitor.asked V-Visitor.ruled nesting input.now field found.now)
-          (V-Visitor.view visitor.old) (V-Visitor.view visitor.new) output.old.bytes output.new.bytes
+          (specs.Repeated (specs.Message Visiting-Visitor.asked Visiting-Visitor.ruled nesting height) Visiting-Visitor.asked Visiting-Visitor.ruled nesting input.now field found.now)
+          (Visiting-Visitor.view visitor.old) (Visiting-Visitor.view visitor.new) output.old.bytes output.new.bytes
     }
 {
     for record in found {
@@ -898,8 +898,8 @@ fn walk_repeated<V: Visitor>(
     Ok(())
 }
 
-fn walk_occurrence<V: Visitor>(
-    visitor: &mut V,
+fn walk_occurrence<Visiting: Visitor>(
+    visitor: &mut Visiting,
     parent: MessageType,
     field: Field,
     content: &[u8],
@@ -910,8 +910,8 @@ fn walk_occurrence<V: Visitor>(
 ) -> Result<(), Error>
     ensures {
         result ≡ Ok tt → specs.Adds
-          (specs.Occurrence (specs.Message V-Visitor.asked V-Visitor.ruled nesting height) V-Visitor.asked V-Visitor.ruled nesting field.number field.kind content.now original.now)
-          (V-Visitor.view visitor.old) (V-Visitor.view visitor.new) output.old.bytes output.new.bytes
+          (specs.Occurrence (specs.Message Visiting-Visitor.asked Visiting-Visitor.ruled nesting height) Visiting-Visitor.asked Visiting-Visitor.ruled nesting field.number field.kind content.now original.now)
+          (Visiting-Visitor.view visitor.old) (Visiting-Visitor.view visitor.new) output.old.bytes output.new.bytes
     }
 {
     match field.kind {
@@ -923,11 +923,11 @@ fn walk_occurrence<V: Visitor>(
     }
 }
 
-fn walk_any_value<V: Visitor>(visitor: &mut V, number: u64, content: &[u8], nesting: usize, output: &mut Encoded) -> Result<(), Error>
+fn walk_any_value<Visiting: Visitor>(visitor: &mut Visiting, number: u64, content: &[u8], nesting: usize, output: &mut Encoded) -> Result<(), Error>
     ensures {
         result ≡ Ok tt → specs.Adds
-          (specs.Nested_in number (specs.Value_in V-Visitor.asked V-Visitor.ruled nesting true content.now))
-          (V-Visitor.view visitor.old) (V-Visitor.view visitor.new) output.old.bytes output.new.bytes
+          (specs.Nested_in number (specs.Value_in Visiting-Visitor.asked Visiting-Visitor.ruled nesting true content.now))
+          (Visiting-Visitor.view visitor.old) (Visiting-Visitor.view visitor.new) output.old.bytes output.new.bytes
     }
 {
     visitor.enter(Place::InAnyValue, content, &[]);
@@ -936,11 +936,11 @@ fn walk_any_value<V: Visitor>(visitor: &mut V, number: u64, content: &[u8], nest
     emit(output, number, written.as_bytes())
 }
 
-fn walk_attribute<V: Visitor>(visitor: &mut V, parent: MessageType, number: u64, content: &[u8], nesting: usize, output: &mut Encoded) -> Result<(), Error>
+fn walk_attribute<Visiting: Visitor>(visitor: &mut Visiting, parent: MessageType, number: u64, content: &[u8], nesting: usize, output: &mut Encoded) -> Result<(), Error>
     ensures {
         result ≡ Ok tt → specs.Adds
-          (specs.Nested_in number (specs.Entry (specs.Value_in V-Visitor.asked V-Visitor.ruled nesting) V-Visitor.asked V-Visitor.ruled true content.now))
-          (V-Visitor.view visitor.old) (V-Visitor.view visitor.new) output.old.bytes output.new.bytes
+          (specs.Nested_in number (specs.Entry (specs.Value_in Visiting-Visitor.asked Visiting-Visitor.ruled nesting) Visiting-Visitor.asked Visiting-Visitor.ruled true content.now))
+          (Visiting-Visitor.view visitor.old) (Visiting-Visitor.view visitor.new) output.old.bytes output.new.bytes
     }
 {
     visitor.enter(Place::InAttribute(parent), content, &[]);
@@ -958,8 +958,8 @@ fn is_attribute(message_type: MessageType) -> bool
     }
 }
 
-fn walk_submessage<V: Visitor>(
-    visitor: &mut V,
+fn walk_submessage<Visiting: Visitor>(
+    visitor: &mut Visiting,
     parent: MessageType,
     inner: MessageType,
     number: u64,
@@ -970,8 +970,8 @@ fn walk_submessage<V: Visitor>(
 ) -> Result<(), Error>
     ensures {
         result ≡ Ok tt → specs.Adds
-          (specs.Nested_in number (specs.Submessage (specs.Message V-Visitor.asked V-Visitor.ruled nesting height) (specs.Entry (specs.Value_in V-Visitor.asked V-Visitor.ruled nesting) V-Visitor.asked V-Visitor.ruled true) inner content.now))
-          (V-Visitor.view visitor.old) (V-Visitor.view visitor.new) output.old.bytes output.new.bytes
+          (specs.Nested_in number (specs.Submessage (specs.Message Visiting-Visitor.asked Visiting-Visitor.ruled nesting height) (specs.Entry (specs.Value_in Visiting-Visitor.asked Visiting-Visitor.ruled nesting) Visiting-Visitor.asked Visiting-Visitor.ruled true) inner content.now))
+          (Visiting-Visitor.view visitor.old) (Visiting-Visitor.view visitor.new) output.old.bytes output.new.bytes
     }
 {
     if is_attribute(inner) {
@@ -985,10 +985,10 @@ pub const MAX_NESTING: usize = 64;
 
 pub const DEEPEST_MESSAGE: usize = 16;
 
-pub fn walk<V: Visitor>(visitor: &mut V, request: MessageType, input: &[u8]) -> Result<Encoded, Error>
+pub fn walk<Visiting: Visitor>(visitor: &mut Visiting, request: MessageType, input: &[u8]) -> Result<Encoded, Error>
     ensures {
-        (written : _) → result ≡ Ok written → specs.Message V-Visitor.asked V-Visitor.ruled types.MAX_NESTING types.DEEPEST_MESSAGE request input.now
-          (V-Visitor.view visitor.old) written.bytes (V-Visitor.view visitor.new)
+        (written : _) → result ≡ Ok written → specs.Message Visiting-Visitor.asked Visiting-Visitor.ruled types.MAX_NESTING types.DEEPEST_MESSAGE request input.now
+          (Visiting-Visitor.view visitor.old) written.bytes (Visiting-Visitor.view visitor.new)
     }
     ensures well_formed { (written : _) → result ≡ Ok written → specs.wire.is_message written.bytes ≡ true }
 {

@@ -1,20 +1,19 @@
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, leb, length, ltb, not, refl, true, ℕ, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌,
-    ◌≤◌, ◌||◌, ◌⊎◌
+    Bool, List, None, Option, Some, [], eqb, inl, inr, length, not, refl, true, ℕ, ◌&&◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌,
+    ◌||◌, ◌⊎◌
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
-from Rattle.core.specs.Text.Char use is_ascii_alphanumeric
 from Rattle.matcher.specs use
-    Alike, Answers, AssertionSays, ClassSays, Describes, Follows, GoesOn, IndexedClassSays, IsKindOf, NeighbourSays, Reads, WordSays, answer,
-    answers, ascii_member, character_after, character_at, character_before, character_of, class_answer, decided, differs, is_newline_at,
+    Alike, Answers, AssertionSays, ClassSays, Describes, Follows, IndexedClassSays, NeighbourSays, Reads, WordSays, answer,
+    answers, character_after, character_at, character_before, character_of, class_answer, decided, is_newline_at,
     is_text_end, is_text_start, is_word_before, ends_a_line, ends_the_last_line, signature, starts_a_line, surely
 from Rattle.matcher.types use
     class-CharacterClass as CharacterClass, dfa-CharAfter as CharAfter, dfa-CharBefore as CharBefore, program-Assertion as Assertion,
     program-Instruction as Instruction, program-Program as Program
 use Rattle.matcher.types as types
-from Rattle.matcher.crate.proofs.Decoding use decoded, newline-before, newline-is, size-is
-from native.List use get_elem?, get_or
-from std.Path use ap, subst, sym, ◌∙◌
+from Rattle.matcher.crate.proofs.Decoding use decoded, newline-before, newline-is
+from native.List use get_elem?
+from std.Path use ap, subst, ◌∙◌
 
 head-same : (first second : Bool) (rest others : List Bool) → first ∷ rest ≡ second ∷ others → (first ≡ second) × (rest ≡ others)
 head-same first second rest others same = grind only same

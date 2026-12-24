@@ -75,13 +75,13 @@ walk_repeated-returns generics known succeeded =
   let kept = known.loop-record.invariant in
   ( kept.0
   , grind_qf (kept.1)
-  , each-finished _ _ _ _ _ _ kept.0 kept.2 (grind_qf) (ap (λ visitor. generics.V-Visitor.view visitor) known.end-visitor)
+  , each-finished _ _ _ _ _ _ kept.0 kept.2 (grind_qf) (ap (λ visitor. generics.Visiting-Visitor.view visitor) known.end-visitor)
   )
 
 pub walk_message-returns {𝓁} : ⦃the-string-String-read : string-String-read-Hidden {𝓁}⦄ → walk_message-returns-goal {𝓁}
 walk_message-returns generics known written is =
-  let asked = generics.V-Visitor.asked in
-  let ruled = generics.V-Visitor.ruled in
+  let asked = generics.Visiting-Visitor.asked in
+  let ruled = generics.Visiting-Visitor.ruled in
   let same : written.bytes ≡ known.loop-field.output.bytes = grind_qf in
   message-step asked ruled _ _ _ _ known.in-Some.field-0 _ _ _ known.if-height-eq0.is (grind_qf)
     (rw same (each-finished _ _ _ _ _ _ _ known.loop-field.invariant (grind_qf) known.leave.ensures.value))
@@ -93,7 +93,7 @@ walk_list-returns generics known written is =
   ( known.in-Some.field-0
   , grind_qf
   , rw (same, ← listed)
-      (each-finished _ _ _ _ _ _ _ known.loop-item.invariant (grind_qf) (ap (λ visitor. generics.V-Visitor.view visitor) known.end-visitor))
+      (each-finished _ _ _ _ _ _ _ known.loop-item.invariant (grind_qf) (ap (λ visitor. generics.Visiting-Visitor.view visitor) known.end-visitor))
   )
 
 pub walk_list-loop-item-preserved {𝓁} : ⦃the-string-String-read : string-String-read-Hidden {𝓁}⦄ → walk_list-loop-item-preserved-goal {𝓁}
@@ -108,8 +108,8 @@ walk_list-loop-item-preserved generics known =
 
 pub walk_value-returns {𝓁} : ⦃the-string-String-read : string-String-read-Hidden {𝓁}⦄ → walk_value-returns-goal {𝓁}
 walk_value-returns generics known written is =
-  let asked = generics.V-Visitor.asked in
-  let ruled = generics.V-Visitor.ruled in
+  let asked = generics.Visiting-Visitor.asked in
+  let ruled = generics.Visiting-Visitor.ruled in
   let found = known.in-Some.field-0 in
   let chosen = known.in-Some-last.field-0 in
   let walked = known.walk_member.ensures.value (grind_qf) in
