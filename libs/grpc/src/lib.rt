@@ -110,13 +110,14 @@ impl<'h, H> Handler for Service<'h, H>
 where
     H: Fn(&Call) -> Result<Vec<u8>, Status> + Sync,
 {
-    fn handle(&self, request: Request) -> Response {
+    fn handle(&self, mut request: Request) -> Response {
         if let Some(refusal) = http_refusal(&request) {
             return refusal;
         }
         let deadline = request.header("grpc-timeout").and_then(parse_timeout).and_then(|timeout| Instant::now().checked_add(timeout));
+        let body = std::mem::take(&mut request.body);
         let encoding = request.header("grpc-encoding").unwrap_or("identity").trim();
-        let message = match unframe(&request.body, encoding, self.max_message) {
+        let message = match unframe(body, encoding, self.max_message) {
             Ok(message) => message,
             Err(status) => return trailers_only(&status),
         };
@@ -208,8 +209,8 @@ fn frame(message: &[u8]) -> Vec<u8> {
 }
 
 #[never_panics]
-fn unframe(body: &[u8], encoding: &str, max_message: usize) -> Result<Vec<u8>, Status> {
-    let &[compression, first, second, third, fourth, ref payload @ ..] = body else {
+fn unframe(mut body: Vec<u8>, encoding: &str, max_message: usize) -> Result<Vec<u8>, Status> {
+    let &[compression, first, second, third, fourth, ref payload @ ..] = body.as_slice() else {
         return Err(Status::new(code::INVALID_ARGUMENT, "the request has no whole message"));
     };
     let length = u32::from_be_bytes([first, second, third, fourth]) as usize;
@@ -223,7 +224,12 @@ fn unframe(body: &[u8], encoding: &str, max_message: usize) -> Result<Vec<u8>, S
         return Err(Status::new(code::INVALID_ARGUMENT, "a unary call takes one message"));
     }
     match (compression, encoding) {
-        (UNCOMPRESSED, _) => Ok(payload.to_vec()),
+        (UNCOMPRESSED, _) => {
+            if body.len() >= MESSAGE_PREFIX_LENGTH {
+                body.drain(..MESSAGE_PREFIX_LENGTH);
+            }
+            Ok(body)
+        }
         (COMPRESSED, "gzip") => gzip::decompress(payload, max_message).map_err(|error| match error {
             gzip::Error::TooLarge => Status::new(code::RESOURCE_EXHAUSTED, MESSAGE_TOO_LARGE),
             gzip::Error::Invalid => Status::new(code::INVALID_ARGUMENT, "bad gzip"),

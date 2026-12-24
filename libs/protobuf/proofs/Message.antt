@@ -9,11 +9,11 @@ from native.List use drop, drop-append_of_le, drop-length, lengths
 from std.List use append-nil, ◌++◌
 from std.Path use ap, sym, ◌∙◌
 
-pub varint_from-prefix : (i v s : ℕ) (bytes more : List ℕ) (read : ℕ × ℕ)
-    → varint_from i v s bytes ≡ Some read → varint_from i v s (bytes ++ more) ≡ Some read
-varint_from-prefix i v s [] more read found = absurd (grind found)
-varint_from-prefix i v s (byte ∷ rest) more read found =
-  let later = varint_from-prefix (i + 1) (v + byte % 128 * s) (s * 128) rest more read in
+pub varint_from-prefix : (bytes_read value scale : ℕ) (bytes more : List ℕ) (read : ℕ × ℕ)
+    → varint_from bytes_read value scale bytes ≡ Some read → varint_from bytes_read value scale (bytes ++ more) ≡ Some read
+varint_from-prefix bytes_read value scale [] more read found = absurd (grind found)
+varint_from-prefix bytes_read value scale (byte ∷ rest) more read found =
+  let later = varint_from-prefix (bytes_read + 1) (value + byte % 128 * scale) (scale * 128) rest more read in
   grind (found, later)
 
 pub varint-prefix : (bytes more : List ℕ) (read : ℕ × ℕ)

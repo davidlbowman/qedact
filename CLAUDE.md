@@ -5,7 +5,7 @@ qedact finds, redacts and flags PHI and PII that was sent by accident: in OpenTe
 ## Layout
 
 - `apps/qedact`: the service. It turns adapters on from its config.
-- `adapters/`: one input protocol each. `adapters/prompts/formats/` describes the JSON APIs the prompt proxy speaks. docs/adding-an-input.md says how to add either.
+- `adapters/`: one input protocol each. `adapters/prompts/formats/` describes the JSON APIs the prompt adapter speaks. docs/adding-an-input.md says how to add either.
 - `core/`: what every adapter shares: the running service, policy reloads, findings and their owners, metrics.
 - `detect/`: the engine, patterns, name model and regex, and the redaction every adapter uses.
 - `libs/`: protocols and formats.

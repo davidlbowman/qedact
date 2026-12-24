@@ -12,40 +12,40 @@ abbrev pub top : ℕ → ℕ
 top zero = 2
 top (suc fuel) = 128 * top fuel
 
-pub read-written : (fuel i v s m : ℕ) (rest : List ℕ) → i + fuel ≡ 9 → m < top fuel
-    → varint_from i v s (varint_bytes fuel m ++ rest) ≡ Some (v + m * s, i + length (varint_bytes fuel m))
+pub read-written : (fuel bytes_read value scale remaining : ℕ) (rest : List ℕ) → bytes_read + fuel ≡ 9 → remaining < top fuel
+    → varint_from bytes_read value scale (varint_bytes fuel remaining ++ rest) ≡ Some (value + remaining * scale, bytes_read + length (varint_bytes fuel remaining))
 unfolding ◌++◌
-read-written zero i v s m rest sum small = grind
-read-written (suc fuel) i v s m rest sum small =
-  let cases : (m < 128) ⊎ (128 ≤ m) = omega in
+read-written zero bytes_read value scale remaining rest sum small = grind
+read-written (suc fuel) bytes_read value scale remaining rest sum small =
+  let cases : (remaining < 128) ⊎ (128 ≤ remaining) = omega in
   elim cases [
     | inl one ↦
-        let bytes : varint_bytes (suc fuel) m ≡ [ m ] = grind_qf in
+        let bytes : varint_bytes (suc fuel) remaining ≡ [ remaining ] = grind_qf in
         rw (bytes) (grind)
     | inr more ↦
-        let tail : List ℕ = varint_bytes fuel (m / 128) in
-        let bytes : varint_bytes (suc fuel) m ≡ (m % 128 + 128) ∷ tail = grind_qf in
-        let step : varint_from i v s (((m % 128 + 128) ∷ tail) ++ rest)
-            ≡ varint_from (i + 1) (v + m % 128 * s) (s * 128) (tail ++ rest) = grind in
-        let next = read-written fuel (i + 1) (v + m % 128 * s) (s * 128) (m / 128) rest omega omega in
-        let split : m ≡ m % 128 + 128 * (m / 128) = omega in
-        let weight : v + m % 128 * s + m / 128 * (s * 128) ≡ v + m * s = omega (ap (λ x. x * s) split) in
+        let tail : List ℕ = varint_bytes fuel (remaining / 128) in
+        let bytes : varint_bytes (suc fuel) remaining ≡ (remaining % 128 + 128) ∷ tail = grind_qf in
+        let step : varint_from bytes_read value scale (((remaining % 128 + 128) ∷ tail) ++ rest)
+            ≡ varint_from (bytes_read + 1) (value + remaining % 128 * scale) (scale * 128) (tail ++ rest) = grind in
+        let next = read-written fuel (bytes_read + 1) (value + remaining % 128 * scale) (scale * 128) (remaining / 128) rest omega omega in
+        let split : remaining ≡ remaining % 128 + 128 * (remaining / 128) = omega in
+        let weight : value + remaining % 128 * scale + remaining / 128 * (scale * 128) ≡ value + remaining * scale = omega (ap (λ part. part * scale) split) in
         rw (bytes) (step ∙ next ∙ grind (weight))
   ]
 
-pub varint-round_trip : (n : ℕ) (rest : List ℕ) → n < 2 ^ 64
-    → varint (encode_varint n ++ rest) ≡ Some (n, length (encode_varint n))
-varint-round_trip n rest small = read-written 9 0 0 1 n rest refl (omega small) ∙ grind
+pub varint-round_trip : (value : ℕ) (rest : List ℕ) → value < 2 ^ 64
+    → varint (encode_varint value ++ rest) ≡ Some (value, length (encode_varint value))
+varint-round_trip value rest small = read-written 9 0 0 1 value rest refl (omega small) ∙ grind
 
-pub field-when : (bytes : List ℕ) (key k : ℕ) (r : Option Field) → varint bytes ≡ Some (key, k)
-    → 1 ≤ key / 8 → key / 8 ≤ max_field → payload (key / 8) (key % 8) k (drop k bytes) ≡ r
-    → field bytes ≡ r
-field-when bytes key k r read low high rest = grind_qf
+pub field-when : (bytes : List ℕ) (key key_length : ℕ) (expected : Option Field) → varint bytes ≡ Some (key, key_length)
+    → 1 ≤ key / 8 → key / 8 ≤ max_field → payload (key / 8) (key % 8) key_length (drop key_length bytes) ≡ expected
+    → field bytes ≡ expected
+field-when bytes key key_length expected read low high rest = grind_qf
 
-pub key-reads : (number wire c : ℕ) (rest : List ℕ) → c ≡ number * 8 + wire
+pub key-reads : (number wire key : ℕ) (rest : List ℕ) → key ≡ number * 8 + wire
     → 1 ≤ number → number ≤ max_field → wire < 8
-    → (varint (encode_varint c ++ rest) ≡ Some (c, length (encode_varint c))) × (c / 8 ≡ number) × (c % 8 ≡ wire)
-key-reads number wire c rest is low high small = (varint-round_trip c rest omega, omega, omega)
+    → (varint (encode_varint key ++ rest) ≡ Some (key, length (encode_varint key))) × (key / 8 ≡ number) × (key % 8 ≡ wire)
+key-reads number wire key rest is low high small = (varint-round_trip key rest omega, omega, omega)
 
 pub varint_field-round_trip : (number value : ℕ) (rest : List ℕ)
     → 1 ≤ number → number ≤ max_field → value < 2 ^ 64
@@ -56,13 +56,13 @@ varint_field-round_trip number value rest low high small =
   let key : List ℕ = encode_varint (number * 8) in
   let after : List ℕ = encode_varint value ++ rest in
   let shape : varint_field number value ++ rest ≡ key ++ after = append_assoc key (encode_varint value) rest in
-  let k = key-reads number 0 (number * 8) after omega low high omega in
+  let key_read = key-reads number 0 (number * 8) after omega low high omega in
   let read : payload number 0 (length key) after
       ≡ Some (number, 0, value, length key, length key + length (encode_varint value)) =
-    let v = varint-round_trip value rest small in grind_qf in
-  ap (λ l. field l) shape
-    ∙ field-when (key ++ after) (number * 8) (length key) _ k.0 (omega k.1) (omega k.1)
-        (rw (k.1, k.2, drop_left key after) read)
+    let value_read = varint-round_trip value rest small in grind_qf in
+  ap (λ whole. field whole) shape
+    ∙ field-when (key ++ after) (number * 8) (length key) _ key_read.0 (omega key_read.1) (omega key_read.1)
+        (rw (key_read.1, key_read.2, drop_left key after) read)
 
 pub bytes_field-round_trip : (number : ℕ) (bytes rest : List ℕ)
     → 1 ≤ number → number ≤ max_field → length bytes < 2 ^ 64
@@ -75,12 +75,12 @@ bytes_field-round_trip number bytes rest low high small =
   let after : List ℕ = size ++ (bytes ++ rest) in
   let shape : bytes_field number bytes ++ rest ≡ key ++ after =
     append_assoc (key ++ size) bytes rest ∙ append_assoc key size (bytes ++ rest) in
-  let k = key-reads number 2 (number * 8 + 2) after refl low high omega in
+  let key_read = key-reads number 2 (number * 8 + 2) after refl low high omega in
   let read : payload number 2 (length key) after
       ≡ Some (number, 2, length bytes, length key + length size, length key + length size + length bytes) =
-    let v = varint-round_trip (length bytes) (bytes ++ rest) small in
+    let value_read = varint-round_trip (length bytes) (bytes ++ rest) small in
     let long : length after - length size ≡ length bytes + length rest = grind (lengths) in
     grind_qf in
-  ap (λ l. field l) shape
-    ∙ field-when (key ++ after) (number * 8 + 2) (length key) _ k.0 (omega k.1) (omega k.1)
-        (rw (k.1, k.2, drop_left key after) read)
+  ap (λ whole. field whole) shape
+    ∙ field-when (key ++ after) (number * 8 + 2) (length key) _ key_read.0 (omega key_read.1) (omega key_read.1)
+        (rw (key_read.1, key_read.2, drop_left key after) read)

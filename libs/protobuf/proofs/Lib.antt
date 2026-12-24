@@ -26,13 +26,13 @@ pub mod Message
 
 pub ruleset default_tactic = (with_powers, append-nil, append_assoc, elements, lengths)
 
-pub bytes-step : (fuel v : ℕ) (out whole : List ℕ) → 128 ≤ v → v < cap fuel
-    → out ++ varint_bytes fuel v ≡ whole
-    → (rest : ℕ) × (v / 128 < cap rest) × ((out ++ [ v % 128 + 128 ]) ++ varint_bytes rest (v / 128) ≡ whole)
-bytes-step zero v out whole big small written = absurd omega
-bytes-step (suc fuel) v out whole big small written =
-  let more : varint_bytes (suc fuel) v ≡ (v % 128 + 128) ∷ varint_bytes fuel (v / 128) = grind_qf in
-  (fuel, omega, append_assoc out [ v % 128 + 128 ] (varint_bytes fuel (v / 128)) ∙ ap (λ x. out ++ x) (sym more) ∙ written)
+pub bytes-step : (fuel remaining : ℕ) (out whole : List ℕ) → 128 ≤ remaining → remaining < cap fuel
+    → out ++ varint_bytes fuel remaining ≡ whole
+    → (rest : ℕ) × (remaining / 128 < cap rest) × ((out ++ [ remaining % 128 + 128 ]) ++ varint_bytes rest (remaining / 128) ≡ whole)
+bytes-step zero remaining out whole big small written = absurd omega
+bytes-step (suc fuel) remaining out whole big small written =
+  let more : varint_bytes (suc fuel) remaining ≡ (remaining % 128 + 128) ∷ varint_bytes fuel (remaining / 128) = grind_qf in
+  (fuel, omega, append_assoc out [ remaining % 128 + 128 ] (varint_bytes fuel (remaining / 128)) ∙ ap (λ tail. out ++ tail) (sym more) ∙ written)
 
 pub write_varint-loop-remaining-init {𝓁} : write_varint-loop-remaining-init-goal {𝓁}
 write_varint-loop-remaining-init known = (9, omega known.ranges.value, refl)

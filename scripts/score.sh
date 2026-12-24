@@ -3,6 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 split=${1:-dev}
+all_cores=8-31
+lane_cores=(8-15 16-23 24-31)
 export EVAL_MODELS=${SCORE_MODELS:-models} EVAL_POLICY=${SCORE_POLICY:-apps/qedact/qedact.toml} NER_THREADS=8
 case $split in
     dev | test) lanes=("attacks-$split chat-secrets-$split lookalikes-$split" "languages-$split attributes-$split tools-$split" "$split prompts-$split replies-$split secrets-$split") ;;
@@ -11,7 +13,7 @@ case $split in
 esac
 out=${SCORE_OUT:-${TMPDIR:-/tmp}/qedact-score-$(id -u)}/$split
 mkdir -p "$out"
-taskset -c 8-31 nice -n 10 bazel build //tools/eval:eval //tools/eval:make_corpus 2>"$out/build.log" || { cat "$out/build.log" >&2; exit 1; }
+taskset -c "$all_cores" nice -n 10 bazel build //tools/eval:eval //tools/eval:make_corpus 2>"$out/build.log" || { cat "$out/build.log" >&2; exit 1; }
 
 [[ $split == held-out ]] || ./bazel-bin/tools/eval/make_corpus --secrets >/dev/null
 
@@ -29,10 +31,9 @@ first_number() {
 }
 
 lane_ids=()
-cores=(8-15 16-23 24-31)
 for lane in 0 1 2; do
     read -ra corpora <<<"${lanes[$lane]}"
-    score_lane "${cores[$lane]}" "${corpora[@]}" &
+    score_lane "${lane_cores[$lane]}" "${corpora[@]}" &
     lane_ids+=($!)
 done
 failed=0

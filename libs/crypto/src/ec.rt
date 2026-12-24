@@ -395,14 +395,14 @@ impl Curve {
     }
 
     #[never_panics]
-    pub fn ecdsa_sign<D: Digest>(&self, secret: &[u8], hash: &[u8]) -> Option<(Vec<u8>, Vec<u8>)>
+    pub fn ecdsa_sign<Hasher: Digest>(&self, secret: &[u8], hash: &[u8]) -> Option<(Vec<u8>, Vec<u8>)>
         ensures { (commitment proof : List ℕ) → result ≡ Some (commitment, proof) → (length commitment ≡ self.now.field_size) × (length proof ≡ self.now.field_size) }
     {
         if !self.is_valid_scalar(secret) || secret.len() != self.field_size {
             return None;
         }
         let message_scalar = self.hash_to_scalar(hash);
-        let mut nonces = DeterministicNonces::<D>::new(secret, &bignum::to_big_endian(&message_scalar, self.field_size));
+        let mut nonces = DeterministicNonces::<Hasher>::new(secret, &bignum::to_big_endian(&message_scalar, self.field_size));
         loop {
             let nonce = nonces.next(self.field_size);
             if let Some(signature) = self.sign_with_nonce(secret, &message_scalar, &nonce) {
@@ -443,20 +443,20 @@ impl Curve {
     }
 }
 
-struct DeterministicNonces<D: Digest> {
+struct DeterministicNonces<Hasher: Digest> {
     key: Vec<u8>,
     value: Vec<u8>,
-    digest: std::marker::PhantomData<D>,
+    digest: std::marker::PhantomData<Hasher>,
 }
 
-impl<D: Digest> DeterministicNonces<D> {
+impl<Hasher: Digest> DeterministicNonces<Hasher> {
     #[never_panics]
-    fn new(secret: &[u8], hashed_message: &[u8]) -> DeterministicNonces<D> {
-        let mut key = vec![0u8; D::OUTPUT_SIZE];
-        let mut value = vec![1u8; D::OUTPUT_SIZE];
+    fn new(secret: &[u8], hashed_message: &[u8]) -> DeterministicNonces<Hasher> {
+        let mut key = vec![0u8; Hasher::OUTPUT_SIZE];
+        let mut value = vec![1u8; Hasher::OUTPUT_SIZE];
         for separator in [0u8, 1] {
-            key = Hmac::<D>::mac_parts(&key, &[&value, &[separator], secret, hashed_message]);
-            value = Hmac::<D>::mac(&key, &value);
+            key = Hmac::<Hasher>::mac_parts(&key, &[&value, &[separator], secret, hashed_message]);
+            value = Hmac::<Hasher>::mac(&key, &value);
         }
         DeterministicNonces { key, value, digest: std::marker::PhantomData }
     }
@@ -465,7 +465,7 @@ impl<D: Digest> DeterministicNonces<D> {
     fn next(&mut self, length: usize) -> Vec<u8> {
         let mut candidate = Vec::new();
         while candidate.len() < length {
-            self.value = Hmac::<D>::mac(&self.key, &self.value);
+            self.value = Hmac::<Hasher>::mac(&self.key, &self.value);
             candidate.extend_from_slice(&self.value);
         }
         candidate.truncate(length);
@@ -474,8 +474,8 @@ impl<D: Digest> DeterministicNonces<D> {
 
     #[never_panics]
     fn reject(&mut self) {
-        self.key = Hmac::<D>::mac_parts(&self.key, &[&self.value, &[0]]);
-        self.value = Hmac::<D>::mac(&self.key, &self.value);
+        self.key = Hmac::<Hasher>::mac_parts(&self.key, &[&self.value, &[0]]);
+        self.value = Hmac::<Hasher>::mac(&self.key, &self.value);
     }
 }
 

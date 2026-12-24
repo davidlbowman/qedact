@@ -87,7 +87,7 @@ helm install qedact deploy/helm/qedact \
   --set-file policy.content=apps/qedact/qedact.toml \
   --set models.source=persistentVolumeClaim --set models.persistentVolumeClaim.claimName=qedact-models
 
-# only the AI prompt proxy
+# only the prompt adapter
 kubectl create secret generic qedact-prompt-key --from-literal=key=$(openssl rand -hex 32)
 helm install qedact deploy/helm/qedact \
   --set inputs.telemetry.enabled=false --set upstream.endpoint= \

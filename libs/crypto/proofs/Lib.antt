@@ -24,7 +24,7 @@ pub from Rattle.crypto.crate.proofs.Compression use
     sha2-compress_sha256-compress!rounds!-preserved, sha2-compress_sha256-loop-index-init, sha2-compress_sha256-loop-index-preserved,
     sha2-compress_sha256-returns
 pub from Rattle.crypto.crate.proofs.Authentication use
-    hmac-block_key-returns, hmac-impl-Hash-mac-returns-clause-of_sha256, hmac-impl-Hmac-D-mac_parts-loop-part-preserved, hmac-impl-Hmac-D-new-returns, hmac-impl-Hmac-D-update-returns
+    hmac-block_key-returns, hmac-impl-Hash-mac-returns-clause-of_sha256, hmac-impl-Hmac-Hasher-mac_parts-loop-part-preserved, hmac-impl-Hmac-Hasher-new-returns, hmac-impl-Hmac-Hasher-update-returns
 pub from Rattle.crypto.crate.proofs.Hashing use
     sha2-impl-Digest-for-Sha256-finish-loop-word-preserved, sha2-impl-Digest-for-Sha256-finish-returns,
     sha2-padding-returns-clause-of_sha256

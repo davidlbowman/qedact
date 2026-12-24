@@ -80,7 +80,7 @@ Each input is separate, and only the ones you set are on. qedact won't start wit
 | [The JSON scan API](adapters/json.md) | `QEDACT_JSON_LISTEN` |
 | [ClickHouse INSERTs](adapters/clickhouse.md) | `QEDACT_CLICKHOUSE_LISTEN` and `QEDACT_CLICKHOUSE_UPSTREAM` |
 
-Only the prompt proxy, for example:
+Only the prompt adapter, for example:
 
 ```sh
 QEDACT_PROMPT_LISTEN=0.0.0.0:8790 QEDACT_POLICY=qedact.toml QEDACT_MODELS=models qedact
@@ -136,7 +136,7 @@ What is looked for is optional too: turn off any [type of data](custom-data-type
 | Variable | Default | What it sets |
 |---|---|---|
 | `QEDACT_PROMPT_LISTEN` | `off` | the [OpenRouter adapter](adapters/openrouter.md)'s address, as `0.0.0.0:8790`; TLS as for OTLP/HTTP |
-| `QEDACT_PROMPT_FORMAT` | `openrouter` | the API the prompt proxy speaks; [adding an input](adding-an-input.md) shows how to add one |
+| `QEDACT_PROMPT_FORMAT` | `openrouter` | the API the prompt adapter speaks; [adding an input](adding-an-input.md) shows how to add one |
 | `QEDACT_PROMPT_UPSTREAM` | `https://openrouter.ai/api/v1` | the provider's API base |
 | `QEDACT_PROMPT_KEY` | made at startup | hex, 16 bytes or more: the key stand-ins are derived from; unset, they change across restarts |
 | `QEDACT_PROMPT_THREADS` | 32 | chat connections served at once |

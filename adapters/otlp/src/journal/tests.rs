@@ -1,6 +1,6 @@
 use super::*;
 
-fn scratch_folder(name: &str) -> String {
+pub(crate) fn scratch_folder(name: &str) -> String {
     let folder = format!("{}/journal-{name}", std::env::var("TEST_TMPDIR").unwrap_or_else(|_| "/tmp".to_string()));
     let _ = std::fs::remove_dir_all(&folder);
     folder

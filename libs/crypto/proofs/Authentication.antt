@@ -4,9 +4,9 @@ mod Authentication ⦃this_target : ThisTarget⦄ where
 from Rattle.core.specs.Lemmas.Traits.Clone use equal_clones, equal_copies
 from Rattle.core.specs.Traits.Clone use Appends, Equal, or_itself
 from Rattle.crypto.crate.needs use
-    hmac-impl-Hmac-D-mac_parts-loop-part-preserved-goal,
-    hmac-block_key-returns-goal, hmac-impl-Hash-mac-returns-clause-of_sha256-goal, hmac-impl-Hmac-D-new-returns-goal,
-    hmac-impl-Hmac-D-update-returns-goal
+    hmac-impl-Hmac-Hasher-mac_parts-loop-part-preserved-goal,
+    hmac-block_key-returns-goal, hmac-impl-Hash-mac-returns-clause-of_sha256-goal, hmac-impl-Hmac-Hasher-new-returns-goal,
+    hmac-impl-Hmac-Hasher-update-returns-goal
 from Rattle.crypto.specs.Hmac use IsBlockKey, IsHmac, hmac_sha256, padded_key, xored
 from Rattle.crypto.specs.Joined use joined
 from Rattle.crypto.specs.Sha256 use sha256
@@ -22,7 +22,7 @@ equal_copied_appends {old = old} {originals = originals} (clones, all, whole) =
 
 pub hmac-block_key-returns {𝓁} : hmac-block_key-returns-goal {𝓁}
 hmac-block_key-returns generics known =
-    let size : ℕ = generics.D-Digest.BLOCK_SIZE in
+    let size : ℕ = generics.Hasher-Digest.BLOCK_SIZE in
     let key : List ℕ = known.args.key.now in
     let short_key : List ℕ = known.if-len-BLOCK_SIZE.block in
     let resized : known.borrow-resize.new ≡ take size short_key ++ replicate (size - length short_key) 0 =
@@ -33,27 +33,27 @@ hmac-block_key-returns generics known =
       inl way ↦
         let long : size < length key = omega (way.if-len-BLOCK_SIZE.is, known.len.ensures.value) in
         ( short_key
-        , λ _. subst (λ it. generics.D-Digest.IsHash key it) (sym way.block-is) way.digest-block.ensures.hashed
+        , λ _. subst (λ it. generics.Hasher-Digest.IsHash key it) (sym way.block-is) way.digest-block.ensures.hashed
         , λ short. absurd (omega (long, short))
-        , whole (omega (ap (λ it. length it) way.block-is, way.digest-block.ensures.sized, generics.D-Digest.sizes_are_ordered)))
+        , whole (omega (ap (λ it. length it) way.block-is, way.digest-block.ensures.sized, generics.Hasher-Digest.sizes_are_ordered)))
     | inr way ↦
         let same : short_key ≡ key = way.block-is ∙ equal_clones key way.to_vec-block.result way.to_vec-block.ensures.value in
         let short : length key ≤ size = omega (way.if-len-BLOCK_SIZE.is, known.len.ensures.value) in
         ( short_key, λ long. absurd (omega (long, short)), λ _. same, whole (omega (ap (λ it. length it) same, short))) ]
 
-pub hmac-impl-Hmac-D-new-returns {𝓁} : hmac-impl-Hmac-D-new-returns-goal {𝓁}
-hmac-impl-Hmac-D-new-returns generics known =
+pub hmac-impl-Hmac-Hasher-new-returns {𝓁} : hmac-impl-Hmac-Hasher-new-returns-goal {𝓁}
+hmac-impl-Hmac-Hasher-new-returns generics known =
     let block : List ℕ = known.block_key-block.result in
     let inner_data : known.deref-2.result.now ≡ xored 0x36 block ++ [] = grind only (known.deref-2.ensures.value, known.masked.ensures.value, known.deref.ensures.value, append-nil) in
     let outer_data : known.deref-4.result.now ≡ xored 0x5c block = grind only (known.deref-4.ensures.value, known.masked-2.ensures.value, known.deref-3.ensures.value) in
     (block, known.block_key-block.ensures.value
-    , subst (λ it. generics.D-Digest.Holds known.borrow-update.new it) inner_data (known.update.ensures.value [] known.new-inner.ensures.value)
-    , subst (λ it. generics.D-Digest.Holds known.borrow-update-2.new it) outer_data (known.update-2.ensures.value [] known.new-outer.ensures.value))
+    , subst (λ it. generics.Hasher-Digest.Holds known.borrow-update.new it) inner_data (known.update.ensures.value [] known.new-inner.ensures.value)
+    , subst (λ it. generics.Hasher-Digest.Holds known.borrow-update-2.new it) outer_data (known.update-2.ensures.value [] known.new-outer.ensures.value))
 
-pub hmac-impl-Hmac-D-update-returns {𝓁} : hmac-impl-Hmac-D-update-returns-goal {𝓁}
-hmac-impl-Hmac-D-update-returns generics known key text held =
+pub hmac-impl-Hmac-Hasher-update-returns {𝓁} : hmac-impl-Hmac-Hasher-update-returns-goal {𝓁}
+hmac-impl-Hmac-Hasher-update-returns generics known key text held =
     rw known.end-self (held.0, held.1
-    , subst (λ it. generics.D-Digest.Holds known.borrow-update.new it) (append_assoc (xored 0x36 held.0) text known.args.data.now) (known.update.ensures.value _ held.2)
+    , subst (λ it. generics.Hasher-Digest.Holds known.borrow-update.new it) (append_assoc (xored 0x36 held.0) text known.args.data.now) (known.update.ensures.value _ held.2)
     , held.3)
 
 sha256_block_key : (key block_key : List ℕ) → IsBlockKey (λ message hash. hash ≡ sha256 message) 64 key block_key → block_key ≡ padded_key key
@@ -81,8 +81,8 @@ hmac-impl-Hash-mac-returns-clause-of_sha256 known is_sha256 =
     | inr (inl way) ↦ absurd (cc only (way.in-Sha384.is, is_sha256))
     | inr (inr way) ↦ absurd (cc only (way.in-Sha512.is, is_sha256)) ]
 
-pub hmac-impl-Hmac-D-mac_parts-loop-part-preserved {𝓁} : hmac-impl-Hmac-D-mac_parts-loop-part-preserved-goal {𝓁}
-hmac-impl-Hmac-D-mac_parts-loop-part-preserved generics known =
+pub hmac-impl-Hmac-Hasher-mac_parts-loop-part-preserved {𝓁} : hmac-impl-Hmac-Hasher-mac_parts-loop-part-preserved-goal {𝓁}
+hmac-impl-Hmac-Hasher-mac_parts-loop-part-preserved generics known =
     let invariant = known.loop-part.invariant in
     let part : List ℕ = known.in-Some.field-0.now.now in
     let first : known.loop-part.part-iterator ≡ known.in-Some.field-0.now ∷ known.borrow-next.new = grind_qf only (known.next.ensures.value, known.in-Some.is) in

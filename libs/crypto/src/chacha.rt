@@ -202,6 +202,14 @@ fn pad_to_block(mac: &mut Poly1305, length: usize) {
 }
 
 #[never_panics]
+pub(crate) fn split_tag(sealed: &[u8]) -> Option<(&[u8], &[u8])> {
+    if sealed.len() < TAG_SIZE {
+        return None;
+    }
+    Some(sealed.split_at(sealed.len() - TAG_SIZE))
+}
+
+#[never_panics]
 fn aead_tag(key: &[u8; 32], nonce: &[u8; 12], associated_data: &[u8], ciphertext: &[u8]) -> [u8; TAG_SIZE] {
     let mut block = keystream_block(key, 0, nonce);
     let mut one_time_key = [0u8; 32];
@@ -229,10 +237,7 @@ pub fn seal(key: &[u8; 32], nonce: &[u8; 12], associated_data: &[u8], plaintext:
 
 #[never_panics]
 pub fn open(key: &[u8; 32], nonce: &[u8; 12], associated_data: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
-    if sealed.len() < TAG_SIZE {
-        return None;
-    }
-    let (ciphertext, tag) = sealed.split_at(sealed.len() - TAG_SIZE);
+    let (ciphertext, tag) = split_tag(sealed)?;
     if !constant_time::equal(&aead_tag(key, nonce, associated_data, ciphertext), tag) {
         return None;
     }

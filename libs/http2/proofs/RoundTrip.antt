@@ -12,31 +12,31 @@ abbrev pub top : ℕ → ℕ
 top zero = 128
 top (suc left) = 128 * top left
 
-pub read-continued : (left extra i value scale n : ℕ) (rest : List ℕ)
-    → i + left ≡ 4 → n < top left → value + n * scale ≤ largest_integer
-    → continued i value scale (continuation (left + extra) n ++ rest)
-      ≡ Ok (value + n * scale, i + 1 + length (continuation (left + extra) n))
+pub read-continued : (left extra continuations_read value scale remaining : ℕ) (rest : List ℕ)
+    → continuations_read + left ≡ 4 → remaining < top left → value + remaining * scale ≤ largest_integer
+    → continued continuations_read value scale (continuation (left + extra) remaining ++ rest)
+      ≡ Ok (value + remaining * scale, continuations_read + 1 + length (continuation (left + extra) remaining))
 unfolding ◌++◌
-read-continued zero zero i value scale n rest sum small fits = grind
-read-continued zero (suc extra) i value scale n rest sum small fits =
-  let bytes : continuation (zero + suc extra) n ≡ [ n ] = grind in
+read-continued zero zero continuations_read value scale remaining rest sum small fits = grind
+read-continued zero (suc extra) continuations_read value scale remaining rest sum small fits =
+  let bytes : continuation (zero + suc extra) remaining ≡ [ remaining ] = grind in
   rw bytes grind
-read-continued (suc left) extra i value scale n rest sum small fits =
+read-continued (suc left) extra continuations_read value scale remaining rest sum small fits =
   let fuel : suc left + extra ≡ suc (left + extra) = omega in
-  let cases : (n < 128) ⊎ (128 ≤ n) = omega in
+  let cases : (remaining < 128) ⊎ (128 ≤ remaining) = omega in
   elim cases [
     | inl one ↦
-        let bytes : continuation (suc left + extra) n ≡ [ n ] = rw fuel grind_qf in
+        let bytes : continuation (suc left + extra) remaining ≡ [ remaining ] = rw fuel grind_qf in
         rw bytes grind
     | inr more ↦
-        let tail : List ℕ = continuation (left + extra) (n / 128) in
-        let bytes : continuation (suc left + extra) n ≡ (n % 128 + 128) ∷ tail = rw fuel grind_qf in
-        let split : n ≡ n % 128 + 128 * (n / 128) = omega in
-        let weight : value + n % 128 * scale + n / 128 * (scale * 128) ≡ value + n * scale =
-          omega (ap (λ x. x * scale) split) in
-        let step : continued i value scale (((n % 128 + 128) ∷ tail) ++ rest)
-            ≡ continued (i + 1) (value + n % 128 * scale) (scale * 128) (tail ++ rest) = grind (weight) in
-        let next = read-continued left extra (i + 1) (value + n % 128 * scale) (scale * 128) (n / 128) rest
+        let tail : List ℕ = continuation (left + extra) (remaining / 128) in
+        let bytes : continuation (suc left + extra) remaining ≡ (remaining % 128 + 128) ∷ tail = rw fuel grind_qf in
+        let split : remaining ≡ remaining % 128 + 128 * (remaining / 128) = omega in
+        let weight : value + remaining % 128 * scale + remaining / 128 * (scale * 128) ≡ value + remaining * scale =
+          omega (ap (λ part. part * scale) split) in
+        let step : continued continuations_read value scale (((remaining % 128 + 128) ∷ tail) ++ rest)
+            ≡ continued (continuations_read + 1) (value + remaining % 128 * scale) (scale * 128) (tail ++ rest) = grind (weight) in
+        let next = read-continued left extra (continuations_read + 1) (value + remaining % 128 * scale) (scale * 128) (remaining / 128) rest
             omega omega (omega (weight, fits)) in
         rw bytes (step ∙ next ∙ grind (weight))
   ]
@@ -47,8 +47,8 @@ pub integer-round_trip : (largest pattern value : ℕ) (rest : List ℕ)
       ≡ Ok (value, length (encode_integer largest pattern value))
 unfolding ◌++◌
 integer-round_trip largest pattern value rest aligned fits =
-  let under : (n : ℕ) → n < largest + 1 → (pattern + n) % (largest + 1) ≡ n =
-    λ n less. add-mod pattern n (largest + 1)
+  let under : (offset : ℕ) → offset < largest + 1 → (pattern + offset) % (largest + 1) ≡ offset =
+    λ offset less. add-mod pattern offset (largest + 1)
       ∙ rw (aligned, mod-eq_of_lt less, zero-add) (mod-eq_of_lt less) in
   let cases : (value < largest) ⊎ (largest ≤ value) = omega in
   elim cases [

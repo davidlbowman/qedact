@@ -14,13 +14,13 @@ pub mod RoundTrip
 
 pub ruleset default_tactic = (with_powers, append-nil, append_assoc)
 
-pub continuation-step : (fuel n : ℕ) (out whole : List ℕ) → 128 ≤ n → n < cap fuel
-    → out ++ continuation fuel n ≡ whole
-    → (rest : ℕ) × (n / 128 < cap rest) × ((out ++ [ n % 128 + 128 ]) ++ continuation rest (n / 128) ≡ whole)
-continuation-step zero n out whole big small written = absurd omega
-continuation-step (suc fuel) n out whole big small written =
-  let more : continuation (suc fuel) n ≡ (n % 128 + 128) ∷ continuation fuel (n / 128) = grind_qf in
-  (fuel, omega, append_assoc out [ n % 128 + 128 ] (continuation fuel (n / 128)) ∙ ap (λ x. out ++ x) (sym more) ∙ written)
+pub continuation-step : (fuel remaining : ℕ) (out whole : List ℕ) → 128 ≤ remaining → remaining < cap fuel
+    → out ++ continuation fuel remaining ≡ whole
+    → (rest : ℕ) × (remaining / 128 < cap rest) × ((out ++ [ remaining % 128 + 128 ]) ++ continuation rest (remaining / 128) ≡ whole)
+continuation-step zero remaining out whole big small written = absurd omega
+continuation-step (suc fuel) remaining out whole big small written =
+  let more : continuation (suc fuel) remaining ≡ (remaining % 128 + 128) ∷ continuation fuel (remaining / 128) = grind_qf in
+  (fuel, omega, append_assoc out [ remaining % 128 + 128 ] (continuation fuel (remaining / 128)) ∙ ap (λ tail. out ++ tail) (sym more) ∙ written)
 
 pub integer-write-loop-rest-init {𝓁} : integer-write-loop-rest-init-goal {𝓁}
 integer-write-loop-rest-init known = (9, omega known.ranges.value,

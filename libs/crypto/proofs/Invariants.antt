@@ -9,7 +9,7 @@ from Rattle.crypto.crate.given use
     bignum-impl-Modulus-double_repeatedly-given, bignum-impl-Modulus-power_by_public_exponent-given,
     bignum-impl-Modulus-reduce_big_endian-given,
     ec-impl-Curve-lookup-given, ec-impl-Curve-multiply-given, ec-encode_der_integer-given, rsa-mgf1-given, rsa-strip_leading_zeros-given, constant_time-equal-given, hmac-hkdf_expand-given, hmac-masked-given,
-    hmac-impl-Hmac-D-mac_parts-given,
+    hmac-impl-Hmac-Hasher-mac_parts-given,
     sha2-compress_sha256-given, sha2-impl-Digest-for-Sha256-finish-given, sha2-impl-Sha512State-finish-given
 from Rattle.crypto.specs.Blocks use Absorbed, Consumed
 from Rattle.crypto.specs.Shapes use Coordinates
@@ -82,10 +82,10 @@ hmac-masked = record {
   loop-byte = λ now. now.masked ++ xored now.pad now.byte-iterator ≡ xored now.pad now.block.now;
 }
 
-abbrev pub hmac-impl-Hmac-D-mac_parts {𝓁} : (generics : _) → hmac-impl-Hmac-D-mac_parts-given {𝓁, _} generics
-hmac-impl-Hmac-D-mac_parts generics = record {
+abbrev pub hmac-impl-Hmac-Hasher-mac_parts {𝓁} : (generics : _) → hmac-impl-Hmac-Hasher-mac_parts-given {𝓁, _} generics
+hmac-impl-Hmac-Hasher-mac_parts generics = record {
   loop-part = λ now. (text : List ℕ) × (text ++ joined (λ part. part.now) now.part-iterator ≡ joined (λ part. part.now) now.parts.now)
-    × HoldsText generics.D-Digest.Holds generics.D-Digest.IsHash generics.D-Digest.BLOCK_SIZE now.hmac.inner now.hmac.outer now.key.now text;
+    × HoldsText generics.Hasher-Digest.Holds generics.Hasher-Digest.IsHash generics.Hasher-Digest.BLOCK_SIZE now.hmac.inner now.hmac.outer now.key.now text;
 }
 
 abbrev pub bignum-from_big_endian {𝓁} : bignum-from_big_endian-given {𝓁, _}

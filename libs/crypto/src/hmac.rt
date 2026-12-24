@@ -9,17 +9,17 @@ const INNER_PAD: u8 = 0x36;
 const OUTER_PAD: u8 = 0x5c;
 
 #[derive(Clone)]
-pub struct Hmac<D: Digest> {
-    inner: D,
-    outer: D,
+pub struct Hmac<Hasher: Digest> {
+    inner: Hasher,
+    outer: Hasher,
 }
 
 #[never_panics]
-fn block_key<D: Digest>(key: &[u8]) -> Vec<u8>
-    ensures { IsBlockKey D-Digest.IsHash D-Digest.BLOCK_SIZE key.now result }
+fn block_key<Hasher: Digest>(key: &[u8]) -> Vec<u8>
+    ensures { IsBlockKey Hasher-Digest.IsHash Hasher-Digest.BLOCK_SIZE key.now result }
 {
-    let mut block = if key.len() > D::BLOCK_SIZE { D::digest(key) } else { key.to_vec() };
-    block.resize(D::BLOCK_SIZE, 0);
+    let mut block = if key.len() > Hasher::BLOCK_SIZE { Hasher::digest(key) } else { key.to_vec() };
+    block.resize(Hasher::BLOCK_SIZE, 0);
     block
 }
 
@@ -34,15 +34,15 @@ fn masked(block: &[u8], pad: u8) -> Vec<u8>
     masked
 }
 
-impl<D: Digest> Hmac<D> {
+impl<Hasher: Digest> Hmac<Hasher> {
     #[never_panics]
-    pub fn new(key: &[u8]) -> Hmac<D>
-        ensures { HoldsText D-Digest.Holds D-Digest.IsHash D-Digest.BLOCK_SIZE result.inner result.outer key.now [] }
+    pub fn new(key: &[u8]) -> Hmac<Hasher>
+        ensures { HoldsText Hasher-Digest.Holds Hasher-Digest.IsHash Hasher-Digest.BLOCK_SIZE result.inner result.outer key.now [] }
     {
-        let block = block_key::<D>(key);
-        let mut inner = D::new();
+        let block = block_key::<Hasher>(key);
+        let mut inner = Hasher::new();
         inner.update(&masked(&block, INNER_PAD));
-        let mut outer = D::new();
+        let mut outer = Hasher::new();
         outer.update(&masked(&block, OUTER_PAD));
         Hmac { inner, outer }
     }
@@ -50,8 +50,8 @@ impl<D: Digest> Hmac<D> {
     #[never_panics]
     pub fn update(&mut self, data: &[u8])
         ensures {
-            (key text : List ℕ) → HoldsText D-Digest.Holds D-Digest.IsHash D-Digest.BLOCK_SIZE self.old.inner self.old.outer key text
-            → HoldsText D-Digest.Holds D-Digest.IsHash D-Digest.BLOCK_SIZE self.new.inner self.new.outer key (text ++ data.now)
+            (key text : List ℕ) → HoldsText Hasher-Digest.Holds Hasher-Digest.IsHash Hasher-Digest.BLOCK_SIZE self.old.inner self.old.outer key text
+            → HoldsText Hasher-Digest.Holds Hasher-Digest.IsHash Hasher-Digest.BLOCK_SIZE self.new.inner self.new.outer key (text ++ data.now)
         }
     {
         self.inner.update(data);
@@ -59,10 +59,10 @@ impl<D: Digest> Hmac<D> {
 
     #[never_panics]
     pub fn finish(self) -> Vec<u8>
-        ensures sized { length result ≡ D-Digest.OUTPUT_SIZE }
+        ensures sized { length result ≡ Hasher-Digest.OUTPUT_SIZE }
         ensures authenticates {
-            (key text : List ℕ) → HoldsText D-Digest.Holds D-Digest.IsHash D-Digest.BLOCK_SIZE self.inner self.outer key text
-            → IsHmac D-Digest.IsHash D-Digest.BLOCK_SIZE key text result
+            (key text : List ℕ) → HoldsText Hasher-Digest.Holds Hasher-Digest.IsHash Hasher-Digest.BLOCK_SIZE self.inner self.outer key text
+            → IsHmac Hasher-Digest.IsHash Hasher-Digest.BLOCK_SIZE key text result
         }
     {
         let Hmac { inner, mut outer } = self;
@@ -72,18 +72,18 @@ impl<D: Digest> Hmac<D> {
 
     #[never_panics]
     pub fn mac(key: &[u8], data: &[u8]) -> Vec<u8>
-        ensures { IsHmac D-Digest.IsHash D-Digest.BLOCK_SIZE key.now data.now result }
+        ensures { IsHmac Hasher-Digest.IsHash Hasher-Digest.BLOCK_SIZE key.now data.now result }
     {
-        let mut hmac = Hmac::<D>::new(key);
+        let mut hmac = Hmac::<Hasher>::new(key);
         hmac.update(data);
         hmac.finish()
     }
 
     #[never_panics]
     pub fn mac_parts(key: &[u8], parts: &[&[u8]]) -> Vec<u8>
-        ensures { IsHmac D-Digest.IsHash D-Digest.BLOCK_SIZE key.now (joined (λ part. part.now) parts.now) result }
+        ensures { IsHmac Hasher-Digest.IsHash Hasher-Digest.BLOCK_SIZE key.now (joined (λ part. part.now) parts.now) result }
     {
-        let mut hmac = Hmac::<D>::new(key);
+        let mut hmac = Hmac::<Hasher>::new(key);
         for part in parts {
             hmac.update(part);
         }
@@ -92,17 +92,17 @@ impl<D: Digest> Hmac<D> {
 }
 
 #[never_panics]
-pub fn hkdf_extract<D: Digest>(salt: &[u8], input_key_material: &[u8]) -> Vec<u8> {
-    let zeros = vec![0u8; D::OUTPUT_SIZE];
-    Hmac::<D>::mac(if salt.is_empty() { &zeros } else { salt }, input_key_material)
+pub fn hkdf_extract<Hasher: Digest>(salt: &[u8], input_key_material: &[u8]) -> Vec<u8> {
+    let zeros = vec![0u8; Hasher::OUTPUT_SIZE];
+    Hmac::<Hasher>::mac(if salt.is_empty() { &zeros } else { salt }, input_key_material)
 }
 
 #[never_panics]
-pub fn hkdf_expand<D: Digest>(pseudorandom_key: &[u8], info: &[u8], output_length: usize) -> Vec<u8>
-    requires { output_length ≤ 255 * D-Digest.OUTPUT_SIZE }
+pub fn hkdf_expand<Hasher: Digest>(pseudorandom_key: &[u8], info: &[u8], output_length: usize) -> Vec<u8>
+    requires { output_length ≤ 255 * Hasher-Digest.OUTPUT_SIZE }
     ensures expanded { length result ≡ output_length }
 {
-    let keyed = Hmac::<D>::new(pseudorandom_key);
+    let keyed = Hmac::<Hasher>::new(pseudorandom_key);
     let mut output = Vec::with_capacity(output_length);
     let mut previous: Vec<u8> = Vec::new();
     let mut counter = 1u8;

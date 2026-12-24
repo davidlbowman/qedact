@@ -349,6 +349,7 @@ impl Delivery {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::journal::tests::scratch_folder;
     use std::cell::{Cell, RefCell};
 
     fn quick_backoff(max_elapsed: Option<Duration>) -> Backoff {
@@ -361,12 +362,6 @@ mod tests {
 
     fn requests_only(requests: usize) -> Limits {
         Limits { requests, bytes: u64::MAX }
-    }
-
-    fn scratch_folder(name: &str) -> String {
-        let folder = format!("{}/queue-{name}", std::env::var("TEST_TMPDIR").unwrap_or_else(|_| "/tmp".to_string()));
-        let _ = std::fs::remove_dir_all(&folder);
-        folder
     }
 
     fn deliver_everything(queue: &'static SendingQueue, metrics: &'static Metrics, sent: &'static Mutex<Vec<Vec<u8>>>) {

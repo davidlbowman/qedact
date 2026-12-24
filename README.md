@@ -29,7 +29,7 @@ your app receives    Dear Marisol Okafor, ...
 
 It can also only report, or refuse a prompt outright, for each type of data.
 
-**Anything else that speaks JSON.** Send a document or text to [the JSON scan API](docs/adapters/json.md) and get it back redacted, or put [the ClickHouse proxy](docs/adapters/clickhouse.md) in front of your INSERTs. **Every input is optional:** [turn on only the ones you use](docs/configuration.md#turning-on-only-what-you-use). To connect something new, see [adding an input](docs/adding-an-input.md).
+**Anything else that speaks JSON.** Send a document or text to [the JSON scan API](docs/adapters/json.md) and get it back redacted, or put [the ClickHouse adapter](docs/adapters/clickhouse.md) in front of your INSERTs. **Every input is optional:** [turn on only the ones you use](docs/configuration.md#turning-on-only-what-you-use). To connect something new, see [adding an input](docs/adding-an-input.md).
 
 ## How well it works
 
