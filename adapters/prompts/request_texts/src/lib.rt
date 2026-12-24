@@ -161,8 +161,8 @@ fn forward(text: &str, pieces: &[(usize, usize, Vec<u8>)]) -> String
     ensures hides_every_detected_byte { specs.Hidden text.now pieces.now result }
 {
     let spliced = splice::redact(text.as_bytes(), pieces, REDACTED.as_bytes());
-    match core::str::from_utf8(&spliced) {
-        Ok(forwarded) => copy_text(forwarded),
+    match String::from_utf8(spliced) {
+        Ok(forwarded) => forwarded,
         Err(_) => copy_text(REDACTED),
     }
 }
@@ -216,14 +216,14 @@ fn fill(value: &Value, texts: &[String], at: &mut usize) -> Value
     }
 }
 
-pub fn rewrite(request: &Value, pieces: &[Vec<(usize, usize, Vec<u8>)>]) -> Value
+pub fn rewrite(request: &Value, leaves: &[Leaf], pieces: &[Vec<(usize, usize, Vec<u8>)>]) -> Value
+    requires { leaves.now ≡ specs.leaves [] request.now }
     ensures {
         (forwarded : List (List ℕ)) × (specs.ForwardedEach (specs.leaves [] request.now) pieces.now forwarded)
         × (specs.leaves [] result ≡ specs.relabelled (specs.leaves [] request.now) forwarded)
     }
 {
-    let leaves = leaves_of(request);
-    let forwarded = forward_each(&leaves, pieces);
+    let forwarded = forward_each(leaves, pieces);
     let mut at = 0;
     fill(request, &forwarded, &mut at)
 }

@@ -29,5 +29,5 @@ fn rewrites_only_the_texts_with_pieces()
     let request = json::parse(REQUEST).unwrap();
     let mut pieces: Vec<Vec<(usize, usize, Vec<u8>)>> = vec![Vec::new(); 6];
     pieces[3].push((0, 2, b"X".to_vec()));
-    assert!(json::to_string(&rewrite(&request, &pieces)) == REQUEST.replace("one", "Xe"));
+    assert!(json::to_string(&rewrite(&request, &leaves_of(&request), &pieces)) == REQUEST.replace("one", "Xe"));
 }

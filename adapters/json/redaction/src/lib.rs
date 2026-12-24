@@ -141,15 +141,9 @@ impl Inspected {
             if text.scanned.hits.is_empty() {
                 continue;
             }
-            let (path, field) = (places::path(&self.names, &text.leaf.path), places::field(&self.names, &text.leaf.path));
-            found.extend(text.scanned.hits.iter().map(|hit| Found {
-                place,
-                part: Part::Value,
-                path: path.clone(),
-                field: field.clone(),
-                steps: copy_path(&text.leaf.path),
-                hit: hit.clone(),
-            }));
+            let place_names = (places::path(&self.names, &text.leaf.path), places::field(&self.names, &text.leaf.path));
+            let hits = text.scanned.hits.iter().zip(std::iter::repeat_n(place_names, text.scanned.hits.len()));
+            found.extend(hits.map(|(hit, (path, field))| Found { place, part: Part::Value, path, field, steps: copy_path(&text.leaf.path), hit: hit.clone() }));
         }
         if self.names.any_renamed() {
             self.find_in_names(original, &mut Vec::new(), &mut found);

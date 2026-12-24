@@ -108,10 +108,8 @@ pub rewrite-returns {𝓁} : rewrite-returns-goal {𝓁}
 rewrite-returns known =
   let request = known.args.request.now in
   let forwarded = known.forward_each-forwarded.result in
-  let read : known.deref.result.now ≡ specs.leaves [] request =
-    known.deref.ensures.value ∙ known.leaves_of-leaves.ensures.value in
   let refilled : known.fill.result ≡ specs.filled request forwarded =
-    known.fill.ensures.value ∙ ap (specs.filled request) known.deref-2.ensures.value in
+    known.fill.ensures.value ∙ ap (specs.filled request) known.deref.ensures.value in
   (forwarded
-    , subst (λ leaves. specs.ForwardedEach leaves known.args.pieces.now forwarded) read known.forward_each-forwarded.ensures.value
+    , subst (λ leaves. specs.ForwardedEach leaves known.args.pieces.now forwarded) known.requires known.forward_each-forwarded.ensures.value
     , ap (specs.leaves []) refilled ∙ filling-relabels [] request forwarded)

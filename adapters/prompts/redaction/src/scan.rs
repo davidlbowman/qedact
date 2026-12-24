@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use engine::{Detector, Hit, Policy, Rewritten, Stats, TextOrigin};
 use findings::{SENSITIVE_KEY_DETECTOR, SENSITIVE_KEY_ENTITY};
 
@@ -32,9 +34,9 @@ fn question_answered<'question>(previous: Option<&'question str>, answer: &str) 
 }
 
 impl Piece<'_> {
-    fn as_read(&self, text: &str) -> String {
-        let separator = if self.question.is_empty() { "" } else { " " };
-        format!("{}{separator}{}", self.question, &text[self.start..self.end])
+    fn as_read<'read>(&self, text: &'read str) -> Cow<'read, str> {
+        let answer = &text[self.start..self.end];
+        if self.question.is_empty() { Cow::Borrowed(answer) } else { Cow::Owned(format!("{} {answer}", self.question)) }
     }
 
     fn in_text(&self, hit: Hit) -> Option<Hit> {
@@ -191,8 +193,8 @@ pub fn analyze<Text: AsRef<str>>(policy: &Policy, detector: &Detector, texts: &[
     let read: Vec<&str> = texts.iter().zip(&views).map(|(text, view)| view.as_ref().map_or(text.as_ref(), |view| view.text.as_str())).collect();
     let pieces = pieces_of(texts, &read);
     let splits = split_numbers(texts);
-    let mut piece_texts: Vec<String> = pieces.iter().map(|piece| piece.as_read(read[piece.text])).collect();
-    piece_texts.extend(splits.iter().map(|split| split.joined.clone()));
+    let mut piece_texts: Vec<Cow<str>> = pieces.iter().map(|piece| piece.as_read(read[piece.text])).collect();
+    piece_texts.extend(splits.iter().map(|split| Cow::Borrowed(split.joined.as_str())));
     let mut piece_origins: Vec<TextOrigin> = pieces.iter().map(|piece| origins.get(piece.text).cloned().unwrap_or_default()).collect();
     piece_origins.resize(piece_texts.len(), TextOrigin::default());
     let (mut piece_hits, stats) = detector.analyze_from(&piece_texts, &piece_origins, policy);

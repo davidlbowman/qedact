@@ -143,12 +143,12 @@ impl Detector {
         self.models.iter().map(|loaded| loaded.config.name.clone()).collect()
     }
 
-    pub fn analyze(&self, texts: &[String], policy: &Policy) -> (Vec<Vec<Hit>>, Stats) {
+    pub fn analyze<Text: AsRef<str>>(&self, texts: &[Text], policy: &Policy) -> (Vec<Vec<Hit>>, Stats) {
         self.analyze_from(texts, &[], policy)
     }
 
-    pub fn analyze_from(&self, texts: &[String], origins: &[TextOrigin], policy: &Policy) -> (Vec<Vec<Hit>>, Stats) {
-        let mut encoded_by_text: Vec<Vec<Encoded>> = texts.iter().map(|text| encoded_texts(text)).collect();
+    pub fn analyze_from<Text: AsRef<str>>(&self, texts: &[Text], origins: &[TextOrigin], policy: &Policy) -> (Vec<Vec<Hit>>, Stats) {
+        let mut encoded_by_text: Vec<Vec<Encoded>> = texts.iter().map(|text| encoded_texts(text.as_ref())).collect();
         let (mut hits, stats) = self.analyze_as_read(texts, origins, policy);
         let decoded: Vec<String> = encoded_by_text.iter_mut().flatten().map(|found| std::mem::take(&mut found.decoded)).collect();
         if decoded.is_empty() {
@@ -162,9 +162,9 @@ impl Detector {
         (hits, stats)
     }
 
-    fn analyze_as_read(&self, texts: &[String], origins: &[TextOrigin], policy: &Policy) -> (Vec<Vec<Hit>>, Stats) {
-        let readable_by_text: Vec<Option<Readable>> = texts.iter().map(|text| Readable::of(text)).collect();
-        let as_read: Vec<&str> = texts.iter().zip(&readable_by_text).map(|(text, readable)| readable.as_ref().map_or(text.as_str(), |readable| readable.text(text))).collect();
+    fn analyze_as_read<Text: AsRef<str>>(&self, texts: &[Text], origins: &[TextOrigin], policy: &Policy) -> (Vec<Vec<Hit>>, Stats) {
+        let readable_by_text: Vec<Option<Readable>> = texts.iter().map(|text| Readable::of(text.as_ref())).collect();
+        let as_read: Vec<&str> = texts.iter().zip(&readable_by_text).map(|(text, readable)| readable.as_ref().map_or(text.as_ref(), |readable| readable.text(text.as_ref()))).collect();
         let (hits, stats) = self.analyze_readable(&as_read, origins, policy);
         if readable_by_text.iter().all(Option::is_none) {
             return (hits, stats);

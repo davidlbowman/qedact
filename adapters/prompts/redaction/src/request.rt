@@ -1,3 +1,7 @@
+#![dialect(Rust)]
+
+ghost { use Rattle.request_texts.specs as request_texts_specs };
+
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
@@ -112,7 +116,9 @@ fn findings_of(inspection: &Inspection, texts: &Texts, attachments: &[String], i
     findings
 }
 
-fn with_stand_ins(inspection: &Inspection, request: &Value, leaves: &[Leaf], texts: &Texts, stand_ins: &mut StandIns) -> Option<Value> {
+fn with_stand_ins(inspection: &Inspection, request: &Value, leaves: &[Leaf], texts: &Texts, stand_ins: &mut StandIns) -> Option<Value>
+    requires { leaves.now ≡ request_texts_specs.leaves [] request.now }
+{
     let mut pieces: Vec<Vec<(usize, usize, Vec<u8>)>> = vec![Vec::new(); leaves.len()];
     for (&leaf, scanned_text) in texts.leaves.iter().zip(texts.scanned) {
         let replaced: Vec<&Hit> = scanned_text.hits.iter().filter(|hit| inspection.action_for(hit) == Action::Redacted).collect();
@@ -120,7 +126,7 @@ fn with_stand_ins(inspection: &Inspection, request: &Value, leaves: &[Leaf], tex
         pieces[leaf] = replacements(&leaves[leaf].text, scanned_text, &replaced, stand_ins, form);
     }
     let is_changed = pieces.iter().any(|pieces| !pieces.is_empty());
-    is_changed.then(|| request_texts::rewrite(request, &pieces))
+    is_changed.then(|| request_texts::rewrite(request, leaves, &pieces))
 }
 
 pub fn redact_request<'body>(body: &'body [u8], inspection: &Inspection) -> Result<PromptRedaction<'body>, RequestError> {

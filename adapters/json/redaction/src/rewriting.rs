@@ -116,7 +116,7 @@ impl Inspected {
                 _ => Outcome::Text,
             });
         }
-        let rewritten = request_texts::rewrite(&document.quoted, &pieces);
+        let rewritten = request_texts::rewrite(&document.quoted, &request_texts::leaves_of(&document.quoted), &pieces);
         self.finished(rewritten, &mut outcomes.into_iter(), namer)
     }
 
