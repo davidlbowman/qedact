@@ -82,7 +82,7 @@ mod tests {
     use crate::stand_ins::StandInKey;
 
     fn restoration_for(values: &[(&str, &str)]) -> (Restoration, Vec<String>) {
-        let key = StandInKey::from_hex("000102030405060708090a0b0c0d0e0f").unwrap();
+        let key = StandInKey::from_hex(service_testing::STAND_IN_KEY_HEX).unwrap();
         let mut stand_ins = StandIns::new(&key);
         let tags = values.iter().map(|(entity, value)| stand_ins.tag_for(entity, value)).collect();
         (Restoration::from_stand_ins(&stand_ins), tags)

@@ -72,7 +72,7 @@ fn refuses_what_it_cannot_read_without_repeating_it() {
 
 #[test]
 fn makes_stand_ins_when_asked_with_a_key() {
-    let api = start(19403, Mode::Redact, None, Some("000102030405060708090a0b0c0d0e0f"));
+    let api = start(19403, Mode::Redact, None, Some(service_testing::STAND_IN_KEY_HEX));
     let (_, answer) = scan(&api, "?replace=stand-ins", "application/x-ndjson", &format!("[\"{EMAIL}\"]\n[\"{EMAIL}\"]"));
     let stand_ins: Vec<&str> = answer.lines().map(|line| &line[line.find("[\"[").unwrap()..line.find("]\"]").unwrap()]).collect();
     assert!(stand_ins[0].starts_with("[\"[EMAIL_ADDRESS_") && stand_ins[0] == stand_ins[1], "{answer}");

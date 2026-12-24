@@ -12,7 +12,7 @@ pub use proxy::{Proxy, APP};
 pub use service_testing::{EMAIL, SSN};
 
 pub fn stand_in_key() -> StandInKey {
-    StandInKey::from_hex("000102030405060708090a0b0c0d0e0f").unwrap()
+    StandInKey::from_hex(service_testing::STAND_IN_KEY_HEX).unwrap()
 }
 
 pub fn redact_with(format: &Format, body: &str, rules: &PromptRules, mode: Mode) -> Result<PromptRedaction, RequestError> {

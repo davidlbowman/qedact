@@ -2,6 +2,7 @@ load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 
 rattle_library(
     name = "otlp_adapter",
+    test_deps = ["//libs/scratch"],
     visibility = ["//visibility:public"],
     const_eval = True,
     deps = [

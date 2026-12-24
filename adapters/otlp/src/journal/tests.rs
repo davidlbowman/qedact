@@ -1,7 +1,7 @@
 use super::*;
 
 pub(crate) fn scratch_folder(name: &str) -> String {
-    let folder = format!("{}/journal-{name}", std::env::var("TEST_TMPDIR").unwrap_or_else(|_| "/tmp".to_string()));
+    let folder = scratch::path(&format!("journal-{name}"));
     let _ = std::fs::remove_dir_all(&folder);
     folder
 }

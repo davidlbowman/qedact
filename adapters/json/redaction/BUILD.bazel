@@ -3,6 +3,7 @@ load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 rattle_library(
     name = "json_redaction",
     const_eval = True,
+    test_deps = ["//core/service/testing:service_testing"],
     visibility = ["//adapters:__subpackages__", "//apps/qedact:__pkg__"],
     deps = [
         "//adapters/prompts/redaction:prompt_redaction",

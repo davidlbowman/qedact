@@ -183,7 +183,7 @@ mod tests {
     use super::*;
 
     fn scratch_file(name: &str, text: &str) -> String {
-        let path = format!("{}/{name}", std::env::var("TEST_TMPDIR").unwrap_or_else(|_| "/tmp".to_string()));
+        let path = scratch::path(name);
         std::fs::write(&path, text).unwrap();
         path
     }

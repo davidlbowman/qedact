@@ -10,6 +10,7 @@ use service::{Adapter, Service, TelemetrySink};
 use telemetry::metrics::Metrics;
 
 pub const TIMEOUT: Duration = Duration::from_secs(10);
+pub const STAND_IN_KEY_HEX: &str = "000102030405060708090a0b0c0d0e0f";
 pub const SSN: &str = "536-22-8814";
 pub const EMAIL: &str = "ada.okafor@example.org";
 
@@ -37,7 +38,7 @@ impl SentTelemetry {
 }
 
 pub fn service(name: &str, policy: &str, mode: Mode) -> Service {
-    let path = format!("{}/policy-{name}.toml", std::env::var("TEST_TMPDIR").unwrap_or_else(|_| "/tmp".to_string()));
+    let path = scratch::path(&format!("policy-{name}.toml"));
     std::fs::write(&path, policy).unwrap();
     let detection = Detection::load(Sources { policy_path: &path, codeowners_path: None, models_folder: "/nowhere", cache_size: 100 }).unwrap();
     Service { mode, detection, metrics: Metrics::new(0), lifecycle: Lifecycle::new(), instance: "qedact-test".to_string(), sends_finding_logs: true }

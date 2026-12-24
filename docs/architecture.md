@@ -75,6 +75,7 @@ libs/                 protocols and formats
   crypto/               SHA-2, HMAC/HKDF, AES-GCM, ChaCha20-Poly1305, X25519, Ed25519, P-256/384, RSA
     timing/               the timing test of its secret-dependent code
   gzip/ json/ toml/ hex/ base64/
+  scratch/              where a test may write files
   settings/             environment settings, shared by the service and the tools
 tools/                everything that tests, measures or trains it
   generator/            sends a clinic's telemetry with synthetic PHI

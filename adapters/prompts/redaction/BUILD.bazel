@@ -3,7 +3,7 @@ load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 rattle_library(
     name = "prompt_redaction",
     const_eval = True,
-    test_deps = ["//detect/splice"],
+    test_deps = ["//core/service/testing:service_testing", "//detect/splice"],
     visibility = ["//adapters:__subpackages__", "//apps/playground:__pkg__", "//tools/eval:__pkg__"],
     deps = [
         "//adapters/prompts/format:prompt_format",

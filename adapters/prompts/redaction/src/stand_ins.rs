@@ -99,7 +99,7 @@ mod tests {
     use crate::json_shape::shape_of;
 
     fn key() -> StandInKey {
-        StandInKey::from_hex("000102030405060708090a0b0c0d0e0f").unwrap()
+        StandInKey::from_hex(service_testing::STAND_IN_KEY_HEX).unwrap()
     }
 
     fn hit(start: usize, end: usize, entity: &str) -> Hit {

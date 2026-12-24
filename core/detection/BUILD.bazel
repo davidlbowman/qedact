@@ -2,6 +2,7 @@ load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 
 rattle_library(
     name = "detection",
+    test_deps = ["//libs/scratch"],
     visibility = ["//visibility:public"],
     deps = ["//core/findings", "//detect/engine", "@rattle//library/std"],
 )

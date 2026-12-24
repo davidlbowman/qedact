@@ -1,12 +1,11 @@
 use engine::{Detector, Policy};
 use json::Value;
 use prompt_redaction::stand_ins::StandInKey;
+use service_testing::{EMAIL, SSN, STAND_IN_KEY_HEX};
 
 use crate::{inspect, Change, Inspected, Part, Unreadable, Replacement};
 
 const POLICY: &str = "[keys]\nredact = ['patient', 'mrn', 'ssn']\n[detect.keys]\nentities = ['EMAIL_ADDRESS', 'US_SSN']\n[detect.keyed_values]\nMEDICAL_RECORD_NUMBER = ['chart_no']\nPERSON = ['user']\n";
-const SSN: &str = "536-22-8814";
-const EMAIL: &str = "ada.okafor@example.org";
 
 fn inspected(document: &str) -> Inspected {
     let policy = Policy::parse(POLICY).unwrap();
@@ -84,7 +83,7 @@ fn stand_ins_are_the_same_for_the_same_value_in_every_document() {
     let policy = Policy::parse(POLICY).unwrap();
     let documents = [format!(r#"["{EMAIL}"]"#), format!(r#"{{"to":"{EMAIL}"}}"#)].iter().map(|text| json::parse(text).unwrap()).collect();
     let inspected = inspect(&policy, &Detector::patterns_only(100), "clinic", documents).unwrap();
-    let key = StandInKey::from_hex("000102030405060708090a0b0c0d0e0f").unwrap();
+    let key = StandInKey::from_hex(STAND_IN_KEY_HEX).unwrap();
     let redacted: Vec<String> = inspected.redacted(Replacement::StandIns(&key), &|_, _| Change::Replace).iter().map(json::to_string).collect();
     let stand_in = redacted[0].trim_start_matches("[\"").trim_end_matches("\"]");
     assert!(stand_in.starts_with("[EMAIL_ADDRESS_") && redacted[1].contains(stand_in), "{redacted:?}");
