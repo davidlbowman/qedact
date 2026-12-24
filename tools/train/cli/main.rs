@@ -213,7 +213,7 @@ fn resume(options: &Options, weights: &mut Weights, optimizer: &mut Optimizer) -
     let state = json::parse(&read_file(&format!("{out}/{TRAINING_STATE}"))).unwrap_or_else(|error| fail(&format!("{TRAINING_STATE}: {}", error.reason)));
     let number = |key: &str| state.get(key).and_then(json::Value::as_u64).unwrap_or_else(|| fail(&format!("{TRAINING_STATE} has no {key}")));
     let tensors = ner::Tensors::read(&format!("{out}/{MODEL_FILE}")).unwrap_or_else(|error| fail(&error));
-    let config = ner::Config::parse(&read_file(&format!("{out}/config.json"))).unwrap_or_else(|error| fail(&error));
+    let config = ner::Config::parse(&read_file(&format!("{out}/{CONFIG_FILE}"))).unwrap_or_else(|error| fail(&error));
     *weights = Weights::load(&tensors, &config).unwrap_or_else(|error| fail(&error));
     weights.layout.freeze_layers_below(options.frozen_layers);
     let moments = ner::Tensors::read(&format!("{out}/{OPTIMIZER_STATE}")).unwrap_or_else(|error| fail(&error));
@@ -276,8 +276,8 @@ fn main() {
     let options = options();
     let started = Instant::now();
     let base = &options.base;
-    let config = ner::Config::parse(&read_file(&format!("{base}/config.json"))).unwrap_or_else(|error| fail(&error));
-    let tokenizer = ner::Tokenizer::new(&read_file(&format!("{base}/vocab.txt"))).unwrap_or_else(|error| fail(&error));
+    let config = ner::Config::parse(&read_file(&format!("{base}/{CONFIG_FILE}"))).unwrap_or_else(|error| fail(&error));
+    let tokenizer = ner::Tokenizer::new(&read_file(&format!("{base}/{VOCABULARY_FILE}"))).unwrap_or_else(|error| fail(&error));
     let labeler = Labeler::new(&config.labels, &options.labels_by_entity).unwrap_or_else(|error| fail(&error));
     let tensors = ner::Tensors::read(&format!("{base}/{MODEL_FILE}")).unwrap_or_else(|error| fail(&error));
     let mut weights = Weights::load(&tensors, &config).unwrap_or_else(|error| fail(&error));

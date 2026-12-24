@@ -2,6 +2,7 @@ use ner::tile::{multiply_tile, PANEL_WIDTH, TILE_ROWS};
 
 const INNER_BLOCK: usize = 256;
 const NO_BIAS: [f32; PANEL_WIDTH] = [0.0; PANEL_WIDTH];
+const ZEROS: [f32; INNER_BLOCK] = [0.0; INNER_BLOCK];
 
 pub struct PackedColumns {
     inner: usize,
@@ -84,7 +85,6 @@ pub fn multiply(left: &[f32], rows: usize, right: &PackedColumns, output: &mut [
 
 fn multiply_block(left: &[f32], inner: usize, right: &PackedColumns, output: &mut [f32], columns: usize) {
     let rows = left.len() / inner;
-    let zeros = vec![0.0f32; INNER_BLOCK];
     let mut block_start = 0;
     while block_start < inner {
         let block_end = inner.min(block_start + INNER_BLOCK);
@@ -93,7 +93,7 @@ fn multiply_block(left: &[f32], inner: usize, right: &PackedColumns, output: &mu
             let first_column = panel_index * PANEL_WIDTH;
             let width = PANEL_WIDTH.min(columns - first_column);
             for tile_start in (0..rows).step_by(TILE_ROWS) {
-                let row = |row: usize| if row < rows { &left[row * inner + block_start..row * inner + block_end] } else { &zeros[..block_end - block_start] };
+                let row = |row: usize| if row < rows { &left[row * inner + block_start..row * inner + block_end] } else { &ZEROS[..block_end - block_start] };
                 let products = multiply_tile(std::array::from_fn(|offset| row(tile_start + offset)), panel, &NO_BIAS);
                 for (row, product) in (tile_start..rows).zip(products) {
                     let start = row * columns + first_column;

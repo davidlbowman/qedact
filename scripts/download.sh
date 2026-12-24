@@ -6,7 +6,7 @@ source scripts/shared.sh
 releases=${QEDACT_RELEASES:-https://github.com/davidlbowman/qedact/releases}
 out=dist/download
 model=$compact_model
-model_sha256=$(published_model_sha256)
+model_tag=$(published_model_tag)
 
 fetch() {
     local from=$1 file=$2 to=$3
@@ -33,7 +33,7 @@ fi
 
 while read -r sha256 file; do
     if ! matches "$sha256" "$model/$file"; then
-        fetch "$releases/download/model-${model_sha256:0:12}" "$file" "$model/$file.part"
+        fetch "$releases/download/$model_tag" "$file" "$model/$file.part"
         echo "$sha256  $model/$file.part" | sha256sum -c --quiet
         mv "$model/$file.part" "$model/$file"
     fi

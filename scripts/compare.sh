@@ -28,7 +28,6 @@ python_image=python:3.11-slim@sha256:d53230baf257e695b3d3096b8bfe47bb24ebde171eb
 
 mkdir -p "$work" "$results" "$recorded"
 chmod a+rwx "$work"
-shipped_policy=apps/qedact/qedact.toml
 strict_policy=$work/qedact-strict.toml
 write_strict_policy "$strict_policy"
 
@@ -82,7 +81,7 @@ in_container() {
         --cpus="$core_count" --cpuset-cpus="$cores" --cpu-shares=256 \
         -e OMP_NUM_THREADS="$core_count" -e MKL_NUM_THREADS="$core_count" -e OPENBLAS_NUM_THREADS="$core_count" \
         -v "$PWD/$compare/runners:/runners:ro" -v "$PWD/$work:/work" -v "$PWD/tools/eval/corpus:/corpus:ro" \
-        -v "$PWD/apps/qedact/qedact.toml:/policy/qedact.toml:ro" -w /runners "${options[@]}" "$image" python "$@"
+        -v "$PWD/$shipped_policy:/policy/qedact.toml:ro" -w /runners "${options[@]}" "$image" python "$@"
 }
 
 detect_in_container() {

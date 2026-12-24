@@ -4,7 +4,7 @@ use random::SplitMix64;
 use synth::{Date, MONTHS};
 
 use crate::corpus::{is_held_out_of_dev, Split};
-use crate::dates::{date_segments, month_abbreviation, random_date, weekday_abbreviation, DateFormat, DATE_FORMATS, DATE_FORMATS_WITH_A_NAMED_MONTH};
+use crate::dates::{date_segments, month_abbreviation, weekday_abbreviation, DateFormat, DATE_FORMATS, DATE_FORMATS_WITH_A_NAMED_MONTH};
 use crate::labeled_text::{labeled, optionally_labeled, person_name, plain, LabeledText, Segment};
 use crate::names::{self, Origin};
 use crate::person::{fold_to_ascii, fold_to_capitalized_ascii, initial, Person, PersonKind};
@@ -119,13 +119,13 @@ impl<'a> Filler<'a> {
         if let Some(date) = self.birth_date {
             return date;
         }
-        let date = random_date(self.random, 1931, 2019);
+        let date = Date::random(self.random, 1931, 2019);
         self.birth_date = Some(date);
         date
     }
 
     fn recent_date(&mut self) -> Date {
-        random_date(self.random, 2023, 2026)
+        Date::random(self.random, 2023, 2026)
     }
 
     fn date_in_some_format(&mut self, date: Date) -> Vec<Segment> {
@@ -344,7 +344,7 @@ impl<'a> Filler<'a> {
         let random = &mut *self.random;
         match slot {
             "ts" | "ts2" => {
-                let date = random_date(random, 2025, 2026);
+                let date = Date::random(random, 2025, 2026);
                 let time = random.time_of_day();
                 match random.below(3) {
                     0 => format!("{}T{time}.{:03}Z", date.iso(), random.below(1000)),
@@ -353,7 +353,7 @@ impl<'a> Filler<'a> {
                 }
             }
             "ts_space" => {
-                let date = random_date(random, 2025, 2026);
+                let date = Date::random(random, 2025, 2026);
                 format!("{} {}", date.iso(), random.time_of_day())
             }
             "syslog_ts" => {
@@ -361,15 +361,15 @@ impl<'a> Filler<'a> {
                 format!("{} {:>2} {}", month_abbreviation(date), date.day, random.time_of_day())
             }
             "nginx_ts" => {
-                let date = random_date(random, 2025, 2026);
+                let date = Date::random(random, 2025, 2026);
                 format!("{:02}/{}/{}:{} +0000", date.day, month_abbreviation(date), date.year, random.time_of_day())
             }
             "rfc1123" => {
-                let date = random_date(random, 2025, 2026);
+                let date = Date::random(random, 2025, 2026);
                 format!("{}, {:02} {} {} {} GMT", weekday_abbreviation(date), date.day, month_abbreviation(date), date.year, random.time_of_day())
             }
-            "date_plain" => random_date(random, 2025, 2027).iso(),
-            "date_long_plain" => random_date(random, 2025, 2027).long(),
+            "date_plain" => Date::random(random, 2025, 2027).iso(),
+            "date_long_plain" => Date::random(random, 2025, 2027).long(),
             "month_year" => format!("{} {}", MONTHS[random.below(12) as usize], random.between(2024, 2026)),
             "epoch" => format!("17{}", random.digits(8)),
             "epoch_ms" => format!("17{}", random.digits(11)),
@@ -431,8 +431,8 @@ impl<'a> Filler<'a> {
             let slot = &after_open[..close];
             rest = &after_open[close + templates::SLOT_CLOSE.len_utf8()..];
             if let Some(segments) = self.slot_values.get(slot) {
-                for segment in segments.clone() {
-                    text.push(&segment);
+                for segment in segments {
+                    text.push(segment);
                 }
                 continue;
             }

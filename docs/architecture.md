@@ -101,7 +101,9 @@ deploy/               how it ships
   helm/                 the Helm chart, as a gateway or a sidecar
   grafana/              the dashboard, and the alert routed by owning team
   demo/                 the demo's CODEOWNERS
+  model/                the published model's license, description and checksums
 docs/                 what the README links to
+licenses/             the licenses of the work qedact's binaries contain
 scripts/              what the Makefile runs: images, models, evals, leak checks, the comparison, the compiler
 Makefile              one entry point for all of it; `make help` lists it
 compose.yaml          the demo stack

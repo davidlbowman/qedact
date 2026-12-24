@@ -1,5 +1,7 @@
 #![dialect(Rust)]
 
+use std::borrow::Cow;
+
 use crate::integer;
 #[cfg(test)]
 use crate::tables::HUFFMAN_CODES;
@@ -99,17 +101,23 @@ impl Decoder {
     }
 
     #[never_panics]
-    fn entry(&self, index: usize) -> Result<(String, String), Error> {
+    fn entry_parts(&self, index: usize) -> Result<(&str, &str), Error> {
         if index == 0 {
             return Err(Error("index 0"));
         }
         if let Some((name, value)) = STATIC_TABLE.get(index - 1) {
-            return Ok((name.to_string(), value.to_string()));
+            return Ok((name, value));
         }
         match self.newest_first.get((index - 1).saturating_sub(STATIC_TABLE.len())) {
-            Some(field) => Ok(field.clone()),
+            Some((name, value)) => Ok((name.as_str(), value.as_str())),
             None => Err(Error("index past the table")),
         }
+    }
+
+    #[never_panics]
+    fn entry(&self, index: usize) -> Result<(String, String), Error> {
+        let (name, value) = self.entry_parts(index)?;
+        Ok((name.to_string(), value.to_string()))
     }
 
     #[never_panics]
@@ -117,7 +125,7 @@ impl Decoder {
         requires { (1 ≤ largest_in_prefix) × (largest_in_prefix ≤ 127) }
     {
         let name_index = read_integer(block, at, largest_in_prefix)?;
-        let name = if name_index == 0 { read_string(block, at)? } else { self.entry(name_index)?.0 };
+        let name = if name_index == 0 { read_string(block, at)? } else { self.entry_parts(name_index)?.0.to_string() };
         let value = read_string(block, at)?;
         Ok((name, value))
     }
@@ -248,11 +256,11 @@ fn write_string(output: &mut Vec<u8>, text: &str) {
 #[never_panics]
 pub fn encode(fields: &[(String, String)], output: &mut Vec<u8>) {
     for (name, value) in fields {
-        let name = name.to_ascii_lowercase();
+        let name: Cow<str> = if name.bytes().any(|byte| byte.is_ascii_uppercase()) { Cow::Owned(name.to_ascii_lowercase()) } else { Cow::Borrowed(name.as_str()) };
         let mut whole_field_index = 0;
         let mut name_index = 0;
         for (position, (static_name, static_value)) in STATIC_TABLE.iter().enumerate() {
-            if *static_name == name.as_str() {
+            if *static_name == name.as_ref() {
                 if name_index == 0 {
                     name_index = position.saturating_add(1);
                 }

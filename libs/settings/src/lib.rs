@@ -20,7 +20,7 @@ pub fn switch(name: &str) -> bool {
     text(name).is_some_and(|value| !FALSE_WORDS.contains(&value.trim().to_ascii_lowercase().as_str()))
 }
 
-pub fn number<T: FromStr>(name: &str, default: T) -> Result<T, String> {
+pub fn number<Number: FromStr>(name: &str, default: Number) -> Result<Number, String> {
     match text(name) {
         None => Ok(default),
         Some(value) => value.trim().parse().map_err(|_| format!("{name} must be a number, not {value}")),

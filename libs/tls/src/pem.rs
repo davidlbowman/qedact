@@ -4,7 +4,7 @@ const BEGIN_PREFIX: &str = "-----BEGIN ";
 const END_PREFIX: &str = "-----END ";
 const BOUNDARY_SUFFIX: &str = "-----";
 
-pub fn blocks(text: &str) -> Result<Vec<(String, Vec<u8>)>, Error> {
+pub(crate) fn blocks(text: &str) -> Result<Vec<(String, Vec<u8>)>, Error> {
     let mut blocks = Vec::new();
     let mut open_block: Option<(String, String)> = None;
     for line in text.lines() {
@@ -39,6 +39,6 @@ pub fn certificates(text: &str) -> Result<Vec<Vec<u8>>, Error> {
     Ok(blocks(text)?.into_iter().filter(|(label, _)| label == "CERTIFICATE").map(|(_, contents)| contents).collect())
 }
 
-pub fn read_file(path: &str) -> Result<String, Error> {
+pub(crate) fn read_file(path: &str) -> Result<String, Error> {
     std::fs::read_to_string(path).map_err(|error| Error::Config(format!("{path}: {error}")))
 }

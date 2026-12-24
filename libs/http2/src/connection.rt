@@ -49,7 +49,7 @@ struct Stream {
     outgoing: Option<OutgoingBody>,
 }
 
-pub fn serve_connection<T: Transport, H: Handler>(transport: T, limits: Limits, idle: Duration, handler: &H) -> io::Result<()> {
+pub fn serve_connection<Carrier: Transport, Handle: Handler>(transport: Carrier, limits: Limits, idle: Duration, handler: &Handle) -> io::Result<()> {
     let (reader, mut writer) = transport.split()?;
     let (events, receiver) = sync_channel::<Event>(EVENT_QUEUE_LENGTH);
     let mut connection = Connection::new(limits, Instant::now());
@@ -97,7 +97,7 @@ pub fn serve_connection<T: Transport, H: Handler>(transport: T, limits: Limits, 
             result = connection.flush(&mut writer);
         }
         let _ = connection.flush(&mut writer);
-        T::close(&mut writer);
+        Carrier::close(&mut writer);
         drain_until_reader_and_handlers_finish(&receiver, reader_finished, &mut connection.handlers_running);
         result
     })
@@ -114,7 +114,7 @@ fn drain_until_reader_and_handlers_finish(receiver: &Receiver<Event>, mut reader
     }
 }
 
-fn forward_reads<R: Read>(mut reader: R, events: SyncSender<Event>) {
+fn forward_reads<Source: Read>(mut reader: Source, events: SyncSender<Event>) {
     let mut buffer = vec![0u8; READ_SIZE];
     loop {
         match reader.read(&mut buffer) {
@@ -183,7 +183,7 @@ impl Connection {
         }
     }
 
-    fn start<W: Write>(&mut self, writer: &mut W) -> io::Result<()> {
+    fn start<Output: Write>(&mut self, writer: &mut Output) -> io::Result<()> {
         let mut settings = vec![
             (frame::ENABLE_PUSH, 0),
             (frame::MAX_CONCURRENT_STREAMS, self.limits.max_streams),
@@ -198,7 +198,7 @@ impl Connection {
         self.flush(writer)
     }
 
-    fn flush<W: Write>(&mut self, writer: &mut W) -> io::Result<()> {
+    fn flush<Output: Write>(&mut self, writer: &mut Output) -> io::Result<()> {
         if self.output.is_empty() {
             return Ok(());
         }
@@ -232,7 +232,7 @@ impl Connection {
     }
 
     #[never_panics]
-    fn receive<H: Handler>(&mut self, bytes: &[u8], now: Instant, handler: &H) {
+    fn receive<Handle: Handler>(&mut self, bytes: &[u8], now: Instant, handler: &Handle) {
         if self.reading_over {
             return;
         }
@@ -274,7 +274,7 @@ impl Connection {
     }
 
     #[never_panics]
-    fn handle_whole_frames<H: Handler>(&mut self, handler: &H) -> Result<(), ConnectionError> {
+    fn handle_whole_frames<Handle: Handler>(&mut self, handler: &Handle) -> Result<(), ConnectionError> {
         if !self.preface_received && !self.check_preface()? {
             return Ok(());
         }
@@ -285,7 +285,7 @@ impl Connection {
     }
 
     #[never_panics]
-    fn handle_whole_frames_of<H: Handler>(&mut self, input: &[u8], handler: &H) -> Result<(), ConnectionError> {
+    fn handle_whole_frames_of<Handle: Handler>(&mut self, input: &[u8], handler: &Handle) -> Result<(), ConnectionError> {
         loop {
             let Some(header) = FrameHeader::parse(input.get(self.consumed..).unwrap_or(&[])) else {
                 return Ok(());
@@ -307,7 +307,7 @@ impl Connection {
     }
 
     #[never_panics]
-    fn handle_frame<H: Handler>(&mut self, header: FrameHeader, payload: &[u8], handler: &H) -> Result<(), ConnectionError> {
+    fn handle_frame<Handle: Handler>(&mut self, header: FrameHeader, payload: &[u8], handler: &Handle) -> Result<(), ConnectionError> {
         if let Some((stream_id, _, _)) = &self.header_block_in_progress {
             if header.kind != frame::CONTINUATION || header.stream != *stream_id {
                 connection_error(frame::PROTOCOL_ERROR, "a header block was interrupted")?;
@@ -329,7 +329,7 @@ impl Connection {
     }
 
     #[never_panics]
-    fn handle_headers<H: Handler>(&mut self, header: FrameHeader, payload: &[u8], handler: &H) -> Result<(), ConnectionError> {
+    fn handle_headers<Handle: Handler>(&mut self, header: FrameHeader, payload: &[u8], handler: &Handle) -> Result<(), ConnectionError> {
         if header.stream == 0 {
             connection_error(frame::PROTOCOL_ERROR, "HEADERS on stream 0")?;
         }
@@ -350,7 +350,7 @@ impl Connection {
     }
 
     #[never_panics]
-    fn handle_continuation<H: Handler>(&mut self, header: FrameHeader, payload: &[u8], handler: &H) -> Result<(), ConnectionError> {
+    fn handle_continuation<Handle: Handler>(&mut self, header: FrameHeader, payload: &[u8], handler: &Handle) -> Result<(), ConnectionError> {
         let Some((_, block, _)) = &mut self.header_block_in_progress else {
             return connection_error(frame::PROTOCOL_ERROR, "CONTINUATION without HEADERS");
         };
@@ -359,7 +359,7 @@ impl Connection {
     }
 
     #[never_panics]
-    fn continue_or_end_header_block<H: Handler>(&mut self, header: FrameHeader, handler: &H) -> Result<(), ConnectionError> {
+    fn continue_or_end_header_block<Handle: Handler>(&mut self, header: FrameHeader, handler: &Handle) -> Result<(), ConnectionError> {
         if header.has_flag(frame::END_HEADERS) {
             self.end_header_block(handler)
         } else {
@@ -521,7 +521,7 @@ impl Connection {
     }
 
     #[never_panics]
-    fn end_header_block<H: Handler>(&mut self, handler: &H) -> Result<(), ConnectionError> {
+    fn end_header_block<Handle: Handler>(&mut self, handler: &Handle) -> Result<(), ConnectionError> {
         self.check_header_block_size()?;
         let Some((stream_id, block, ends_stream)) = self.header_block_in_progress.take() else {
             return Ok(());
@@ -601,7 +601,7 @@ impl Connection {
     }
 
     #[never_panics]
-    fn handle_data<H: Handler>(&mut self, header: FrameHeader, payload: &[u8], handler: &H) -> Result<(), ConnectionError> {
+    fn handle_data<Handle: Handler>(&mut self, header: FrameHeader, payload: &[u8], handler: &Handle) -> Result<(), ConnectionError> {
         if header.stream == 0 {
             connection_error(frame::PROTOCOL_ERROR, "DATA on stream 0")?;
         }
@@ -718,7 +718,7 @@ impl Connection {
     }
 
     #[never_panics]
-    fn refuse<H: Handler>(&mut self, stream_id: u32, refusal: Refusal, handler: &H) {
+    fn refuse<Handle: Handler>(&mut self, stream_id: u32, refusal: Refusal, handler: &Handle) {
         self.release_buffer(stream_id);
         let Some(stream) = self.streams.get_mut(stream_id) else {
             return;

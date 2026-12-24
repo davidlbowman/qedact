@@ -99,7 +99,7 @@ fn key_schedule_and_server_flight_match_rfc8448() {
 
     let record = trace_field("server send handshake record", "complete record", 1);
     let flight = trace_field("server send handshake record", "payload", 1);
-    let inner_plaintext = server_keys.open(&record[..RECORD_HEADER_LENGTH], &record[RECORD_HEADER_LENGTH..]).unwrap();
+    let inner_plaintext = server_keys.open(&record[..RECORD_HEADER_LENGTH], record[RECORD_HEADER_LENGTH..].to_vec()).unwrap();
     let (content_type, plaintext) = inner_plaintext.split_last().unwrap();
     assert_bytes_eq(plaintext, &flight);
     assert_eq!(*content_type, HANDSHAKE);

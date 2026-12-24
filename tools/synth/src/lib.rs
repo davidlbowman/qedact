@@ -113,6 +113,10 @@ pub struct Date {
 }
 
 impl Date {
+    pub fn random(random: &mut SplitMix64, first_year: u64, last_year: u64) -> Date {
+        Date { year: random.between(first_year, last_year) as u32, month: random.between(1, 12) as u32, day: random.between(1, 28) as u32 }
+    }
+
     pub fn month_name(self) -> &'static str {
         MONTHS[self.month as usize - 1]
     }
@@ -142,7 +146,7 @@ impl Patient {
         if area == SSN_EXCLUDED_AREA {
             area += 1;
         }
-        let birth_date = Date { year: 1935 + random.below(70) as u32, month: 1 + random.below(12) as u32, day: 1 + random.below(28) as u32 };
+        let birth_date = Date::random(&mut random, 1935, 2004);
         Patient {
             first_name,
             last_name,
@@ -222,7 +226,7 @@ impl Kind {
         }
     }
 
-    pub fn is_name(self) -> bool {
+    fn is_name(self) -> bool {
         matches!(self, Kind::FullName | Kind::Surname)
     }
 }
@@ -263,7 +267,7 @@ impl HostileTrick {
         }
     }
 
-    pub fn planted_kind(self) -> Kind {
+    fn planted_kind(self) -> Kind {
         match self {
             HostileTrick::UnknownField | HostileTrick::DeeplyNested => Kind::FullName,
             HostileTrick::DuplicateValue => Kind::SocialSecurityNumber,

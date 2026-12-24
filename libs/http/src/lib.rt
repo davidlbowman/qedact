@@ -36,7 +36,7 @@ mod tests {
         assert!(Url::parse("http://x:0").is_err());
     }
 
-    fn once_listening<T>(attempt: impl Fn() -> std::io::Result<T>) -> T {
+    fn once_listening<Answer>(attempt: impl Fn() -> std::io::Result<Answer>) -> Answer {
         for _ in 0..50 {
             match attempt() {
                 Ok(reached) => return reached,

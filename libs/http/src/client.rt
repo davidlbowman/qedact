@@ -269,7 +269,7 @@ fn has_no_body(method: &str, status: u16) -> bool {
 }
 
 #[never_panics]
-fn read_final_head<R: BufRead>(reader: &mut R) -> io::Result<ResponseHead> {
+fn read_final_head<Input: BufRead>(reader: &mut Input) -> io::Result<ResponseHead> {
     loop {
         let mut remaining_head = DEFAULT_MAX_HEAD;
         let Some(status_line) = read_line(reader, &mut remaining_head)? else {

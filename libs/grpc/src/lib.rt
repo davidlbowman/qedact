@@ -5,8 +5,7 @@ use std::io;
 use std::net::{TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
-use http2::{Handler, Refusal, Request, Response};
-pub use http2::Transport;
+use http2::{Handler, Refusal, Request, Response, Transport};
 
 pub mod code {
     pub const OK: u32 = 0;
@@ -74,41 +73,41 @@ impl Limits {
     }
 }
 
-pub fn serve<H>(address: &str, connections: usize, limits: Limits, idle: Duration, methods: &[&str], handler: H) -> io::Result<()>
+pub fn serve<Handle>(address: &str, connections: usize, limits: Limits, idle: Duration, methods: &[&str], handler: Handle) -> io::Result<()>
 where
-    H: Fn(&Call) -> Result<Vec<u8>, Status> + Sync,
+    Handle: Fn(&Call) -> Result<Vec<u8>, Status> + Sync,
 {
     let listener = TcpListener::bind(address)?;
     serve_on(&listener, connections, limits, idle, &|tcp: TcpStream| Ok(tcp), methods, handler);
     Ok(())
 }
 
-pub fn serve_on<T, W, H>(listener: &TcpListener, connections: usize, limits: Limits, idle: Duration, wrap: &W, methods: &[&str], handler: H)
+pub fn serve_on<Carrier, Wrap, Handle>(listener: &TcpListener, connections: usize, limits: Limits, idle: Duration, wrap: &Wrap, methods: &[&str], handler: Handle)
 where
-    T: Transport,
-    W: Fn(TcpStream) -> io::Result<T> + Sync,
-    H: Fn(&Call) -> Result<Vec<u8>, Status> + Sync,
+    Carrier: Transport,
+    Wrap: Fn(TcpStream) -> io::Result<Carrier> + Sync,
+    Handle: Fn(&Call) -> Result<Vec<u8>, Status> + Sync,
 {
     let service = Service { handler: &handler, max_message: limits.max_message, methods };
     http2::serve_on(listener, connections, limits.http2, idle, wrap, &service);
 }
 
-struct Service<'h, H> {
-    handler: &'h H,
+struct Service<'handler, Handle> {
+    handler: &'handler Handle,
     max_message: usize,
-    methods: &'h [&'h str],
+    methods: &'handler [&'handler str],
 }
 
-impl<'h, H> Service<'h, H> {
+impl<'handler, Handle> Service<'handler, Handle> {
     #[never_panics]
     fn serves(&self, path: &str) -> bool {
         self.methods.is_empty() || self.methods.contains(&path)
     }
 }
 
-impl<'h, H> Handler for Service<'h, H>
+impl<'handler, Handle> Handler for Service<'handler, Handle>
 where
-    H: Fn(&Call) -> Result<Vec<u8>, Status> + Sync,
+    Handle: Fn(&Call) -> Result<Vec<u8>, Status> + Sync,
 {
     fn handle(&self, mut request: Request) -> Response {
         if let Some(refusal) = http_refusal(&request) {

@@ -146,7 +146,7 @@ impl Person {
         Person {
             first,
             last,
-            birth_date: Date { year: random.between(1938, 2019) as u32, month: random.between(1, 12) as u32, day: random.between(1, 28) as u32 },
+            birth_date: Date::random(random, 1938, 2019),
             phone: format!("({}) 555-01{:02}", random.between(201, 989), random.below(100)),
             email,
             street: format!("{} {}", random.between(10, 9899), random.pick(STREETS)),

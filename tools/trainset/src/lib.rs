@@ -10,24 +10,25 @@ mod values;
 #[cfg(test)]
 mod tests;
 
+use evaluation::chat_secrets::capitalized;
 use forms::FORM_FAMILIES;
 use languages::LANGUAGE_FAMILIES;
 use names::{LATIN_ORIGINS, ORGANIZATIONS};
 use people::{is_clean, name_words, Pools};
 use random::SplitMix64;
-use shared_secrets::{capitalized, SECRET_FAMILIES};
+use shared_secrets::SECRET_FAMILIES;
 use small_talk::SMALL_TALK_FAMILY;
 use std::collections::HashSet;
 use templates::*;
 use values::{any_phone, compact_date, noise, personal_date, record_number, street};
 
-pub const PERSON: &str = "PERSON";
-pub const DATE_TIME: &str = "DATE_TIME";
-pub const LOCATION: &str = "LOCATION";
-pub const ORGANIZATION: &str = "ORGANIZATION";
-pub const PHONE_NUMBER: &str = "PHONE_NUMBER";
-pub const RECORD_NUMBER: &str = "MEDICAL_RECORD_NUMBER";
-pub const SECRET: &str = "SECRET";
+const PERSON: &str = "PERSON";
+const DATE_TIME: &str = "DATE_TIME";
+const LOCATION: &str = "LOCATION";
+const ORGANIZATION: &str = "ORGANIZATION";
+const PHONE_NUMBER: &str = "PHONE_NUMBER";
+const RECORD_NUMBER: &str = "MEDICAL_RECORD_NUMBER";
+const SECRET: &str = "SECRET";
 
 const JOINED_PERCENT_OF_EXAMPLES: u64 = 8;
 const MOST_JOINED_PARTS: u64 = 14;
@@ -284,6 +285,7 @@ pub fn generate_from_vocabulary(stage: Stage, vocabulary: &str, seed: u64, count
         .lines()
         .filter(|word| word.len() >= SHORTEST_VOCABULARY_WORD && word.bytes().all(|byte| byte.is_ascii_lowercase()) && !withheld.contains(*word))
         .collect();
+    let vocabulary_family = families_of(stage).len();
     let mut random = SplitMix64::new(seed);
     (0..count)
         .map(|index| {
@@ -301,7 +303,7 @@ pub fn generate_from_vocabulary(stage: Stage, vocabulary: &str, seed: u64, count
                 rest = after;
             }
             text.push_str(rest);
-            Example { id: format!("{id_prefix}-{index:06}"), family: families_of(stage).len(), text, spans: Vec::new() }
+            Example { id: format!("{id_prefix}-{index:06}"), family: vocabulary_family, text, spans: Vec::new() }
         })
         .collect()
 }

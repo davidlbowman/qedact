@@ -146,11 +146,11 @@ impl Transport for TcpStream {
     }
 }
 
-pub fn serve_on<T, W, H>(listener: &TcpListener, connections: usize, limits: Limits, idle: Duration, wrap: &W, handler: &H)
+pub fn serve_on<Carrier, Wrap, Handle>(listener: &TcpListener, connections: usize, limits: Limits, idle: Duration, wrap: &Wrap, handler: &Handle)
 where
-    T: Transport,
-    W: Fn(TcpStream) -> io::Result<T> + Sync,
-    H: Handler,
+    Carrier: Transport,
+    Wrap: Fn(TcpStream) -> io::Result<Carrier> + Sync,
+    Handle: Handler,
 {
     std::thread::scope(|scope| {
         for _ in 0..connections.max(1) {

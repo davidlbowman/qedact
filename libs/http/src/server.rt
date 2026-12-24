@@ -10,16 +10,16 @@ use crate::message::{
 use crate::stream::Stream;
 use tls::{ServerConfig, TlsStream};
 
-pub fn serve<H>(address: &str, threads: usize, limits: Limits, idle: Duration, handler: H) -> io::Result<()>
+pub fn serve<Handle>(address: &str, threads: usize, limits: Limits, idle: Duration, handler: Handle) -> io::Result<()>
 where
-    H: Fn(&Request) -> Response + Sync,
+    Handle: Fn(&Request) -> Response + Sync,
 {
     serve_with(address, threads, limits, idle, None, handler)
 }
 
-pub fn serve_with<H>(address: &str, threads: usize, limits: Limits, idle: Duration, tls: Option<&ServerConfig>, handler: H) -> io::Result<()>
+pub fn serve_with<Handle>(address: &str, threads: usize, limits: Limits, idle: Duration, tls: Option<&ServerConfig>, handler: Handle) -> io::Result<()>
 where
-    H: Fn(&Request) -> Response + Sync,
+    Handle: Fn(&Request) -> Response + Sync,
 {
     serve_streaming(address, threads, limits, idle, tls, |request: &Request, _: &mut Responder| Some(handler(request)))
 }
@@ -46,9 +46,9 @@ impl<'a> Responder<'a> {
     }
 }
 
-pub fn serve_streaming<H>(address: &str, threads: usize, limits: Limits, idle: Duration, tls: Option<&ServerConfig>, handler: H) -> io::Result<()>
+pub fn serve_streaming<Handle>(address: &str, threads: usize, limits: Limits, idle: Duration, tls: Option<&ServerConfig>, handler: Handle) -> io::Result<()>
 where
-    H: Fn(&Request, &mut Responder) -> Option<Response> + Sync,
+    Handle: Fn(&Request, &mut Responder) -> Option<Response> + Sync,
 {
     let listener = TcpListener::bind(address)?;
     let listener = &listener;
@@ -65,9 +65,9 @@ where
     Ok(())
 }
 
-fn serve_connection<H>(tcp: TcpStream, tls: Option<&ServerConfig>, limits: Limits, idle: Duration, handler: &H) -> io::Result<()>
+fn serve_connection<Handle>(tcp: TcpStream, tls: Option<&ServerConfig>, limits: Limits, idle: Duration, handler: &Handle) -> io::Result<()>
 where
-    H: Fn(&Request, &mut Responder) -> Option<Response>,
+    Handle: Fn(&Request, &mut Responder) -> Option<Response>,
 {
     tcp.set_read_timeout(Some(idle))?;
     tcp.set_write_timeout(Some(idle))?;
@@ -92,9 +92,9 @@ fn error_status(error: &io::Error, remaining_head: usize) -> Option<u16> {
     }
 }
 
-fn answer_requests<H>(reader: &mut BufReader<Stream>, limits: Limits, handler: &H) -> io::Result<()>
+fn answer_requests<Handle>(reader: &mut BufReader<Stream>, limits: Limits, handler: &Handle) -> io::Result<()>
 where
-    H: Fn(&Request, &mut Responder) -> Option<Response>,
+    Handle: Fn(&Request, &mut Responder) -> Option<Response>,
 {
     loop {
         let mut remaining_head = limits.max_head;
@@ -133,7 +133,7 @@ where
 }
 
 #[never_panics]
-fn read_request_line<R: BufRead>(reader: &mut R, remaining_head: &mut usize) -> io::Result<Option<String>> {
+fn read_request_line<Input: BufRead>(reader: &mut Input, remaining_head: &mut usize) -> io::Result<Option<String>> {
     loop {
         match read_line(reader, remaining_head)? {
             None => return Ok(None),
@@ -144,7 +144,7 @@ fn read_request_line<R: BufRead>(reader: &mut R, remaining_head: &mut usize) -> 
 }
 
 #[never_panics]
-fn read_request_head<R: BufRead>(reader: &mut R, remaining_head: &mut usize) -> io::Result<Option<Request>> {
+fn read_request_head<Input: BufRead>(reader: &mut Input, remaining_head: &mut usize) -> io::Result<Option<Request>> {
     let Some(line) = read_request_line(reader, remaining_head)? else {
         return Ok(None);
     };
@@ -176,7 +176,7 @@ fn read_request(reader: &mut BufReader<Stream>, remaining_head: &mut usize, max_
 }
 
 #[never_panics]
-fn send<S: Write>(stream: &mut S, response: &Response) -> io::Result<()> {
+fn send<Output: Write>(stream: &mut Output, response: &Response) -> io::Result<()> {
     let status_line = format!("HTTP/1.1 {} {}\r\n", response.status, reason_phrase(response.status));
     write_message(stream, status_line, &response.headers, &response.body)
 }

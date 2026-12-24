@@ -196,12 +196,12 @@ const LOOKALIKES: &[&str] = &[
     "block hash 0x‹sha256›",
 ];
 
-pub(crate) fn characters(random: &mut SplitMix64, alphabet: &str, count: usize) -> String {
+pub fn characters(random: &mut SplitMix64, alphabet: &str, count: usize) -> String {
     let alphabet = alphabet.as_bytes();
     (0..count).map(|_| alphabet[random.below(alphabet.len() as u64) as usize] as char).collect()
 }
 
-fn capitalized(word: &str) -> String {
+pub fn capitalized(word: &str) -> String {
     format!("{}{}", word[..1].to_uppercase(), &word[1..])
 }
 

@@ -439,7 +439,7 @@ impl Curve {
     }
 
     #[never_panics]
-    pub fn ecdsa_verify(&self, public: &[u8], hash: &[u8], commitment: &[u8], proof: &[u8]) -> bool {
+    pub(crate) fn ecdsa_verify(&self, public: &[u8], hash: &[u8], commitment: &[u8], proof: &[u8]) -> bool {
         let Some(public_point) = self.decode(public) else {
             return false;
         };
@@ -466,7 +466,7 @@ impl Curve {
     }
 
     #[never_panics]
-    pub fn ecdsa_sign<Hasher: Digest>(&self, secret: &[u8], hash: &[u8]) -> Option<(Vec<u8>, Vec<u8>)>
+    pub(crate) fn ecdsa_sign<Hasher: Digest>(&self, secret: &[u8], hash: &[u8]) -> Option<(Vec<u8>, Vec<u8>)>
         ensures { (commitment proof : List ℕ) → result ≡ Some (commitment, proof) → (length commitment ≡ self.now.field_size) × (length proof ≡ self.now.field_size) }
     {
         if !self.is_valid_scalar(secret) || secret.len() != self.field_size {
@@ -569,7 +569,7 @@ fn encode_der_integer(big_endian: &[u8]) -> Vec<u8>
 }
 
 #[never_panics]
-pub fn encode_der_signature(commitment: &[u8], proof: &[u8]) -> Vec<u8>
+fn encode_der_signature(commitment: &[u8], proof: &[u8]) -> Vec<u8>
     requires { (0 < length commitment.now) × (0 < length proof.now) }
 {
     let mut body = encode_der_integer(commitment);
@@ -616,7 +616,7 @@ fn read_der_positive_integer(input: &[u8], at: &mut usize, size: usize) -> Optio
 }
 
 #[never_panics]
-pub fn decode_der_signature(signature: &[u8], size: usize) -> Option<(Vec<u8>, Vec<u8>)> {
+fn decode_der_signature(signature: &[u8], size: usize) -> Option<(Vec<u8>, Vec<u8>)> {
     let mut at = 0;
     let integers = der_contents(signature, &mut at, DER_SEQUENCE)?;
     if at != signature.len() {

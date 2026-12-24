@@ -210,9 +210,10 @@ impl<Transport: Read + Write> TlsStream<Transport> {
                 return Err(decode_error("bad record version"));
             }
             self.receive_at_least(RECORD_HEADER_LENGTH + length)?;
-            let record = self.received[..RECORD_HEADER_LENGTH + length].to_vec();
+            let mut header = [0u8; RECORD_HEADER_LENGTH];
+            header.copy_from_slice(&self.received[..RECORD_HEADER_LENGTH]);
+            let body = self.received[RECORD_HEADER_LENGTH..RECORD_HEADER_LENGTH + length].to_vec();
             self.received.drain(..RECORD_HEADER_LENGTH + length);
-            let (header, body) = record.split_at(RECORD_HEADER_LENGTH);
 
             if content_type == CHANGE_CIPHER_SPEC {
                 if self.is_handshaking && self.may_receive_change_cipher_spec && body == [1] {
@@ -222,7 +223,7 @@ impl<Transport: Read + Write> TlsStream<Transport> {
             }
             let is_plaintext_alert_from_failing_peer = content_type == ALERT && self.is_handshaking && self.read_keys.is_some() && body.len() == 2;
             if is_plaintext_alert_from_failing_peer {
-                return Ok((content_type, body.to_vec()));
+                return Ok((content_type, body));
             }
             let Some(keys) = self.read_keys.as_mut() else {
                 return plaintext_record(content_type, body);
@@ -230,7 +231,7 @@ impl<Transport: Read + Write> TlsStream<Transport> {
             if content_type != APPLICATION_DATA {
                 return Err(unexpected_message("unprotected record after keys"));
             }
-            let Some(inner_plaintext) = keys.open(header, body) else {
+            let Some(inner_plaintext) = keys.open(&header, body) else {
                 return Err(Error::protocol(Alert::BadRecordMac, "record failed authentication"));
             };
             return unpad_inner_plaintext(inner_plaintext);
@@ -478,7 +479,7 @@ impl<Transport: Read + Write> TlsStream<Transport> {
 }
 
 #[never_panics]
-fn plaintext_record(content_type: u8, body: &[u8]) -> Result<(u8, Vec<u8>), Error> {
+fn plaintext_record(content_type: u8, body: Vec<u8>) -> Result<(u8, Vec<u8>), Error> {
     match content_type {
         HANDSHAKE | ALERT => {}
         APPLICATION_DATA => return Err(unexpected_message("application data before keys")),
@@ -490,7 +491,7 @@ fn plaintext_record(content_type: u8, body: &[u8]) -> Result<(u8, Vec<u8>), Erro
     if body.is_empty() && content_type == HANDSHAKE {
         return Err(unexpected_message("empty handshake record"));
     }
-    Ok((content_type, body.to_vec()))
+    Ok((content_type, body))
 }
 
 #[never_panics]
@@ -547,6 +548,7 @@ impl TlsWriter {
         let _ = writer.socket.shutdown(Shutdown::Both);
     }
 
+    #[cfg(test)]
     pub fn update_keys(&mut self, request_peer_update: bool) -> io::Result<()> {
         Ok(self.shared.lock().unwrap().send_key_update(request_peer_update)?)
     }

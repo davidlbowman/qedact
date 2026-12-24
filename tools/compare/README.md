@@ -17,8 +17,11 @@ Every system reads the same texts, on the same four cores, and `tools/eval`'s sc
 | `COMPARE_SYSTEMS` | all of them | which systems run |
 | `COMPARE_SPLITS` | `dev test stream-test` | which texts; `privy-test`, `nemotron-test`, `gretel-test`, `asq-phi-test`, `tamarillo-test`, `pii-trace-test`, `egemma-secrets-test` and `egemma-lookalikes-test` too, after `scripts/fetch-third-party.sh` |
 | `COMPARE_STREAM_SYSTEMS` | qedact, Presidio, the Collector | which systems run on the stream |
+| `COMPARE_STREAM_TEXTS` | `10000` | how many texts the stream has |
 | `COMPARE_MAX_LOAD` | `20` | a run waits while the machine's load is above this |
 | `COMPARE_TRAFFIC_REQUESTS` | `20` | requests of loadtest traffic for the timing run |
+| `COMPARE_TRAFFIC_WARMUP_REQUESTS` | `100` | requests qedact reads before, and then is timed on, in the after-warmup run |
+| `COMPARE_TRAFFIC_SYSTEMS` | qedact cold and after warmup, Presidio | which systems the timing run times |
 
 The images are pinned by digest and the Python packages by version. Each run's detections are kept in `detections/` (dev and test) so they can be scored again without the containers; scores are in `results/`, and timings on telemetry traffic in `results/traffic/`.
 

@@ -12,7 +12,7 @@ health_port=$((otlp_port + 2))
 bazel build //apps/qedact:qedact //tools/crashcheck:crashcheck 2>/dev/null
 work=$(mktemp -d)
 mkdir "$work/queue"
-sed '/^\[\[detect.models\]\]/,$d' apps/qedact/qedact.toml >"$work/policy.toml"
+sed '/^\[\[detect.models\]\]/,$d' "$shipped_policy" >"$work/policy.toml"
 trap 'kill -KILL $qedact $checker 2>/dev/null || true; rm -rf "$work"' EXIT
 
 start() {

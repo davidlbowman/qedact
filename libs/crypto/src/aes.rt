@@ -1,6 +1,6 @@
 #![dialect(Rust)]
 
-use crate::chacha::{split_tag, TAG_SIZE};
+use crate::chacha::TAG_SIZE;
 use crate::constant_time;
 use crate::secret::wipe;
 use crate::words::{load_u32_little_endian, load_u64_big_endian, xor_into};
@@ -595,12 +595,20 @@ impl AesGcm {
 
     #[never_panics]
     pub fn open(&self, nonce: &[u8; 12], associated_data: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
-        let (ciphertext, tag) = split_tag(sealed)?;
-        let mut plaintext = ciphertext.to_vec();
-        let tag_mask = self.apply_keystream_returning_tag_mask(nonce, &mut plaintext);
-        if !constant_time::equal(&self.tag(associated_data, ciphertext, &tag_mask), tag) {
+        self.open_in_place(nonce, associated_data, sealed.to_vec())
+    }
+
+    #[never_panics]
+    pub fn open_in_place(&self, nonce: &[u8; 12], associated_data: &[u8], mut sealed: Vec<u8>) -> Option<Vec<u8>> {
+        let ciphertext_length = sealed.len().checked_sub(TAG_SIZE)?;
+        let (ciphertext, tag) = sealed.split_at_mut_checked(ciphertext_length)?;
+        let mut expected_tag = self.tag(associated_data, ciphertext, &[0u8; BLOCK_SIZE]);
+        let tag_mask = self.apply_keystream_returning_tag_mask(nonce, ciphertext);
+        xor_into(&mut expected_tag, &tag_mask);
+        if !constant_time::equal(&expected_tag, tag) {
             return None;
         }
-        Some(plaintext)
+        sealed.truncate(ciphertext_length);
+        Some(sealed)
     }
 }

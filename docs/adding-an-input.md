@@ -2,7 +2,7 @@
 
 There are two ways to give qedact a new kind of input:
 
-- **Another JSON API in front of an AI provider.** Describe it, and the prompt adapter does the rest. The description is one Rattle file of 60 to 180 lines, mostly lists. See [A JSON API](#a-json-api).
+- **Another JSON API in front of an AI provider.** Describe it, and the prompt adapter does the rest. The description is one Rattle file of 59 to 177 lines, mostly lists. See [A JSON API](#a-json-api).
 - **Anything else**, such as another log protocol or a file drop. Write an adapter: one type that implements one trait. See [A whole adapter](#a-whole-adapter).
 
 Each has a small worked example that is built and tested with everything else but isn't in the service: `adapters/prompts/formats/example` and `adapters/example`. Copy the folder and change it. Before you're done, go through [the checklist](#what-makes-an-input-safe).

@@ -1,4 +1,3 @@
-use random::SplitMix64;
 use synth::Date;
 
 use crate::labeled_text::{labeled, optionally_labeled, plain, Segment};
@@ -88,14 +87,6 @@ pub fn date_segments(date: Date, format: DateFormat) -> Vec<Segment> {
         DateFormat::DayFirstDottedShortYear => format!("{day:02}.{month:02}.{:02}", year % 100),
     };
     vec![labeled(&text, "DATE_TIME")]
-}
-
-pub fn random_date(random: &mut SplitMix64, first_year: u64, last_year: u64) -> Date {
-    Date {
-        year: random.between(first_year, last_year) as u32,
-        month: random.between(1, 12) as u32,
-        day: random.between(1, 28) as u32,
-    }
 }
 
 #[cfg(test)]

@@ -14,18 +14,18 @@ egemma_revision=46103d2b35a1c67c0216becc3307e12009778eb3
 tamarillo_revision=6aff3d2484475f14b6cbb633308b083153d1a5e4
 asq_phi_revision=d8dec91a3bc127f7b438384b897a036501cca765
 
-fetch_page() {
-    local dataset=$1 offset=$2 page=$3
+fetch_rows() {
+    local dataset=$1 config=$2 split=$3 offset=$4
     curl -fsS --retry 8 --retry-all-errors --retry-delay 5 \
-        "https://datasets-server.huggingface.co/rows?dataset=$dataset&config=default&split=test&offset=$offset&length=$rows_per_page" |
-        jq -c '.rows[].row' >"$page"
+        "https://datasets-server.huggingface.co/rows?dataset=$dataset&config=$config&split=$split&offset=$offset&length=$rows_per_page" |
+        jq -c '.rows[].row'
 }
 
 evenly_spaced_pages() {
     local dataset=$1 total=$2 rows=$3 folder
     folder=$(mktemp -d)
     for page in $(seq 0 $((pages - 1))); do
-        fetch_page "$dataset" $((page * total / pages)) "$folder/$(printf %02d "$page")" &
+        fetch_rows "$dataset" default test $((page * total / pages)) >"$folder/$(printf %02d "$page")" &
         while [[ $(jobs -rp | wc -l) -ge $parallel_requests ]]; do wait -n; done
     done
     wait
@@ -51,8 +51,7 @@ tamarillo_rows() {
 pii_trace_rows() {
     local offset
     for offset in 0 100 200 300 400; do
-        curl -fsS --retry 8 --retry-all-errors --retry-delay 5 \
-            "https://datasets-server.huggingface.co/rows?dataset=perplexity-ai/PII-TRACE&config=conversations&split=train&offset=$offset&length=$rows_per_page" | jq -c '.rows[].row'
+        fetch_rows perplexity-ai/PII-TRACE conversations train "$offset"
     done >"$1"
 }
 

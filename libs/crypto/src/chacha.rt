@@ -28,7 +28,7 @@ fn quarter_round(state: &mut [u32; 16], first: usize, second: usize, third: usiz
 }
 
 #[never_panics]
-pub fn keystream_block(key: &[u8; 32], counter: u32, nonce: &[u8; 12]) -> [u8; KEYSTREAM_BLOCK_SIZE] {
+pub(crate) fn keystream_block(key: &[u8; 32], counter: u32, nonce: &[u8; 12]) -> [u8; KEYSTREAM_BLOCK_SIZE] {
     let mut input = [0u32; 16];
     input[..4].copy_from_slice(&STATE_CONSTANTS);
     for index in 0..8 {
@@ -57,7 +57,7 @@ pub fn keystream_block(key: &[u8; 32], counter: u32, nonce: &[u8; 12]) -> [u8; K
 }
 
 #[never_panics]
-pub fn apply_keystream(key: &[u8; 32], first_counter: u32, nonce: &[u8; 12], data: &mut [u8]) {
+fn apply_keystream(key: &[u8; 32], first_counter: u32, nonce: &[u8; 12], data: &mut [u8]) {
     let mut counter = first_counter;
     for chunk in data.chunks_mut(KEYSTREAM_BLOCK_SIZE) {
         xor_into(chunk, &keystream_block(key, counter, nonce));
@@ -202,7 +202,7 @@ fn pad_to_block(mac: &mut Poly1305, length: usize) {
 }
 
 #[never_panics]
-pub(crate) fn split_tag(sealed: &[u8]) -> Option<(&[u8], &[u8])> {
+fn split_tag(sealed: &[u8]) -> Option<(&[u8], &[u8])> {
     if sealed.len() < TAG_SIZE {
         return None;
     }
@@ -243,11 +243,17 @@ pub fn seal_in_place(key: &[u8; 32], nonce: &[u8; 12], associated_data: &[u8], m
 
 #[never_panics]
 pub fn open(key: &[u8; 32], nonce: &[u8; 12], associated_data: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
-    let (ciphertext, tag) = split_tag(sealed)?;
+    open_in_place(key, nonce, associated_data, sealed.to_vec())
+}
+
+#[never_panics]
+pub fn open_in_place(key: &[u8; 32], nonce: &[u8; 12], associated_data: &[u8], mut sealed: Vec<u8>) -> Option<Vec<u8>> {
+    let (ciphertext, tag) = split_tag(&sealed)?;
     if !constant_time::equal(&aead_tag(key, nonce, associated_data, ciphertext), tag) {
         return None;
     }
-    let mut plaintext = ciphertext.to_vec();
-    apply_keystream(key, FIRST_PAYLOAD_BLOCK, nonce, &mut plaintext);
-    Some(plaintext)
+    let ciphertext_length = ciphertext.len();
+    sealed.truncate(ciphertext_length);
+    apply_keystream(key, FIRST_PAYLOAD_BLOCK, nonce, &mut sealed);
+    Some(sealed)
 }

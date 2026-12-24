@@ -120,8 +120,7 @@ fn stub_path(path: &str, workspace: &str) -> String {
     format!("{workspace}/{STUB_FOLDER}/{without_extension}.rs")
 }
 
-pub fn write_stubs(crates: &mut [Crate], workspace: &str) -> Result<usize, String> {
-    let mut written = 0;
+pub fn write_stubs(crates: &mut [Crate], workspace: &str) -> Result<(), String> {
     for described in crates.iter_mut().filter(|described| described.root.ends_with(SURFACE_EXTENSION)) {
         for path in surface_files(&described.directory) {
             let text = std::fs::read_to_string(&path).map_err(|error| format!("{path}: {error}"))?;
@@ -130,12 +129,11 @@ pub fn write_stubs(crates: &mut [Crate], workspace: &str) -> Result<usize, Strin
                 std::fs::create_dir_all(folder).map_err(|error| format!("{folder}: {error}"))?;
             }
             std::fs::write(&stub, rust_view(&text)).map_err(|error| format!("{stub}: {error}"))?;
-            written += 1;
         }
         described.root = stub_path(&described.root, workspace);
         described.directory = format!("{workspace}/{STUB_FOLDER}/{}", relative_to(&described.directory, workspace));
     }
-    Ok(written)
+    Ok(())
 }
 
 #[cfg(test)]

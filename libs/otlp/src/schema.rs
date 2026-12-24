@@ -12,6 +12,7 @@ pub enum Signal {
 }
 
 impl Signal {
+    pub const ALL: [Signal; 3] = [Signal::Traces, Signal::Logs, Signal::Metrics];
     pub const GRPC_PATHS: [&'static str; 3] = [TRACES_GRPC_PATH, LOGS_GRPC_PATH, METRICS_GRPC_PATH];
 
     pub fn name(self) -> &'static str {
@@ -23,7 +24,7 @@ impl Signal {
     }
 
     pub fn from_http_path(path: &str) -> Option<Signal> {
-        [Signal::Traces, Signal::Logs, Signal::Metrics].into_iter().find(|signal| signal.http_path() == path)
+        Signal::ALL.into_iter().find(|signal| signal.http_path() == path)
     }
 
     pub fn http_path(self) -> &'static str {
@@ -35,7 +36,7 @@ impl Signal {
     }
 
     pub fn from_grpc_path(path: &str) -> Option<Signal> {
-        [Signal::Traces, Signal::Logs, Signal::Metrics].into_iter().find(|signal| signal.grpc_path() == path)
+        Signal::ALL.into_iter().find(|signal| signal.grpc_path() == path)
     }
 
     pub fn grpc_path(self) -> &'static str {

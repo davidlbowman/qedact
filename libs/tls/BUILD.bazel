@@ -7,10 +7,10 @@ rattle_library(
     deps = [
         "//libs/base64",
         "//libs/crypto",
-        "//libs/hex",
         "//libs/tls/frame",
         "@rattle//library/std",
     ],
+    test_deps = ["//libs/hex"],
 )
 
 rattle_test(name = "tests", crate = ":tls")

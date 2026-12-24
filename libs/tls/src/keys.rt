@@ -275,6 +275,7 @@ impl SigningKey {
         }
     }
 
+    #[cfg(test)]
     pub fn public_bytes(&self) -> Vec<u8> {
         match self {
             SigningKey::EcdsaP256(key) => key.public.clone(),

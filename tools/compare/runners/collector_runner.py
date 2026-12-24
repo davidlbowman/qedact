@@ -6,7 +6,6 @@ import urllib.request
 from common import masked_hits, read_corpus, write_detections
 
 BATCH_SIZE = 64
-MASK = "****"
 PIPELINES = {
     "redaction": {"port": 14501, "system": "otel-collector-redaction"},
     "transform": {"port": 14502, "system": "otel-collector-transform"},

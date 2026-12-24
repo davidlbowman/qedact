@@ -1,3 +1,4 @@
+use evaluation::chat_secrets::{capitalized, characters};
 use random::SplitMix64;
 
 use crate::templates::Family;
@@ -380,15 +381,6 @@ const NOT_SECRETS: &[&str] = &[
     "did you try turning it off and on",
     "use the ‹word› one instead",
 ];
-
-fn characters(random: &mut SplitMix64, alphabet: &str, count: usize) -> String {
-    let alphabet = alphabet.as_bytes();
-    (0..count).map(|_| alphabet[random.below(alphabet.len() as u64) as usize] as char).collect()
-}
-
-pub(crate) fn capitalized(word: &str) -> String {
-    format!("{}{}", word[..1].to_uppercase(), &word[1..])
-}
 
 fn short_code(random: &mut SplitMix64) -> String {
     let length = *random.pick(&[3usize, 4, 4, 4, 4, 5, 6, 6]);

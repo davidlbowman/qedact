@@ -106,9 +106,4 @@ impl Message {
         self.0.push_encoded(&other.0);
         self
     }
-
-    #[must_use]
-    pub fn whole_fields(&mut self, whole_fields: &[u8]) -> bool {
-        self.0.push_fields(whole_fields)
-    }
 }

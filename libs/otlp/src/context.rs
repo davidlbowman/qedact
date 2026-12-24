@@ -62,16 +62,31 @@ fn scalar_text(any: &[u8]) -> Option<String> {
     scalar
 }
 
+struct Attribute<'a> {
+    key_value: &'a [u8],
+    parts: Vec<Record>,
+}
+
+impl Attribute<'_> {
+    fn key(&self) -> Option<&[u8]> {
+        payloads_of(self.key_value, &self.parts, key_value::KEY).last()
+    }
+
+    fn scalar_value(&self) -> Option<String> {
+        scalar_text(&merged_payloads(self.key_value, &self.parts, key_value::VALUE))
+    }
+}
+
+fn attributes<'a>(input: &'a [u8], fields: &'a [Record], attributes_field: u64) -> impl Iterator<Item = Attribute<'a>> {
+    payloads_of(input, fields, attributes_field).filter_map(|key_value| read_records(key_value).map(|parts| Attribute { key_value, parts }))
+}
+
 fn last_attribute_value(input: &[u8], fields: &[Record], attributes_field: u64, name: &str) -> Option<String> {
     let mut found = None;
-    for key_value in payloads_of(input, fields, attributes_field) {
-        let Some(parts) = read_records(key_value) else {
-            continue;
-        };
-        if payloads_of(key_value, &parts, key_value::KEY).last() != Some(name.as_bytes()) {
-            continue;
+    for attribute in attributes(input, fields, attributes_field) {
+        if attribute.key() == Some(name.as_bytes()) {
+            found = attribute.scalar_value();
         }
-        found = scalar_text(&merged_payloads(key_value, &parts, key_value::VALUE));
     }
     found
 }
@@ -88,13 +103,10 @@ const CODE_ATTRIBUTES: [&str; 7] = ["code.file.path", "code.filepath", "code.lin
 
 fn code_location(input: &[u8], fields: &[Record], attributes_field: u64) -> String {
     let mut values: [Option<String>; CODE_ATTRIBUTES.len()] = Default::default();
-    for key_value in payloads_of(input, fields, attributes_field) {
-        let Some(parts) = read_records(key_value) else {
-            continue;
-        };
-        let key = payloads_of(key_value, &parts, key_value::KEY).last();
+    for attribute in attributes(input, fields, attributes_field) {
+        let key = attribute.key();
         if let Some(slot) = CODE_ATTRIBUTES.iter().position(|name| key == Some(name.as_bytes())) {
-            values[slot] = scalar_text(&merged_payloads(key_value, &parts, key_value::VALUE));
+            values[slot] = attribute.scalar_value();
         }
     }
     let value_of = |name: &&str| CODE_ATTRIBUTES.iter().position(|known| known == name).and_then(|slot| values[slot].clone());

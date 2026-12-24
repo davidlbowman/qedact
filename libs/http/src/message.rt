@@ -115,7 +115,7 @@ pub(crate) fn body_too_large() -> io::Error {
 }
 
 #[never_panics]
-pub(crate) fn read_line<R: BufRead>(input: &mut R, remaining_head: &mut usize) -> io::Result<Option<String>> {
+pub(crate) fn read_line<Input: BufRead>(input: &mut Input, remaining_head: &mut usize) -> io::Result<Option<String>> {
     let mut line = Vec::new();
     loop {
         let (found_end, consumed) = {
@@ -153,7 +153,7 @@ pub(crate) fn read_line<R: BufRead>(input: &mut R, remaining_head: &mut usize) -
 }
 
 #[never_panics]
-pub(crate) fn read_headers<R: BufRead>(input: &mut R, remaining_head: &mut usize) -> io::Result<Headers> {
+pub(crate) fn read_headers<Input: BufRead>(input: &mut Input, remaining_head: &mut usize) -> io::Result<Headers> {
     let mut headers = Headers::new();
     loop {
         let Some(line) = read_line(input, remaining_head)? else {
@@ -174,7 +174,7 @@ pub(crate) fn read_headers<R: BufRead>(input: &mut R, remaining_head: &mut usize
 }
 
 #[never_panics]
-pub(crate) fn read_body<R: BufRead>(input: &mut R, headers: &Headers, max_body: usize, unframed_runs_to_end: bool) -> io::Result<Vec<u8>> {
+pub(crate) fn read_body<Input: BufRead>(input: &mut Input, headers: &Headers, max_body: usize, unframed_runs_to_end: bool) -> io::Result<Vec<u8>> {
     match body_framing(headers, false)? {
         BodyFraming::Finished => Ok(Vec::new()),
         BodyFraming::Length(length) if length > max_body => Err(body_too_large()),
@@ -190,7 +190,7 @@ pub(crate) fn read_body<R: BufRead>(input: &mut R, headers: &Headers, max_body: 
 }
 
 #[never_panics]
-fn read_to_end<R: BufRead>(input: &mut R, max_body: usize) -> io::Result<Vec<u8>> {
+fn read_to_end<Input: BufRead>(input: &mut Input, max_body: usize) -> io::Result<Vec<u8>> {
     let mut body = Vec::new();
     let mut buffer = [0u8; READ_BUFFER];
     loop {
@@ -211,7 +211,7 @@ fn received(buffer: &[u8], read: usize) -> &[u8] {
 }
 
 #[never_panics]
-fn read_chunk_size<R: BufRead>(input: &mut R) -> io::Result<usize> {
+fn read_chunk_size<Input: BufRead>(input: &mut Input) -> io::Result<usize> {
     let mut remaining_line = MAX_CHUNK_SIZE_LINE;
     let Some(line) = read_line(input, &mut remaining_line)? else {
         return Err(invalid("stream ended inside a chunked body"));
@@ -228,7 +228,7 @@ fn read_chunk_size<R: BufRead>(input: &mut R) -> io::Result<usize> {
 }
 
 #[never_panics]
-fn read_chunk_end<R: BufRead>(input: &mut R) -> io::Result<()> {
+fn read_chunk_end<Input: BufRead>(input: &mut Input) -> io::Result<()> {
     let mut line_end = [0u8; 2];
     input.read_exact(&mut line_end)?;
     if &line_end != b"\r\n" {
@@ -238,7 +238,7 @@ fn read_chunk_end<R: BufRead>(input: &mut R) -> io::Result<()> {
 }
 
 #[never_panics]
-fn read_chunked<R: BufRead>(input: &mut R, max_body: usize) -> io::Result<Vec<u8>> {
+fn read_chunked<Input: BufRead>(input: &mut Input, max_body: usize) -> io::Result<Vec<u8>> {
     let mut body = Vec::new();
     loop {
         let size = read_chunk_size(input)?;
@@ -297,7 +297,7 @@ fn push_header_fields(head: &mut String, headers: &Headers) -> io::Result<()> {
 }
 
 #[never_panics]
-pub(crate) fn write_message<W: Write>(output: &mut W, mut head: String, headers: &Headers, body: &[u8]) -> io::Result<()> {
+pub(crate) fn write_message<Output: Write>(output: &mut Output, mut head: String, headers: &Headers, body: &[u8]) -> io::Result<()> {
     push_header_fields(&mut head, headers)?;
     head.push_str("Content-Length: ");
     head.push_str(&body.len().to_string());
@@ -314,7 +314,7 @@ pub(crate) fn write_message<W: Write>(output: &mut W, mut head: String, headers:
 }
 
 #[never_panics]
-pub(crate) fn write_chunked_head<W: Write>(output: &mut W, mut head: String, headers: &Headers) -> io::Result<()> {
+pub(crate) fn write_chunked_head<Output: Write>(output: &mut Output, mut head: String, headers: &Headers) -> io::Result<()> {
     push_header_fields(&mut head, headers)?;
     head.push_str("Transfer-Encoding: chunked\r\n\r\n");
     output.write_all(head.as_bytes())?;
@@ -322,7 +322,7 @@ pub(crate) fn write_chunked_head<W: Write>(output: &mut W, mut head: String, hea
 }
 
 #[never_panics]
-pub(crate) fn write_chunk<W: Write>(output: &mut W, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_chunk<Output: Write>(output: &mut Output, bytes: &[u8]) -> io::Result<()> {
     if bytes.is_empty() {
         return Ok(());
     }
@@ -334,7 +334,7 @@ pub(crate) fn write_chunk<W: Write>(output: &mut W, bytes: &[u8]) -> io::Result<
 }
 
 #[never_panics]
-pub(crate) fn write_last_chunk<W: Write>(output: &mut W) -> io::Result<()> {
+pub(crate) fn write_last_chunk<Output: Write>(output: &mut Output) -> io::Result<()> {
     output.write_all(b"0\r\n\r\n")?;
     output.flush()
 }
@@ -364,7 +364,7 @@ pub(crate) fn body_framing(headers: &Headers, has_no_body: bool) -> io::Result<B
 }
 
 #[never_panics]
-pub(crate) fn read_piece<R: BufRead>(input: &mut R, framing: &mut BodyFraming) -> io::Result<Option<Vec<u8>>> {
+pub(crate) fn read_piece<Input: BufRead>(input: &mut Input, framing: &mut BodyFraming) -> io::Result<Option<Vec<u8>>> {
     let mut buffer = [0u8; READ_BUFFER];
     loop {
         match framing {

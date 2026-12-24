@@ -92,10 +92,10 @@ impl Aead {
     }
 
     #[never_panics]
-    pub fn open(&self, nonce: &[u8; NONCE_LENGTH], associated_data: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
+    pub fn open(&self, nonce: &[u8; NONCE_LENGTH], associated_data: &[u8], sealed: Vec<u8>) -> Option<Vec<u8>> {
         match self {
-            Aead::AesGcm(cipher) => cipher.open(nonce, associated_data, sealed),
-            Aead::ChaCha20Poly1305(key) => chacha::open(key, nonce, associated_data, sealed),
+            Aead::AesGcm(cipher) => cipher.open_in_place(nonce, associated_data, sealed),
+            Aead::ChaCha20Poly1305(key) => chacha::open_in_place(key, nonce, associated_data, sealed),
         }
     }
 }
@@ -150,7 +150,7 @@ impl TrafficKeys {
     }
 
     #[never_panics]
-    pub fn open(&mut self, header: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
+    pub fn open(&mut self, header: &[u8], sealed: Vec<u8>) -> Option<Vec<u8>> {
         let next_sequence = self.sequence.checked_add(1)?;
         let plaintext = self.aead.open(&self.nonce(), header, sealed)?;
         self.sequence = next_sequence;
