@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
-**A cleanup of the whole tree.** Detection is unchanged: every test set scores exactly what it did. The service does less copying per request and per text.
+**A cleanup of the whole tree, and fixes for rare cases.** Detection is unchanged but for one date rule, below: every other score is exactly what it was. The service does less copying per request and per text.
 
 Fixed, all in rare cases:
 

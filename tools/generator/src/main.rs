@@ -284,7 +284,7 @@ fn build_batch(run: &str, run_number: u32, batch_number: u64, patient_count: u32
     }
 
     let resource = resource(run);
-    let scope = Scope::named("qedact.generator", "0.4.0");
+    let scope = Scope::named("qedact.generator", "0.5.0");
     Batch {
         traces: traces_request(&resource, &scope, &spans),
         logs: logs_request(&resource, &scope, &records),

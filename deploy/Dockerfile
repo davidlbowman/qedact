@@ -1,5 +1,5 @@
 FROM scratch
-ARG VERSION=0.4.0
+ARG VERSION=0.5.0
 LABEL org.opencontainers.image.title="qedact" \
       org.opencontainers.image.description="Finds, redacts and reports PHI and PII in telemetry, AI prompts, JSON and ClickHouse INSERTs" \
       org.opencontainers.image.source="https://github.com/davidlbowman/qedact" \
