@@ -39,6 +39,19 @@ pub struct Stats {
     pub redacted_by_strict: usize,
 }
 
+impl Stats {
+    fn add(&mut self, other: &Stats) {
+        self.cached += other.cached;
+        self.analyzed += other.analyzed;
+        self.elapsed += other.elapsed;
+        self.read_by_models += other.read_by_models;
+        self.reused_from_template += other.reused_from_template;
+        self.skipped_by_gate += other.skipped_by_gate;
+        self.inferred_from_slots += other.inferred_from_slots;
+        self.redacted_by_strict += other.redacted_by_strict;
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TextOrigin {
     pub service: String,
@@ -149,12 +162,14 @@ impl Detector {
 
     pub fn analyze_from<Text: AsRef<str>>(&self, texts: &[Text], origins: &[TextOrigin], policy: &Policy) -> (Vec<Vec<Hit>>, Stats) {
         let mut encoded_by_text: Vec<Vec<Encoded>> = texts.iter().map(|text| encoded_texts(text.as_ref())).collect();
-        let (mut hits, stats) = self.analyze_as_read(texts, origins, policy);
+        let (mut hits, mut stats) = self.analyze_as_read(texts, origins, policy);
         let decoded: Vec<String> = encoded_by_text.iter_mut().flatten().map(|found| std::mem::take(&mut found.decoded)).collect();
         if decoded.is_empty() {
             return (hits, stats);
         }
-        let mut hits_inside = self.analyze(&decoded, policy).0.into_iter();
+        let (hits_by_decoded, stats_inside) = self.analyze(&decoded, policy);
+        stats.add(&stats_inside);
+        let mut hits_inside = hits_by_decoded.into_iter();
         for (text_hits, text_encoded) in hits.iter_mut().zip(&encoded_by_text).filter(|(_, text_encoded)| !text_encoded.is_empty()) {
             text_hits.extend(text_encoded.iter().zip(&mut hits_inside).filter_map(|(found, inside)| found.covered_by(&inside)));
             *text_hits = merge(std::mem::take(text_hits));

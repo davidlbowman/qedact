@@ -139,6 +139,7 @@ pub(crate) fn read_line<Input: BufRead>(input: &mut Input, remaining_head: &mut 
         };
         input.consume(consumed);
         if consumed > *remaining_head {
+            *remaining_head = 0;
             return Err(invalid("header section too large"));
         }
         *remaining_head -= consumed;
@@ -297,19 +298,31 @@ fn push_header_fields(head: &mut String, headers: &Headers) -> io::Result<()> {
 }
 
 #[never_panics]
-pub(crate) fn write_message<Output: Write>(output: &mut Output, mut head: String, headers: &Headers, body: &[u8]) -> io::Result<()> {
+fn head_with_content_length(mut head: String, headers: &Headers, content_length: usize) -> io::Result<Vec<u8>> {
     push_header_fields(&mut head, headers)?;
     head.push_str("Content-Length: ");
-    head.push_str(&body.len().to_string());
+    head.push_str(&content_length.to_string());
     head.push_str("\r\n\r\n");
+    Ok(head.into_bytes())
+}
+
+#[never_panics]
+pub(crate) fn write_message<Output: Write>(output: &mut Output, head: String, headers: &Headers, body: &[u8]) -> io::Result<()> {
+    let mut message = head_with_content_length(head, headers, body.len())?;
     if body.len() < SMALLEST_BODY_WRITTEN_APART {
-        let mut message = head.into_bytes();
         message.extend_from_slice(body);
         output.write_all(&message)?;
     } else {
-        output.write_all(head.as_bytes())?;
+        output.write_all(&message)?;
         output.write_all(body)?;
     }
+    output.flush()
+}
+
+#[never_panics]
+pub(crate) fn write_head_for_body_of<Output: Write>(output: &mut Output, head: String, headers: &Headers, content_length: usize) -> io::Result<()> {
+    let message = head_with_content_length(head, headers, content_length)?;
+    output.write_all(&message)?;
     output.flush()
 }
 

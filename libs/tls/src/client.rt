@@ -92,8 +92,8 @@ impl ClientHello {
 }
 
 #[never_panics]
-fn sends_server_name(host: &str) -> bool {
-    !host.is_empty() && verify::parse_ip_address(host).is_none()
+pub(crate) fn sends_server_name(host: &str) -> bool {
+    !host.is_empty() && verify::host_ip_address(host).is_none()
 }
 
 #[never_panics]

@@ -69,3 +69,25 @@ fn reads_dotted_keys()
     assert_eq!(nested.and_then(Value::as_str), Some("q"));
     assert_eq!(parse("n = 1_000").unwrap().get("n").and_then(Value::as_u64), Some(1000));
 }
+
+#[test]
+fn reports_the_line_an_error_is_on()
+    panics_only_if { ⊤ }
+{
+    assert_eq!(parse("a = 1\na = 2\n").unwrap_err().line, 2);
+    assert_eq!(parse("a = 1\n\n[a]\nb = 2\n").unwrap_err().line, 3);
+    assert_eq!(parse("[t]\nx = 1\n[t]\n").unwrap_err().line, 3);
+    assert_eq!(parse("a = 1\n[[a]]\n").unwrap_err().line, 2);
+    assert_eq!(parse("a = [\n  1,\n]\na = 2\n").unwrap_err().line, 4);
+}
+
+#[test]
+fn reads_a_table_repeated_under_each_element_of_an_array_of_tables()
+    panics_only_if { ⊤ }
+{
+    let config = parse("[[models]]\nname = 'a'\n[models.labels]\nPER = 'PERSON'\n[[models]]\nname = 'b'\n[models.labels]\nORG = 'COMPANY'\n").unwrap();
+    let models = config.get("models").and_then(Value::as_array).unwrap();
+    assert_eq!(models[0].get("labels").and_then(|labels| labels.get("PER")).and_then(Value::as_str), Some("PERSON"));
+    assert_eq!(models[1].get("labels").and_then(|labels| labels.get("ORG")).and_then(Value::as_str), Some("COMPANY"));
+    assert!(parse("[[models]]\n[models.labels]\n[models.labels]\n").is_err());
+}

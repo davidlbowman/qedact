@@ -14,8 +14,6 @@ pub const GENERALIZED_TIME: u8 = 0x18;
 pub const SEQUENCE: u8 = 0x30;
 pub const SET: u8 = 0x31;
 
-pub const TRUE: &[u8] = &[0xff];
-
 #[never_panics]
 pub const fn context_specific_constructed(number: u8) -> u8 {
     0xa0 | number
@@ -130,6 +128,15 @@ pub fn small_unsigned(contents: &[u8]) -> Result<u64, Error> {
         return Err(malformed());
     }
     Ok(magnitude.iter().fold(0u64, |value, &byte| (value << 8) | byte as u64))
+}
+
+#[never_panics]
+pub fn boolean(contents: &[u8]) -> Result<bool, Error> {
+    match contents {
+        [0xff] => Ok(true),
+        [0x00] => Ok(false),
+        _ => Err(malformed()),
+    }
 }
 
 #[never_panics]
