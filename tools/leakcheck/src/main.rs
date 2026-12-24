@@ -299,7 +299,7 @@ fn search_window() -> (u64, u64) {
 }
 
 fn get_json(base: &Url, path: &str, query: &[(&str, &str)]) -> Result<Value, String> {
-    let target = format!("{}{path}{}", base.path.trim_end_matches('/'), http::query_string(query));
+    let target = format!("{}{path}{}", base.base_path(), http::query_string(query));
     let client = Client::new(base, Duration::from_secs(30));
     let response = client.send("GET", &target, &Headers::new(), b"").map_err(|error| format!("GET {target}: {error}"))?;
     if response.status != 200 {

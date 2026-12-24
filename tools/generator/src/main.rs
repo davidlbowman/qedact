@@ -58,7 +58,7 @@ fn main() {
     let run_number = synth::parse_run_id(&run).unwrap_or_else(|error| fail(&error));
     let url = Url::parse(&options.endpoint).unwrap_or_else(|error| fail(&error));
     let client = Client::new(&url, Duration::from_secs(30));
-    let base_path = url.path.trim_end_matches('/').to_string();
+    let base_path = url.base_path().to_string();
     println!("run id {run}: service.instance.id run-{run}");
 
     let attempts = if options.sends_once() { SEND_ATTEMPTS_WHILE_THE_RECEIVER_STARTS } else { 1 };

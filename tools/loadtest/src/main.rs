@@ -256,7 +256,7 @@ fn run_http(options: &Options) {
     let (warmup_requests, measured_requests) = requests.split_at(options.warmup.min(requests.len()));
     let texts: usize = measured_requests.iter().map(|(signal, body)| otlp_redaction::collect_texts(&policy, *signal, body).map_or(0, |texts| texts.len())).sum();
     let concurrency = options.concurrency.unwrap_or(8);
-    let base_path = url.path.trim_end_matches('/').to_string();
+    let base_path = url.base_path().to_string();
     println!(
         "http: {} requests of {} items to {}, warmup {}, concurrency {}; load average {}",
         measured,

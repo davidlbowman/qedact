@@ -26,6 +26,10 @@ pub struct Url {
 }
 
 impl Url {
+    pub fn base_path(&self) -> &str {
+        self.path.trim_end_matches('/')
+    }
+
     #[never_panics]
     pub fn parse(text: &str) -> Result<Url, String> {
         let (rest, https) = if let Some(rest) = text.strip_prefix("http://") {
