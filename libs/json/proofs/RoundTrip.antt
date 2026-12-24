@@ -1,15 +1,15 @@
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    List, None, Option, Some, [], cond, eqb, inl, inr, length, ltb, refl, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌,
+    List, Some, [], inl, inr, length, refl, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌,
     ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
 from Rattle.core.specs.Text.Utf8 use encode
 from Rattle.hex.specs.Digits use nibble-digit
 from Rattle.hex.specs use digit, nibble
 from Rattle.json.specs use
-    code_unit, escape, escape_byte, escaped, quoted, short_escape, unescape, unescape_from, unicode
+    code_unit, escape, escape_byte, escaped, unescape, unescape_from
 from native.List use lengths
 from std.List use append-nil, append_assoc, ◌++◌
-from std.Path use ap, sym, ◌∙◌
+from std.Path use ap, ◌∙◌
 
 pub control-reads-back : (byte : ℕ) (rest : List ℕ) → byte < 32
     → escaped (117 ∷ 48 ∷ 48 ∷ digit (byte / 16) ∷ digit (byte % 16) ∷ rest) ≡ Some (byte, rest)

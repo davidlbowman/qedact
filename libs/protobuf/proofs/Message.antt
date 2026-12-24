@@ -1,13 +1,12 @@
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, length, ltb, refl, true, ℕ, ◌%◌, ◌&&◌,
-    ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌, inl, inr
+    List, None, Some, [], false, length, true, ℕ, ◌%◌,
+    ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌, inl, inr
 from Rattle.protobuf.crate.proofs.RoundTrip use bytes_field-round_trip, varint_field-round_trip
 from Rattle.protobuf.specs.Within use field-within, option-cases, varint-within
 from Rattle.protobuf.specs use Field, bytes_field, encode_varint, field, is_message, max_field, payload, tiles, varint, varint_field, varint_from
 from native.List use drop, drop-append_of_le, drop-length, lengths
 from std.List use append-nil, ◌++◌
-from std.Path use ap, sym, ◌∙◌
 
 pub varint_from-prefix : (bytes_read value scale : ℕ) (bytes more : List ℕ) (read : ℕ × ℕ)
     → varint_from bytes_read value scale bytes ≡ Some read → varint_from bytes_read value scale (bytes ++ more) ≡ Some read

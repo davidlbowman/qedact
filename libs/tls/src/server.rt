@@ -117,8 +117,8 @@ fn read_client_hello(body: &[u8]) -> Result<ClientOffer, Error> {
     Ok(ClientOffer { session_id, suites, groups, key_shares, signature_schemes, alpn, server_name })
 }
 
-pub(crate) enum ServerHelloKeyShare<'a> {
-    Chosen(u16, &'a [u8]),
+pub(crate) enum ServerHelloKeyShare<'offer> {
+    Chosen(u16, &'offer [u8]),
     RetryWith(u16),
 }
 

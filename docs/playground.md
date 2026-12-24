@@ -39,7 +39,7 @@ After `make image`, `docker compose up playground` serves the same page. Set `PL
 
 ## Privacy
 
-- It listens on `127.0.0.1` only, and answers only requests addressed to `localhost` or `127.0.0.1`, so another site can't reach it through your browser.
+- It listens on `127.0.0.1` only, and answers only requests addressed to `localhost`, `127.0.0.1` or `[::1]`, so another site can't reach it through your browser.
 - It never logs or stores what you paste. The detector's caches and learning are off.
 - The page is one file that loads nothing from outside. Pasted text is only ever shown as text, and a strict Content-Security-Policy blocks any script but the page's own.
 

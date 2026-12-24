@@ -24,12 +24,12 @@ where
     serve_streaming(address, threads, limits, idle, tls, |request: &Request, _: &mut Responder| Some(handler(request)))
 }
 
-pub struct Responder<'a> {
-    stream: &'a mut Stream,
+pub struct Responder<'stream> {
+    stream: &'stream mut Stream,
     started: bool,
 }
 
-impl<'a> Responder<'a> {
+impl<'stream> Responder<'stream> {
     pub fn start(&mut self, status: u16, headers: &Headers) -> io::Result<()> {
         if self.started {
             return Err(invalid("the response has already started"));

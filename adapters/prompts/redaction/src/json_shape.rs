@@ -119,16 +119,16 @@ pub fn escape_for_literal(text: &str) -> String {
     quoted[1..quoted.len() - 1].to_string()
 }
 
-struct Lexer<'a> {
-    text: &'a str,
-    bytes: &'a [u8],
+struct Lexer<'text> {
+    text: &'text str,
+    bytes: &'text [u8],
     at: usize,
     scalars: Vec<Scalar>,
     escapes: Vec<(usize, usize)>,
-    is_sensitive_key: &'a dyn Fn(&str) -> bool,
+    is_sensitive_key: &'text dyn Fn(&str) -> bool,
 }
 
-impl<'a> Lexer<'a> {
+impl<'text> Lexer<'text> {
     fn skip_whitespace(&mut self) {
         while self.at < self.bytes.len() && matches!(self.bytes[self.at], b' ' | b'\t' | b'\n' | b'\r') {
             self.at += 1;

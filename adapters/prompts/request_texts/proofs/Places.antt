@@ -1,11 +1,10 @@
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    List, None, Option, Some, [], cond, drop, eqb, false, inl, inr, length, refl, take, true, ℕ,
-    ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+    List, None, Some, [], cond, drop, false, inl, inr, length, refl, true, ℕ,
+    ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌⊎◌
 from RattleOwnership.References use RefValue
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_front
 from native.List use drop-drop, elements, get_elem?, get_or, length-append, lengths
-from std.List use append-nil, append_assoc
 from std.Path use ap, subst, sym, ◌∙◌
 from Rattle.json.types use
     Array, Bool, Null, Number, Object, String, Value, Value-Object-pair-list, Value-Object-pair-list-cons,

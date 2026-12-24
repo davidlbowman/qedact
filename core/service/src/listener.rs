@@ -9,11 +9,11 @@ const GRPC_PROTOCOL: &[u8] = b"h2";
 
 pub const IDLE_CONNECTION_TIMEOUT: Duration = Duration::from_secs(120);
 
-pub struct Listener<'a> {
-    pub address: &'a str,
+pub struct Listener<'settings> {
+    pub address: &'settings str,
     pub threads: usize,
     pub limits: Limits,
-    pub tls: Option<&'a ServerConfig>,
+    pub tls: Option<&'settings ServerConfig>,
 }
 
 #[derive(Clone)]

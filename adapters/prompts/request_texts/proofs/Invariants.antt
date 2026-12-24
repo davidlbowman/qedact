@@ -1,7 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from RattleGenerated.Prelude use drop, length, take, ℕ, ◌++◌, ◌+◌, ◌≡◌
+from RattleGenerated.Prelude use drop, length, take, ◌++◌, ◌+◌, ◌≡◌
 from Rattle.json.types use
     Value-Object-pair-list-back, Value-Object-pair-list-view, Value-list-back, Value-list-view
 from Rattle.request_texts.crate.given use

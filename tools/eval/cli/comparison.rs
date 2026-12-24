@@ -2,7 +2,7 @@ use std::collections::BTreeSet;
 
 use json::Value;
 
-fn lookup<'a>(value: &'a Value, path: &[&str]) -> Option<&'a Value> {
+fn lookup<'value>(value: &'value Value, path: &[&str]) -> Option<&'value Value> {
     let mut at = value;
     for key in path {
         at = at.get(key)?;

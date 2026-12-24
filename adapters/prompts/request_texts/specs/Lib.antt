@@ -1,6 +1,5 @@
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    List, None, Option, Some, [], cond, drop, eqb, false, length, true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌||◌, ◌∷◌, ◌≡◌, ◌⊎◌
+    List, None, Some, [], cond, drop, eqb, false, length, true, ℕ, ◌++◌, ◌+◌, ◌||◌, ◌∷◌, ◌≡◌, ◌⊎◌
 from RattleGenerated.Prelude use Bool as Truth
 from RattleOwnership.References use RefValue
 from Rattle.core.specs.Text.Utf8 use IsUtf8

@@ -1,9 +1,8 @@
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, length, refl, true, ℕ,
+    Bool, List, None, Some, [], cond, false, inl, inr, length, refl, true, ℕ,
     ◌&&◌, ◌++◌, ◌+◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
-from std.Path use ap, subst, sym, ◌∙◌
-from Rattle.stand_ins.specs use Taken, is_prefix, is_taken, longest, never_shared, same, tag_of
+from std.Path use sym, ◌∙◌
+from Rattle.stand_ins.specs use Taken, is_taken, longest, never_shared, same, tag_of
 
 pub same-means-equal : (left right : List ℕ) → same left right ≡ true → left ≡ right
 same-means-equal [] [] agrees = refl

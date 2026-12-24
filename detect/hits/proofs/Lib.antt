@@ -1,11 +1,10 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use suc
-from RattleGenerated.Prelude use List, None, Some, false, leb, length, refl, inl, inr, true, ℕ, ◌∷◌, ◌≡◌, ◌≤◌, ◌++◌
+from RattleGenerated.Prelude use List, Some, inl, inr, true, ℕ, ◌∷◌, ◌≡◌, ◌++◌
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.hits.crate.needs use
-    arrange-returns-clause-permutes-goal, arrange-returns-clause-sorts-goal, merge-merge_sorted-requires-goal,
+    arrange-returns-clause-sorts-goal, merge-merge_sorted-requires-goal,
     merge-returns-clause-covers-goal, merge-returns-clause-fits-goal, merge-returns-then-not-sorted-clause-covers-goal,
     merge-returns-then-not-sorted-clause-fits-goal, merge_sorted-loop-span-preserved-goal,
     redact_bytes-returns-clause-hides_every_detected_byte-goal

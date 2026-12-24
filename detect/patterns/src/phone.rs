@@ -273,15 +273,15 @@ struct ScanMemo {
     inner_numbers: HashMap<CandidateKey, Vec<Span>>,
 }
 
-struct RegionScan<'a> {
-    phone: &'a PhoneFinder,
-    text: &'a str,
-    region: &'a Region,
+struct RegionScan<'scan> {
+    phone: &'scan PhoneFinder,
+    text: &'scan str,
+    region: &'scan Region,
     tries_left: usize,
-    memo: &'a mut ScanMemo,
+    memo: &'scan mut ScanMemo,
 }
 
-impl<'a> RegionScan<'a> {
+impl<'scan> RegionScan<'scan> {
     fn find_from(&mut self, mut from: usize) -> Option<Span> {
         while self.tries_left > 0 {
             let (start, end) = match self.memo.next_candidate.get(&from) {

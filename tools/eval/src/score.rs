@@ -70,7 +70,7 @@ fn dominant_entity(span: &Span, hits: &[Hit]) -> Option<String> {
     best.map(|(_, hit)| hit.entity.clone())
 }
 
-fn false_alarms<'a>(spans: &[Span], hits: &'a [Hit]) -> Vec<&'a Hit> {
+fn false_alarms<'hits>(spans: &[Span], hits: &'hits [Hit]) -> Vec<&'hits Hit> {
     hits.iter().filter(|hit| !spans.iter().any(|span| overlaps(hit, span))).collect()
 }
 

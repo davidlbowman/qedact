@@ -30,7 +30,7 @@ fn main() {
     }
 }
 
-fn sort_key<'a>(hit: &Hit<'a>) -> (usize, usize, &'a str, f64) {
+fn sort_key<'recognizers>(hit: &Hit<'recognizers>) -> (usize, usize, &'recognizers str, f64) {
     (hit.start, hit.end, hit.entity, hit.score)
 }
 

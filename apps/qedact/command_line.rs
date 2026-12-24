@@ -6,7 +6,7 @@ pub fn exit_with_usage_error(error: &str) -> ! {
     std::process::exit(2)
 }
 
-pub type NextValue<'a> = &'a mut dyn FnMut() -> Result<String, String>;
+pub type NextValue<'arguments> = &'arguments mut dyn FnMut() -> Result<String, String>;
 
 pub fn each_argument(mut arguments: impl Iterator<Item = String>, usage: &str, take: &mut dyn FnMut(&str, NextValue) -> Result<bool, String>) -> Result<(), String> {
     while let Some(argument) = arguments.next() {

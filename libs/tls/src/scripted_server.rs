@@ -141,9 +141,9 @@ pub fn sealed_records(keys: &mut TrafficKeys, content_type: u8, payload: &[u8]) 
     records
 }
 
-pub struct FlightEdits<'a> {
-    pub before_signing: &'a mut dyn FnMut(&mut Vec<Vec<u8>>),
-    pub after_signing: &'a mut dyn FnMut(&mut Vec<Vec<u8>>),
+pub struct FlightEdits<'edits> {
+    pub before_signing: &'edits mut dyn FnMut(&mut Vec<Vec<u8>>),
+    pub after_signing: &'edits mut dyn FnMut(&mut Vec<Vec<u8>>),
 }
 
 pub fn leave_unchanged(_: &mut Vec<Vec<u8>>) {}

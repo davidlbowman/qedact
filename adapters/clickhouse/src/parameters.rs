@@ -128,11 +128,11 @@ impl Parameters {
         Ok(())
     }
 
-    pub fn names_and_tokens(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.pairs.iter().filter(|(name, _)| NAMES_AND_TOKENS.contains(&name.as_str())).map(|(name, value)| (name.as_str(), value.as_str()))
+    pub fn names_and_tokens(&self) -> impl Iterator<Item = &str> {
+        self.pairs.iter().filter(|(name, _)| NAMES_AND_TOKENS.contains(&name.as_str())).map(|(_, value)| value.as_str())
     }
 
-    pub fn database<'a>(&'a self, statement: &'a Statement, headers: &'a Headers) -> Option<&'a str> {
+    pub fn database<'request>(&'request self, statement: &'request Statement, headers: &'request Headers) -> Option<&'request str> {
         statement.database.as_deref().or_else(|| self.get(DATABASE)).or_else(|| headers.get(DATABASE_HEADER))
     }
 

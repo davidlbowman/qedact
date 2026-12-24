@@ -69,7 +69,7 @@ fn dotted(steps: &[Step]) -> String {
     names.join(".")
 }
 
-fn element<'a>(arguments: &[&'a str], step: &Step) -> Option<&'a str> {
+fn element<'arguments>(arguments: &[&'arguments str], step: &Step) -> Option<&'arguments str> {
     match step {
         Step::Item(index) => arguments.get(*index).map(|argument| split_named(argument).map_or(*argument, |(_, data_type)| data_type)),
         Step::Member(name) => arguments.iter().filter_map(|argument| split_named(argument)).find(|(known, _)| known == name).map(|(_, data_type)| data_type),

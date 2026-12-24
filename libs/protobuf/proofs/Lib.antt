@@ -3,7 +3,7 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, false, length, ltb, refl, true, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌,
+    List, None, Some, [], length, refl, true, ℕ, ◌%◌, ◌++◌, ◌+◌, ◌-◌,
     ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use with_powers
 from Rattle.protobuf.crate.needs use

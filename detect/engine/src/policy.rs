@@ -192,7 +192,7 @@ fn parse_models(models: Option<&Value>) -> Result<Vec<Model>, String> {
     models.iter().map(parse_model).collect()
 }
 
-fn entity_named_by_spellings<'a>(keys_by_entity: &'a [(String, RegexSet)], spellings: &[String]) -> Option<&'a str> {
+fn entity_named_by_spellings<'keys>(keys_by_entity: &'keys [(String, RegexSet)], spellings: &[String]) -> Option<&'keys str> {
     spellings.iter().find_map(|spelling| keys_by_entity.iter().find(|(_, keys)| keys.is_full_match_any(spelling)).map(|(entity, _)| entity.as_str()))
 }
 

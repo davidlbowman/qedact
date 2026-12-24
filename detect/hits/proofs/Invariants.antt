@@ -1,7 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from RattleGenerated.Prelude use None, Some, ℕ, ◌+◌, ◌++◌, ◌<◌, ◌⊎◌, ◌∷◌, ◌≡◌, ◌≤◌, []
+from RattleGenerated.Prelude use None, Some, ℕ, ◌+◌, ◌++◌, ◌∷◌, ◌≡◌, ◌≤◌
 from Rattle.hits.crate.given use best_within-given, label-given, merge_sorted-given, pieces-given, spans-given
 from Rattle.hits.types use Hit
 use Rattle.hits.specs as specs

@@ -308,7 +308,7 @@ impl Readable {
         }
     }
 
-    pub fn text<'a>(&'a self, original: &'a str) -> &'a str {
+    pub fn text<'text>(&'text self, original: &'text str) -> &'text str {
         self.layers.last().map_or(original, |layer| &layer.text)
     }
 

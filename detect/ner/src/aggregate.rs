@@ -3,11 +3,11 @@ use crate::Entity;
 const OUTSIDE: &str = "O";
 const SCORE_OF_A_REPORTED_WORD: f32 = 0.5;
 
-pub struct Scored<'a> {
+pub struct Scored<'probabilities> {
     pub start: usize,
     pub end: usize,
     pub continues_word: bool,
-    pub probabilities: &'a [f32],
+    pub probabilities: &'probabilities [f32],
 }
 
 struct Labeled {
@@ -167,7 +167,7 @@ mod tests {
         names.iter().map(|name| name.to_string()).collect()
     }
 
-    fn scored<'a>(spans: &[(usize, usize, bool)], probabilities: &'a [[f32; 4]]) -> Vec<Scored<'a>> {
+    fn scored<'probabilities>(spans: &[(usize, usize, bool)], probabilities: &'probabilities [[f32; 4]]) -> Vec<Scored<'probabilities>> {
         spans
             .iter()
             .zip(probabilities)

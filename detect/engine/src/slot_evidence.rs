@@ -196,7 +196,7 @@ mod tests {
         Gap { start: 0, end: 1, tokens: (0, 1), value_hash, has_digit }
     }
 
-    fn entities<'a>(names: &[&'a str]) -> Vec<Vec<&'a str>> {
+    fn entities<'names>(names: &[&'names str]) -> Vec<Vec<&'names str>> {
         vec![names.to_vec()]
     }
 

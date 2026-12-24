@@ -1,5 +1,5 @@
 from RattleGenerated.Prelude use
-    Err, List, Ok, Result, [], cond, ltb, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌∷◌
+    Err, List, Ok, Result, [], cond, ltb, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌∷◌
 from Prim.Native.Nat use suc, zero
 from Rattle.http2.types use integer-Failure, TooLarge, Truncated
 

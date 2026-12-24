@@ -21,9 +21,9 @@ pub fn simplify(node: Node) -> Node {
 }
 
 #[derive(Clone)]
-struct LiteralChar<'a> {
+struct LiteralChar<'nodes> {
     members: Vec<char>,
-    node: &'a Node,
+    node: &'nodes Node,
 }
 
 fn literal_char(node: &Node) -> Option<LiteralChar<'_>> {
@@ -43,19 +43,19 @@ fn literal_word(node: &Node) -> Option<Vec<LiteralChar<'_>>> {
     }
 }
 
-struct Trie<'a> {
+struct Trie<'nodes> {
     priority_of_word_ending_here: Option<usize>,
-    children: Vec<(LiteralChar<'a>, Trie<'a>)>,
+    children: Vec<(LiteralChar<'nodes>, Trie<'nodes>)>,
     lowest_priority: usize,
     highest_priority: usize,
 }
 
-impl<'a> Trie<'a> {
-    fn new(priority: usize) -> Trie<'a> {
+impl<'nodes> Trie<'nodes> {
+    fn new(priority: usize) -> Trie<'nodes> {
         Trie { priority_of_word_ending_here: None, children: Vec::new(), lowest_priority: priority, highest_priority: priority }
     }
 
-    fn insert(&mut self, word: &[LiteralChar<'a>], priority: usize) -> bool {
+    fn insert(&mut self, word: &[LiteralChar<'nodes>], priority: usize) -> bool {
         self.lowest_priority = self.lowest_priority.min(priority);
         self.highest_priority = self.highest_priority.max(priority);
         let Some((first, rest)) = word.split_first() else {

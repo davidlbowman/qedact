@@ -3,7 +3,7 @@ use crypto::sha2::Sha256;
 
 pub const PAGE: &str = include_str!("page.html");
 
-fn between<'a>(text: &'a str, open: &str, close: &str) -> &'a str {
+fn between<'text>(text: &'text str, open: &str, close: &str) -> &'text str {
     let start = text.find(open).map_or(text.len(), |at| at + open.len());
     let end = text[start..].find(close).map_or(text.len(), |at| start + at);
     &text[start..end]

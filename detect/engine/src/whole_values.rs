@@ -65,7 +65,7 @@ mod tests {
     use super::*;
     use crate::testing::hit_on;
 
-    fn widened<'a>(text: &'a str, found: &str, entity: &str) -> &'a str {
+    fn widened<'text>(text: &'text str, found: &str, entity: &str) -> &'text str {
         let whole = WholeValues::new().widen(text, vec![hit_on(text, found, entity, 0.9)]).remove(0);
         &text[whole.start..whole.end]
     }

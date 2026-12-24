@@ -91,7 +91,7 @@ fn rust_view(text: &str) -> String {
     characters.into_iter().collect()
 }
 
-fn relative_to<'a>(path: &'a str, workspace: &str) -> &'a str {
+fn relative_to<'path>(path: &'path str, workspace: &str) -> &'path str {
     path_inside(path, workspace).unwrap_or_else(|| path.trim_start_matches('/'))
 }
 

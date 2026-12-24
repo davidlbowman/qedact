@@ -193,11 +193,11 @@ impl Inspected {
     }
 }
 
-pub struct Reporting<'a> {
+pub struct Reporting<'names> {
     pub signal: &'static str,
-    pub app: &'a str,
-    pub instance: &'a str,
-    pub field_prefix: &'a str,
+    pub app: &'names str,
+    pub instance: &'names str,
+    pub field_prefix: &'names str,
 }
 
 impl Reporting<'_> {

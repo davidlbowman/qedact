@@ -100,7 +100,7 @@ pub fn parse_time(tag: u8, text: &[u8]) -> Result<i64, Error> {
 }
 
 #[never_panics]
-fn element_with_tag<'a>(reader: &mut DerReader<'a>, tag: u8, missing: &str) -> Result<der::Element<'a>, Error> {
+fn element_with_tag<'input>(reader: &mut DerReader<'input>, tag: u8, missing: &str) -> Result<der::Element<'input>, Error> {
     reader.element_with_tag(tag).map_err(|_| Error::bad_certificate(missing))
 }
 

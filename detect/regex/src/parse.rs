@@ -28,8 +28,8 @@ enum SetItem {
     Perl(PerlClass),
 }
 
-struct Parser<'a> {
-    pattern: &'a str,
+struct Parser<'pattern> {
+    pattern: &'pattern str,
     chars: Vec<(usize, char)>,
     cursor: usize,
     flags: Flags,
@@ -37,7 +37,7 @@ struct Parser<'a> {
     depth: usize,
 }
 
-impl<'a> Parser<'a> {
+impl<'pattern> Parser<'pattern> {
     fn byte_offset(&self) -> usize {
         if self.cursor < self.chars.len() { self.chars[self.cursor].0 } else { self.pattern.len() }
     }

@@ -1,6 +1,6 @@
 use crate::build_graph::{is_standard_library, path_inside, Crate};
 
-fn shown_path<'a>(path: &'a str, workspace: &str) -> &'a str {
+fn shown_path<'path>(path: &'path str, workspace: &str) -> &'path str {
     path_inside(path, workspace).unwrap_or(path)
 }
 

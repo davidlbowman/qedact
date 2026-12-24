@@ -8,9 +8,9 @@ use prompt_redaction::stand_ins::{replacements_named, written, StandInKey, Stand
 use crate::{Document, Found, Inspected, Part};
 
 #[derive(Clone, Copy)]
-pub enum Replacement<'a> {
+pub enum Replacement<'key> {
     Labels,
-    StandIns(&'a StandInKey),
+    StandIns(&'key StandInKey),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -26,9 +26,9 @@ enum Outcome {
     Null,
 }
 
-enum Namer<'a> {
+enum Namer<'key> {
     Labels,
-    StandIns(StandIns<'a>),
+    StandIns(StandIns<'key>),
 }
 
 impl Namer<'_> {

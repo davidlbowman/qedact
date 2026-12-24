@@ -15,7 +15,7 @@ from Rattle.otlp_adapter.crate.proofs.Records use
 from Rattle.otlp_adapter.specs.Journal use checksummed, code_of, magic, record_of
 from Rattle.crypto.specs.Sha256 use sha256
 from RattleGenerated.Prelude use
-    List, Ok, Some, [], drop, false, inl, inr, length, refl, take, true, ℕ, ◌%◌, ◌++◌, ◌+◌, ◌^◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌
+    List, Some, [], drop, inl, inr, length, refl, take, ℕ, ◌%◌, ◌++◌, ◌+◌, ◌^◌, ◌<◌, ◌∷◌, ◌≡◌
 from native.List use get_elem?
 from std.Path use ap, sym, ◌∙◌
 

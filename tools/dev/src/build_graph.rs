@@ -24,7 +24,7 @@ impl Crate {
     }
 }
 
-pub fn path_inside<'a>(path: &'a str, workspace: &str) -> Option<&'a str> {
+pub fn path_inside<'path>(path: &'path str, workspace: &str) -> Option<&'path str> {
     path.strip_prefix(workspace).map(|inside| inside.trim_start_matches('/'))
 }
 
@@ -40,7 +40,7 @@ fn is_harness(label: &str) -> bool {
     target_name(label).contains(HARNESS_MARKER)
 }
 
-fn attribute<'a>(rule: &'a Value, name: &str) -> Option<&'a Value> {
+fn attribute<'rule>(rule: &'rule Value, name: &str) -> Option<&'rule Value> {
     rule.get("attribute")?.as_array()?.iter().find(|candidate| candidate.get("name").and_then(Value::as_str) == Some(name))
 }
 

@@ -31,22 +31,22 @@ fn malformed() -> Error {
     Error::bad_certificate("malformed DER")
 }
 
-pub struct Element<'a> {
+pub struct Element<'input> {
     pub tag: u8,
-    pub contents: &'a [u8],
-    pub encoding: &'a [u8],
+    pub contents: &'input [u8],
+    pub encoding: &'input [u8],
 }
 
 #[derive(Clone, Copy)]
-pub struct DerReader<'a> {
-    input: &'a [u8],
+pub struct DerReader<'input> {
+    input: &'input [u8],
     at: usize,
     ghost within: { at ≤ length input.now },
 }
 
-impl<'a> DerReader<'a> {
+impl<'input> DerReader<'input> {
     #[never_panics]
-    pub fn new(input: &'a [u8]) -> DerReader<'a> {
+    pub fn new(input: &'input [u8]) -> DerReader<'input> {
         DerReader { input, at: 0 }
     }
 
@@ -61,7 +61,7 @@ impl<'a> DerReader<'a> {
     }
 
     #[never_panics]
-    pub fn element(&mut self) -> Result<Element<'a>, Error> {
+    pub fn element(&mut self) -> Result<Element<'input>, Error> {
         let Some((tag, start, end)) = frame::der_element(self.input, self.at) else {
             return Err(malformed());
         };
@@ -71,7 +71,7 @@ impl<'a> DerReader<'a> {
     }
 
     #[never_panics]
-    pub fn element_with_tag(&mut self, tag: u8) -> Result<Element<'a>, Error> {
+    pub fn element_with_tag(&mut self, tag: u8) -> Result<Element<'input>, Error> {
         let element = self.element()?;
         if element.tag != tag {
             return Err(malformed());
@@ -80,12 +80,12 @@ impl<'a> DerReader<'a> {
     }
 
     #[never_panics]
-    pub fn expect(&mut self, tag: u8) -> Result<&'a [u8], Error> {
+    pub fn expect(&mut self, tag: u8) -> Result<&'input [u8], Error> {
         Ok(self.element_with_tag(tag)?.contents)
     }
 
     #[never_panics]
-    pub fn optional(&mut self, tag: u8) -> Result<Option<&'a [u8]>, Error> {
+    pub fn optional(&mut self, tag: u8) -> Result<Option<&'input [u8]>, Error> {
         if self.peek_tag() == Some(tag) {
             return Ok(Some(self.expect(tag)?));
         }
@@ -93,7 +93,7 @@ impl<'a> DerReader<'a> {
     }
 
     #[never_panics]
-    pub fn sequence(&mut self) -> Result<DerReader<'a>, Error> {
+    pub fn sequence(&mut self) -> Result<DerReader<'input>, Error> {
         Ok(DerReader::new(self.expect(SEQUENCE)?))
     }
 

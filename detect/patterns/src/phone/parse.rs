@@ -131,7 +131,7 @@ impl Parser {
         number.chars().count() >= MIN_NATIONAL_NUMBER_LENGTH && self.viable_number.is_full_match(number)
     }
 
-    fn split_extension<'a>(&self, number: &'a str) -> (Option<String>, &'a str) {
+    fn split_extension<'number>(&self, number: &'number str) -> (Option<String>, &'number str) {
         let Some(groups) = self.extension_at_end.captures_at(number, 0) else { return (None, number) };
         let Some((extension_start, _)) = groups[0] else { return (None, number) };
         if !self.is_viable(&number[..extension_start]) {

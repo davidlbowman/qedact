@@ -31,6 +31,8 @@ NER_THREADS=8 ./bazel-bin/tools/eval/eval --read-all \
 | `--read-all` | turns off the engine's shortcuts past the name models, the template cache and the gate, so the models read every text |
 | `--warmup FILE` | runs another corpus through the detector first, unscored, so the gate has seen traffic |
 | `--sample N` | scores only N texts spread evenly through the corpus, the same ones every run, for a fast signal (`make eval-quick` scores 200 of dev) |
+| `--batch N` | texts handed to the detector in one call (64) |
+| `--prompts` | scans as the prompt adapter does: texts cut into pieces, JSON kept whole, values under sensitive keys redacted; for `corpus/prompts-*.jsonl` and `tools-*.jsonl` |
 | `--spans FILE` | scores another system's detections recorded in FILE instead of running qedact: JSON lines, the first naming the system and its texts_per_second, then one per text with its id and hits (byte offsets, entity, score); `tools/compare` writes these |
 
 - **Tune on dev, report on test.** Use `corpus/dev.jsonl` while changing detection, and `test.jsonl` to decide.

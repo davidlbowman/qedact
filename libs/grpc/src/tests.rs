@@ -24,7 +24,7 @@ type UnaryHandler = fn(&Call) -> Result<Vec<u8>, Status>;
 
 static ECHO: UnaryHandler = echo;
 
-fn echo_service<'a>(methods: &'a [&'a str]) -> Service<'a, UnaryHandler> {
+fn echo_service<'methods>(methods: &'methods [&'methods str]) -> Service<'methods, UnaryHandler> {
     Service { handler: &ECHO, max_message: 1000, methods }
 }
 

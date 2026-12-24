@@ -302,7 +302,7 @@ fn is_key(value: &str, link: Link, _: bool) -> bool {
 mod tests {
     use crate::Recognizers;
 
-    fn secrets<'a>(recognizers: &Recognizers, text: &'a str) -> Vec<&'a str> {
+    fn secrets<'text>(recognizers: &Recognizers, text: &'text str) -> Vec<&'text str> {
         recognizers.scan(text).into_iter().filter(|hit| hit.entity == "SECRET").map(|hit| &text[hit.start..hit.end]).collect()
     }
 

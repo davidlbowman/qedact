@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
 from RattleGenerated.Prelude use
-    None, Some, [], drop, false, inl, inr, length, refl, take, ◌++◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌
+    None, Some, [], drop, inl, inr, length, take, ◌++◌, ◌+◌, ◌∷◌, ◌≡◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, drop_next, take_next
 from Rattle.json.types use Array, Object, Value-Object-pair-list-back, Value-list-back
@@ -15,7 +15,7 @@ from Rattle.request_texts.crate.proofs.Places use
     members-there-and-back, one-more-forwarded, some-is-not-none,
     some-is-one
 use Rattle.request_texts.specs as specs
-from native.List use drop-drop, elements, get_elem?, get_elem?-eq-none, length-take, lengths, take_of_length-le
+from native.List use drop-drop, get_elem?, get_elem?-eq-none, length-take, take_of_length-le
 from std.List use append-nil, append_assoc
 from std.Path use ap, subst, sym, ◌∙◌
 

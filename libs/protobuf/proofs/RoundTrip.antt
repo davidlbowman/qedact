@@ -1,12 +1,12 @@
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, length, ltb, refl, true, ℕ, ◌%◌, ◌&&◌,
+    List, Option, Some, [], length, refl, ℕ, ◌%◌,
     ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌, inl, inr
 from Rattle.protobuf.specs use
     Field, bytes_field, encode_varint, field, max_field, payload, varint, varint_bytes, varint_field, varint_from
 from native.List use drop, drop_left, lengths
 from std.List use append_assoc, ◌++◌
-from std.Path use ap, sym, ◌∙◌
+from std.Path use ap, ◌∙◌
 
 abbrev pub top : ℕ → ℕ
 top zero = 2

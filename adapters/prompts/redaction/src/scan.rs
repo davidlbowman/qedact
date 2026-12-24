@@ -14,14 +14,14 @@ pub struct ScannedText {
     pub shape: Option<JsonShape>,
 }
 
-struct Piece<'a> {
+struct Piece<'texts> {
     text: usize,
     start: usize,
     end: usize,
-    question: &'a str,
+    question: &'texts str,
 }
 
-fn question_answered<'a>(previous: Option<&'a str>, answer: &str) -> &'a str {
+fn question_answered<'question>(previous: Option<&'question str>, answer: &str) -> &'question str {
     let asked = previous.map_or("", str::trim_end);
     if !asked.ends_with(['?', ':', '？', '：']) || answer.len() > LONGEST_BARE_ANSWER || answer.contains('\n') {
         return "";
@@ -176,7 +176,7 @@ fn cover_whole(scanned: &mut ScannedText, hit: Hit) {
     }
 }
 
-fn pieces_of<'a>(texts: &'a [String], read: &[&str]) -> Vec<Piece<'a>> {
+fn pieces_of<'texts>(texts: &'texts [String], read: &[&str]) -> Vec<Piece<'texts>> {
     let mut pieces = Vec::new();
     for (index, text) in read.iter().enumerate() {
         let question = question_answered(index.checked_sub(1).map(|previous| texts[previous].as_str()), text);

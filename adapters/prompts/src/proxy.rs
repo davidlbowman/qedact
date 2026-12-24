@@ -58,7 +58,7 @@ fn draining_response(adapter: &PromptAdapter) -> Response {
     response
 }
 
-fn route_to<'a>(routes: &'a [Route], path: &str) -> Option<&'a Route> {
+fn route_to<'routes>(routes: &'routes [Route], path: &str) -> Option<&'routes Route> {
     routes.iter().find(|route| route.paths.contains(&path))
 }
 

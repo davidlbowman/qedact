@@ -45,10 +45,10 @@ fn needs_new_detector(current: &Policy, next: &Policy) -> bool {
     current.models != next.models || current.template_cache != next.template_cache || current.gate != next.gate
 }
 
-pub struct Sources<'a> {
-    pub policy_path: &'a str,
-    pub codeowners_path: Option<&'a str>,
-    pub models_folder: &'a str,
+pub struct Sources<'paths> {
+    pub policy_path: &'paths str,
+    pub codeowners_path: Option<&'paths str>,
+    pub models_folder: &'paths str,
     pub cache_size: usize,
 }
 
@@ -192,7 +192,7 @@ mod tests {
         scratch_file(&format!("{name}.toml"), text)
     }
 
-    fn scratch_sources<'a>(policy_path: &'a str, codeowners_path: Option<&'a str>) -> Sources<'a> {
+    fn scratch_sources<'paths>(policy_path: &'paths str, codeowners_path: Option<&'paths str>) -> Sources<'paths> {
         Sources { policy_path, codeowners_path, models_folder: "/nowhere", cache_size: 100 }
     }
 

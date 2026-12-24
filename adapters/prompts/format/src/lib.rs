@@ -78,10 +78,10 @@ pub struct FragmentEnd {
     pub value: Option<&'static str>,
 }
 
-pub struct Refusal<'a> {
+pub struct Refusal<'reason> {
     pub status: u16,
-    pub message: &'a str,
-    pub blocked_entities: &'a [String],
+    pub message: &'reason str,
+    pub blocked_entities: &'reason [String],
 }
 
 impl CallerHeaders {

@@ -1,12 +1,12 @@
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, drop, eqb, false, inl, inr, length, ltb, refl, true, ℕ, ⊤,
-    ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+    Bool, List, None, Some, [], drop, eqb, false, inl, inr, length, ltb, refl, true, ℕ,
+    ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
 from native.List use drop-append_of_le, drop-length
-from std.List use append-nil, append_assoc
-from std.Path use ap, subst, sym, ◌∙◌
+from std.List use append-nil
+from std.Path use ap, subst, ◌∙◌
 from Rattle.stand_ins.specs use
-    Segment, Tag, first_match, is_prefix, kept, may_continue, meant, recognized, restored, skipped, stand_in, written
+    Segment, Tag, first_match, is_prefix, kept, may_continue, meant, recognized, restored, stand_in, written
 
 pub prefix-fits : (prefix text : List ℕ) → is_prefix prefix text ≡ true → length prefix ≤ length text
 prefix-fits [] text found = grind

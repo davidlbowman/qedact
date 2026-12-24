@@ -64,9 +64,9 @@ pub struct Example {
     pub spans: Vec<Span>,
 }
 
-struct Builder<'a> {
-    pools: &'a Pools,
-    random: &'a mut SplitMix64,
+struct Builder<'generator> {
+    pools: &'generator Pools,
+    random: &'generator mut SplitMix64,
     text: String,
     spans: Vec<Span>,
     unused_name_parts: Option<(String, String)>,

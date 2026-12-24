@@ -32,11 +32,11 @@ impl Context {
     }
 }
 
-fn payload<'a>(input: &'a [u8], record: &Record) -> &'a [u8] {
+fn payload<'input>(input: &'input [u8], record: &Record) -> &'input [u8] {
     &input[record.payload_start..record.end]
 }
 
-fn payloads_of<'a>(input: &'a [u8], records: &'a [Record], number: u64) -> impl Iterator<Item = &'a [u8]> {
+fn payloads_of<'input>(input: &'input [u8], records: &'input [Record], number: u64) -> impl Iterator<Item = &'input [u8]> {
     records.iter().filter(move |record| record.number == number && record.wire == wire_type::LENGTH_DELIMITED).map(move |record| payload(input, record))
 }
 
@@ -62,8 +62,8 @@ fn scalar_text(any: &[u8]) -> Option<String> {
     scalar
 }
 
-struct Attribute<'a> {
-    key_value: &'a [u8],
+struct Attribute<'input> {
+    key_value: &'input [u8],
     parts: Vec<Record>,
 }
 
@@ -77,7 +77,7 @@ impl Attribute<'_> {
     }
 }
 
-fn attributes<'a>(input: &'a [u8], fields: &'a [Record], attributes_field: u64) -> impl Iterator<Item = Attribute<'a>> {
+fn attributes<'input>(input: &'input [u8], fields: &'input [Record], attributes_field: u64) -> impl Iterator<Item = Attribute<'input>> {
     payloads_of(input, fields, attributes_field).filter_map(|key_value| read_records(key_value).map(|parts| Attribute { key_value, parts }))
 }
 

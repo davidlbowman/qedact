@@ -139,7 +139,7 @@ struct Reply {
     tool_arguments: String,
 }
 
-fn text_member<'a>(message: &'a Value, key: &str) -> Option<&'a str> {
+fn text_member<'message>(message: &'message Value, key: &str) -> Option<&'message str> {
     message.get(key).and_then(Value::as_str)
 }
 

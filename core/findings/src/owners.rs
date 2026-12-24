@@ -133,7 +133,7 @@ impl Owners {
         Owners { code_roots: self.code_roots, rules }
     }
 
-    fn relative_to_code_roots<'a>(&self, path: &'a str) -> &'a str {
+    fn relative_to_code_roots<'path>(&self, path: &'path str) -> &'path str {
         let longest_root = self.code_roots.iter().filter(|root| path.starts_with(root.as_str())).max_by_key(|root| root.len());
         let relative = longest_root.map_or(path, |root| &path[root.len()..]);
         relative.trim_start_matches("./")

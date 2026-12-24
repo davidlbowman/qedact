@@ -10,7 +10,7 @@ from Rattle.strict.specs use
     tokens_from, tokens_of
 from Rattle.strict.types use tokens-Token as Token
 from native.List use elements, get_elem?, get_or, length-append, lengths
-from std.List use append-nil, append_assoc
+from std.List use append_assoc
 from std.Path use ap, subst, sym, ◌∙◌
 
 characters-step : (text : List ℕ) (character : ℕ) (rest : List ℕ) → IsUtf8 text → IsFirst text character rest

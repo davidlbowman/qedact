@@ -17,19 +17,19 @@ pub const SIGNAL: &str = "prompts";
 pub const ATTACHMENT_ENTITY: &str = "ATTACHMENT";
 const ATTACHMENT_DETECTOR: &str = "prompts.attachments";
 
-pub struct Caller<'a> {
-    pub app: &'a str,
-    pub instance: &'a str,
+pub struct Caller<'names> {
+    pub app: &'names str,
+    pub instance: &'names str,
 }
 
-pub struct Inspection<'a> {
-    pub format: &'a RequestFormat,
-    pub policy: &'a Policy,
-    pub detector: &'a Detector,
-    pub rules: &'a PromptRules,
+pub struct Inspection<'adapter> {
+    pub format: &'adapter RequestFormat,
+    pub policy: &'adapter Policy,
+    pub detector: &'adapter Detector,
+    pub rules: &'adapter PromptRules,
     pub mode: Mode,
-    pub key: &'a StandInKey,
-    pub caller: Caller<'a>,
+    pub key: &'adapter StandInKey,
+    pub caller: Caller<'adapter>,
 }
 
 impl Inspection<'_> {
@@ -82,10 +82,10 @@ fn finding_key(caller: &Caller, field: &str, entity: &str, detector: &str, actio
     }
 }
 
-struct Texts<'a> {
-    leaves: &'a [usize],
-    origins: &'a [TextOrigin],
-    scanned: &'a [ScannedText],
+struct Texts<'scan> {
+    leaves: &'scan [usize],
+    origins: &'scan [TextOrigin],
+    scanned: &'scan [ScannedText],
 }
 
 fn blocked_entities(inspection: &Inspection, scanned: &[ScannedText], attachments: &[String]) -> BTreeSet<String> {

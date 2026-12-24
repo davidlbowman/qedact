@@ -12,8 +12,8 @@ pub enum Separator {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct KeyedValue<'a> {
-    pub key: &'a str,
+pub struct KeyedValue<'text> {
+    pub key: &'text str,
     pub key_start: usize,
     pub start: usize,
     pub end: usize,

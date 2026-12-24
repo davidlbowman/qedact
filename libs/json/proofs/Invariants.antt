@@ -2,16 +2,16 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.json.crate.given use
-    impl-Parser-a-skip_digits-given, impl-Parser-a-skip_whitespace-given,
+    impl-Parser-bytes-skip_digits-given, impl-Parser-bytes-skip_whitespace-given,
     strings-unescape-given, strings-write_string-given
 from RattleGenerated.Prelude use length, ℕ, ◌++◌, ◌∷◌, ◌≡◌, ◌≤◌
 use Rattle.json.specs as specs
 
-abbrev pub impl-Parser-a-skip_whitespace {𝓁} : impl-Parser-a-skip_whitespace-given {𝓁, _}
-impl-Parser-a-skip_whitespace = record { loop-self = λ now. now.self.old.at ≤ length now.self.old.bytes.now; }
+abbrev pub impl-Parser-bytes-skip_whitespace {𝓁} : impl-Parser-bytes-skip_whitespace-given {𝓁, _}
+impl-Parser-bytes-skip_whitespace = record { loop-self = λ now. now.self.old.at ≤ length now.self.old.bytes.now; }
 
-abbrev pub impl-Parser-a-skip_digits {𝓁} : impl-Parser-a-skip_digits-given {𝓁, _}
-impl-Parser-a-skip_digits = record {
+abbrev pub impl-Parser-bytes-skip_digits {𝓁} : impl-Parser-bytes-skip_digits-given {𝓁, _}
+impl-Parser-bytes-skip_digits = record {
   loop-self = λ now. (now.start ≤ now.self.old.at) × (now.self.old.at ≤ length now.self.old.bytes.now);
 }
 

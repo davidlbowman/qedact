@@ -352,7 +352,7 @@ pub fn read_records(input: &[u8]) -> Option<Vec<Record>>
     Some(records)
 }
 
-fn payload<'a>(input: &'a [u8], record: &Record) -> Result<&'a [u8], Error>
+fn payload<'input>(input: &'input [u8], record: &Record) -> Result<&'input [u8], Error>
     ensures { (bytes : _) → result ≡ Ok bytes → bytes.now ≡ specs.payload input.now record.now }
 {
     if record.payload_start <= record.end && record.end <= input.len() {
@@ -362,7 +362,7 @@ fn payload<'a>(input: &'a [u8], record: &Record) -> Result<&'a [u8], Error>
     }
 }
 
-fn whole<'a>(input: &'a [u8], record: &Record) -> Result<&'a [u8], Error>
+fn whole<'input>(input: &'input [u8], record: &Record) -> Result<&'input [u8], Error>
     ensures { (bytes : _) → result ≡ Ok bytes → bytes.now ≡ specs.whole input.now record.now }
 {
     if record.start <= record.end && record.end <= input.len() {
@@ -420,11 +420,11 @@ pub enum Slot {
 }
 
 #[derive(Clone, Copy)]
-pub enum Place<'a> {
+pub enum Place<'key> {
     InMessage(MessageType),
     InAttribute(MessageType),
     InAnyValue,
-    InValueOf(&'a str),
+    InValueOf(&'key str),
     InElement,
 }
 
@@ -710,7 +710,7 @@ fn all_length_delimited(records: &[Record]) -> bool {
     true
 }
 
-fn last_payload<'a>(input: &'a [u8], records: &[Record]) -> Result<&'a [u8], Error>
+fn last_payload<'input>(input: &'input [u8], records: &[Record]) -> Result<&'input [u8], Error>
     ensures { (bytes : _) → result ≡ Ok bytes → bytes.now ≡ specs.last_payload input.now records.now }
 {
     match last(records) {
@@ -719,7 +719,7 @@ fn last_payload<'a>(input: &'a [u8], records: &[Record]) -> Result<&'a [u8], Err
     }
 }
 
-fn shown_key<'a>(answer: &'a Option<String>, key: &'a str) -> &'a str
+fn shown_key<'key>(answer: &'key Option<String>, key: &'key str) -> &'key str
     ensures { result.now ≡ specs.shown answer.now key.now }
 {
     match answer {

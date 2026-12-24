@@ -1,11 +1,10 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, drop, eqb, false, inl, inr, length, ltb, refl, true, ℕ,
-    ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
-from native.List use drop-append_of_le, drop-drop, drop_of_length-le, elements, get_elem?, length-drop, lengths, set
+    List, None, Some, [], drop, false, inl, inr, length, refl, true,
+    ◌++◌, ◌+◌, ◌-◌, ◌∷◌, ◌≡◌, ◌⊎◌
+from native.List use drop-drop, drop_of_length-le, get_elem?, length-drop, lengths, set
 from std.List use append-nil, append_assoc
 from std.Path use ap, subst, sym, ◌∙◌
 from Rattle.core.specs.Lemmas.Auto use auto

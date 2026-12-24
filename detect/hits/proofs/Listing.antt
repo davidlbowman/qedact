@@ -1,13 +1,13 @@
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Some, [], cond, false, leb, length, ltb, refl, true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌
-from Rattle.core.specs.Traits.Cmp use Equal, Greater, IsAtMost, IsSorted, IsTotalOrder, Less, Ordering, and_then, nat_cmp
+    List, Some, [], refl, true, ℕ, ◌++◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌
+from Rattle.core.specs.Traits.Cmp use IsAtMost, IsSorted, IsTotalOrder
 from Rattle.hits.specs use Covers, Fit, HaveSources, in_order, pieces, spans
 from Rattle.hits.types use Hit
 from Rattle.splice.specs use covered, disjoint, fits, sorted_from, spans_of, within
 from native.List use get_elem?
 from std.List use Permᴰ
-from std.Path use ap, sym, ◌∙◌
+from std.Path use ◌∙◌
 use std.List.Permᴰ
 
 abbrev pub Listed : {Item : Type 0} → List Item → Item → Type 0

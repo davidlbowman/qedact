@@ -25,7 +25,7 @@ fn load(folder: &str) -> Model {
     Model::load(&workspace_path(folder), Precision::Int16).unwrap_or_else(|error| fail(&error))
 }
 
-fn agreed_entity<'a>(found: &Entity, witnessed: &[Entity], meanings: &'a [Meaning]) -> &'a str {
+fn agreed_entity<'meanings>(found: &Entity, witnessed: &[Entity], meanings: &'meanings [Meaning]) -> &'meanings str {
     let meaning = |label: &str| meanings.iter().find(|meaning| meaning.label == label).map(|meaning| meaning.entity.as_str());
     let entity = meaning(&found.label);
     let is_agreed = witnessed.iter().any(|other| other.start == found.start && other.end == found.end && meaning(&other.label) == entity);

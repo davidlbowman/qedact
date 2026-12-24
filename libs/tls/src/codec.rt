@@ -5,15 +5,15 @@ use crate::error::{decode_error, Error};
 pub const HANDSHAKE_HEADER_LENGTH: usize = 4;
 
 #[derive(Clone, Copy)]
-pub struct Reader<'a> {
-    input: &'a [u8],
+pub struct Reader<'input> {
+    input: &'input [u8],
     at: usize,
     ghost within: { at ≤ length input.now },
 }
 
-impl<'a> Reader<'a> {
+impl<'input> Reader<'input> {
     #[never_panics]
-    pub fn new(input: &'a [u8]) -> Reader<'a> {
+    pub fn new(input: &'input [u8]) -> Reader<'input> {
         Reader { input, at: 0 }
     }
 
@@ -23,7 +23,7 @@ impl<'a> Reader<'a> {
     }
 
     #[never_panics]
-    pub fn bytes(&mut self, count: usize) -> Result<&'a [u8], Error>
+    pub fn bytes(&mut self, count: usize) -> Result<&'input [u8], Error>
         ensures counted { (part : _) → result ≡ Ok part → length part.now ≡ count }
     {
         if self.input.len() - self.at < count {
@@ -46,7 +46,7 @@ impl<'a> Reader<'a> {
     }
 
     #[never_panics]
-    pub fn vector(&mut self, width: usize) -> Result<&'a [u8], Error> {
+    pub fn vector(&mut self, width: usize) -> Result<&'input [u8], Error> {
         let Some((start, end)) = frame::vector(self.input, self.at, width) else {
             return Err(decode_error("vector runs past its message"));
         };
@@ -55,7 +55,7 @@ impl<'a> Reader<'a> {
     }
 
     #[never_panics]
-    pub fn vector_reader(&mut self, width: usize) -> Result<Reader<'a>, Error> {
+    pub fn vector_reader(&mut self, width: usize) -> Result<Reader<'input>, Error> {
         Ok(Reader::new(self.vector(width)?))
     }
 
@@ -80,7 +80,7 @@ impl<'a> Reader<'a> {
 }
 
 #[never_panics]
-pub fn read_whole<'a, Value>(input: &'a [u8], read: impl FnOnce(&mut Reader<'a>) -> Result<Value, Error>) -> Result<Value, Error> {
+pub fn read_whole<'input, Value>(input: &'input [u8], read: impl FnOnce(&mut Reader<'input>) -> Result<Value, Error>) -> Result<Value, Error> {
     let mut reader = Reader::new(input);
     let value = read(&mut reader)?;
     reader.finish()?;

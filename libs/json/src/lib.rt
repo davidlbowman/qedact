@@ -84,14 +84,14 @@ pub fn parse_nested(text: &str, max_depth: usize) -> Result<Value, Error> {
     Ok(value)
 }
 
-struct Parser<'a> {
-    bytes: &'a [u8],
+struct Parser<'bytes> {
+    bytes: &'bytes [u8],
     at: usize,
     max_depth: usize,
     ghost inside: { at ≤ length bytes.now },
 }
 
-impl<'a> Parser<'a> {
+impl<'bytes> Parser<'bytes> {
     fn error(&self, reason: &'static str) -> Error {
         Error { at: self.at, reason }
     }

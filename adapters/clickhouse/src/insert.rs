@@ -38,7 +38,7 @@ impl Insert {
 
     pub fn names_as_members(&self) -> Value {
         let database = self.headers.get(DATABASE_HEADER);
-        let names = self.statement.names().chain(database).chain(self.parameters.names_and_tokens().map(|(_, value)| value));
+        let names = self.statement.names().chain(database).chain(self.parameters.names_and_tokens());
         Value::Object(names.map(|name| (name.to_string(), Value::Null)).collect())
     }
 

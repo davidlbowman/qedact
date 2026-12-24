@@ -3,14 +3,14 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    List, None, Option, Some, [], cond, eqb, length, ltb, refl, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, inl, inr
+    List, Option, Some, [], length, refl, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, inl, inr
 from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.core.specs.Text.Utf8 use IsScalar, encode
+from Rattle.core.specs.Text.Utf8 use encode
 from Rattle.json.crate.needs use strings-character_of-returns-goal, strings-unescape-loop-rest-preserved-goal
 from Rattle.json.specs use escaped, unescape_from
-from native.List use drop, lengths
+from native.List use lengths
 from std.List use append-nil, append_assoc, ◌++◌
-from std.Path use ap, subst, sym, ◌∙◌
+from std.Path use ap, subst, ◌∙◌
 
 pub mod RoundTrip
 

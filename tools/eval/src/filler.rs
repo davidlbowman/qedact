@@ -18,8 +18,8 @@ struct City {
     zip: String,
 }
 
-pub struct Filler<'a> {
-    pub random: &'a mut SplitMix64,
+pub struct Filler<'random> {
+    pub random: &'random mut SplitMix64,
     split: Split,
     people: BTreeMap<&'static str, Person>,
     slot_values: BTreeMap<String, Vec<Segment>>,
@@ -27,8 +27,8 @@ pub struct Filler<'a> {
     city: Option<City>,
 }
 
-impl<'a> Filler<'a> {
-    pub fn new(random: &'a mut SplitMix64, split: Split) -> Filler<'a> {
+impl<'random> Filler<'random> {
+    pub fn new(random: &'random mut SplitMix64, split: Split) -> Filler<'random> {
         Filler { random, split, people: BTreeMap::new(), slot_values: BTreeMap::new(), birth_date: None, city: None }
     }
 

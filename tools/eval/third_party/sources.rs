@@ -40,7 +40,7 @@ fn each_row(rows: &str, read: fn(&Value) -> Result<Record, String>) -> Result<Ve
     Ok(records)
 }
 
-fn string<'a>(object: &'a Value, key: &str) -> Result<&'a str, String> {
+fn string<'object>(object: &'object Value, key: &str) -> Result<&'object str, String> {
     object.get(key).and_then(Value::as_str).ok_or_else(|| format!("missing {key}"))
 }
 
@@ -125,7 +125,7 @@ fn login_in_url(text: &str, url: &LabeledValue) -> Option<LabeledValue> {
     Some(LabeledValue { label: "login_in_url".to_string(), start: url.start + start, end: url.start + end })
 }
 
-fn members<'a>(row: &'a Value, key: &str) -> Result<&'a [Value], String> {
+fn members<'row>(row: &'row Value, key: &str) -> Result<&'row [Value], String> {
     row.get(key).and_then(Value::as_array).map(|list| list.as_slice()).ok_or_else(|| format!("missing {key}"))
 }
 

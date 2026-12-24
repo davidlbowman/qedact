@@ -32,12 +32,12 @@ use recognizer::{Found, Recognizer};
 use text_facts::TextFacts;
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Hit<'a> {
+pub struct Hit<'recognizers> {
     pub start: usize,
     pub end: usize,
-    pub entity: &'a str,
+    pub entity: &'recognizers str,
     pub score: f64,
-    pub recognizer: &'a str,
+    pub recognizer: &'recognizers str,
 }
 
 pub struct Recognizers {

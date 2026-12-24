@@ -38,7 +38,7 @@ impl SplitMix64 {
         self.below(100) < percent
     }
 
-    pub fn pick<'a, Item>(&mut self, items: &'a [Item]) -> &'a Item {
+    pub fn pick<'items, Item>(&mut self, items: &'items [Item]) -> &'items Item {
         &items[self.below(items.len() as u64) as usize]
     }
 

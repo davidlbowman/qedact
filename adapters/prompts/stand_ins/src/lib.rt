@@ -71,7 +71,7 @@ fn may_continue(tags: &[(Vec<u8>, Vec<u8>)], starts: &[bool], text: &[u8]) -> bo
     false
 }
 
-fn first_match<'a>(tags: &'a [(Vec<u8>, Vec<u8>)], starts: &[bool], text: &[u8]) -> Option<&'a (Vec<u8>, Vec<u8>)>
+fn first_match<'tags>(tags: &'tags [(Vec<u8>, Vec<u8>)], starts: &[bool], text: &[u8]) -> Option<&'tags (Vec<u8>, Vec<u8>)>
     requires { (byte : ℕ) → item_at starts.now byte ≡ Some false → specs.may_start tags.now byte ≡ false }
     ensures missing { result ≡ None → specs.first_match tags.now text.now ≡ None }
     ensures found { (tag : _) → result ≡ Some tag → specs.first_match tags.now text.now ≡ Some tag.now }

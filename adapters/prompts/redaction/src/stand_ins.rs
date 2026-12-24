@@ -44,13 +44,13 @@ fn normalized(value: &str) -> String {
     value.split_whitespace().collect::<Vec<&str>>().join(" ").to_lowercase()
 }
 
-pub struct StandIns<'a> {
-    key: &'a StandInKey,
+pub struct StandIns<'key> {
+    key: &'key StandInKey,
     taken: Vec<(Vec<u8>, Vec<u8>, Vec<u8>)>,
 }
 
-impl<'a> StandIns<'a> {
-    pub fn new(key: &'a StandInKey) -> StandIns<'a> {
+impl<'key> StandIns<'key> {
+    pub fn new(key: &'key StandInKey) -> StandIns<'key> {
         StandIns { key, taken: Vec::new() }
     }
 

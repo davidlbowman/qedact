@@ -9,15 +9,15 @@ use crate::walk::Visitor;
 
 const BODY: &str = "log.body";
 
-pub struct Bridge<'v> {
-    visitor: &'v mut dyn Visitor,
+pub struct Bridge<'visitor> {
+    visitor: &'visitor mut dyn Visitor,
     context: Context,
     outer_contexts: Vec<Option<Context>>,
     field_names: Vec<Cow<'static, str>>,
 }
 
-impl<'v> Bridge<'v> {
-    pub fn new(visitor: &'v mut dyn Visitor, context: Context) -> Bridge<'v> {
+impl<'visitor> Bridge<'visitor> {
+    pub fn new(visitor: &'visitor mut dyn Visitor, context: Context) -> Bridge<'visitor> {
         Bridge { visitor, context, outer_contexts: Vec::new(), field_names: Vec::new() }
     }
 
@@ -30,7 +30,7 @@ impl<'v> Bridge<'v> {
     }
 }
 
-impl<'v> otlp_walk::Visitor for Bridge<'v> {
+impl<'visitor> otlp_walk::Visitor for Bridge<'visitor> {
     ghost State = { ⊤ };
     ghost view = { λ _. tt };
     ghost asked = { λ _ _ _ _. tt };
@@ -79,7 +79,7 @@ impl<'v> otlp_walk::Visitor for Bridge<'v> {
     }
 }
 
-fn innermost<'a>(field_names: &'a [Cow<'static, str>]) -> &'a str {
+fn innermost<'names>(field_names: &'names [Cow<'static, str>]) -> &'names str {
     field_names.last().map(|name| &**name).unwrap_or_default()
 }
 

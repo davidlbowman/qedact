@@ -8,7 +8,7 @@ pub struct Lifecycle {
     requests_in_flight: AtomicUsize,
 }
 
-pub struct InFlight<'a>(&'a Lifecycle);
+pub struct InFlight<'lifecycle>(&'lifecycle Lifecycle);
 
 impl Drop for InFlight<'_> {
     fn drop(&mut self) {

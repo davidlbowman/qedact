@@ -17,8 +17,8 @@ pub fn exempt_paths(format: &RequestFormat, found_attachments: &[String]) -> Vec
     format.exempt_paths.iter().chain(payload_paths).copied().collect()
 }
 
-pub fn harmless_words<'a>(format: &RequestFormat, request: &'a Value) -> Vec<&'a str> {
-    let mut words: Vec<&'a str> = format.harmless_words.to_vec();
+pub fn harmless_words<'request>(format: &RequestFormat, request: &'request Value) -> Vec<&'request str> {
+    let mut words: Vec<&'request str> = format.harmless_words.to_vec();
     if let Value::Object(members) = request {
         for (_, schema) in members.iter().filter(|(key, _)| format.schema_members.contains(&key.as_str())) {
             add_member_names(schema, &mut words);
@@ -27,7 +27,7 @@ pub fn harmless_words<'a>(format: &RequestFormat, request: &'a Value) -> Vec<&'a
     words
 }
 
-fn add_member_names<'a>(value: &'a Value, names: &mut Vec<&'a str>) {
+fn add_member_names<'value>(value: &'value Value, names: &mut Vec<&'value str>) {
     match value {
         Value::Array(items) => items.iter().for_each(|item| add_member_names(item, names)),
         Value::Object(members) => {
@@ -42,39 +42,39 @@ fn add_member_names<'a>(value: &'a Value, names: &mut Vec<&'a str>) {
     }
 }
 
-fn known_or_other<'a>(value: Option<&'a str>, is_known: impl Fn(&str) -> bool) -> &'a str {
+fn known_or_other<'value>(value: Option<&'value str>, is_known: impl Fn(&str) -> bool) -> &'value str {
     value.filter(|value| is_known(value)).unwrap_or(UNKNOWN)
 }
 
-fn members_named<'a>(value: &'a Value, name: &'a str) -> impl Iterator<Item = &'a Value> {
+fn members_named<'value>(value: &'value Value, name: &'value str) -> impl Iterator<Item = &'value Value> {
     let members: &[(String, Value)] = if let Value::Object(members) = value { members } else { &[] };
     members.iter().filter(move |(key, _)| key == name).map(|(_, member)| member)
 }
 
-struct Place<'a> {
-    value: &'a Value,
+struct Place<'request> {
+    value: &'request Value,
     path: String,
     field: String,
 }
 
-impl<'a> Place<'a> {
-    fn root(request: &'a Value) -> Place<'a> {
+impl<'request> Place<'request> {
+    fn root(request: &'request Value) -> Place<'request> {
         Place { value: request, path: String::new(), field: String::new() }
     }
 
-    fn members(&self, name: &'a str, shown: &str) -> Vec<Place<'a>> {
+    fn members(&self, name: &'request str, shown: &str) -> Vec<Place<'request>> {
         let field = if self.path.is_empty() { shown.to_string() } else { format!("{}.{shown}", self.field) };
         members_named(self.value, name).map(|value| Place { value, path: member_below(&self.path, name), field: field.clone() }).collect()
     }
 
-    fn item(&self, format: &RequestFormat, item: &'a Value) -> Place<'a> {
+    fn item(&self, format: &RequestFormat, item: &'request Value) -> Place<'request> {
         let path = items_below(&self.path);
         let label = format.item_labels.iter().find(|label| label.path == path);
         let shown = label.map_or("", |label| known_or_other(item.get(label.member).and_then(Value::as_str), |value| label.known.contains(&value)));
         Place { value: item, path, field: format!("{}[{shown}]", self.field) }
     }
 
-    fn items(&self) -> &'a [Value] {
+    fn items(&self) -> &'request [Value] {
         if let Value::Array(items) = self.value { items } else { &[] }
     }
 }
@@ -93,7 +93,7 @@ pub fn finding_field(format: &RequestFormat, request: &Value, leaf: &Leaf) -> St
     places.into_iter().next().map_or_else(|| UNNAMED.to_string(), |place| place.field)
 }
 
-fn places_at<'a>(format: &RequestFormat, request: &'a Value, path: &'static str) -> Vec<Place<'a>> {
+fn places_at<'request>(format: &RequestFormat, request: &'request Value, path: &'static str) -> Vec<Place<'request>> {
     let mut places = vec![Place::root(request)];
     for step in pattern_steps(path) {
         places = match step {

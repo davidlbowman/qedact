@@ -67,7 +67,7 @@ fn position_of(members: &[(String, Value)], key: &str) -> Option<usize>
     None
 }
 
-fn member_mut<'a>(table: &'a mut Value, key: &str) -> Option<&'a mut Value> {
+fn member_mut<'table>(table: &'table mut Value, key: &str) -> Option<&'table mut Value> {
     match table {
         Value::Object(members) => {
             let position = position_of(members, key)?;
@@ -95,7 +95,7 @@ fn define(root: &mut Value, path: &[String], value: Value, line: usize) -> Resul
     Ok(())
 }
 
-fn member_or_new_table<'a>(table: &'a mut Value, name: &str) -> Option<&'a mut Value> {
+fn member_or_new_table<'table>(table: &'table mut Value, name: &str) -> Option<&'table mut Value> {
     let Value::Object(members) = table else {
         return None;
     };
@@ -120,7 +120,7 @@ fn open_table(member: &mut Value) -> Option<&mut Value> {
     }
 }
 
-fn table_at_path<'a>(root: &'a mut Value, path: &[String], line: usize) -> Result<&'a mut Value, Error> {
+fn table_at_path<'root>(root: &'root mut Value, path: &[String], line: usize) -> Result<&'root mut Value, Error> {
     let mut table = root;
     for name in path {
         match member_or_new_table(table, name).and_then(open_table) {
@@ -131,14 +131,14 @@ fn table_at_path<'a>(root: &'a mut Value, path: &[String], line: usize) -> Resul
     Ok(table)
 }
 
-struct Parser<'a> {
-    bytes: &'a [u8],
+struct Parser<'bytes> {
+    bytes: &'bytes [u8],
     at: usize,
     line: usize,
     ghost inside: { specs.Inside bytes.now at line },
 }
 
-impl<'a> Parser<'a> {
+impl<'bytes> Parser<'bytes> {
     fn error(&self, reason: impl Into<String>) -> Error {
         Error { line: self.line, reason: reason.into() }
     }

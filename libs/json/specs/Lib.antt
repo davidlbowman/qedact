@@ -1,5 +1,5 @@
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, leb, length, ltb, ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌||◌, ◌∷◌
+    List, None, Option, Some, [], cond, eqb, leb, length, ltb, ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌||◌, ◌∷◌
 from Prim.Native.Nat use suc, zero
 pub from Rattle.core.specs.Text.Utf8 use IsScalar
 from Rattle.core.specs.Text.Utf8 use encode

@@ -1,5 +1,5 @@
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, not, take, true, ℕ, ⊤, ◌&&◌, ◌++◌, ◌+◌, ◌<◌, ◌||◌,
+    Bool, List, None, Option, Some, [], cond, drop, eqb, false, leb, length, ltb, not, take, true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌<◌, ◌||◌,
     ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
 pub from Rattle.core.specs.Text.Char use
     is_ascii_alphanumeric, is_ascii_digit, is_ascii_hexdigit, is_whitespace, is_within, to_ascii_lowercase

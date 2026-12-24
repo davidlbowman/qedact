@@ -15,7 +15,7 @@ const WORKLOAD_REPLICA: &str = r"^[a-z][a-z0-9-]*-[0-9a-f]{8,10}-[0-9a-z]{5}$";
 const AMPERSAND_ABBREVIATION: &str = r"^[A-Z](?:&[A-Z])+$";
 const DECIMAL: &str = r"^\d+\.\d+$";
 
-fn run_around<'a>(text: &'a str, start: usize, end: usize, belongs: &dyn Fn(char) -> bool) -> &'a str {
+fn run_around<'text>(text: &'text str, start: usize, end: usize, belongs: &dyn Fn(char) -> bool) -> &'text str {
     let before: usize = text[..start].chars().rev().take_while(|&character| belongs(character)).map(char::len_utf8).sum();
     let after: usize = text[end..].chars().take_while(|&character| belongs(character)).map(char::len_utf8).sum();
     &text[start - before..end + after]

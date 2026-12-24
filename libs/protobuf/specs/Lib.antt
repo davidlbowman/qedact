@@ -1,5 +1,5 @@
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, drop, eqb, leb, length, ltb, true, false, ℕ,
+    Bool, List, None, Option, Some, [], cond, drop, eqb, length, ltb, true, false, ℕ,
     ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌||◌, ◌∷◌
 from Prim.Native.Nat use suc, zero
 

@@ -1,8 +1,8 @@
 use std::io::Write;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub enum Field<'a> {
-    Text(&'a str),
+pub enum Field<'value> {
+    Text(&'value str),
     Number(u64),
     Flag(bool),
 }

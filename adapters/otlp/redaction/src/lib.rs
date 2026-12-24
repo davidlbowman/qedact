@@ -29,15 +29,15 @@ fn key_rule(policy: &Policy, key: &str) -> KeyRule {
     }
 }
 
-struct TextCollector<'a> {
-    policy: &'a Policy,
+struct TextCollector<'policy> {
+    policy: &'policy Policy,
     seen: HashSet<String>,
     texts: Vec<String>,
     origins: Option<Vec<TextOrigin>>,
 }
 
-impl<'a> TextCollector<'a> {
-    fn new(policy: &'a Policy, records_origins: bool) -> TextCollector<'a> {
+impl<'policy> TextCollector<'policy> {
+    fn new(policy: &'policy Policy, records_origins: bool) -> TextCollector<'policy> {
         TextCollector { policy, seen: HashSet::new(), texts: Vec::new(), origins: records_origins.then(Vec::new) }
     }
 
@@ -75,7 +75,7 @@ impl<'a> TextCollector<'a> {
     }
 }
 
-impl<'a> Visitor for TextCollector<'a> {
+impl<'policy> Visitor for TextCollector<'policy> {
     fn key_rule(&self, key: &str) -> KeyRule {
         key_rule(self.policy, key)
     }
@@ -116,19 +116,19 @@ pub fn collect_texts_with_origins(policy: &Policy, signal: Signal, body: &[u8]) 
     Ok(collector.texts.into_iter().zip(collector.origins.unwrap_or_default()).collect())
 }
 
-pub struct Redactor<'a> {
-    policy: &'a Policy,
+pub struct Redactor<'policy> {
+    policy: &'policy Policy,
     hits_by_text: HashMap<String, Vec<Hit>>,
     mode: Mode,
     findings: Findings,
 }
 
-impl<'a> Redactor<'a> {
+impl<'policy> Redactor<'policy> {
     pub fn into_findings(self) -> Findings {
         self.findings
     }
 
-    pub fn new(policy: &'a Policy, texts: Vec<String>, hits: Vec<Vec<Hit>>, mode: Mode) -> Redactor<'a> {
+    pub fn new(policy: &'policy Policy, texts: Vec<String>, hits: Vec<Vec<Hit>>, mode: Mode) -> Redactor<'policy> {
         Redactor { policy, hits_by_text: texts.into_iter().zip(hits).collect(), mode, findings: Findings::new() }
     }
 
@@ -225,7 +225,7 @@ fn is_already_empty(value: &Value, label: &str) -> bool {
     }
 }
 
-impl<'a> Visitor for Redactor<'a> {
+impl<'policy> Visitor for Redactor<'policy> {
     fn key_rule(&self, key: &str) -> KeyRule {
         key_rule(self.policy, key)
     }

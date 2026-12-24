@@ -19,7 +19,7 @@ pub fn inspect(service: &Service, app: &str, insert: &Insert, rows: Vec<Value>) 
         .map_err(|error| Refusal::new(413, "too_large", format!("the rows can't be read: {}", error.reason())))
 }
 
-pub fn rows_of<'a>(insert: &Insert, inspected: &'a Inspected) -> &'a [Value] {
+pub fn rows_of<'inspected>(insert: &Insert, inspected: &'inspected Inspected) -> &'inspected [Value] {
     &inspected.originals()[..insert.row_count]
 }
 

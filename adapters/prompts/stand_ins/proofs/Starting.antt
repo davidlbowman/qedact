@@ -1,10 +1,7 @@
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, inl, inr, length, ltb, refl, true, ℕ, ◌&&◌, ◌++◌, ◌+◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
-from native.List use elements, get_elem?, lengths, set
+    Bool, List, None, Option, Some, [], false, inl, inr, length, refl, true, ℕ, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+from native.List use elements, get_elem?, set
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_set_other, at_set_same
-from native.Decide use ℕ_discrete
-from std.Path use ap, subst, sym, ◌∙◌
 use Rattle.stand_ins.specs as specs
 
 pub nothing-matches : (tags : List specs.Tag) (byte : ℕ) (rest : List ℕ)

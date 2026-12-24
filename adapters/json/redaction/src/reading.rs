@@ -22,16 +22,16 @@ pub struct Slot {
 }
 
 #[derive(Clone, Copy)]
-struct Above<'a> {
-    name: Option<&'a str>,
+struct Above<'document> {
+    name: Option<&'document str>,
     is_keyed: bool,
-    sensitive_name: Option<&'a str>,
+    sensitive_name: Option<&'document str>,
     path_bytes: usize,
 }
 
-struct Reader<'a> {
-    policy: &'a Policy,
-    names: &'a mut Names,
+struct Reader<'scan> {
+    policy: &'scan Policy,
+    names: &'scan mut Names,
     slots: Vec<Slot>,
     path_bytes: usize,
 }

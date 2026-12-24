@@ -42,11 +42,11 @@ pub fn map<Output: Send, Work: Fn(usize, usize) -> Output + Sync>(tasks: usize, 
     done.into_iter().map(|(_, value)| value).collect()
 }
 
-pub struct Team<'a> {
+pub struct Team<'shared> {
     pub member: usize,
     pub members: usize,
     steps_taken: Cell<usize>,
-    shared: &'a Shared,
+    shared: &'shared Shared,
 }
 
 struct Shared {

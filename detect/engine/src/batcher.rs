@@ -5,7 +5,7 @@ use hits::Hit;
 
 const MOST_TEXTS_PER_BATCH: usize = 256;
 
-pub type ReadTexts<'a> = &'a dyn Fn(&[&str]) -> Vec<Vec<Hit>>;
+pub type ReadTexts<'reader> = &'reader dyn Fn(&[&str]) -> Vec<Vec<Hit>>;
 
 pub struct Batcher {
     queue: Mutex<Queue>,

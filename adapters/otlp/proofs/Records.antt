@@ -3,11 +3,10 @@ from Rattle.core.specs.Numbers.Bits use little_endian, of_little_endian
 from Rattle.core.specs.Sequences.Slice use between
 from Rattle.crypto.specs.Lemmas use length-sha256
 from Rattle.crypto.specs.Sha256 use sha256
-from Rattle.otlp.types use schema-Signal, Logs, Metrics, Traces
-from Rattle.otlp_adapter.specs.Journal use checksummed, code_of, magic, record_of
-from RattleGenerated.Prelude use List, Some, [], drop, length, refl, take, ℕ, ◌++◌, ◌+◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌-◌, ◌%◌, ◌/◌, ◌^◌, ◌*◌
+from Rattle.otlp.types use schema-Signal
+from Rattle.otlp_adapter.specs.Journal use checksummed, code_of, record_of
+from RattleGenerated.Prelude use List, Some, [], drop, length, take, ℕ, ◌++◌, ◌+◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌-◌, ◌%◌, ◌^◌
 from native.List use drop-append_of_le, drop_left, get_elem?, lengths, take-append-drop, take_left
-from std.List use append_assoc
 from std.Path use ap, sym, ◌∙◌
 
 abbrev pub digest_of : (signal : schema-Signal) (body : List ℕ) → List ℕ

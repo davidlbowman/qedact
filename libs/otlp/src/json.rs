@@ -82,7 +82,7 @@ fn json_name_matches(key: &str, proto_name: &str) -> bool {
     key_at == key.len()
 }
 
-fn last_member<'a>(members: &'a [(String, Value)], proto_name: &str) -> Option<&'a Value> {
+fn last_member<'members>(members: &'members [(String, Value)], proto_name: &str) -> Option<&'members Value> {
     match members.iter().filter(|(key, _)| json_name_matches(key, proto_name)).last() {
         Some((_, Value::Null)) | None => None,
         Some((_, value)) => Some(value),

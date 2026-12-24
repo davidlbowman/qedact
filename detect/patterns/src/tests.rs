@@ -117,7 +117,7 @@ fn can_be_shared_between_threads() {
     assert_eq!(found, (recognizers.scan("ssn 536-90-4399").len(), recognizers.scan("call (202) 555-0147 now").len()));
 }
 
-fn found_beyond_presidio<'a>(recognizers: &'a Recognizers, text: &'a str) -> Vec<(&'a str, &'a str)> {
+fn found_beyond_presidio<'inputs>(recognizers: &'inputs Recognizers, text: &'inputs str) -> Vec<(&'inputs str, &'inputs str)> {
     let names = ["StreetAddressRecognizer", "UsZipAfterStateNameRecognizer", "UsernameRecognizer", "DirectoryCommonNameRecognizer", "IsoDateTimeRecognizer"];
     recognizers
         .scan(text)
@@ -202,7 +202,7 @@ fn pattern(regex: &str, score: Option<f64>) -> TypePattern {
     TypePattern { regex: regex.to_string(), score }
 }
 
-fn found_as<'a>(recognizers: &Recognizers, entity: &str, text: &'a str) -> Vec<(&'a str, f64)> {
+fn found_as<'text>(recognizers: &Recognizers, entity: &str, text: &'text str) -> Vec<(&'text str, f64)> {
     let of_entity = |hit: &Hit| hit.entity == entity;
     recognizers.scan(text).into_iter().filter(of_entity).map(|hit| (&text[hit.start..hit.end], (hit.score * 100.0).round() / 100.0)).collect()
 }

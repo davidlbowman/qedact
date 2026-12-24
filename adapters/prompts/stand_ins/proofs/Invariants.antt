@@ -1,13 +1,11 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use suc, zero
+from Prim.Native.Nat use suc
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, drop, eqb, false, inl, inr, length, ltb, refl, take, true, ℕ, ⊤,
-    ◌&&◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌||◌, ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
-from native.List use elements, get_elem?, get_or, lengths
-from std.List use append-nil, append_assoc
-from std.Path use ap, subst, sym, ◌∙◌
+    List, None, Some, [], drop, false, length, true, ℕ,
+    ◌++◌, ◌+◌, ◌-◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from native.List use get_elem?
 from Rattle.stand_ins.crate.given use
     add_digits-given, append-given, begins_with-given, first_match-given, is_taken-given, known_tag-given,
     may_continue-given, restore-given, starting_bytes-given, tag_for-given

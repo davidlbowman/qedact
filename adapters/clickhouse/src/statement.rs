@@ -14,15 +14,15 @@ pub struct Statement {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-enum Token<'a> {
-    Word(&'a str),
+enum Token<'text> {
+    Word(&'text str),
     Name(String),
     Text(String),
     Mark(u8),
 }
 
-struct Lexer<'a> {
-    text: &'a str,
+struct Lexer<'text> {
+    text: &'text str,
     at: usize,
 }
 
@@ -30,8 +30,8 @@ fn is_word_byte(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-' || byte == b'+'
 }
 
-impl<'a> Lexer<'a> {
-    fn rest(&self) -> &'a [u8] {
+impl<'text> Lexer<'text> {
+    fn rest(&self) -> &'text [u8] {
         &self.text.as_bytes()[self.at..]
     }
 
@@ -104,7 +104,7 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    fn next(&mut self) -> Result<Option<Token<'a>>, &'static str> {
+    fn next(&mut self) -> Result<Option<Token<'text>>, &'static str> {
         self.skip_blanks()?;
         let Some(&first) = self.rest().first() else { return Ok(None) };
         match first {
@@ -125,16 +125,16 @@ impl<'a> Lexer<'a> {
     }
 }
 
-struct Parser<'a> {
-    lexer: Lexer<'a>,
-    token: Option<Token<'a>>,
+struct Parser<'text> {
+    lexer: Lexer<'text>,
+    token: Option<Token<'text>>,
 }
 
 fn is_bare_name(word: &str) -> bool {
     word.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_') && word.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
-impl<'a> Parser<'a> {
+impl<'text> Parser<'text> {
     fn advance(&mut self) -> Result<(), &'static str> {
         self.token = self.lexer.next()?;
         Ok(())

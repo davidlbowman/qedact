@@ -1,8 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use suc
-from RattleGenerated.Prelude use Bool, List, cond, None, Some, [], drop, false, inl, inr, length, refl, take, true, ℕ, ◌++◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌⊎◌
+from RattleGenerated.Prelude use List, cond, Some, [], drop, false, inl, inr, length, refl, take, true, ◌++◌, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌⊎◌
 from Rattle.core.specs.Lemmas.Auto use auto, with_lists
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_end, at_front, is_nil
 from Rattle.core.specs.Text.Utf8 use IsFirst, Takes

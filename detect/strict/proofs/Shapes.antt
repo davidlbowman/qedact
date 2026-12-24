@@ -1,8 +1,8 @@
 from RattleGenerated.Prelude use
-    List, Some, cond, drop, eqb, false, inl, inr, length, refl, take, true, ℕ, ◌++◌, ◌+◌, ◌||◌, ◌∷◌, ◌≡◌, ◌⊎◌
+    List, Some, cond, drop, eqb, false, take, true, ℕ, ◌++◌, ◌+◌, ◌||◌, ◌∷◌, ◌≡◌, ◌⊎◌
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
 from Rattle.strict.specs use without_sign
-from native.List use elements, get_elem?, lengths, take-append-drop
+from native.List use get_elem?, take-append-drop
 from std.Path use ap, sym, ◌∙◌
 
 pub sign-dropped : (token : List ℕ) (index byte : ℕ) → get_elem? token index ≡ Some byte → (byte ≡ 43) ⊎ (byte ≡ 45)

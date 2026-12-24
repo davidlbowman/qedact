@@ -1,7 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from RattleGenerated.Prelude use length, true, ℕ, ◌++◌, ◌≡◌, ◌≤◌
+from RattleGenerated.Prelude use length, true, ◌++◌, ◌≡◌, ◌≤◌
 from Rattle.splice.crate.given use append-given, fits-given, merge-given, sorted-given, splice-given
 use Rattle.splice.specs as specs
 

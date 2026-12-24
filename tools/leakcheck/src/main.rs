@@ -204,8 +204,8 @@ fn report_findings(loki: &Url, run: &str) {
     }
 }
 
-struct Search<'a> {
-    planted: &'a [PlantedValue],
+struct Search<'planted> {
+    planted: &'planted [PlantedValue],
     leaked: BTreeSet<usize>,
     leaks_by_field: BTreeMap<(String, String), usize>,
     intact: BTreeSet<&'static str>,
@@ -215,8 +215,8 @@ fn is_otlp_json_wrapper(member: &str) -> bool {
     matches!(member, "value" | "stringValue" | "values" | "arrayValue" | "kvlistValue")
 }
 
-impl<'a> Search<'a> {
-    fn new(planted: &'a [PlantedValue]) -> Search<'a> {
+impl<'planted> Search<'planted> {
+    fn new(planted: &'planted [PlantedValue]) -> Search<'planted> {
         Search { planted, leaked: BTreeSet::new(), leaks_by_field: BTreeMap::new(), intact: BTreeSet::new() }
     }
 

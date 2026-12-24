@@ -1,6 +1,6 @@
 use json::Value;
 
-pub fn member<'a>(table: Option<&'a Value>, name: &str) -> Option<&'a Value> {
+pub fn member<'settings>(table: Option<&'settings Value>, name: &str) -> Option<&'settings Value> {
     table.and_then(|table| table.get(name))
 }
 
@@ -11,7 +11,7 @@ pub fn string_array(value: Option<&Value>, setting: &str) -> Result<Vec<String>,
     items.iter().map(|item| item.as_str().map(str::to_string).ok_or_else(not_strings)).collect()
 }
 
-pub fn table_members<'a>(value: Option<&'a Value>, setting: &str) -> Result<&'a [(String, Value)], String> {
+pub fn table_members<'settings>(value: Option<&'settings Value>, setting: &str) -> Result<&'settings [(String, Value)], String> {
     match value {
         None => Ok(&[]),
         Some(Value::Object(members)) => Ok(members.as_slice()),

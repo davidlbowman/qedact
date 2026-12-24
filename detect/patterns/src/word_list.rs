@@ -98,7 +98,7 @@ impl WordList {
 mod tests {
     use super::*;
 
-    fn found<'a>(words: &[&str], case_sensitive: bool, text: &'a str) -> Vec<&'a str> {
+    fn found<'text>(words: &[&str], case_sensitive: bool, text: &'text str) -> Vec<&'text str> {
         let words: Vec<String> = words.iter().map(|word| word.to_string()).collect();
         WordList::new(&words, case_sensitive).find_all(text).into_iter().map(|(start, end)| &text[start..end]).collect()
     }

@@ -584,7 +584,7 @@ fn encode_der_signature(commitment: &[u8], proof: &[u8]) -> Vec<u8>
 }
 
 #[never_panics]
-fn der_contents<'a>(input: &'a [u8], at: &mut usize, tag: u8) -> Option<&'a [u8]> {
+fn der_contents<'input>(input: &'input [u8], at: &mut usize, tag: u8) -> Option<&'input [u8]> {
     let (found, start, end) = frame::der_element(input, *at)?;
     if found != tag || start.saturating_sub(*at) > LONGEST_DER_HEADER {
         return None;

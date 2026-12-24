@@ -1,12 +1,11 @@
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    List, Ok, [], cond, false, inl, inr, length, ltb, refl, true, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌,
+    List, Ok, [], inl, inr, length, refl, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌,
     ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
 from Rattle.http2.specs use cap, continuation, continued, encode_integer, integer, largest_integer
-from native.List use lengths
 from native.Nat use add-mod, mod-eq_of_lt, zero-add
-from std.List use append_assoc, ◌++◌
-from std.Path use ap, sym, ◌∙◌
+from std.List use ◌++◌
+from std.Path use ap, ◌∙◌
 
 pub read-continued : (left extra continuations_read value scale remaining : ℕ) (rest : List ℕ)
     → continuations_read + left ≡ 4 → remaining < cap left → value + remaining * scale ≤ largest_integer

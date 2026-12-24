@@ -364,11 +364,11 @@ fn has_strict_origin(cached: &CachedAnswer, policy: &Policy, origin: Option<&Tex
     }
 }
 
-struct Lesson<'a> {
-    text: &'a str,
-    origin: Option<&'a TextOrigin>,
-    strict_safe_spans: &'a [(usize, usize)],
-    policy: &'a Policy,
+struct Lesson<'scan> {
+    text: &'scan str,
+    origin: Option<&'scan TextOrigin>,
+    strict_safe_spans: &'scan [(usize, usize)],
+    policy: &'scan Policy,
 }
 
 impl Learning {
@@ -451,12 +451,12 @@ impl Learning {
     }
 }
 
-fn keyed_entity_of_label<'a>(label: &str, policy: &'a Policy) -> Option<&'a str> {
+fn keyed_entity_of_label<'policy>(label: &str, policy: &'policy Policy) -> Option<&'policy str> {
     let singular = label.strip_suffix('s').filter(|stem| stem.len() >= SHORTEST_PLURAL_STEM);
     policy.keyed_value_entity(label).or_else(|| singular.and_then(|stem| policy.keyed_value_entity(stem)))
 }
 
-fn entities_overlapping<'a>(hits: &'a [Hit], gap: &Gap) -> Vec<&'a str> {
+fn entities_overlapping<'hits>(hits: &'hits [Hit], gap: &Gap) -> Vec<&'hits str> {
     let mut entities: Vec<&str> = Vec::new();
     for hit in hits.iter().filter(|hit| hit.start < gap.end && gap.start < hit.end) {
         if !entities.contains(&hit.entity.as_str()) {

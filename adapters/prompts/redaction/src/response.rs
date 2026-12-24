@@ -51,11 +51,11 @@ fn indexes_below(format: &StreamFormat, above: &[u64], item: &Value) -> Vec<u64>
     indexes
 }
 
-struct Text<'t> {
-    path: &'t str,
-    indexes: &'t [u64],
+struct Text<'value> {
+    path: &'value str,
+    indexes: &'value [u64],
     escaping: Escaping,
-    text: &'t mut String,
+    text: &'value mut String,
 }
 
 fn visit_texts(format: &ReplyFormat, value: &mut Value, path: &str, indexes: &[u64], escaping: Escaping, visit: &mut dyn FnMut(Text)) {
@@ -94,7 +94,7 @@ impl Fragments {
         is_at_or_below(self.path, enclosing_item(ended.path)) && self.indexes.starts_with(&ended.indexes)
     }
 
-    fn event_indexes<'f>(&'f self, format: &StreamFormat) -> &'f [u64] {
+    fn event_indexes<'fragments>(&'fragments self, format: &StreamFormat) -> &'fragments [u64] {
         &self.indexes[..format.index_members.len().min(self.indexes.len())]
     }
 
@@ -143,7 +143,7 @@ impl Fragments {
     }
 }
 
-fn item_at<'e>(format: &StreamFormat, value: &'e Value, path: &str, above: &[u64], wanted_path: &str, wanted: &[u64]) -> Option<&'e Value> {
+fn item_at<'value>(format: &StreamFormat, value: &'value Value, path: &str, above: &[u64], wanted_path: &str, wanted: &[u64]) -> Option<&'value Value> {
     let indexes = if path.is_empty() || path.ends_with(']') { indexes_below(format, above, value) } else { above.to_vec() };
     if path == wanted_path {
         return Some(value).filter(|_| indexes == wanted);
@@ -187,20 +187,20 @@ fn is_reached(end: &FragmentEnd, text: &Text) -> bool {
     end.path == text.path && end.value.map_or(true, |value| value == text.text.as_str())
 }
 
-pub struct SseRestorer<'a> {
-    format: &'a ReplyFormat,
-    restoration: &'a Restoration,
+pub struct SseRestorer<'restoration> {
+    format: &'restoration ReplyFormat,
+    restoration: &'restoration Restoration,
     line: Vec<u8>,
     event_lines: Vec<String>,
     streams: Vec<Fragments>,
 }
 
-impl<'a> SseRestorer<'a> {
-    pub fn new(format: &'a ReplyFormat, restoration: &'a Restoration) -> SseRestorer<'a> {
+impl<'restoration> SseRestorer<'restoration> {
+    pub fn new(format: &'restoration ReplyFormat, restoration: &'restoration Restoration) -> SseRestorer<'restoration> {
         SseRestorer { format, restoration, line: Vec::new(), event_lines: Vec::new(), streams: Vec::new() }
     }
 
-    pub fn push<'b>(&mut self, bytes: &'b [u8]) -> Cow<'b, [u8]> {
+    pub fn push<'bytes>(&mut self, bytes: &'bytes [u8]) -> Cow<'bytes, [u8]> {
         if self.restoration.is_empty() {
             return Cow::Borrowed(bytes);
         }

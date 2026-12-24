@@ -112,18 +112,18 @@ impl PackedWeights {
     }
 }
 
-pub struct Network<'a> {
-    weights: &'a Weights,
-    packed: &'a PackedWeights,
+pub struct Network<'weights> {
+    weights: &'weights Weights,
+    packed: &'weights PackedWeights,
     threads: usize,
 }
 
-impl<'a> Network<'a> {
-    pub fn new(weights: &'a Weights, packed: &'a PackedWeights, threads: usize) -> Network<'a> {
+impl<'weights> Network<'weights> {
+    pub fn new(weights: &'weights Weights, packed: &'weights PackedWeights, threads: usize) -> Network<'weights> {
         Network { weights, packed, threads: threads.max(1) }
     }
 
-    fn parameters(&self, range: &Range<usize>) -> &'a [f32] {
+    fn parameters(&self, range: &Range<usize>) -> &'weights [f32] {
         &self.weights.parameters[range.clone()]
     }
 
@@ -463,7 +463,7 @@ impl<'a> Network<'a> {
     }
 }
 
-fn split_off_front<'a>(rest: &mut &'a mut [f32], length: usize) -> &'a mut [f32] {
+fn split_off_front<'rest>(rest: &mut &'rest mut [f32], length: usize) -> &'rest mut [f32] {
     let (front, back) = std::mem::take(rest).split_at_mut(length);
     *rest = back;
     front

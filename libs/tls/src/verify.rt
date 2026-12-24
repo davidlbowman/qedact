@@ -46,7 +46,7 @@ impl RootStore {
     }
 
     #[never_panics]
-    fn roots_named_as_issuer_of<'a>(&'a self, certificate: &'a Certificate) -> impl Iterator<Item = &'a Certificate> {
+    fn roots_named_as_issuer_of<'certificates>(&'certificates self, certificate: &'certificates Certificate) -> impl Iterator<Item = &'certificates Certificate> {
         self.roots.iter().filter(|root| root.subject == certificate.issuer)
     }
 }
@@ -88,7 +88,7 @@ fn check_may_issue(issuer: &Certificate, certificate_authorities_below: usize) -
 }
 
 #[never_panics]
-pub fn verify_chain<'a>(chain: &'a [Certificate], roots: &'a RootStore, time: i64, purpose: &[u8]) -> Result<Vec<&'a Certificate>, Error> {
+pub fn verify_chain<'certificates>(chain: &'certificates [Certificate], roots: &'certificates RootStore, time: i64, purpose: &[u8]) -> Result<Vec<&'certificates Certificate>, Error> {
     let Some(leaf) = chain.first() else {
         return Err(Error::bad_certificate("no certificate"));
     };
@@ -118,17 +118,17 @@ pub fn verify_chain<'a>(chain: &'a [Certificate], roots: &'a RootStore, time: i6
     }
 }
 
-struct PathSearch<'a, 'purpose> {
-    chain: &'a [Certificate],
-    roots: &'a RootStore,
+struct PathSearch<'certificates, 'purpose> {
+    chain: &'certificates [Certificate],
+    roots: &'certificates RootStore,
     time: i64,
     purpose: &'purpose [u8],
-    path: Vec<&'a Certificate>,
+    path: Vec<&'certificates Certificate>,
     signature_checks_left: usize,
     last_error: Error,
 }
 
-impl<'a, 'purpose> PathSearch<'a, 'purpose> {
+impl<'certificates, 'purpose> PathSearch<'certificates, 'purpose> {
     #[never_panics]
     fn check_issued(&mut self, certificate: &Certificate, issuer: &Certificate, certificate_authorities_below: usize) -> Result<(), Error> {
         check_may_issue(issuer, certificate_authorities_below)?;

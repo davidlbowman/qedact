@@ -16,12 +16,12 @@ pub fn enclosing_item(path: &str) -> &str {
     path.rfind(ITEMS).map_or("", |start| &path[..start + ITEMS.len()])
 }
 
-pub fn first_member_below<'a>(path: &'a str, item: &str) -> Option<&'a str> {
+pub fn first_member_below<'path>(path: &'path str, item: &str) -> Option<&'path str> {
     path.strip_prefix(item)?.strip_prefix('.')?.split(['.', '[']).next()
 }
 
-pub enum PatternStep<'a> {
-    Member(&'a str),
+pub enum PatternStep<'path> {
+    Member(&'path str),
     Items,
 }
 

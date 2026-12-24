@@ -76,9 +76,9 @@ pub struct Finding {
 
 pub type Findings = BTreeMap<FindingKey, Finding>;
 
-pub struct Trace<'a> {
-    pub trace_id: &'a str,
-    pub span_id: &'a str,
+pub struct Trace<'span> {
+    pub trace_id: &'span str,
+    pub span_id: &'span str,
 }
 
 impl Trace<'static> {
