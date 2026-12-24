@@ -39,7 +39,9 @@ fn write_character(output: &mut String, character: char)
         output.push_str("\\t");
     } else {
         output.push_str("\\u00");
-        output.push_str(&hex::encode(&[character as u32 as u8]));
+        let byte = character as u32 as u8;
+        output.push(hex::digit(byte / 16) as char);
+        output.push(hex::digit(byte % 16) as char);
     }
 }
 

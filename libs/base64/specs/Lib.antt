@@ -1,6 +1,7 @@
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, eqb, false, leb, ltb, true, ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌,
+    Bool, List, None, Option, Some, [], cond, eqb, false, ltb, true, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌,
     ◌||◌, ◌∷◌, ◌≡◌
+from Rattle.core.specs.Text.Char use is_within
 
 abbrev pub padding : ℕ
 padding = 61
@@ -20,14 +21,11 @@ encode (first ∷ second ∷ third ∷ rest) =
   symbol (first / 4) ∷ symbol (first % 4 * 16 + second / 16) ∷ symbol (second % 16 * 4 + third / 64)
     ∷ symbol (third % 64) ∷ encode rest
 
-abbrev pub within : ℕ → ℕ → ℕ → Bool
-within low value high = leb low value && leb value high
-
 abbrev pub sextet : ℕ → Option ℕ
 sextet symbol =
-  cond (within 65 symbol 90) (Some (symbol - 65))
-    (cond (within 97 symbol 122) (Some (symbol - 97 + 26))
-      (cond (within 48 symbol 57) (Some (symbol - 48 + 52))
+  cond (is_within 65 90 symbol) (Some (symbol - 65))
+    (cond (is_within 97 122 symbol) (Some (symbol - 97 + 26))
+      (cond (is_within 48 57 symbol) (Some (symbol - 48 + 52))
         (cond (eqb symbol 43 || eqb symbol 45) (Some 62)
           (cond (eqb symbol 47 || eqb symbol 95) (Some 63) None))))
 

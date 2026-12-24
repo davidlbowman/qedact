@@ -63,7 +63,7 @@ from Rattle.matcher.crate.needs use
     pike-go_on-returns-in-Split-clause-keeps_waiting-goal, pike-go_on-returns-in-Split-clause-only_where_possible-goal,
     pike-go_on-returns-in-Split-clause-wherever_sure-goal, pike-impl-Threads-insert-returns-clause-adds-goal,
     thread_set-impl-ThreadSet-clear_with_capacity-invariant_of-self-goal, thread_set-impl-ThreadSet-insert-invariant_of-self-goal,
-    thread_set-impl-ThreadSet-insert-returns-clause-takes_room-goal, thread_set-zeros-loop-zeros-preserved-goal,
+    thread_set-impl-ThreadSet-insert-returns-clause-takes_room-goal,
     text-character_or_replacement-returns-goal, text-character_or_replacement-returns-in-Some-goal
 from Rattle.matcher.specs use IsReady, Scans, possibly, Follows, signature, starting_state, StartedHopes, AllBelow, character_at, MayStart, MayStartWith, ThreadsRun
 from Rattle.matcher.types use dfa-Dfa as Dfa, pike-Search as Search, pike-Threads as Threads, program-Program as Program
@@ -77,7 +77,7 @@ from Rattle.core.specs.Lemmas.Traits.Clone use equal_clones
 from Rounds use after-last, run-forward, scans-bounded
 from Following use explored, restored, settled, stepped
 from Searching use scans-forward, ascii-at, begins-hopeful, begins-sound, empty-has-none, moves-on, no-threads, nowhere-to-start, skips-hopeful, text-is-over, too-late, waits-hopeful, scans-further, took, unflagged
-from ThreadSets use added, below-append, cleared, element-split, get_elem?-none, member-kept, member-last, member-split, popped, set-beyond
+from ThreadSets use added, cleared, element-split, get_elem?-none, member-kept, member-last, member-split, popped, set-beyond, zeros-below
 from native.List use elements, get_elem?, lengths, set
 from native.Nat use mod-le, mul-le-mul
 from std.List use append-nil, append_assoc
@@ -101,17 +101,12 @@ text-character_or_replacement-returns known =
     | inr (inr (inr beyond)) ↦ grind (beyond)
   ]
 
-pub thread_set-zeros-loop-zeros-preserved {𝓁} : thread_set-zeros-loop-zeros-preserved-goal {𝓁}
-thread_set-zeros-loop-zeros-preserved known =
-  let step = below-append 1 known.loop-zeros.zeros 0 known.loop-zeros.invariant.1 omega in
-  (grind (lengths), rw known.push.ensures.value step)
-
 pub thread_set-impl-ThreadSet-clear_with_capacity-invariant_of-self {𝓁} :
   thread_set-impl-ThreadSet-clear_with_capacity-invariant_of-self-goal {𝓁}
 thread_set-impl-ThreadSet-clear_with_capacity-invariant_of-self known =
   let state = known.after-if-len-capacity in
   let below : AllBelow (state.self-generation + 1) state.self-marks = elim state.branch [
-    | inl way ↦ rw (way.self-marks-is, way.self-generation-is) way.zeros-marks.ensures.value.1
+    | inl way ↦ rw (way.self-marks-is, way.self-generation-is, way.vec!from_zero-marks.ensures.elements) (zeros-below known.args.capacity)
     | inr way ↦ λ index value found.
         let small : value < known.args.self.old.generation + 1 =
           let bound = known.ranges.self-invariant.consistent.below index value (grind only (way.self-marks-is, found)) in omega in

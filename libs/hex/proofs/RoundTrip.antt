@@ -1,11 +1,7 @@
-from RattleGenerated.Prelude use List, Some, [], inl, inr, refl, ℕ, ⊤, ◌%◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from RattleGenerated.Prelude use List, Some, [], refl, ℕ, ⊤, ◌%◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌
 from std.Path use ap
-from Rattle.hex.specs use decode, digit, encode, nibble
-
-pub nibble-digit : (value : ℕ) → value < 16 → nibble (digit value) ≡ Some value
-nibble-digit value small =
-  let cases : (value < 10) ⊎ (10 ≤ value) = omega in
-  elim cases [ inl low ↦ grind_qf | inr high ↦ grind_qf ]
+from Rattle.hex.specs use decode, encode
+from Rattle.hex.specs.Digits use nibble-digit
 
 abbrev pub AreBytes : List ℕ → Type 0
 AreBytes [] = ⊤

@@ -157,7 +157,7 @@ fn with_thread_cache<Found>(search: impl FnOnce(&mut ThreadCache) -> Found) -> F
 }
 
 fn matches_whole_text(compiled: &Compiled, text: &str) -> bool {
-    with_thread_cache(|cache| matcher::search(compiled, text.as_bytes(), Search::whole_text(true), &mut cache.matcher, &mut [UNSET; 2]))
+    with_thread_cache(|cache| matcher::search(compiled, text.as_bytes(), Search::whole_text(), &mut cache.matcher, &mut [UNSET; 2]))
 }
 
 pub struct RegexSet {

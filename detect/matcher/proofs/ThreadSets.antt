@@ -4,18 +4,14 @@ from RattleGenerated.Prelude use
     ◌⊎◌
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound, at_end, at_front, at_set, at_set_other, at_set_same, take_next
 from Rattle.matcher.specs use AllBelow, IsConsistent, Member, unmarked
-from native.List use get_elem?, lengths, set, take-length
+from native.List use get_elem?, lengths, replicate, set, take-length
 from std.Path use ap, subst, sym, ◌∙◌
 
-pub below-append : (limit : ℕ) (values : List ℕ) (value : ℕ) → AllBelow limit values → value < limit
-    → AllBelow limit (values ++ [ value ])
-below-append limit values value below small index found is =
-  let cases : (index < length values) ⊎ (index ≡ length values) ⊎ (length values < index) = omega in
-  elim cases [
-    | inl inside ↦ below index found (sym (at_front values [ value ] index inside) ∙ is)
-    | inr (inl last) ↦ grind only (ap (get_elem? (values ++ [ value ])) last, at_end values value, is, small)
-    | inr (inr beyond) ↦ absurd (grind (at_bound (values ++ [ value ]) index is, beyond, lengths))
-  ]
+pub zeros-below : (count : ℕ) → AllBelow 1 (replicate count 0)
+unfolding replicate
+zeros-below zero index value found = absurd (grind only found)
+zeros-below (suc count) zero value found = grind only found
+zeros-below (suc count) (suc index) value found = zeros-below count index value found
 
 pub member-kept : {Item : Type 0} (values more : List Item) (value : Item) → Member value values → Member value (values ++ more)
 member-kept values more value found =

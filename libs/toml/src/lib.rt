@@ -27,11 +27,11 @@ pub fn parse(text: &str) -> Result<Value, Error> {
                     match member_mut(parent, name) {
                         None => add_member(parent, name, Value::Array(vec![Value::Object(Vec::new())])),
                         Some(Value::Array(items)) => items.push(Value::Object(Vec::new())),
-                        Some(_) => return Err(parser.error(&format!("{name} is not an array of tables"))),
+                        Some(_) => return Err(parser.error(format!("{name} is not an array of tables"))),
                     }
                 } else {
                     if defined_tables.contains(&path) {
-                        return Err(parser.error(&format!("table [{}] is defined twice", path.join("."))));
+                        return Err(parser.error(format!("table [{}] is defined twice", path.join("."))));
                     }
                     defined_tables.push(path.clone());
                     table_at_path(&mut root, &path, parser.line)?;
@@ -139,8 +139,8 @@ struct Parser<'a> {
 }
 
 impl<'a> Parser<'a> {
-    fn error(&self, reason: &str) -> Error {
-        Error { line: self.line, reason: reason.to_string() }
+    fn error(&self, reason: impl Into<String>) -> Error {
+        Error { line: self.line, reason: reason.into() }
     }
 
     fn peek(&self) -> Option<u8>
@@ -167,7 +167,7 @@ impl<'a> Parser<'a> {
             self.at += 1;
             Ok(())
         } else {
-            Err(self.error(&format!("expected {}", expected as char)))
+            Err(self.error(format!("expected {}", expected as char)))
         }
     }
 
@@ -359,7 +359,7 @@ impl<'a> Parser<'a> {
         let unsigned = written.strip_prefix('+').unwrap_or(&written);
         match json::parse(unsigned) {
             Ok(Value::Number(digits)) => Ok(Value::Number(digits)),
-            _ => Err(self.error(&format!("{written} is not a value that this reader takes"))),
+            _ => Err(self.error(format!("{written} is not a value that this reader takes"))),
         }
     }
 

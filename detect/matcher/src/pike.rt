@@ -35,16 +35,6 @@ struct Threads {
     slots: Vec<usize>,
 }
 
-fn unset(count: usize) -> Vec<usize>
-    ensures { length result ≡ count }
-{
-    let mut slots = Vec::with_capacity(count);
-    while slots.len() < count {
-        slots.push(UNSET);
-    }
-    slots
-}
-
 impl Threads {
     fn new() -> Threads {
         Threads { instructions: ThreadSet::new(), starts: Vec::new(), slots: Vec::new() }
@@ -55,11 +45,11 @@ impl Threads {
     {
         self.instructions.clear_with_capacity(instruction_count);
         if self.starts.len() < instruction_count {
-            self.starts = unset(instruction_count);
+            self.starts = vec![UNSET; instruction_count];
         }
         let slots_needed = instruction_count.saturating_mul(slot_count);
         if self.slots.len() < slots_needed {
-            self.slots = unset(slots_needed);
+            self.slots = vec![UNSET; slots_needed];
         }
     }
 
@@ -128,13 +118,13 @@ pub struct Search {
 }
 
 impl Search {
-    pub fn whole_text(any_match_will_do: bool) -> Search {
+    pub fn whole_text() -> Search {
         Search {
             start: 0,
             anchored: true,
             must_reach_text_end: true,
             forbid_empty_match_at: None,
-            any_match_will_do,
+            any_match_will_do: true,
             text_is_new_to_cache: true,
             last_start: UNSET,
         }
@@ -207,7 +197,7 @@ pub fn search(compiled: &Compiled, text: &[u8], search: Search, cache: &mut Cach
     cache.next.clear(instruction_count, slot_count);
     cache.pending.clear();
     if cache.followed_slots.len() != slot_count {
-        cache.followed_slots = unset(slot_count);
+        cache.followed_slots = vec![UNSET; slot_count];
     }
     let mut matched = false;
     let mut at = search.start;

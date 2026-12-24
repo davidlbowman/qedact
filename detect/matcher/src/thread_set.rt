@@ -11,16 +11,6 @@ pub(crate) struct ThreadSet {
     ghost consistent: { specs.IsConsistent members marks generation },
 }
 
-fn zeros(count: usize) -> Vec<u32>
-    ensures { (length result ≡ count) × specs.AllBelow 1 result }
-{
-    let mut zeros = Vec::with_capacity(count);
-    while zeros.len() < count {
-        zeros.push(0);
-    }
-    zeros
-}
-
 impl ThreadSet {
     pub(crate) fn new() -> ThreadSet {
         ThreadSet { members: Vec::new(), marks: Vec::new(), generation: 1 }
@@ -30,7 +20,7 @@ impl ThreadSet {
         ensures { (self.new.members ≡ []) × (capacity ≤ length self.new.marks) }
     {
         if self.marks.len() < capacity || self.generation == LAST_GENERATION {
-            self.marks = zeros(capacity);
+            self.marks = vec![0u32; capacity];
             self.generation = 0;
         }
         self.generation += 1;

@@ -7,8 +7,7 @@ from Rattle.matcher.crate.given use
     dfa-impl-Dfa-find-given, dfa-impl-Dfa-new-given, dfa-step-given, dfa-byte_signature-given, dfa-impl-Dfa-add_state-given, dfa-position_of-given, search-find-given,
     search-successive_matches-given,
     lookarounds-add_thread-given, lookarounds-impl-Lookarounds-decide-size-type, lookarounds-sweep-given,
-    pike-add_thread-given, pike-follow-given, pike-next_possible_start-given, pike-search-given, pike-unset-given, pike-advance-given, text-first_byte_from-given, text-next_char_boundary-given,
-    thread_set-zeros-given
+    pike-add_thread-given, pike-follow-given, pike-next_possible_start-given, pike-search-given, pike-advance-given, text-first_byte_from-given, text-next_char_boundary-given
 use Rattle.matcher.specs as specs
 from native.List use get_elem?
 
@@ -35,12 +34,6 @@ abbrev pub text-next_char_boundary {𝓁} : text-next_char_boundary-given {𝓁,
 text-next_char_boundary = record {
   loop-at = λ now. now.start ≤ now.at;
   loop-at-measure = λ now. length now.text - now.at;
-}
-
-abbrev pub pike-unset {𝓁} : pike-unset-given {𝓁, _}
-pike-unset = record {
-  loop-slots = λ now. length now.slots ≤ now.count;
-  loop-slots-measure = λ now. now.count - length now.slots;
 }
 
 abbrev pub pike-next_possible_start {𝓁} : pike-next_possible_start-given {𝓁, _}
@@ -167,10 +160,4 @@ search-successive_matches = record {
     × ((index : ℕ) (slots : List ℕ) → get_elem? now.matches index ≡ Some slots → specs.IsReal now.compiled.now.main now.text.now 0 None slots)
     × (now.matches ≡ [] → (now.start ≡ 0) × (now.forbid_empty_match_at ≡ None));
   loop-start-measure = λ now. 2 * (length now.text + 1 - now.start) + specs.empty_matches_left now.forbid_empty_match_at now.start;
-}
-
-abbrev pub thread_set-zeros {𝓁} : thread_set-zeros-given {𝓁, _}
-thread_set-zeros = record {
-  loop-zeros = λ now. (length now.zeros ≤ now.count) × specs.AllBelow 1 now.zeros;
-  loop-zeros-measure = λ now. now.count - length now.zeros;
 }

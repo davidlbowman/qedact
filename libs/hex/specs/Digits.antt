@@ -1,0 +1,7 @@
+from RattleGenerated.Prelude use Some, inl, inr, ℕ, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from Rattle.hex.specs use digit, nibble
+
+pub nibble-digit : (value : ℕ) → value < 16 → nibble (digit value) ≡ Some value
+nibble-digit value small =
+  let cases : (value < 10) ⊎ (10 ≤ value) = omega in
+  elim cases [ inl low ↦ grind_qf | inr high ↦ grind_qf ]

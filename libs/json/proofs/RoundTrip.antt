@@ -3,6 +3,7 @@ from RattleGenerated.Prelude use
     List, None, Option, Some, [], cond, eqb, inl, inr, length, ltb, refl, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌,
     ◌∷◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
 from Rattle.core.specs.Text.Utf8 use encode
+from Rattle.hex.specs.Digits use nibble-digit
 from Rattle.hex.specs use digit, nibble
 from Rattle.json.specs use
     code_unit, escape, escape_byte, escaped, quoted, short_escape, unescape, unescape_from, unicode
@@ -10,14 +11,11 @@ from native.List use lengths
 from std.List use append-nil, append_assoc, ◌++◌
 from std.Path use ap, sym, ◌∙◌
 
-pub digit-reads-back : (value : ℕ) → value < 16 → nibble (digit value) ≡ Some value
-digit-reads-back value small = grind
-
 pub control-reads-back : (byte : ℕ) (rest : List ℕ) → byte < 32
     → escaped (117 ∷ 48 ∷ 48 ∷ digit (byte / 16) ∷ digit (byte % 16) ∷ rest) ≡ Some (byte, rest)
 control-reads-back byte rest small =
-  let high = digit-reads-back (byte / 16) omega in
-  let low = digit-reads-back (byte % 16) omega in
+  let high = nibble-digit (byte / 16) omega in
+  let low = nibble-digit (byte % 16) omega in
   let whole : 0 * 4096 + 0 * 256 + byte / 16 * 16 + byte % 16 ≡ byte = omega in
   let zero_digit : nibble 48 ≡ Some 0 = grind in
   let unit : code_unit (48 ∷ 48 ∷ digit (byte / 16) ∷ digit (byte % 16) ∷ rest) ≡ Some (byte, rest) =

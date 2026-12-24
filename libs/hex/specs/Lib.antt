@@ -1,5 +1,8 @@
 from RattleGenerated.Prelude use
-    Bool, List, None, Option, Some, [], cond, leb, ltb, ℕ, ◌%◌, ◌&&◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌∷◌
+    List, None, Option, Some, [], cond, ltb, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌∷◌
+from Rattle.core.specs.Text.Char use is_within
+
+pub mod Digits
 
 abbrev pub digit : ℕ → ℕ
 digit value = cond (ltb value 10) (48 + value) (87 + value)
@@ -8,14 +11,11 @@ abbrev pub encode : List ℕ → List ℕ
 encode [] = []
 encode (byte ∷ rest) = digit (byte / 16) ∷ digit (byte % 16) ∷ encode rest
 
-abbrev pub within : ℕ → ℕ → ℕ → Bool
-within low value high = leb low value && leb value high
-
 abbrev pub nibble : ℕ → Option ℕ
 nibble digit =
-  cond (within 48 digit 57) (Some (digit - 48))
-    (cond (within 97 digit 102) (Some (digit - 97 + 10))
-      (cond (within 65 digit 70) (Some (digit - 65 + 10)) None))
+  cond (is_within 48 57 digit) (Some (digit - 48))
+    (cond (is_within 97 102 digit) (Some (digit - 97 + 10))
+      (cond (is_within 65 70 digit) (Some (digit - 65 + 10)) None))
 
 abbrev pub join : Option ℕ → Option ℕ → Option (List ℕ) → Option (List ℕ)
 join (Some high) (Some low) (Some rest) = Some ((high * 16 + low) ∷ rest)
