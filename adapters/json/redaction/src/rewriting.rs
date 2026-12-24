@@ -5,7 +5,7 @@ use findings::SENSITIVE_KEY_ENTITY;
 use json::Value;
 use prompt_redaction::stand_ins::{replacements_named, written, StandInKey, StandIns, TagForm};
 
-use crate::{Document, Found, Inspected, Part};
+use crate::{Document, Inspected, Part};
 
 #[derive(Clone, Copy)]
 pub enum Replacement<'key> {
@@ -120,7 +120,7 @@ impl Inspected {
         self.finished(rewritten, &mut outcomes.into_iter(), namer)
     }
 
-    pub fn redacted(&self, replacement: Replacement, change_of: &dyn Fn(usize, &Found) -> Change) -> Vec<Value> {
+    pub fn redacted(&self, replacement: Replacement, change_of: &dyn Fn(usize, usize) -> Change) -> Vec<Value> {
         let mut namer = match replacement {
             Replacement::Labels => Namer::Labels,
             Replacement::StandIns(key) => Namer::StandIns(StandIns::new(key)),
@@ -128,8 +128,8 @@ impl Inspected {
         let mut redacted = Vec::with_capacity(self.documents.len());
         for (number, document) in self.documents.iter().enumerate() {
             let mut changes = vec![Change::Replace; document.texts.len()];
-            for found in self.found[number].iter().filter(|found| found.part == Part::Value) {
-                changes[found.place] = change_of(number, found);
+            for (position, found) in self.found[number].iter().enumerate().filter(|(_, found)| found.part == Part::Value) {
+                changes[found.place] = change_of(number, position);
             }
             redacted.push(self.rewritten(document, &changes, &mut namer));
         }

@@ -3,7 +3,7 @@ from RattleGenerated.Prelude use
     List, Option, Some, [], length, refl, ℕ, ◌%◌,
     ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌, inl, inr
 from Rattle.protobuf.specs use
-    Field, bytes_field, encode_varint, field, max_field, payload, varint, varint_bytes, varint_field, varint_from
+    Field, bytes_field, encode_varint, field, fixed_field, max_field, payload, varint, varint_bytes, varint_field, varint_from
 from native.List use drop, drop_left, lengths
 from std.List use append_assoc, ◌++◌
 from std.Path use ap, ◌∙◌
@@ -83,4 +83,17 @@ bytes_field-round_trip number bytes rest low high small =
     grind_qf in
   ap (λ whole. field whole) shape
     ∙ field-when (key ++ after) (number * 8 + 2) (length key) _ key_read.0 (omega key_read.1) (omega key_read.1)
+        (rw (key_read.1, key_read.2, drop_left key after) read)
+
+pub fixed_field-round_trip : (number wire : ℕ) (bytes rest : List ℕ) (expected : Option Field)
+    → 1 ≤ number → number ≤ max_field → wire < 8
+    → payload number wire (length (encode_varint (number * 8 + wire))) (bytes ++ rest) ≡ expected
+    → field (fixed_field number wire bytes ++ rest) ≡ expected
+fixed_field-round_trip number wire bytes rest expected low high small read =
+  let key : List ℕ = encode_varint (number * 8 + wire) in
+  let after : List ℕ = bytes ++ rest in
+  let shape : fixed_field number wire bytes ++ rest ≡ key ++ after = append_assoc key bytes rest in
+  let key_read = key-reads number wire (number * 8 + wire) after refl low high small in
+  ap (λ whole. field whole) shape
+    ∙ field-when (key ++ after) (number * 8 + wire) (length key) _ key_read.0 (omega key_read.1) (omega key_read.1)
         (rw (key_read.1, key_read.2, drop_left key after) read)

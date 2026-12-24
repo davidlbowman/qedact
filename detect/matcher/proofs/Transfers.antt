@@ -13,7 +13,7 @@ from Rattle.matcher.types use
 use Rattle.matcher.types as types
 from Rattle.matcher.crate.proofs.Decoding use decoded, newline-before, newline-is
 from native.List use get_elem?
-from std.Path use ap, subst, ◌∙◌
+from std.Path use ap, subst, sym, ◌∙◌
 
 head-same : (first second : Bool) (rest others : List Bool) → first ∷ rest ≡ second ∷ others → (first ≡ second) × (rest ≡ others)
 head-same first second rest others same = grind only same
@@ -68,22 +68,14 @@ mod _ (program : Program) (representative character : ℕ) where
           , λ large. absurd omega )
     , λ none. absurd (grind only (is, none)) )
 
-  pub class-alike : (index class : ℕ) (said : Bool) → Alike program representative character
-      → get_elem? program.instructions index ≡ Some (types.program-Instruction.Class class)
+  pub class-alike : (index class : ℕ) (instruction : Instruction) (said : Bool) → Alike program representative character
+      → get_elem? program.instructions index ≡ Some instruction
+      → ((read : ℕ) → answer program instruction read ≡ class_answer (get_elem? program.classes class) read)
       → IndexedClassSays program class representative said → IndexedClassSays program class character said
-  class-alike index class said (inl same) is says = subst (λ it. IndexedClassSays program class it said) same says
-  class-alike index class said (inr alike) is says =
+  class-alike index class instruction said (inl same) is asks says = subst (λ it. IndexedClassSays program class it said) same says
+  class-alike index class instruction said (inr alike) is asks says =
     class-says class said (get_elem? program.classes class) refl alike.0 alike.1
-      (answer-alike index (types.program-Instruction.Class class) is alike.2) says
-
-  pub neighbour-alike : (index class : ℕ) (ahead negated said : Bool) → Alike program representative character
-      → get_elem? program.instructions index ≡ Some (types.program-Instruction.NeighbourInClass ahead negated class)
-      → IndexedClassSays program class representative said → IndexedClassSays program class character said
-  neighbour-alike index class ahead negated said (inl same) is says =
-    subst (λ it. IndexedClassSays program class it said) same says
-  neighbour-alike index class ahead negated said (inr alike) is says =
-    class-says class said (get_elem? program.classes class) refl alike.0 alike.1
-      (answer-alike index (types.program-Instruction.NeighbourInClass ahead negated class) is alike.2) says
+      (sym (asks representative) ∙ answer-alike index instruction is alike.2 ∙ asks character) says
 
 mod _ (program : Program) (text : List ℕ) (at : ℕ) where
 
@@ -178,7 +170,7 @@ mod _ (program : Program) (text : List ℕ) (at : ℕ) where
       → Answers surely (NeighbourSays (IndexedClassSays program class) (character_of (character_at text at))) (not negated)
       → said ≡ not negated
   neighbour-surely index class negated said (types.dfa-CharAfter.Char representative) (Some read) at_index is follows says sure =
-    sure said (rw is (neighbour-alike program representative read.0 index class true negated said follows.0 at_index says))
+    sure said (rw is (class-alike program representative read.0 index class _ said follows.0 at_index (λ _. refl) says))
   neighbour-surely index class negated said types.dfa-CharAfter.FinalNewline (Some read) at_index is follows says sure =
     sure said (rw (is, follows.0) says)
   neighbour-surely index class negated said types.dfa-CharAfter.TextEnd None at_index is follows says sure = sure said (rw is says)
@@ -192,7 +184,7 @@ mod _ (program : Program) (text : List ℕ) (at : ℕ) where
   reads-alike index representative character (types.program-Instruction.Char expected) alike is allowed =
     character-alike program representative character index expected alike is allowed
   reads-alike index representative character (types.program-Instruction.Class class) alike is allowed =
-    λ said says. allowed said (class-alike program representative character index class said alike is says)
+    λ said says. allowed said (class-alike program representative character index class _ said alike is (λ _. refl) says)
   reads-alike index representative character types.program-Instruction.Match alike is allowed = absurd allowed
   reads-alike index representative character (types.program-Instruction.Jump _) alike is allowed = absurd allowed
   reads-alike index representative character (types.program-Instruction.Split _ _) alike is allowed = absurd allowed

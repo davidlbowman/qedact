@@ -2,7 +2,6 @@ use random::SplitMix64;
 
 use crate::templates::Category;
 
-pub(crate) const DIGITS: &str = "0123456789";
 const UPPER_HEX: &str = "0123456789ABCDEF";
 pub(crate) const LETTERS_AND_DIGITS: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 pub(crate) const BASE64: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -211,22 +210,22 @@ fn spaced(digits: &str) -> String {
 
 fn pin(random: &mut SplitMix64, format: usize) -> String {
     match format {
-        0 | 1 => characters(random, DIGITS, 4),
-        2 => characters(random, DIGITS, 6),
-        3 => spaced(&characters(random, DIGITS, 4)),
-        4 => characters(random, DIGITS, 4) + "#",
-        _ => characters(random, DIGITS, 5),
+        0 | 1 => random.digits(4),
+        2 => random.digits(6),
+        3 => spaced(&random.digits(4)),
+        4 => random.digits(4) + "#",
+        _ => random.digits(5),
     }
 }
 
 fn one_time_code(random: &mut SplitMix64, format: usize) -> String {
-    let (first, second) = (characters(random, DIGITS, 3), characters(random, DIGITS, 3));
+    let (first, second) = (random.digits(3), random.digits(3));
     match format {
         0 | 1 => first + &second,
         2 => format!("{first} {second}"),
         3 => format!("{first}-{second}"),
         4 => format!("G-{first}{second}"),
-        _ => characters(random, DIGITS, 8),
+        _ => random.digits(8),
     }
 }
 
@@ -286,7 +285,7 @@ pub fn value(slot: &str, random: &mut SplitMix64, mut pick_format: impl FnMut(&m
             let format = pick_format(random, ONE_TIME_CODE_FORMATS);
             one_time_code(random, format)
         }
-        "secret_long_pin" => characters(random, DIGITS, 8),
+        "secret_long_pin" => random.digits(8),
         "secret_phrase" => {
             let format = pick_format(random, PASSPHRASE_FORMATS);
             passphrase(random, format)

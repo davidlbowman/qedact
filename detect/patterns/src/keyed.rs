@@ -2,6 +2,7 @@ const LONGEST_KEY: usize = 64;
 const LONGEST_VALUE: usize = 256;
 const SHORTEST_SPACED_IDENTIFIER: usize = 5;
 const UNQUOTED_VALUE_STOPS: &[u8] = b",;&)}]\"'<>|\\";
+const VALUES_KEYWORD: &[u8] = b"values";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Separator {
@@ -187,28 +188,28 @@ fn end_of_tag_name(text: &str, start: usize) -> usize {
 
 fn sql_insert_values(text: &str) -> Vec<KeyedValue<'_>> {
     let mut found = Vec::new();
-    if !text.as_bytes().contains(&b'(') {
+    let bytes = text.as_bytes();
+    if !bytes.contains(&b'(') {
         return found;
     }
-    let lowercased = text.to_ascii_lowercase();
     let mut search_from = 0;
-    while let Some(offset) = lowercased[search_from..].find("values") {
+    while let Some(offset) = bytes[search_from..].windows(VALUES_KEYWORD.len()).position(|window| window.eq_ignore_ascii_case(VALUES_KEYWORD)) {
         let values_at = search_from + offset;
-        search_from = values_at + "values".len();
+        search_from = values_at + VALUES_KEYWORD.len();
         let Some(columns) = column_list_before(text, values_at) else { continue };
-        let mut cursor = skip_whitespace(text.as_bytes(), search_from);
-        while text.as_bytes().get(cursor) == Some(&b'(') {
+        let mut cursor = skip_whitespace(bytes, search_from);
+        while bytes.get(cursor) == Some(&b'(') {
             let Some((row, after_row)) = row_values(text, cursor + 1) else { break };
             if row.len() == columns.len() {
                 for (&(key_start, key_end), (start, end, _)) in columns.iter().zip(row) {
                     found.push(KeyedValue { key: &text[key_start..key_end], key_start, start, end, separator: Separator::SqlColumn });
                 }
             }
-            cursor = skip_whitespace(text.as_bytes(), after_row);
-            if text.as_bytes().get(cursor) != Some(&b',') {
+            cursor = skip_whitespace(bytes, after_row);
+            if bytes.get(cursor) != Some(&b',') {
                 break;
             }
-            cursor = skip_whitespace(text.as_bytes(), cursor + 1);
+            cursor = skip_whitespace(bytes, cursor + 1);
         }
     }
     found

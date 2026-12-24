@@ -130,7 +130,7 @@ pub fn redact_request<'body>(body: &'body [u8], inspection: &Inspection) -> Resu
     let attachments = fields::attachments(format, &request);
     let leaves = request_texts::leaves_of(&request);
     let scanned_leaves = request_texts::to_scan(&leaves, &fields::exempt_paths(format, &attachments), &fields::harmless_words(format, &request));
-    let texts: Vec<String> = scanned_leaves.iter().map(|&leaf| leaves[leaf].text.clone()).collect();
+    let texts: Vec<&str> = scanned_leaves.iter().map(|&leaf| leaves[leaf].text.as_str()).collect();
     let origins: Vec<TextOrigin> =
         scanned_leaves.iter().map(|&leaf| TextOrigin { service: inspection.caller.app.to_string(), field: fields::finding_field(format, &request, &leaves[leaf]) }).collect();
     let (scanned, stats) = scan::analyze(inspection.policy, inspection.detector, &texts, &origins);

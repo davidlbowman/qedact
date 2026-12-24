@@ -70,6 +70,9 @@ qedact scan-clickhouse counts what tables already hold; see qedact scan-clickhou
 qedact setup-clickhouse suggests which date columns to keep; see qedact setup-clickhouse --help.";
 
 const HEALTH_LISTENER_THREADS: usize = 2;
+const HEALTH_LISTENER_MAX_HEAD: usize = 8 * 1024;
+const HEALTH_LISTENER_IDLE_TIMEOUT: Duration = Duration::from_secs(10);
+const HEALTHCHECK_TIMEOUT: Duration = Duration::from_secs(5);
 const SUBSCRIBED_SIGNALS: [Signal; 3] = [Signal::Terminate, Signal::Interrupt, Signal::Hangup];
 
 struct App {
@@ -165,7 +168,7 @@ fn start(configuration: Configuration) -> (App, Timings) {
 fn health_listener_is_ready(health_listen: &str) -> bool {
     let port = health_listen.rsplit(':').next().unwrap_or_default();
     let url = Url::parse(&format!("http://127.0.0.1:{port}")).unwrap_or_else(|error| fail(&error));
-    Client::new(&url, Duration::from_secs(5)).send("GET", "/readyz", &Headers::new(), b"").map_or(false, |response| response.status == 200)
+    Client::new(&url, HEALTHCHECK_TIMEOUT).send("GET", "/readyz", &Headers::new(), b"").map_or(false, |response| response.status == 200)
 }
 
 fn push_metrics_every(app: &App, interval: Duration) {
@@ -225,9 +228,9 @@ fn shut_down(app: &App, timeout: Duration) -> ! {
 }
 
 fn serve_health(service: &Service, listen: &str) {
-    let limits = Limits { max_head: 8 * 1024, max_body: 0 };
+    let limits = Limits { max_head: HEALTH_LISTENER_MAX_HEAD, max_body: 0 };
     let answer = |request: &http::Request| service.answer_health_listener(request);
-    if let Err(error) = http::serve(listen, HEALTH_LISTENER_THREADS, limits, Duration::from_secs(10), answer) {
+    if let Err(error) = http::serve(listen, HEALTH_LISTENER_THREADS, limits, HEALTH_LISTENER_IDLE_TIMEOUT, answer) {
         cannot_listen(listen, &error);
     }
 }

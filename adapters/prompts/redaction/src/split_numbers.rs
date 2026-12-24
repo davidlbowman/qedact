@@ -45,20 +45,20 @@ fn leading_number(text: &str) -> Option<(usize, usize)> {
     (is_whole && has_digit(&text[start..end])).then_some((start, end))
 }
 
-fn next_number(texts: &[String], after: usize) -> Option<Fragment> {
+fn next_number<Text: AsRef<str>>(texts: &[Text], after: usize) -> Option<Fragment> {
     let candidate = |index: usize| {
-        let (start, end) = leading_number(texts.get(index)?)?;
+        let (start, end) = leading_number(texts.get(index)?.as_ref())?;
         Some(Fragment { text: index, start, end })
     };
     candidate(after + 1).or_else(|| {
-        let interruption = texts.get(after + 1)?;
+        let interruption = texts.get(after + 1)?.as_ref();
         (interruption.len() <= LONGEST_INTERRUPTION && !has_digit(interruption)).then(|| candidate(after + 2)).flatten()
     })
 }
 
-fn joined(texts: &[String], fragments: &[Fragment], joiner: &str) -> SplitNumber {
+fn joined<Text: AsRef<str>>(texts: &[Text], fragments: &[Fragment], joiner: &str) -> SplitNumber {
     let first = &fragments[0];
-    let before = &texts[first.text][..first.start];
+    let before = &texts[first.text].as_ref()[..first.start];
     let mut context_start = before.len().saturating_sub(LONGEST_CONTEXT);
     while !before.is_char_boundary(context_start) {
         context_start += 1;
@@ -66,7 +66,7 @@ fn joined(texts: &[String], fragments: &[Fragment], joiner: &str) -> SplitNumber
     let mut text = before[context_start..].to_string();
     let mut places = Vec::new();
     for fragment in fragments {
-        let digits = &texts[fragment.text][fragment.start..fragment.end];
+        let digits = &texts[fragment.text].as_ref()[fragment.start..fragment.end];
         let touches_a_separator = digits.starts_with(['-', '.']) || text.ends_with(['-', '.']);
         if !places.is_empty() && !touches_a_separator {
             text.push_str(joiner);
@@ -77,20 +77,20 @@ fn joined(texts: &[String], fragments: &[Fragment], joiner: &str) -> SplitNumber
     SplitNumber { fragments: fragments.to_vec(), joined: text, places }
 }
 
-pub fn split_numbers(texts: &[String]) -> Vec<SplitNumber> {
+pub fn split_numbers<Text: AsRef<str>>(texts: &[Text]) -> Vec<SplitNumber> {
     let mut found = Vec::new();
     for index in 0..texts.len() {
-        let Some((start, end)) = trailing_number(&texts[index]) else { continue };
+        let Some((start, end)) = trailing_number(texts[index].as_ref()) else { continue };
         let mut fragments = vec![Fragment { text: index, start, end }];
         while fragments.len() < MOST_PIECES {
             let last = &fragments[fragments.len() - 1];
             let is_first = fragments.len() == 1;
-            if !is_first && last.end < texts[last.text].trim_end().len() {
+            if !is_first && last.end < texts[last.text].as_ref().trim_end().len() {
                 break;
             }
             let Some(next) = next_number(texts, last.text) else { break };
             fragments.push(next);
-            let digits: usize = fragments.iter().map(|fragment| texts[fragment.text][fragment.start..fragment.end].bytes().filter(u8::is_ascii_digit).count()).sum();
+            let digits: usize = fragments.iter().map(|fragment| texts[fragment.text].as_ref()[fragment.start..fragment.end].bytes().filter(u8::is_ascii_digit).count()).sum();
             if (FEWEST_DIGITS..=MOST_DIGITS).contains(&digits) {
                 found.extend(JOINERS.iter().map(|joiner| joined(texts, &fragments, joiner)));
             }
@@ -112,8 +112,7 @@ mod tests {
     use super::*;
 
     fn joined_texts(texts: &[&str]) -> Vec<String> {
-        let texts: Vec<String> = texts.iter().map(|text| text.to_string()).collect();
-        split_numbers(&texts).into_iter().map(|split| split.joined).collect()
+        split_numbers(texts).into_iter().map(|split| split.joined).collect()
     }
 
     #[test]

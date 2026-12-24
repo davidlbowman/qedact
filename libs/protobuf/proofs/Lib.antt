@@ -3,17 +3,18 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    List, None, Some, [], length, refl, true, ℕ, ◌%◌, ◌++◌, ◌+◌, ◌-◌,
+    List, None, Some, [], length, refl, true, ℕ, inl, inr, ◌%◌, ◌++◌, ◌+◌, ◌-◌,
     ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌
 from Rattle.core.specs.Lemmas.Auto use with_powers
 from Rattle.protobuf.crate.needs use
     impl-Encoded-push_bytes_field-invariant_of-self-goal, impl-Encoded-push_encoded-invariant_of-self-goal,
-    impl-Encoded-push_fields-invariant_of-self-goal,
+    impl-Encoded-push_fields-invariant_of-self-goal, impl-Encoded-push_fixed32_field-invariant_of-self-goal,
+    impl-Encoded-push_fixed64_field-invariant_of-self-goal,
     impl-Encoded-push_message-invariant_of-self-goal, impl-Encoded-push_varint_field-invariant_of-self-goal,
     is_message-loop-at-preserved-goal, is_message-returns-else-read_field-goal, is_message-returns-goal,
     write_varint-loop-remaining-init-goal, write_varint-loop-remaining-preserved-goal
 from Rattle.protobuf.crate.proofs.Message use
-    bytes_field-is-message, message-after-first-field, messages-append, no-field-is-not-message,
+    bytes_field-is-message, fixed_field-is-message, message-after-first-field, messages-append, no-field-is-not-message,
     varint_field-is-message
 from Rattle.protobuf.specs use cap, encode_varint, varint_bytes
 use Rattle.protobuf.specs as specs
@@ -89,6 +90,18 @@ impl-Encoded-push_bytes_field-invariant_of-self known =
   let kept : specs.is_message known.args.self.old.bytes ≡ true = grind_qf in
   let added = bytes_field-is-message known.args.number known.args.payload.now (grind_qf) (grind_qf) (omega) in
   record { well_formed = grind (known.write_bytes_field.ensures.value, messages-append known.args.self.old.bytes (specs.bytes_field known.args.number known.args.payload.now) kept added) }
+
+pub impl-Encoded-push_fixed64_field-invariant_of-self {𝓁} : impl-Encoded-push_fixed64_field-invariant_of-self-goal {𝓁}
+impl-Encoded-push_fixed64_field-invariant_of-self known =
+  let kept : specs.is_message known.args.self.old.bytes ≡ true = grind_qf in
+  let added = fixed_field-is-message known.args.number 1 known.args.little_endian.now (grind_qf) (grind_qf) (inl (refl, grind_qf)) in
+  record { well_formed = grind (known.write_fixed_field.ensures.value, messages-append known.args.self.old.bytes (specs.fixed_field known.args.number 1 known.args.little_endian.now) kept added) }
+
+pub impl-Encoded-push_fixed32_field-invariant_of-self {𝓁} : impl-Encoded-push_fixed32_field-invariant_of-self-goal {𝓁}
+impl-Encoded-push_fixed32_field-invariant_of-self known =
+  let kept : specs.is_message known.args.self.old.bytes ≡ true = grind_qf in
+  let added = fixed_field-is-message known.args.number 5 known.args.little_endian.now (grind_qf) (grind_qf) (inr (refl, grind_qf)) in
+  record { well_formed = grind (known.write_fixed_field.ensures.value, messages-append known.args.self.old.bytes (specs.fixed_field known.args.number 5 known.args.little_endian.now) kept added) }
 
 pub impl-Encoded-push_message-invariant_of-self {𝓁} : impl-Encoded-push_message-invariant_of-self-goal {𝓁}
 impl-Encoded-push_message-invariant_of-self known =

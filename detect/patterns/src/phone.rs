@@ -340,12 +340,8 @@ impl<'scan> RegionScan<'scan> {
     }
 
     fn extract_inner_match(&mut self, candidate: &str, offset: usize) -> Option<Span> {
-        let key = (offset, candidate.len());
-        if !self.memo.inner_numbers.contains_key(&key) {
-            let inner_numbers = self.phone.inner_numbers(candidate, offset);
-            self.memo.inner_numbers.insert(key, inner_numbers);
-        }
-        let inner_numbers = self.memo.inner_numbers.get(&key).cloned().unwrap_or_default();
+        let phone = self.phone;
+        let inner_numbers = self.memo.inner_numbers.entry((offset, candidate.len())).or_insert_with(|| phone.inner_numbers(candidate, offset)).clone();
         for (start, end) in inner_numbers {
             if self.tries_left == 0 {
                 break;
@@ -359,13 +355,8 @@ impl<'scan> RegionScan<'scan> {
     }
 
     fn parse_and_verify(&mut self, candidate: &str, offset: usize) -> Option<Span> {
-        let phone = self.phone;
-        let key = (offset, candidate.len());
-        if !self.memo.prepared.contains_key(&key) {
-            let prepared = self.prepare(candidate, offset);
-            self.memo.prepared.insert(key, prepared);
-        }
-        let prepared = self.memo.prepared.get(&key)?.as_ref()?;
+        let (phone, text) = (self.phone, self.text);
+        let prepared = self.memo.prepared.entry((offset, candidate.len())).or_insert_with(|| prepare(phone, text, candidate, offset)).as_ref()?;
         let number = phone.parser.finish(&phone.metadata, prepared, Some(self.region))?;
         let validity_key = (number.country_code, number.national.clone());
         let is_valid = match self.memo.is_valid.get(&validity_key) {
@@ -380,29 +371,6 @@ impl<'scan> RegionScan<'scan> {
             && self.every_extension_mark_is_a_valid_separator(&number, candidate)
             && parse::national_prefix_present_if_required(&phone.metadata, &number, candidate);
         if verified { Some((offset, offset + candidate.len())) } else { None }
-    }
-
-    fn prepare(&self, candidate: &str, offset: usize) -> Option<Prepared> {
-        let phone = self.phone;
-        if letter_and_digit_count(candidate) < phone.metadata.min_length {
-            return None;
-        }
-        if candidate.contains(is_bracket) && !phone.balanced_brackets.is_full_match(candidate) {
-            return None;
-        }
-        if candidate.contains('(') && candidate.contains('-') && phone.publication_pages.is_match(candidate) {
-            return None;
-        }
-        let starts_with_leading_char = candidate.chars().next().is_some_and(is_leading_char);
-        let follows_bad_neighbour = self.text[..offset].chars().next_back().is_some_and(is_bad_neighbour);
-        if offset > 0 && !starts_with_leading_char && follows_bad_neighbour {
-            return None;
-        }
-        let end = offset + candidate.len();
-        if self.text[end..].chars().next().is_some_and(is_bad_neighbour) {
-            return None;
-        }
-        phone.parser.prepare(candidate)
     }
 
     fn every_extension_mark_is_a_valid_separator(&self, number: &Number, candidate: &str) -> bool {
@@ -427,6 +395,28 @@ impl<'scan> RegionScan<'scan> {
         }
         true
     }
+}
+
+fn prepare(phone: &PhoneFinder, text: &str, candidate: &str, offset: usize) -> Option<Prepared> {
+    if letter_and_digit_count(candidate) < phone.metadata.min_length {
+        return None;
+    }
+    if candidate.contains(is_bracket) && !phone.balanced_brackets.is_full_match(candidate) {
+        return None;
+    }
+    if candidate.contains('(') && candidate.contains('-') && phone.publication_pages.is_match(candidate) {
+        return None;
+    }
+    let starts_with_leading_char = candidate.chars().next().is_some_and(is_leading_char);
+    let follows_bad_neighbour = text[..offset].chars().next_back().is_some_and(is_bad_neighbour);
+    if offset > 0 && !starts_with_leading_char && follows_bad_neighbour {
+        return None;
+    }
+    let end = offset + candidate.len();
+    if text[end..].chars().next().is_some_and(is_bad_neighbour) {
+        return None;
+    }
+    phone.parser.prepare(candidate)
 }
 
 #[cfg(test)]

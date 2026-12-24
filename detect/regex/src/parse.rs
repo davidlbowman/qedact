@@ -82,10 +82,6 @@ impl<'pattern> Parser<'pattern> {
         }
     }
 
-    fn perl_class(&self, class: PerlClass) -> Node {
-        Node::Class(class::from_ranges(Vec::new(), vec![class], false, false))
-    }
-
     fn alternation(&mut self) -> Result<Node, Error> {
         let mut branches = vec![self.concatenation()?];
         while self.eat('|') {
@@ -340,7 +336,7 @@ impl<'pattern> Parser<'pattern> {
 
     fn escape(&mut self) -> Result<Node, Error> {
         if let Some(class) = self.eat_perl_class() {
-            return Ok(self.perl_class(class));
+            return Ok(Node::Class(class::from_ranges(Vec::new(), vec![class], false, false)));
         }
         let Some(character) = self.peek() else { return Err(self.error("bad escape (end of pattern)")) };
         let node = match character {

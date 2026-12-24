@@ -23,13 +23,6 @@ pub fn rows_of<'inspected>(insert: &Insert, inspected: &'inspected Inspected) ->
     &inspected.originals()[..insert.row_count]
 }
 
-fn change_for(settings: &Settings, insert: &Insert, columns: &Columns, found: &Found) -> Change {
-    if columns.holds_text(&found.steps) {
-        return Change::Replace;
-    }
-    typed_change(settings, insert, columns, found)
-}
-
 fn typed_change(settings: &Settings, insert: &Insert, columns: &Columns, found: &Found) -> Change {
     let is_kept = columns.known(&found.steps).is_some_and(|(column, _)| insert.names_of(column).iter().any(|name| settings.kept_columns.contains(name)));
     match settings.typed_columns {
@@ -69,34 +62,40 @@ fn refuse_names(insert: &Insert, inspected: &Inspected, columns: Option<&Columns
 pub struct Outgoing {
     pub body: String,
     pub is_changed: bool,
-    pub actions: Vec<Vec<Action>>,
+    changes: Vec<Vec<Change>>,
+}
+
+impl Outgoing {
+    pub fn action(&self, row: usize, position: usize) -> Action {
+        if self.changes[row][position] == Change::Keep { Action::Flagged } else { Action::Redacted }
+    }
 }
 
 pub fn unchanged(insert: &Insert, inspected: &Inspected) -> Outgoing {
-    let actions = inspected.found.iter().map(|found| vec![Action::Flagged; found.len()]).collect();
-    Outgoing { body: rows::written(rows_of(insert, inspected)), is_changed: false, actions }
+    let changes = inspected.found.iter().map(|found| vec![Change::Keep; found.len()]).collect();
+    Outgoing { body: rows::written(rows_of(insert, inspected)), is_changed: false, changes }
 }
 
 pub fn redact(settings: &Settings, insert: &Insert, inspected: &Inspected, columns: Option<&Columns>) -> Result<Outgoing, Refusal> {
     refuse_names(insert, inspected, columns)?;
     let Some(columns) = columns else { return Ok(unchanged(insert, inspected)) };
-    let mut actions = Vec::with_capacity(inspected.found.len());
+    let mut changes = Vec::with_capacity(inspected.found.len());
     for (row, found) in inspected.found.iter().enumerate() {
-        let mut row_actions = Vec::with_capacity(found.len());
+        let mut row_changes = Vec::with_capacity(found.len());
         for found in found {
             let is_typed_value = found.part == Part::Value && !columns.holds_text(&found.steps);
             let change = if is_typed_value { typed_change(settings, insert, columns, found) } else { Change::Replace };
             if is_typed_value && change == Change::Replace {
                 return Err(typed_refusal(inspected, row, found, columns));
             }
-            row_actions.push(if change == Change::Keep { Action::Flagged } else { Action::Redacted });
+            row_changes.push(change);
         }
-        actions.push(row_actions);
+        changes.push(row_changes);
     }
-    let mut redacted: Vec<Value> = inspected.redacted(Replacement::Labels, &|_, found| change_for(settings, insert, columns, found));
+    let mut redacted: Vec<Value> = inspected.redacted(Replacement::Labels, &|row, position| changes[row][position]);
     redacted.truncate(insert.row_count);
-    let is_changed = actions.iter().flatten().any(|action| *action == Action::Redacted);
-    Ok(Outgoing { body: rows::written(&redacted), is_changed, actions })
+    let is_changed = changes.iter().flatten().any(|change| *change != Change::Keep);
+    Ok(Outgoing { body: rows::written(&redacted), is_changed, changes })
 }
 
 pub fn report(service: &Service, sink: &dyn TelemetrySink, app: &str, insert: &Insert, inspected: &Inspected, action_of: &dyn Fn(usize, usize) -> Action) {

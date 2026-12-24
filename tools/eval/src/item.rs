@@ -1,4 +1,5 @@
 use crate::labeled_text::Span;
+use std::fmt::Write as _;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Item {
@@ -23,7 +24,7 @@ pub fn to_json(item: &Item) -> String {
         if index > 0 {
             out.push(',');
         }
-        out.push_str(&format!("{{\"start\":{},\"end\":{},\"entity\":", span.start, span.end));
+        let _ = write!(out, "{{\"start\":{},\"end\":{},\"entity\":", span.start, span.end);
         json::write_string(&mut out, &span.entity);
         if !span.name_origin.is_empty() {
             out.push_str(",\"origin\":");

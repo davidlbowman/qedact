@@ -13,6 +13,8 @@ use telemetry::log::Field;
 const SIGNAL: &str = "notes";
 const FIELD: &str = "body";
 const THREADS: usize = 4;
+const MAX_HEAD: usize = 16 * 1024;
+const MAX_BODY: usize = 1 << 20;
 const IDLE_CONNECTION_TIMEOUT: Duration = Duration::from_secs(60);
 
 pub struct NotesAdapter {
@@ -25,7 +27,7 @@ impl Adapter for NotesAdapter {
     }
 
     fn serve(&self, service: &Service, sink: &dyn TelemetrySink) {
-        let limits = Limits { max_head: 16 * 1024, max_body: 1 << 20 };
+        let limits = Limits { max_head: MAX_HEAD, max_body: MAX_BODY };
         let handler = |request: &Request| redact_note(service, sink, request);
         if let Err(error) = http::serve(&self.listen, THREADS, limits, IDLE_CONNECTION_TIMEOUT, handler) {
             cannot_listen(&self.listen, &error);

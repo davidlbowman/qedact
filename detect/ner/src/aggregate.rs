@@ -61,58 +61,67 @@ impl LeastProbabilities {
     }
 }
 
+struct LabelGroups<'labels> {
+    names: Vec<&'labels str>,
+    of_label: Vec<usize>,
+    outside_label: usize,
+}
+
+impl<'labels> LabelGroups<'labels> {
+    fn of(labels: &'labels [String]) -> LabelGroups<'labels> {
+        let mut names: Vec<&str> = Vec::new();
+        let mut of_label = Vec::with_capacity(labels.len());
+        for label in labels {
+            let group = split_bio_tag(label).1;
+            let known = names.iter().position(|name| *name == group);
+            of_label.push(known.unwrap_or(names.len()));
+            if known.is_none() {
+                names.push(group);
+            }
+        }
+        LabelGroups { names, of_label, outside_label: labels.iter().position(|label| label == OUTSIDE).unwrap_or(0) }
+    }
+}
+
 pub fn words_above(least: &LeastProbabilities, tokens: &[Scored], labels: &[String]) -> Vec<Entity> {
+    let groups = LabelGroups::of(labels);
     let mut words = Vec::new();
     let mut first = 0;
     while first < tokens.len() {
         let continuing = tokens[first + 1..].iter().take_while(|token| token.continues_word).count();
         let word = &tokens[first..first + 1 + continuing];
-        words.push(label_whole_word(word, least, labels));
+        words.push(label_whole_word(word, least, &groups));
         first += word.len();
     }
     group_neighbours(&words, labels)
 }
 
-fn label_whole_word(word: &[Scored], least: &LeastProbabilities, labels: &[String]) -> Labeled {
-    let group_of = |label: usize| split_bio_tag(&labels[label]).1;
-    let mean_of_group = |group: &str| {
-        let total: f32 = word
-            .iter()
-            .flat_map(|token| token.probabilities.iter().enumerate())
-            .filter(|(label, _)| group_of(*label) == group)
-            .map(|(_, probability)| probability)
-            .sum();
-        total / word.len() as f32
-    };
+fn label_whole_word(word: &[Scored], least: &LeastProbabilities, groups: &LabelGroups) -> Labeled {
+    let mut totals = vec![0.0f32; groups.names.len()];
+    for token in word {
+        for (label, probability) in token.probabilities.iter().enumerate() {
+            totals[groups.of_label[label]] += probability;
+        }
+    }
     let opening = word[0].probabilities;
     let mut best = (0, f32::NEG_INFINITY);
     let mut likeliest = 0.0f32;
-    let mut means_by_group: Vec<(&str, f32)> = Vec::new();
-    for label in (0..labels.len()).filter(|&label| group_of(label) != OUTSIDE) {
-        let group = group_of(label);
-        let known_mean = means_by_group.iter().find(|(known_group, _)| *known_group == group).map(|&(_, mean)| mean);
-        let mean = match known_mean {
-            Some(mean) => mean,
-            None => {
-                let mean = mean_of_group(group);
-                means_by_group.push((group, mean));
-                mean
-            }
-        };
-        likeliest = likeliest.max(mean);
-        if mean < least.of(group) {
+    for (label, &group) in groups.of_label.iter().enumerate() {
+        let name = groups.names[group];
+        if name == OUTSIDE {
             continue;
         }
-        let opens_likelier = mean == best.1 && group == group_of(best.0) && opening[label] > opening[best.0];
+        let mean = totals[group] / word.len() as f32;
+        likeliest = likeliest.max(mean);
+        if mean < least.of(name) {
+            continue;
+        }
+        let opens_likelier = mean == best.1 && group == groups.of_label[best.0] && opening[label] > opening[best.0];
         if mean > best.1 || opens_likelier {
             best = (label, mean);
         }
     }
-    let (label, score) = if best.1 > f32::NEG_INFINITY {
-        (best.0, best.1.max(SCORE_OF_A_REPORTED_WORD))
-    } else {
-        (labels.iter().position(|label| label == OUTSIDE).unwrap_or(0), 1.0 - likeliest)
-    };
+    let (label, score) = if best.1 > f32::NEG_INFINITY { (best.0, best.1.max(SCORE_OF_A_REPORTED_WORD)) } else { (groups.outside_label, 1.0 - likeliest) };
     Labeled { start: word[0].start, end: word[word.len() - 1].end, label, score }
 }
 

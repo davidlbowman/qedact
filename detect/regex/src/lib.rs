@@ -136,9 +136,10 @@ struct ThreadCache {
 impl ThreadCache {
     fn for_regex(&mut self, regex: &Regex) -> (&mut Option<Dfa>, &mut Cache) {
         let identity = *regex.identity;
-        if !self.dfas_by_regex.contains_key(&identity) {
-            self.dfas_by_regex.retain(|_, cached| cached.regex.strong_count() > 0);
+        if let Some(cached) = self.dfas_by_regex.get_mut(&identity) {
+            return (&mut cached.dfa, &mut self.matcher);
         }
+        self.dfas_by_regex.retain(|_, cached| cached.regex.strong_count() > 0);
         let cached = self
             .dfas_by_regex
             .entry(identity)

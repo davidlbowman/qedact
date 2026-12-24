@@ -254,8 +254,11 @@ impl<Transport: Read + Write> TlsStream<Transport> {
     }
 
     #[never_panics]
-    fn take_handshake_message(&mut self) -> Result<Option<Vec<u8>>, Error>
-        ensures has_header { (message : List ℕ) → result ≡ Ok (Some message) → 4 ≤ length message }
+    fn pending_handshake_message(&self) -> Result<Option<(u8, usize)>, Error>
+        ensures within {
+            (message_type end : ℕ) → result ≡ Ok (Some (message_type, end))
+            → (4 ≤ end) × (end ≤ length self.now.pending_handshake_bytes)
+        }
     {
         let Some(header) = self.pending_handshake_bytes.get(..HANDSHAKE_HEADER_LENGTH) else {
             return Ok(None);
@@ -264,12 +267,35 @@ impl<Transport: Read + Write> TlsStream<Transport> {
         if declared_length > MAX_HANDSHAKE_MESSAGE {
             return Err(decode_error("handshake message too long"));
         }
-        let Some((_, end)) = frame::handshake(&self.pending_handshake_bytes) else {
+        Ok(frame::handshake(&self.pending_handshake_bytes))
+    }
+
+    #[never_panics]
+    fn take_handshake_message(&mut self) -> Result<Option<Vec<u8>>, Error>
+        ensures has_header { (message : List ℕ) → result ≡ Ok (Some message) → 4 ≤ length message }
+    {
+        let Some((_, end)) = self.pending_handshake_message()? else {
             return Ok(None);
         };
         let message = self.pending_handshake_bytes[..end].to_vec();
         self.pending_handshake_bytes.drain(..end);
         Ok(Some(message))
+    }
+
+    #[never_panics]
+    fn receive_handshake_record(&mut self) -> Result<(), Error> {
+        let (content_type, body) = self.read_record()?;
+        match content_type {
+            HANDSHAKE => self.pending_handshake_bytes.extend_from_slice(&body),
+            ALERT => {
+                self.handle_alert(&body)?;
+                if self.is_read_closed {
+                    return Err(unexpected_message("close_notify during the handshake"));
+                }
+            }
+            _ => return Err(unexpected_message("application data during the handshake")),
+        }
+        Ok(())
     }
 
     #[never_panics]
@@ -280,27 +306,18 @@ impl<Transport: Read + Write> TlsStream<Transport> {
             if let Some(message) = self.take_handshake_message()? {
                 return Ok(message);
             }
-            let (content_type, body) = self.read_record()?;
-            match content_type {
-                HANDSHAKE => self.pending_handshake_bytes.extend_from_slice(&body),
-                ALERT => {
-                    self.handle_alert(&body)?;
-                    if self.is_read_closed {
-                        return Err(unexpected_message("close_notify during the handshake"));
-                    }
-                }
-                _ => return Err(unexpected_message("application data during the handshake")),
-            }
+            self.receive_handshake_record()?;
         }
     }
 
     #[never_panics]
     pub(crate) fn peek_handshake_message_type(&mut self) -> Result<u8, Error> {
-        let mut unread = self.next_handshake_message()?;
-        let message_type = unread[0];
-        unread.extend_from_slice(&self.pending_handshake_bytes);
-        self.pending_handshake_bytes = unread;
-        Ok(message_type)
+        loop {
+            if let Some((message_type, _)) = self.pending_handshake_message()? {
+                return Ok(message_type);
+            }
+            self.receive_handshake_record()?;
+        }
     }
 
     #[never_panics]

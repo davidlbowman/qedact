@@ -1,3 +1,4 @@
+const MEDIA_TYPES: [(&str, Format); 3] = [("application/json", Format::Json), ("application/x-ndjson", Format::JsonLines), ("text/plain", Format::Text)];
 const USAGE: &str = "the options are replace=labels or replace=stand-ins, and return=document or return=findings";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -31,13 +32,8 @@ impl Options {
 
 impl Format {
     pub fn of(content_type: Option<&str>) -> Option<Format> {
-        let media_type = content_type?.split(';').next()?.trim().to_ascii_lowercase();
-        match media_type.as_str() {
-            "application/json" => Some(Format::Json),
-            "application/x-ndjson" => Some(Format::JsonLines),
-            "text/plain" => Some(Format::Text),
-            _ => None,
-        }
+        let media_type = content_type?.split(';').next()?.trim();
+        MEDIA_TYPES.iter().find(|(name, _)| media_type.eq_ignore_ascii_case(name)).map(|&(_, format)| format)
     }
 
     pub fn of_answer(self) -> &'static str {

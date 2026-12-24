@@ -1,5 +1,6 @@
 use crate::weights::{Layout, LAYER_PREFIX, WORD_EMBEDDINGS};
 use ner::{Config, Tensors};
+use std::fmt::Write as _;
 
 pub const MODEL_FILE: &str = "model.safetensors";
 pub const CONFIG_FILE: &str = "config.json";
@@ -82,7 +83,7 @@ fn config_json(config: &Config, layer_count: usize, labels: &[String]) -> String
         if index > 0 {
             names.push(',');
         }
-        names.push_str(&format!("\"{index}\":"));
+        let _ = write!(names, "\"{index}\":");
         json::write_string(&mut names, label);
     }
     format!(

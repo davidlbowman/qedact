@@ -189,30 +189,21 @@ passed text left position character rest (done, whole, at) first =
   , whole ∙ ap (λ list. done ++ list) first ∙ sym (append_assoc done (encode character) rest)
   , ap (λ number. number + length (encode character)) at ∙ sym (extended done character) )
 
-tokens-after-separator-in-token : (position start character : ℕ) (rest : List ℕ) → is_separator character ≡ true
+tokens-inside-token : (position start character : ℕ) (rest : List ℕ) (separates : Bool) → is_separator character ≡ separates
     → tokens_from position (Some start) (character ∷ rest)
-      ≡ (start, position) ∷ tokens_from (position + length (encode character)) None rest
-tokens-after-separator-in-token position start character rest separates =
-  ap (λ is. cond is ((start, position) ∷ tokens_from (position + length (encode character)) None rest)
-    (tokens_from (position + length (encode character)) (Some start) rest)) separates
+      ≡ cond separates ((start, position) ∷ tokens_from (position + length (encode character)) None rest)
+        (tokens_from (position + length (encode character)) (Some start) rest)
+tokens-inside-token position start character rest separates is =
+  ap (λ it. cond it ((start, position) ∷ tokens_from (position + length (encode character)) None rest)
+    (tokens_from (position + length (encode character)) (Some start) rest)) is
 
-tokens-after-separator : (position character : ℕ) (rest : List ℕ) → is_separator character ≡ true
-    → tokens_from position None (character ∷ rest) ≡ tokens_from (position + length (encode character)) None rest
-tokens-after-separator position character rest separates =
-  ap (λ is. cond is (tokens_from (position + length (encode character)) None rest)
-    (tokens_from (position + length (encode character)) (Some position) rest)) separates
-
-tokens-after-first : (position character : ℕ) (rest : List ℕ) → is_separator character ≡ false
-    → tokens_from position None (character ∷ rest) ≡ tokens_from (position + length (encode character)) (Some position) rest
-tokens-after-first position character rest joins =
-  ap (λ is. cond is (tokens_from (position + length (encode character)) None rest)
-    (tokens_from (position + length (encode character)) (Some position) rest)) joins
-
-tokens-after-more : (position start character : ℕ) (rest : List ℕ) → is_separator character ≡ false
-    → tokens_from position (Some start) (character ∷ rest) ≡ tokens_from (position + length (encode character)) (Some start) rest
-tokens-after-more position start character rest joins =
-  ap (λ is. cond is ((start, position) ∷ tokens_from (position + length (encode character)) None rest)
-    (tokens_from (position + length (encode character)) (Some start) rest)) joins
+tokens-outside-token : (position character : ℕ) (rest : List ℕ) (separates : Bool) → is_separator character ≡ separates
+    → tokens_from position None (character ∷ rest)
+      ≡ cond separates (tokens_from (position + length (encode character)) None rest)
+        (tokens_from (position + length (encode character)) (Some position) rest)
+tokens-outside-token position character rest separates is =
+  ap (λ it. cond it (tokens_from (position + length (encode character)) None rest)
+    (tokens_from (position + length (encode character)) (Some position) rest)) is
 
 advanced : (text : List ℕ) (tokens : List Token) (from : Option ℕ) (position : ℕ) (left : List ℕ) (character : ℕ) (rest : List ℕ)
     → characters_of left ≡ character ∷ characters_of rest → (after : List (ℕ × ℕ))
@@ -233,7 +224,7 @@ separator-after-token text tokens current position left character rest (place, v
   , ap (λ list. list ++ tokens_from (position + length (encode character)) None (characters_of rest)) (token-spans-append tokens [ current ])
     ∙ append_assoc (token_spans tokens) [ (current.start, current.end) ] _
     ∙ ap (λ last. token_spans tokens ++ ((current.start, last) ∷ tokens_from (position + length (encode character)) None (characters_of rest))) (now refl).1
-    ∙ advanced text tokens (Some current.start) position left character rest step.0 _ (tokens-after-separator-in-token position current.start character (characters_of rest) separates) spans
+    ∙ advanced text tokens (Some current.start) position left character rest step.0 _ (tokens-inside-token position current.start character (characters_of rest) true separates) spans
   , all-tokens-sound text tokens current sound (now refl).0
   , λ impossible. absurd (grind only (impossible)) )
 
@@ -244,7 +235,7 @@ separator-after-separator text tokens current position left character rest (plac
   let step = characters-step left character rest valid first in
   ( passed text left position character rest place first.1
   , step.1
-  , advanced text tokens None position left character rest step.0 _ (tokens-after-separator position character (characters_of rest) separates) spans
+  , advanced text tokens None position left character rest step.0 _ (tokens-outside-token position character (characters_of rest) true separates) spans
   , sound
   , λ impossible. absurd (grind only (impossible)) )
 
@@ -274,7 +265,7 @@ token-starts text tokens current next position left character rest (place, valid
   ( passed text left position character rest place first.1
   , step.1
   , ap (λ start. token_spans tokens ++ tokens_from (position + length (encode character)) (Some start) (characters_of rest)) starts
-    ∙ advanced text tokens None position left character rest step.0 _ (tokens-after-first position character (characters_of rest) joins) spans
+    ∙ advanced text tokens None position left character rest step.0 _ (tokens-outside-token position character (characters_of rest) false joins) spans
   , sound
   , λ _. (( omega (starts, ends), omega (ends, inside)
       , λ wordless. rw (starts, ends) (grown text left position position character rest place first.1 (none wordless)
@@ -293,7 +284,7 @@ token-goes-on text tokens current next position left character rest (place, vali
   ( passed text left position character rest place first.1
   , step.1
   , ap (λ start. token_spans tokens ++ tokens_from (position + length (encode character)) (Some start) (characters_of rest)) starts
-    ∙ advanced text tokens (Some current.start) position left character rest step.0 _ (tokens-after-more position current.start character (characters_of rest) joins) spans
+    ∙ advanced text tokens (Some current.start) position left character rest step.0 _ (tokens-inside-token position current.start character (characters_of rest) false joins) spans
   , sound
   , λ _. (( omega (starts, ends, before.0.0, before.1), omega (ends, inside)
       , λ wordless. rw (starts, ends) (grown text left current.start position character rest place first.1 (none wordless)

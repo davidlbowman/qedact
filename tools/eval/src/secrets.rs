@@ -1,10 +1,9 @@
 use random::SplitMix64;
 
-use crate::chat_secrets::{self, characters, BASE64, DIGITS, LETTERS_AND_DIGITS};
+use crate::chat_secrets::{self, characters, BASE64, LETTERS_AND_DIGITS};
 use crate::labeled_text::{labeled, plain, Segment};
 use crate::templates::Category;
 
-const LOWER_HEX: &str = "0123456789abcdef";
 const CAPITALS_AND_DIGITS: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const GENERATED_PASSWORD: &str = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*";
 const WORDS: &[&str] = &["Tulip", "Walrus", "Copper", "Marble", "Pepper", "Violin", "Saffron", "Glacier", "Bramble", "Lantern", "Pickle", "Comet"];
@@ -98,14 +97,14 @@ fn issued(random: &mut SplitMix64, format: usize) -> String {
         0 => format!("ghp_{}", characters(random, LETTERS_AND_DIGITS, 36)),
         1 => format!("sk-proj-{}", characters(random, LETTERS_AND_DIGITS, 48)),
         2 => format!("sk_live_{}", characters(random, LETTERS_AND_DIGITS, 24)),
-        3 => format!("xoxb-{}-{}-{}", characters(random, DIGITS, 12), characters(random, DIGITS, 12), characters(random, LETTERS_AND_DIGITS, 24)),
+        3 => format!("xoxb-{}-{}-{}", random.digits(12), random.digits(12), characters(random, LETTERS_AND_DIGITS, 24)),
         4 => format!("AIza{}", characters(random, LETTERS_AND_DIGITS, 35)),
         5 => format!("glpat-{}", characters(random, LETTERS_AND_DIGITS, 20)),
         6 => format!("npm_{}", characters(random, LETTERS_AND_DIGITS, 36)),
         7 => format!("SG.{}.{}", characters(random, LETTERS_AND_DIGITS, 22), characters(random, LETTERS_AND_DIGITS, 43)),
         8 => format!("sk-ant-api03-{}", characters(random, LETTERS_AND_DIGITS, 60)),
         9 => format!("hf_{}", characters(random, LETTERS_AND_DIGITS, 34)),
-        10 => format!("dop_v1_{}", characters(random, LOWER_HEX, 64)),
+        10 => format!("dop_v1_{}", random.hex_digits(64)),
         _ => format!("github_pat_{}_{}", characters(random, LETTERS_AND_DIGITS, 22), characters(random, LETTERS_AND_DIGITS, 59)),
     }
 }
@@ -145,14 +144,14 @@ pub fn segments(slot: &str, random: &mut SplitMix64, mut pick_format: impl FnMut
             let format = pick_format(random, PASSWORD_FORMATS);
             password(random, format)
         }
-        "secret_opaque" if random.percent_chance(30) => characters(random, LOWER_HEX, 39) + "7",
+        "secret_opaque" if random.percent_chance(30) => random.hex_digits(39) + "7",
         "secret_opaque" => characters(random, LETTERS_AND_DIGITS, 31) + "4",
         "secret_aws_id" => format!("AKIA{}", characters(random, CAPITALS_AND_DIGITS, 16)),
         "secret_aws" => characters(random, BASE64, 39) + "5",
         "secret_jwt" => format!("eyJ{}.eyJ{}.{}", characters(random, LETTERS_AND_DIGITS, 33), characters(random, LETTERS_AND_DIGITS, 90), characters(random, LETTERS_AND_DIGITS, 43)),
         "secret_pem" => private_key(random),
-        "neg_sha" => return Some(vec![plain(&characters(random, LOWER_HEX, 40))]),
-        "neg_digest" => return Some(vec![plain(&characters(random, LOWER_HEX, 64))]),
+        "neg_sha" => return Some(vec![plain(&random.hex_digits(40))]),
+        "neg_digest" => return Some(vec![plain(&random.hex_digits(64))]),
         other => match chat_secrets::lookalike(other, random) {
             Some(text) => return Some(vec![plain(&text)]),
             None => chat_secrets::value(other, random, pick_format)?,

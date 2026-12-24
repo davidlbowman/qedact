@@ -52,9 +52,11 @@ fn mgf1(hash: Hash, seed: &[u8], size: usize) -> Vec<u8>
     ensures { length result ≡ size }
 {
     let mut mask = Vec::with_capacity(size + hash.output_size());
+    let mut input = Vec::with_capacity(seed.len() + 4);
+    input.extend_from_slice(seed);
     let mut counter: u32 = 0;
     while mask.len() < size {
-        let mut input = seed.to_vec();
+        input.truncate(seed.len());
         input.extend_from_slice(&counter.to_be_bytes());
         mask.extend(hash.digest(&input));
         counter += 1;

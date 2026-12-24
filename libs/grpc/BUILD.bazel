@@ -3,7 +3,7 @@ load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_library", "rattle_test
 rattle_library(
     name = "grpc",
     visibility = ["//visibility:public"],
-    deps = ["//libs/gzip", "//libs/http2", "@rattle//library/std"],
+    deps = ["//libs/gzip", "//libs/hex", "//libs/http2", "@rattle//library/std"],
 )
 
 rattle_test(name = "tests", crate = ":grpc")

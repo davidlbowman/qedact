@@ -78,6 +78,21 @@ fn split_at_slot(template: &str) -> Option<(&str, &str, &str)> {
     Some((before, slot, after))
 }
 
+enum Piece<'template> {
+    Literal(&'template str),
+    Slot(&'template str),
+}
+
+fn for_each_piece<'template>(template: &'template str, mut visit: impl FnMut(Piece<'template>)) {
+    let mut rest = template;
+    while let Some((before, slot, after)) = split_at_slot(rest) {
+        visit(Piece::Literal(before));
+        visit(Piece::Slot(slot));
+        rest = after;
+    }
+    visit(Piece::Literal(rest));
+}
+
 impl Builder<'_> {
     fn push(&mut self, value: &str, entity: Option<&'static str>) {
         let start = self.text.len();
@@ -90,13 +105,10 @@ impl Builder<'_> {
     }
 
     fn fill(&mut self, template: &str) {
-        let mut rest = template;
-        while let Some((before, slot, after)) = split_at_slot(rest) {
-            self.push(before, None);
-            self.slot(slot);
-            rest = after;
-        }
-        self.push(rest, None);
+        for_each_piece(template, |piece| match piece {
+            Piece::Literal(literal) => self.push(literal, None),
+            Piece::Slot(slot) => self.slot(slot),
+        });
     }
 
     fn name_part(&mut self, given: bool) -> String {
@@ -291,19 +303,14 @@ pub fn generate_from_vocabulary(stage: Stage, vocabulary: &str, seed: u64, count
     (0..count)
         .map(|index| {
             let mut text = String::new();
-            let mut rest = *random.pick(VOCABULARY_TEXT);
-            while let Some((before, slot, after)) = split_at_slot(rest) {
-                text.push_str(before);
-                let value = match slot {
-                    "word" => random.pick(&words).to_string(),
-                    "Word" => capitalized(random.pick(&words)),
-                    "WORD" => random.pick(&words).to_uppercase(),
-                    other => noise(other, &mut random),
-                };
-                text.push_str(&value);
-                rest = after;
-            }
-            text.push_str(rest);
+            let template = *random.pick(VOCABULARY_TEXT);
+            for_each_piece(template, |piece| match piece {
+                Piece::Literal(literal) => text.push_str(literal),
+                Piece::Slot("word") => text.push_str(random.pick(&words)),
+                Piece::Slot("Word") => text.push_str(&capitalized(random.pick(&words))),
+                Piece::Slot("WORD") => text.push_str(&random.pick(&words).to_uppercase()),
+                Piece::Slot(other) => text.push_str(&noise(other, &mut random)),
+            });
             Example { id: format!("{id_prefix}-{index:06}"), family: vocabulary_family, text, spans: Vec::new() }
         })
         .collect()

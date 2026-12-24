@@ -67,7 +67,7 @@ pub fn keyed_value_hits(text: &str, keyed_values: &[KeyedValue], policy: &Policy
     for keyed in keyed_values {
         let Some(entity) = policy.keyed_value_entity(keyed.key) else { continue };
         let value = text[keyed.start..keyed.end].trim();
-        let ambiguous = is_abbreviated(keyed.key) && !value.chars().any(|character| character.is_ascii_digit());
+        let ambiguous = !value.chars().any(|character| character.is_ascii_digit()) && is_abbreviated(keyed.key);
         if value.is_empty() || ambiguous || is_placeholder(value) || patterns::is_shared_account(value) {
             continue;
         }

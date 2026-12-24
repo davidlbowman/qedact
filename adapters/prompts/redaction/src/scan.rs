@@ -176,19 +176,19 @@ fn cover_whole(scanned: &mut ScannedText, hit: Hit) {
     }
 }
 
-fn pieces_of<'texts>(texts: &'texts [String], read: &[&str]) -> Vec<Piece<'texts>> {
+fn pieces_of<'texts, Text: AsRef<str>>(texts: &'texts [Text], read: &[&str]) -> Vec<Piece<'texts>> {
     let mut pieces = Vec::new();
     for (index, text) in read.iter().enumerate() {
-        let question = question_answered(index.checked_sub(1).map(|previous| texts[previous].as_str()), text);
+        let question = question_answered(index.checked_sub(1).map(|previous| texts[previous].as_ref()), text);
         pieces.extend(piece_spans(text).into_iter().map(|(start, end)| Piece { text: index, start, end, question }));
     }
     pieces
 }
 
-pub fn analyze(policy: &Policy, detector: &Detector, texts: &[String], origins: &[TextOrigin]) -> (Vec<ScannedText>, Stats) {
-    let shapes: Vec<Option<JsonShape>> = texts.iter().map(|text| shape_of(text, &|key| policy.redacts_key(key))).collect();
-    let views: Vec<Option<FlatView>> = texts.iter().zip(&shapes).map(|(text, shape)| shape.as_ref().map(|shape| flattened(text, shape))).collect();
-    let read: Vec<&str> = texts.iter().zip(&views).map(|(text, view)| view.as_ref().map_or(text.as_str(), |view| view.text.as_str())).collect();
+pub fn analyze<Text: AsRef<str>>(policy: &Policy, detector: &Detector, texts: &[Text], origins: &[TextOrigin]) -> (Vec<ScannedText>, Stats) {
+    let shapes: Vec<Option<JsonShape>> = texts.iter().map(|text| shape_of(text.as_ref(), &|key| policy.redacts_key(key))).collect();
+    let views: Vec<Option<FlatView>> = texts.iter().zip(&shapes).map(|(text, shape)| shape.as_ref().map(|shape| flattened(text.as_ref(), shape))).collect();
+    let read: Vec<&str> = texts.iter().zip(&views).map(|(text, view)| view.as_ref().map_or(text.as_ref(), |view| view.text.as_str())).collect();
     let pieces = pieces_of(texts, &read);
     let splits = split_numbers(texts);
     let mut piece_texts: Vec<String> = pieces.iter().map(|piece| piece.as_read(read[piece.text])).collect();

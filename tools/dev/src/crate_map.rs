@@ -1,4 +1,5 @@
 use crate::build_graph::{is_standard_library, path_inside, Crate};
+use std::fmt::Write as _;
 
 fn shown_path<'path>(path: &'path str, workspace: &str) -> &'path str {
     path_inside(path, workspace).unwrap_or(path)
@@ -26,7 +27,7 @@ pub fn write(crates: &[Crate], workspace: &str) -> String {
         let kind = if described.is_binary { "binary " } else { "library" };
         let dependencies = dependency_names(described, crates).join(", ");
         let path = shown_path(&described.root, workspace);
-        output.push_str(&format!("{:name_width$}  {kind}  {:path_width$}  {dependencies}\n", described.name, path));
+        let _ = write!(output, "{:name_width$}  {kind}  {:path_width$}  {dependencies}\n", described.name, path);
     }
     output
 }

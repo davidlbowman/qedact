@@ -1,5 +1,6 @@
 use cli::{fail, read_file, workspace_path, write_file, Flags};
 use random::SplitMix64;
+use std::fmt::Write as _;
 use std::time::Instant;
 use train::{parse_example, Labeler, Network, Optimizer, PackedWeights, Sequence, Settings, ShardGradients, Tally, Update, Weights, CONFIG_FILE, MODEL_FILE, STANFORD_LABELS_BY_ENTITY, VOCABULARY_FILE};
 
@@ -324,7 +325,7 @@ fn main() {
             let mut line = format!("checkpoint at step {step} in {}", options.out);
             if !validation.is_empty() {
                 let tally = validate(&weights, &validation, options.threads, options.tokens_per_step);
-                line.push_str(&format!("; validation loss {:.4} accuracy {:.4}", tally.mean_loss(), tally.accuracy()));
+                let _ = write!(line, "; validation loss {:.4} accuracy {:.4}", tally.mean_loss(), tally.accuracy());
             }
             println!("{line}");
         }

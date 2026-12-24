@@ -1,10 +1,10 @@
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     List, None, Some, [], false, length, true, ℕ, ◌%◌,
-    ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌, inl, inr
-from Rattle.protobuf.crate.proofs.RoundTrip use bytes_field-round_trip, varint_field-round_trip
+    ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌, inl, inr
+from Rattle.protobuf.crate.proofs.RoundTrip use bytes_field-round_trip, fixed_field-round_trip, varint_field-round_trip
 from Rattle.protobuf.specs.Within use field-within, option-cases, varint-within
-from Rattle.protobuf.specs use Field, bytes_field, encode_varint, field, is_message, max_field, payload, tiles, varint, varint_field, varint_from
+from Rattle.protobuf.specs use Field, bytes_field, encode_varint, field, fixed_field, is_message, max_field, payload, tiles, varint, varint_field, varint_from
 from native.List use drop, drop-append_of_le, drop-length, lengths
 from std.List use append-nil, ◌++◌
 
@@ -105,6 +105,18 @@ varint_field-is-message number value low high small =
   let read = varint_field-round_trip number value [] low high small in
   one-field-is-message (varint_field number value) (number, 0, value, key_length, key_length + length (encode_varint value))
     (grind (read, append-nil)) (grind lengths)
+
+pub fixed_field-is-message : (number wire : ℕ) (bytes : List ℕ) → 1 ≤ number → number ≤ max_field
+    → ((wire ≡ 1) × (length bytes ≡ 8)) ⊎ ((wire ≡ 5) × (length bytes ≡ 4))
+    → is_message (fixed_field number wire bytes) ≡ true
+fixed_field-is-message number wire bytes low high sized =
+  let key_length = length (encode_varint (number * 8 + wire)) in
+  let found : Field = (number, wire, 0, key_length, key_length + length bytes) in
+  let read : payload number wire key_length (bytes ++ []) ≡ Some found =
+    elim sized [ inl eight ↦ grind (eight, append-nil, lengths) | inr four ↦ grind (four, append-nil, lengths) ] in
+  one-field-is-message (fixed_field number wire bytes) found
+    (grind (fixed_field-round_trip number wire bytes [] (Some found) low high (elim sized [ inl eight ↦ omega eight | inr four ↦ omega four ]) read, append-nil))
+    (grind lengths)
 
 pub message-after-first-field : (bytes : List ℕ) (found : Field) → field bytes ≡ Some found
     → is_message bytes ≡ is_message (drop found.4 bytes)

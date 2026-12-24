@@ -1,7 +1,5 @@
 #![dialect(Rust)]
 
-const UPPERCASE_HEX_DIGITS: &[u8; 16] = b"0123456789ABCDEF";
-
 #[never_panics]
 pub fn query_string(pairs: &[(&str, &str)]) -> String {
     let mut query = String::new();
@@ -21,8 +19,8 @@ fn push_percent_encoded(encoded: &mut String, text: &str) {
             encoded.push(byte as char);
         } else {
             encoded.push('%');
-            encoded.push(UPPERCASE_HEX_DIGITS[(byte / 16) as usize] as char);
-            encoded.push(UPPERCASE_HEX_DIGITS[(byte % 16) as usize] as char);
+            encoded.push(hex::upper_digit(byte / 16) as char);
+            encoded.push(hex::upper_digit(byte % 16) as char);
         }
     }
 }

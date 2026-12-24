@@ -31,6 +31,7 @@ const DEFAULT_POLICY: &str = "apps/qedact/qedact.toml";
 const DEFAULT_MODELS: &str = "models";
 const SERVER_THREADS: usize = 8;
 const IDLE: Duration = Duration::from_secs(30);
+const HEALTHCHECK_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn fail(message: &str) -> ! {
     eprintln!("playground: {message}");
@@ -43,7 +44,7 @@ fn local_address(listen: &str) -> String {
 
 fn healthcheck(listen: &str) -> bool {
     let Ok(url) = Url::parse(&format!("http://{}", local_address(listen))) else { return false };
-    Client::new(&url, Duration::from_secs(5)).send("GET", "/healthz", &Headers::new(), b"").is_ok_and(|response| response.status == 200)
+    Client::new(&url, HEALTHCHECK_TIMEOUT).send("GET", "/healthz", &Headers::new(), b"").is_ok_and(|response| response.status == 200)
 }
 
 fn main() {

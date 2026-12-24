@@ -1,7 +1,7 @@
 FROM scratch
 ARG VERSION=0.4.0
 LABEL org.opencontainers.image.title="qedact" \
-      org.opencontainers.image.description="Finds, redacts and reports PHI and PII in OpenTelemetry telemetry and AI chat requests" \
+      org.opencontainers.image.description="Finds, redacts and reports PHI and PII in telemetry, AI prompts, JSON and ClickHouse INSERTs" \
       org.opencontainers.image.source="https://github.com/davidlbowman/qedact" \
       org.opencontainers.image.version="${VERSION}"
 COPY dist/qedact dist/generator dist/leakcheck dist/mock-llm dist/playground dist/promptcheck dist/promptload /usr/bin/

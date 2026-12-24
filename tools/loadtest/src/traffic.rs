@@ -556,19 +556,15 @@ impl Traffic {
     }
 
     fn structured_json_body(&mut self, level: &str, message: &str, service: &str) -> String {
-        let mut body = String::from("{\"level\":\"");
-        body.push_str(&level.to_lowercase());
-        body.push_str("\",\"ts\":\"");
-        body.push_str(&late_2026_timestamp(&mut self.random));
-        body.push_str("\",\"msg\":");
-        json::write_string(&mut body, message);
-        body.push_str(&format!(
-            ",\"request_id\":\"{}\",\"caller\":\"{}/handler.go:{}\"}}",
-            self.random.uuid(),
-            service,
-            self.random.between(30, 400)
-        ));
-        body
+        let timestamp = late_2026_timestamp(&mut self.random);
+        let mut quoted_message = String::new();
+        json::write_string(&mut quoted_message, message);
+        let request_id = self.random.uuid();
+        let line = self.random.between(30, 400);
+        format!(
+            "{{\"level\":\"{}\",\"ts\":\"{timestamp}\",\"msg\":{quoted_message},\"request_id\":\"{request_id}\",\"caller\":\"{service}/handler.go:{line}\"}}",
+            level.to_lowercase()
+        )
     }
 
     fn log_record(&mut self, service: &str) -> LogRecord {

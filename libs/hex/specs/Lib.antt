@@ -7,6 +7,9 @@ pub mod Digits
 abbrev pub digit : ℕ → ℕ
 digit value = cond (ltb value 10) (48 + value) (87 + value)
 
+abbrev pub upper_digit : ℕ → ℕ
+upper_digit value = cond (ltb value 10) (48 + value) (55 + value)
+
 abbrev pub encode : List ℕ → List ℕ
 encode [] = []
 encode (byte ∷ rest) = digit (byte / 16) ∷ digit (byte % 16) ∷ encode rest

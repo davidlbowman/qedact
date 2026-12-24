@@ -385,7 +385,7 @@ const NOT_SECRETS: &[&str] = &[
 
 fn short_code(random: &mut SplitMix64) -> String {
     let length = *random.pick(&[3usize, 4, 4, 4, 4, 5, 6, 6]);
-    let digits = characters(random, DIGITS, length);
+    let digits = random.digits(length);
     match random.below(12) {
         0 | 1 => digits.chars().map(String::from).collect::<Vec<_>>().join(" "),
         2 => digits.chars().map(String::from).collect::<Vec<_>>().join("-"),
@@ -399,14 +399,14 @@ fn short_code(random: &mut SplitMix64) -> String {
 }
 
 fn one_time_code(random: &mut SplitMix64) -> String {
-    let six = characters(random, DIGITS, 6);
+    let six = random.digits(6);
     match random.below(10) {
         0 => format!("{} {}", &six[..3], &six[3..]),
         1 => format!("{}-{}", &six[..3], &six[3..]),
         2 => format!("{} {} {}", &six[..2], &six[2..4], &six[4..]),
         3 => format!("{}-{six}", random.uppercase_letters(1)),
-        4 => characters(random, DIGITS, 4),
-        5 => characters(random, DIGITS, 8),
+        4 => random.digits(4),
+        5 => random.digits(8),
         6 => characters(random, UNAMBIGUOUS_CAPITALS_AND_DIGITS, 6),
         _ => six,
     }
@@ -482,7 +482,7 @@ pub fn secret(slot: &str, random: &mut SplitMix64) -> Option<String> {
         "secret_code" => short_code(random),
         "secret_long_code" => {
             let length = random.between(7, 10) as usize;
-            characters(random, DIGITS, length)
+            random.digits(length)
         }
         "secret_otp" => one_time_code(random),
         "secret_phrase" => phrase(random),

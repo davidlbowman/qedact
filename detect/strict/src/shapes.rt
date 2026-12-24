@@ -94,13 +94,13 @@ fn is_hex_hash(token: &[u8]) -> bool
 pub fn is_safe(token: &[u8], is_wordless: bool, shapes: IdShapes, vocabulary: &Vocabulary) -> bool
     ensures { result ≡ true → (is_wordless ≡ true) ⊎ specs.IsSafeShape shapes vocabulary.now token.now }
 {
-    let unsigned = without_sign(token);
     if is_wordless {
         return true;
     }
     if holds(&vocabulary.exact_words, token) {
         return true;
     }
+    let unsigned = without_sign(token);
     if is_integer(unsigned) && unsigned.len() <= LONGEST_SAFE_INTEGER {
         return true;
     }

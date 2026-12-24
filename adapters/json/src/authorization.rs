@@ -6,9 +6,9 @@ use http::Headers;
 const SCHEME: &str = "Bearer ";
 
 fn presented_token(headers: &Headers) -> Option<&str> {
-    let value = headers.get("Authorization")?;
-    let scheme = value.get(..SCHEME.len())?;
-    scheme.eq_ignore_ascii_case(SCHEME).then(|| value[SCHEME.len()..].trim())
+    let authorization = headers.get("Authorization")?;
+    let scheme = authorization.get(..SCHEME.len())?;
+    scheme.eq_ignore_ascii_case(SCHEME).then(|| authorization[SCHEME.len()..].trim())
 }
 
 pub fn is_authorized(expected: Option<&str>, headers: &Headers) -> bool {

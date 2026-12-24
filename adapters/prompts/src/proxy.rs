@@ -132,12 +132,12 @@ fn proxy_prompt(adapter: &PromptAdapter, service: &Service, sink: &dyn Telemetry
     }
     let headers = upstream_headers(adapter, request);
     let path = upstream_path(adapter, route);
-    let (answer, result) = if redaction.streams {
+    let (answer, outcome) = if redaction.streams {
         stream_upstream(adapter, &path, &headers, &redaction, responder)
     } else {
         whole_upstream(adapter, &path, &headers, &redaction)
     };
-    finish(service, sink, &app, &redaction, &result);
+    finish(service, sink, &app, &redaction, &outcome);
     answer
 }
 
@@ -181,8 +181,8 @@ fn stream_upstream(adapter: &PromptAdapter, path: &str, headers: &Headers, redac
         return (None, outcome("client_gone"));
     }
     let relayed = relay_events(&adapter.settings.format.reply, &mut upstream.body, &redaction.restoration, responder);
-    let result = if relayed { upstream_outcome(200, true) } else { Outcome { name: "stream_broken", upstream_status: 200, streamed: true } };
-    (None, result)
+    let outcome = if relayed { upstream_outcome(200, true) } else { Outcome { name: "stream_broken", upstream_status: 200, streamed: true } };
+    (None, outcome)
 }
 
 fn relay_events(format: &ReplyFormat, body: &mut http::BodyStream, restoration: &Restoration, responder: &mut Responder) -> bool {
@@ -203,25 +203,25 @@ fn relay_events(format: &ReplyFormat, body: &mut http::BodyStream, restoration: 
     }
 }
 
-fn record_request(service: &Service, app: &str, result: &Outcome) {
-    service.metrics.add(&PROMPT_REQUESTS, &[("outcome", result.name), ("app", app)], 1.0);
+fn record_request(service: &Service, app: &str, outcome: &Outcome) {
+    service.metrics.add(&PROMPT_REQUESTS, &[("outcome", outcome.name), ("app", app)], 1.0);
 }
 
-fn finish(service: &Service, sink: &dyn TelemetrySink, app: &str, redaction: &PromptRedaction, result: &Outcome) {
-    record_request(service, app, result);
+fn finish(service: &Service, sink: &dyn TelemetrySink, app: &str, redaction: &PromptRedaction, outcome: &Outcome) {
+    record_request(service, app, outcome);
     service.report(&redaction.findings, sink);
     let stats = &redaction.stats;
     log::info(
         "prompt request",
         &[
             ("app", Field::Text(app)),
-            ("outcome", Field::Text(result.name)),
+            ("outcome", Field::Text(outcome.name)),
             ("texts", Field::Number((stats.cached + stats.analyzed) as u64)),
             ("analyzed", Field::Number(stats.analyzed as u64)),
             ("detect_ms", Field::Number(stats.elapsed.as_millis() as u64)),
             ("stand_ins", Field::Number(findings::values_redacted(&redaction.findings))),
-            ("upstream", Field::Number(result.upstream_status as u64)),
-            ("streamed", Field::Flag(result.streamed)),
+            ("upstream", Field::Number(outcome.upstream_status as u64)),
+            ("streamed", Field::Flag(outcome.streamed)),
         ],
     );
 }

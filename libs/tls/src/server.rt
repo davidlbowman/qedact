@@ -167,7 +167,7 @@ impl<Transport: Read + Write> TlsStream<Transport> {
 
     fn server_handshake(&mut self, config: &ServerConfig) -> Result<(), Error> {
         check_alpn_protocols(&config.alpn)?;
-        let (first_hello, offer) = self.receive_client_hello("ClientHello")?;
+        let (first_hello, mut offer) = self.receive_client_hello("ClientHello")?;
         let Some(suite) = config.suites.iter().copied().find(|suite| offer.suites.contains(suite)).and_then(Suite::from_id) else {
             return Err(Error::protocol(Alert::HandshakeFailure, "no cipher suite in common"));
         };
@@ -176,7 +176,7 @@ impl<Transport: Read + Write> TlsStream<Transport> {
             return Err(Error::protocol(Alert::HandshakeFailure, "the client can't check our key's signatures"));
         }
         let alpn = config.choose_alpn(offer.alpn.as_deref())?;
-        self.server_name = offer.server_name.clone();
+        self.server_name = offer.server_name.take();
         let mut transcript = Transcript::starting_with(&first_hello);
         let chosen_key_share = offer.key_shares.iter().find(|(group, _)| SUPPORTED_GROUPS.contains(group)).cloned();
         let (offer, (group, client_share), sent_hello_retry_request) = match chosen_key_share {

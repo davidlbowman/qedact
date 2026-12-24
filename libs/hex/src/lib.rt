@@ -20,6 +20,14 @@ pub fn digit(value: u8) -> u8
     if value < 10 { b'0' + value } else { b'a' - 10 + value }
 }
 
+pub fn upper_digit(value: u8) -> u8
+    requires { value < 16 }
+    ensures { result ≡ specs.upper_digit value }
+    ensures ascii { result < 128 }
+{
+    if value < 10 { b'0' + value } else { b'A' - 10 + value }
+}
+
 pub fn decode(text: &str) -> Option<Vec<u8>>
     ensures { result ≡ specs.decode text.now }
     ensures halves { (bytes : List ℕ) → result ≡ Some bytes → length bytes * 2 ≡ length text.now }

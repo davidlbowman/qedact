@@ -76,7 +76,7 @@ fn insert(settings: &Settings, service: &Service, sink: &dyn TelemetrySink, requ
         redaction::unchanged(&insert, &inspected)
     };
     let token = if outgoing.is_changed { insert.token_for_redacted_rows(&settings.key, redaction::rows_of(&insert, &inspected)) } else { None };
-    report(service, sink, app, &insert, &inspected, &|row, position| outgoing.actions[row][position]);
+    report(service, sink, app, &insert, &inspected, &|row, position| outgoing.action(row, position));
     service.metrics.record_duration(&CLICKHOUSE_OVERHEAD, &[], started.elapsed());
     let response = ask(settings, "POST", &insert.target(token.as_deref()), &insert.headers, &outgoing.body).map_err(Failure::Refused)?;
     if response.status == 200 {

@@ -1,4 +1,3 @@
-use crate::schema::wire_type;
 
 pub struct Message(protobuf::Encoded);
 
@@ -76,26 +75,22 @@ impl Message {
         self
     }
 
-    fn fixed_width(&mut self, number: u64, wire_type: u8, little_endian: &[u8]) -> &mut Message {
-        let mut field = Vec::new();
-        if protobuf::is_field_number(number) && wire_type < 8 {
-            protobuf::write_key(&mut field, number, wire_type);
+    pub fn fixed64(&mut self, number: u64, value: u64) -> &mut Message {
+        if protobuf::is_field_number(number) {
+            self.0.push_fixed64_field(number, &value.to_le_bytes());
         } else {
             out_of_range(number);
-        }
-        field.extend_from_slice(little_endian);
-        if !self.0.push_fields(&field) {
-            panic!("a fixed-width field of {} bytes is not one whole field", little_endian.len());
         }
         self
     }
 
-    pub fn fixed64(&mut self, number: u64, value: u64) -> &mut Message {
-        self.fixed_width(number, wire_type::FIXED64, &value.to_le_bytes())
-    }
-
     pub fn fixed32(&mut self, number: u64, value: u32) -> &mut Message {
-        self.fixed_width(number, wire_type::FIXED32, &value.to_le_bytes())
+        if protobuf::is_field_number(number) {
+            self.0.push_fixed32_field(number, &value.to_le_bytes());
+        } else {
+            out_of_range(number);
+        }
+        self
     }
 
     pub fn double(&mut self, number: u64, value: f64) -> &mut Message {

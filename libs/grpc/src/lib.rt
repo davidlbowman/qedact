@@ -263,12 +263,6 @@ fn parse_timeout(text: &str) -> Option<Duration> {
 }
 
 #[never_panics]
-fn uppercase_hex_digit(nibble: u8) -> char {
-    let digit = if nibble < 10 { b'0'.wrapping_add(nibble) } else { b'A'.wrapping_add(nibble.wrapping_sub(10)) };
-    digit as char
-}
-
-#[never_panics]
 fn percent_encode(text: &str) -> String {
     let mut encoded = String::new();
     for &byte in text.as_bytes() {
@@ -276,8 +270,8 @@ fn percent_encode(text: &str) -> String {
             encoded.push(byte as char);
         } else {
             encoded.push('%');
-            encoded.push(uppercase_hex_digit(byte / 16));
-            encoded.push(uppercase_hex_digit(byte % 16));
+            encoded.push(hex::upper_digit(byte / 16) as char);
+            encoded.push(hex::upper_digit(byte % 16) as char);
         }
     }
     encoded

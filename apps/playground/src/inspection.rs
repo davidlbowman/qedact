@@ -83,14 +83,14 @@ impl Inspector {
     pub fn inspect(&self, text: &str, view: View) -> Inspection {
         let started = Instant::now();
         let policy = if view == View::Strict { &self.strict } else { &self.standard };
-        let texts: Vec<String> = parts(text, view).into_iter().map(str::to_string).collect();
+        let texts = parts(text, view);
         let origins = vec![TextOrigin::default(); texts.len()];
         let (scanned, _) = scan::analyze(policy, &self.detector, &texts, &origins);
         let mut stand_ins = StandIns::new(&self.key);
         let mut findings = Vec::new();
         let mut pieces = Vec::new();
         let mut part_start = 0;
-        for (part, scanned) in texts.iter().zip(&scanned) {
+        for (&part, scanned) in texts.iter().zip(&scanned) {
             let hits: Vec<&Hit> = scanned.hits.iter().collect();
             let tagged = stand_ins::replacements(part, scanned, &hits, &mut stand_ins, TagForm::Bracketed);
             for (hit, (start, end, tag)) in hits.into_iter().zip(tagged) {

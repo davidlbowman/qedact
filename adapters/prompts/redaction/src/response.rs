@@ -206,9 +206,10 @@ impl<'restoration> SseRestorer<'restoration> {
         }
         self.line.extend_from_slice(bytes);
         let mut output = String::new();
-        while let Some(newline) = self.line.iter().position(|&byte| byte == b'\n') {
-            let text = String::from_utf8_lossy(&self.line[..newline]).trim_end_matches('\r').to_string();
-            self.line.drain(..=newline);
+        let mut read = 0;
+        while let Some(length) = self.line[read..].iter().position(|&byte| byte == b'\n') {
+            let text = String::from_utf8_lossy(&self.line[read..read + length]).trim_end_matches('\r').to_string();
+            read += length + 1;
             if text.is_empty() {
                 output.push_str(&self.restore_event());
                 output.push('\n');
@@ -216,6 +217,7 @@ impl<'restoration> SseRestorer<'restoration> {
                 self.event_lines.push(text);
             }
         }
+        self.line.drain(..read);
         Cow::Owned(output.into_bytes())
     }
 

@@ -9,6 +9,8 @@ const FEWEST_CAPITALS_OF_SHOUTING: usize = 12;
 const CAPITALS_PER_SMALL_LETTER: usize = 10;
 const SPACES_BETWEEN_SPACED_WORDS: usize = 3;
 const FULLWIDTH_OFFSET: u32 = 0xfee0;
+const PERCENT_ENCODED_BYTE_LENGTH: usize = 3;
+const ESCAPED_UNIT_LENGTH: usize = 6;
 const NAMED_ENTITIES: &[(&str, char)] = &[
     ("amp", '&'), ("lt", '<'), ("gt", '>'), ("quot", '"'), ("apos", '\''), ("nbsp", ' '), ("commat", '@'), ("hyphen", '-'), ("ndash", '-'), ("rsquo", '\''), ("lsquo", '\''),
     ("aacute", 'á'), ("agrave", 'à'), ("acirc", 'â'), ("atilde", 'ã'), ("auml", 'ä'), ("aring", 'å'), ("aelig", 'æ'), ("ccedil", 'ç'), ("eacute", 'é'), ("egrave", 'è'),
@@ -39,7 +41,7 @@ const COMPOSED: &[(char, &str, &str)] = &[
 
 fn percent_encoded_character(text: &str) -> Option<(char, usize)> {
     let byte_at = |place: usize| {
-        let encoded = text.as_bytes().get(place * 3..place * 3 + 3)?;
+        let encoded = text.as_bytes().get(place * PERCENT_ENCODED_BYTE_LENGTH..(place + 1) * PERCENT_ENCODED_BYTE_LENGTH)?;
         let digit = |byte: u8| (byte as char).to_digit(16);
         (encoded[0] == b'%').then_some(())?;
         Some((digit(encoded[1])? * 16 + digit(encoded[2])?) as u8)
@@ -54,7 +56,7 @@ fn percent_encoded_character(text: &str) -> Option<(char, usize)> {
     };
     let bytes: Vec<u8> = (0..length).map(byte_at).collect::<Option<Vec<u8>>>()?;
     let character = std::str::from_utf8(&bytes).ok()?.chars().next()?;
-    Some((character, length * 3))
+    Some((character, length * PERCENT_ENCODED_BYTE_LENGTH))
 }
 
 pub fn is_readable(character: char) -> bool {
@@ -79,11 +81,11 @@ fn entity_character(text: &str) -> Option<(char, usize)> {
 
 fn escaped_character(text: &str) -> Option<(char, usize)> {
     let unit_at = |at: usize| {
-        let digits = text.get(at..at + 6)?.strip_prefix("\\u")?;
+        let digits = text.get(at..at + ESCAPED_UNIT_LENGTH)?.strip_prefix("\\u")?;
         digits.bytes().all(|byte| byte.is_ascii_hexdigit()).then(|| u16::from_str_radix(digits, 16).ok()).flatten()
     };
     let first = unit_at(0)?;
-    let (units, length) = if (0xd800..0xdc00).contains(&first) { (vec![first, unit_at(6)?], 12) } else { (vec![first], 6) };
+    let (units, length) = if (0xd800..0xdc00).contains(&first) { (vec![first, unit_at(ESCAPED_UNIT_LENGTH)?], 2 * ESCAPED_UNIT_LENGTH) } else { (vec![first], ESCAPED_UNIT_LENGTH) };
     let character = char::decode_utf16(units).next()?.ok()?;
     is_readable(character).then_some((character, length))
 }

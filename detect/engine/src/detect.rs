@@ -236,15 +236,15 @@ impl Detector {
     }
 
     fn plan_model_reads(&self, texts: &[&str], policy: &Policy, stats: &mut Stats) -> Vec<ModelPlan> {
-        let is_worded = |text: &&str| text.chars().any(char::is_alphabetic);
-        let template_of = |text: &&str| if is_worded(text) && policy.template_cache > 0 && text.len() <= LONGEST_CACHED_TEXT { template::template(text) } else { None };
-        let templates: Vec<Option<Template>> = texts.iter().map(template_of).collect();
+        let is_worded: Vec<bool> = texts.iter().map(|text| text.chars().any(char::is_alphabetic)).collect();
+        let template_of = |(text, &is_worded): (&&str, &bool)| if is_worded && policy.template_cache > 0 && text.len() <= LONGEST_CACHED_TEXT { template::template(text) } else { None };
+        let templates: Vec<Option<Template>> = texts.iter().zip(&is_worded).map(template_of).collect();
         let mut template_answers = self.template_answers.lock().unwrap();
         let mut vocabulary = self.vocabulary.lock().unwrap();
         let mut leaders: HashMap<String, usize> = HashMap::new();
         let mut plans = Vec::with_capacity(texts.len());
         for ((index, text), template) in texts.iter().enumerate().zip(templates) {
-            if !is_worded(text) {
+            if !is_worded[index] {
                 plans.push(ModelPlan::Skip);
                 continue;
             }

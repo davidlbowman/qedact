@@ -77,20 +77,21 @@ impl Vocabulary {
         }
         self.clock += 1;
         let clock = self.clock;
-        let mut counted: Vec<&str> = Vec::with_capacity(found.len());
         for (start, end) in found {
             let word = &text[start..end];
             let inside_entity = entities.iter().any(|&(entity_start, entity_end)| entity_start < end && start < entity_end);
-            if !self.words.contains_key(word) {
-                self.words.insert(word.to_string(), WordRecord { texts_read_in: 0, ever_inside_entity: false, last_used: clock });
+            match self.words.get_mut(word) {
+                Some(record) => {
+                    if record.last_used != clock {
+                        record.texts_read_in = record.texts_read_in.saturating_add(1);
+                        record.last_used = clock;
+                    }
+                    record.ever_inside_entity |= inside_entity;
+                }
+                None => {
+                    self.words.insert(word.to_string(), WordRecord { texts_read_in: 1, ever_inside_entity: inside_entity, last_used: clock });
+                }
             }
-            let Some(record) = self.words.get_mut(word) else { continue };
-            if !counted.contains(&word) {
-                record.texts_read_in = record.texts_read_in.saturating_add(1);
-                counted.push(word);
-            }
-            record.ever_inside_entity |= inside_entity;
-            record.last_used = clock;
         }
     }
 

@@ -1,3 +1,4 @@
+use std::fmt::Write as _;
 use std::io::{BufRead, Write};
 
 use cli::{fail, read_file, workspace_path, Flags};
@@ -75,7 +76,7 @@ fn marked(text: &str, spans: &[Span]) -> String {
             continue;
         }
         shown.push_str(&one_line(&text[copied_to..span.start]));
-        shown.push_str(&format!("⟦{}⟧{}", one_line(&text[span.start..span.end]), index + 1));
+        let _ = write!(shown, "⟦{}⟧{}", one_line(&text[span.start..span.end]), index + 1);
         copied_to = span.end;
     }
     shown.push_str(&one_line(&text[copied_to..]));

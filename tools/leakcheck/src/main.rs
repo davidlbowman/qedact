@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -337,7 +338,7 @@ fn collapse_repeated_keys(path: &str) -> String {
         }
         collapsed.push_str(parts[index]);
         if repeats > 1 {
-            collapsed.push_str(&format!("×{repeats}"));
+            let _ = write!(collapsed, "×{repeats}");
         }
         index += repeats;
     }

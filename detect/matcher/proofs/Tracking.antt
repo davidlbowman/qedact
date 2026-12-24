@@ -156,9 +156,6 @@ starts-fit program dfa signatures few sorted transitions endings = record {
     let class = sorted.3 byte small in
     let known = sorted.2 class.0 (signature program byte) class.2 in
     (class.0, known.0, class.1, known.1, known.2, sym known.3);
-  known = λ slot transition found is-known. absurd (none dfa.transitions transitions slot transition found);
-  endings = λ state found. absurd (none dfa.matches_at_text_end endings state _ found);
+  known = λ slot transition found is-known. absurd (grind (at_bound dfa.transitions slot found, transitions));
+  endings = λ state found. absurd (grind (at_bound dfa.matches_at_text_end state found, endings));
 }
-  where
-    none : {Item : Type 0} (values : List Item) → values ≡ [] → (index : ℕ) (value : Item) → get_elem? values index ≡ Some value → ⊥
-    none values empty index value found = grind (at_bound values index found, empty)

@@ -152,12 +152,13 @@ detect_and_score() {
 
 presidio_on() {
     local system=$1 corpus=$2 detections=$3
-    local batching=${system#presidio-defaults}
-    batching=${batching#presidio-qedact-models}
+    local image mode policy=()
     case $system in
-        presidio-defaults*) in_container "$system" "$presidio_base" -e PYTHONPATH=/app -- presidio_runner.py "defaults$batching" "$(container_path "$corpus")" "$(container_path "$detections")" ;;
-        presidio-qedact-models*) in_container "$system" qedact-compare-presidio-models:1 -e PYTHONPATH=/app -- presidio_runner.py "with-qedact-models$batching" "$(container_path "$corpus")" "$(container_path "$detections")" /policy/qedact.toml ;;
+        presidio-defaults*) image=$presidio_base mode=defaults${system#presidio-defaults} ;;
+        presidio-qedact-models*) image=qedact-compare-presidio-models:1 mode=with-qedact-models${system#presidio-qedact-models} policy=(/policy/qedact.toml) ;;
+        *) return ;;
     esac
+    in_container "$system" "$image" -e PYTHONPATH=/app -- presidio_runner.py "$mode" "$(container_path "$corpus")" "$(container_path "$detections")" "${policy[@]}"
 }
 
 record_traffic_timing() {

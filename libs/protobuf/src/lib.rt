@@ -83,7 +83,7 @@ pub fn read_field(input: &[u8]) -> Option<(u64, u8, u64, usize, usize)>
     }
 }
 
-pub fn write_key(out: &mut Vec<u8>, number: u64, wire: u8)
+fn write_key(out: &mut Vec<u8>, number: u64, wire: u8)
     requires number { 1 ≤ number × number ≤ types.MAX_FIELD }
     requires wire { wire < 8 }
     ensures { out.new ≡ out.old ++ specs.encode_varint (number * 8 + wire) }
@@ -105,6 +105,15 @@ pub fn write_bytes_field(out: &mut Vec<u8>, number: u64, payload: &[u8])
 {
     write_key(out, number, 2);
     write_varint(out, payload.len() as u64);
+    append(out, payload);
+}
+
+fn write_fixed_field(out: &mut Vec<u8>, number: u64, wire: u8, payload: &[u8])
+    requires number { 1 ≤ number × number ≤ types.MAX_FIELD }
+    requires wire { wire < 8 }
+    ensures { out.new ≡ out.old ++ specs.fixed_field number wire payload.now }
+{
+    write_key(out, number, wire);
     append(out, payload);
 }
 
@@ -170,6 +179,20 @@ impl Encoded {
         ensures { self.new.bytes ≡ self.old.bytes ++ specs.bytes_field number payload.now }
     {
         write_bytes_field(&mut self.bytes, number, payload);
+    }
+
+    pub fn push_fixed64_field(&mut self, number: u64, little_endian: &[u8; 8])
+        requires { 1 ≤ number × number ≤ types.MAX_FIELD }
+        ensures { self.new.bytes ≡ self.old.bytes ++ specs.fixed_field number 1 little_endian.now }
+    {
+        write_fixed_field(&mut self.bytes, number, 1, little_endian);
+    }
+
+    pub fn push_fixed32_field(&mut self, number: u64, little_endian: &[u8; 4])
+        requires { 1 ≤ number × number ≤ types.MAX_FIELD }
+        ensures { self.new.bytes ≡ self.old.bytes ++ specs.fixed_field number 5 little_endian.now }
+    {
+        write_fixed_field(&mut self.bytes, number, 5, little_endian);
     }
 
     pub fn push_message(&mut self, number: u64, inner: &Encoded)
