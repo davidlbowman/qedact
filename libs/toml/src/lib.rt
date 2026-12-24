@@ -169,7 +169,7 @@ impl<'bytes> Parser<'bytes> {
             self.at += 1;
             Ok(())
         } else {
-            Err(self.error(&format!("expected {}", expected as char)))
+            Err(self.error(format!("expected {}", expected as char)))
         }
     }
 
@@ -361,7 +361,7 @@ impl<'bytes> Parser<'bytes> {
         let unsigned = written.strip_prefix('+').unwrap_or(&written);
         match json::parse(unsigned) {
             Ok(Value::Number(digits)) => Ok(Value::Number(digits)),
-            _ => Err(self.error(&format!("{written} is not a value that this reader takes"))),
+            _ => Err(self.error(format!("{written} is not a value that this reader takes"))),
         }
     }
 

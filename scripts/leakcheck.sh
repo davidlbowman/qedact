@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 source scripts/shared.sh
 
 is_on() {
-    case $1 in "" | 0 | false | no) return 1 ;; esac
+    case $1 in "" | 0 | false | no | off) return 1 ;; esac
 }
 
 hostile=false

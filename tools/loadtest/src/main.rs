@@ -26,7 +26,7 @@ Flags:
   --seed N          the traffic's seed (1)
   --log-phi P       the share of log messages with PHI in them (0.03)
   --span-phi P      the share of traces with PHI in them (0.01)
-  --policy FILE     the policy, for engine and dump (apps/qedact/qedact.toml)
+  --policy FILE     the policy, for engine, http and dump (apps/qedact/qedact.toml)
   --models DIR      the models, for engine (models)
   --patterns-only   engine: no models
   --cache N         engine: texts the detector caches (100000)
