@@ -4,7 +4,7 @@ rattle_library(
     name = "crypto",
     const_eval = True,
     visibility = ["//visibility:public"],
-    deps = ["//libs/hex", "@rattle//library/std"],
+    deps = ["//libs/hex", "//libs/tls/frame", "@rattle//library/std"],
 )
 
 rattle_test(name = "tests", crate = ":crypto")

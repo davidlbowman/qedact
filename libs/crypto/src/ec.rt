@@ -13,6 +13,7 @@ const UNCOMPRESSED_POINT: u8 = 4;
 const DER_INTEGER: u8 = 0x02;
 const DER_SEQUENCE: u8 = 0x30;
 const DER_ONE_LENGTH_BYTE: u8 = 0x81;
+const LONGEST_DER_HEADER: usize = 3;
 const MAX_FIELD_LIMBS: usize = 8;
 
 #[derive(Clone)]
@@ -583,51 +584,29 @@ pub fn encode_der_signature(commitment: &[u8], proof: &[u8]) -> Vec<u8>
 }
 
 #[never_panics]
-fn read_der_length(input: &[u8], at: &mut usize) -> Option<usize>
-    requires { at.old ≤ length input.now }
-    ensures { at.new ≤ length input.now }
-{
-    let first = *input.get(*at)?;
-    *at += 1;
-    if first < 0x80 {
-        return Some(first as usize);
-    }
-    if first != DER_ONE_LENGTH_BYTE {
+fn der_contents<'a>(input: &'a [u8], at: &mut usize, tag: u8) -> Option<&'a [u8]> {
+    let (found, start, end) = frame::der_element(input, *at)?;
+    if found != tag || start.saturating_sub(*at) > LONGEST_DER_HEADER {
         return None;
     }
-    let length = *input.get(*at)?;
-    *at += 1;
-    let is_minimal = length >= 0x80;
-    if !is_minimal {
-        return None;
-    }
-    Some(length as usize)
+    *at = end;
+    input.get(start..end)
 }
 
 #[never_panics]
 pub fn der_unsigned_magnitude(contents: &[u8]) -> Option<&[u8]> {
     let is_negative = contents.is_empty() || contents[0] & 0x80 != 0;
-    let has_needless_leading_zero = contents.len() > 1 && contents[0] == 0 && contents[1] & 0x80 == 0;
-    if is_negative || has_needless_leading_zero {
+    let has_leading_zero = contents.len() > 1 && contents[0] == 0;
+    if is_negative || (has_leading_zero && contents[1] & 0x80 == 0) {
         return None;
     }
-    Some(if contents[0] == 0 { &contents[1..] } else { contents })
+    Some(if has_leading_zero { &contents[1..] } else { contents })
 }
 
 #[never_panics]
-fn read_der_positive_integer(input: &[u8], at: &mut usize, size: usize) -> Option<Vec<u8>>
-    requires { at.old ≤ length input.now }
-    ensures { at.new ≤ length input.now }
-{
-    if *input.get(*at)? != DER_INTEGER {
-        return None;
-    }
-    *at += 1;
-    let length = read_der_length(input, at)?;
-    let end = at.checked_add(length)?;
-    let body = input.get(*at..end)?;
-    *at = end;
-    let magnitude = der_unsigned_magnitude(body)?;
+fn read_der_positive_integer(input: &[u8], at: &mut usize, size: usize) -> Option<Vec<u8>> {
+    let magnitude = der_unsigned_magnitude(der_contents(input, at, DER_INTEGER)?)?;
+    let magnitude = magnitude.strip_prefix(&[0]).unwrap_or(magnitude);
     if magnitude.len() > size {
         return None;
     }
@@ -638,17 +617,15 @@ fn read_der_positive_integer(input: &[u8], at: &mut usize, size: usize) -> Optio
 
 #[never_panics]
 pub fn decode_der_signature(signature: &[u8], size: usize) -> Option<(Vec<u8>, Vec<u8>)> {
-    if *signature.first()? != DER_SEQUENCE {
-        return None;
-    }
-    let mut at = 1;
-    let length = read_der_length(signature, &mut at)?;
-    if at.checked_add(length)? != signature.len() {
-        return None;
-    }
-    let commitment = read_der_positive_integer(signature, &mut at, size)?;
-    let proof = read_der_positive_integer(signature, &mut at, size)?;
+    let mut at = 0;
+    let integers = der_contents(signature, &mut at, DER_SEQUENCE)?;
     if at != signature.len() {
+        return None;
+    }
+    let mut at = 0;
+    let commitment = read_der_positive_integer(integers, &mut at, size)?;
+    let proof = read_der_positive_integer(integers, &mut at, size)?;
+    if at != integers.len() {
         return None;
     }
     Some((commitment, proof))
