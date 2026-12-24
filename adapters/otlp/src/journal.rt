@@ -141,6 +141,7 @@ impl Journal {
         })();
         if let Err(error) = written {
             let _ = std::fs::remove_file(&partial);
+            self.discard(&file_name(sequence, COMMITTED_SUFFIX));
             return Err(error);
         }
         Ok(Entry { sequence, size: export.gzipped_body.len() as u64 })

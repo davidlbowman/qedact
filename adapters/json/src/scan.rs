@@ -51,11 +51,11 @@ pub fn answer(settings: &Settings, service: &Service, sink: &dyn TelemetrySink, 
         return refusal_response(&Refusal::new(401, "unauthorized", "send the token as Authorization: Bearer TOKEN"));
     }
     let app = calling_app(&request.headers);
+    let _in_flight = service.lifecycle.track_request();
     if service.lifecycle.is_draining() {
         record_request(service, &app, "draining");
         return refusal_response(&Refusal::new(503, "draining", "qedact is shutting down"));
     }
-    let _in_flight = service.lifecycle.track_request();
     match scan(settings, service, sink, request, &app) {
         Ok(response) => {
             record_request(service, &app, "scanned");

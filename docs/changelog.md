@@ -2,11 +2,15 @@
 
 ## Unreleased
 
-**A cleanup of the whole tree, with nothing changed in what it does.** Every test set scores exactly what it did, and the leak checks and the crash test pass as before.
+**A cleanup of the whole tree.** Detection is unchanged: every test set scores exactly what it did. The service does less copying per request and per text.
 
-- **Less copying** per request and per text: in the detector, the ClickHouse input, HTTP/2, gzip and OTLP.
-- **In TLS,** copies of key material are wiped sooner, and the check for a low-order X25519 share takes the same time whatever the share.
-- **The docs** agree with the code and with each other, and name every setting.
+Fixed, all in rare cases:
+
+- **Shutting down:** a request to the prompt, JSON or ClickHouse input could be accepted in the instant after the drain had counted none in flight, and be cut off. They now count first, as OTLP did.
+- **The disk queue:** a write that failed after its file was renamed left the file behind, and it was sent again after a restart.
+- **Strict mode with slots off:** the memory of seen templates grew without limit.
+- **TLS:** copies of key material are wiped sooner, and the check for a low-order X25519 share takes the same time whatever the share.
+- **Startup:** a timeout too large to hold is refused instead of crashing it. A listener that can't accept connections waits instead of spinning.
 
 ## 0.4.0
 

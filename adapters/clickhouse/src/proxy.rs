@@ -116,11 +116,11 @@ pub fn answer(settings: &Settings, service: &Service, sink: &dyn TelemetrySink, 
     }
     let app = calling_app(&request.headers);
     let count = |outcome: &str| service.metrics.add(&CLICKHOUSE_REQUESTS, &[("outcome", outcome), ("app", &app)], 1.0);
+    let _in_flight = service.lifecycle.track_request();
     if service.lifecycle.is_draining() {
         count("draining");
         return plain(503, "it is shutting down; nothing was inserted");
     }
-    let _in_flight = service.lifecycle.track_request();
     let answered = match (request.method.as_str(), path) {
         ("POST", "/") => insert(settings, service, sink, request, &app),
         ("GET", "/") => Err(Failure::Refused(refused(NOT_AN_INSERT))),

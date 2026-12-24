@@ -57,10 +57,10 @@ fn redact_note(service: &Service, sink: &dyn TelemetrySink, request: &Request) -
     if (request.method.as_str(), request.path()) != ("POST", "/notes") {
         return service.answer_health(request.path()).unwrap_or_else(|| Response::text(404, "POST /notes"));
     }
+    let _in_flight = service.lifecycle.track_request();
     if service.lifecycle.is_draining() {
         return Response::text(503, "qedact is shutting down");
     }
-    let _in_flight = service.lifecycle.track_request();
     let Ok(note) = std::str::from_utf8(&request.body) else {
         return Response::text(400, "a note must be UTF-8 text");
     };
