@@ -15,23 +15,23 @@ pub fn forget_least_recent_half<Key, T>(entries: &mut HashMap<Key, T>, last_used
     }
 }
 
-pub struct RecentCache<V: Clone> {
+pub struct RecentCache<V> {
     capacity: usize,
     clock: u64,
     entries: HashMap<String, (V, u64)>,
 }
 
-impl<V: Clone> RecentCache<V> {
+impl<V> RecentCache<V> {
     pub fn new(capacity: usize) -> RecentCache<V> {
         RecentCache { capacity, clock: 0, entries: HashMap::new() }
     }
 
-    pub fn get(&mut self, key: &str) -> Option<V> {
+    pub fn get(&mut self, key: &str) -> Option<&V> {
         self.clock += 1;
         let clock = self.clock;
         let entry = self.entries.get_mut(key)?;
         entry.1 = clock;
-        Some(entry.0.clone())
+        Some(&entry.0)
     }
 
     pub fn put(&mut self, key: &str, value: V) {

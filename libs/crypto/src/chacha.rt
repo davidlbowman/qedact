@@ -228,7 +228,8 @@ fn aead_tag(key: &[u8; 32], nonce: &[u8; 12], associated_data: &[u8], ciphertext
 
 #[never_panics]
 pub fn seal(key: &[u8; 32], nonce: &[u8; 12], associated_data: &[u8], plaintext: &[u8]) -> Vec<u8> {
-    let mut sealed = plaintext.to_vec();
+    let mut sealed = Vec::with_capacity(plaintext.len().saturating_add(TAG_SIZE));
+    sealed.extend_from_slice(plaintext);
     apply_keystream(key, FIRST_PAYLOAD_BLOCK, nonce, &mut sealed);
     let tag = aead_tag(key, nonce, associated_data, &sealed);
     sealed.extend_from_slice(&tag);

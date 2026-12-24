@@ -215,7 +215,7 @@ impl Detector {
             }
             let cached = cache.get(text).filter(|cached| learning.is_current(cached) && has_strict_origin(cached, policy, origins.get(index)))?;
             stats.cached += 1;
-            Some(cached.hits)
+            Some(cached.hits.clone())
         };
         texts.iter().enumerate().map(answer).collect()
     }
@@ -245,7 +245,7 @@ impl Detector {
                 continue;
             }
             if let Some(template) = &template {
-                if let Some((from_slots, hits)) = template_answers.get(&template.key) {
+                if let Some((from_slots, hits)) = template_answers.get(&template.key).cloned() {
                     stats.reused_from_template += 1;
                     plans.push(ModelPlan::ReuseTemplate { from_slots, to_slots: template.slots.clone(), hits });
                     continue;

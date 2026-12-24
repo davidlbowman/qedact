@@ -27,6 +27,10 @@ fn change_for(settings: &Settings, insert: &Insert, columns: &Columns, found: &F
     if columns.holds_text(&found.steps) {
         return Change::Replace;
     }
+    typed_change(settings, insert, columns, found)
+}
+
+fn typed_change(settings: &Settings, insert: &Insert, columns: &Columns, found: &Found) -> Change {
     let is_kept = columns.known(&found.steps).is_some_and(|(column, _)| insert.names_of(column).iter().any(|name| settings.kept_columns.contains(name)));
     match settings.typed_columns {
         _ if is_kept => Change::Keep,
@@ -80,9 +84,9 @@ pub fn redact(settings: &Settings, insert: &Insert, inspected: &Inspected, colum
     for (row, found) in inspected.found.iter().enumerate() {
         let mut row_actions = Vec::with_capacity(found.len());
         for found in found {
-            let is_value = found.part == Part::Value;
-            let change = if is_value { change_for(settings, insert, columns, found) } else { Change::Replace };
-            if is_value && change == Change::Replace && !columns.holds_text(&found.steps) {
+            let is_typed_value = found.part == Part::Value && !columns.holds_text(&found.steps);
+            let change = if is_typed_value { typed_change(settings, insert, columns, found) } else { Change::Replace };
+            if is_typed_value && change == Change::Replace {
                 return Err(typed_refusal(inspected, row, found, columns));
             }
             row_actions.push(if change == Change::Keep { Action::Flagged } else { Action::Redacted });

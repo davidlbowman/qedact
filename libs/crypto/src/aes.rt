@@ -1,6 +1,6 @@
 #![dialect(Rust)]
 
-use crate::chacha::split_tag;
+use crate::chacha::{split_tag, TAG_SIZE};
 use crate::constant_time;
 use crate::secret::wipe;
 use crate::words::{load_u32_little_endian, load_u64_big_endian, xor_into};
@@ -580,7 +580,8 @@ impl AesGcm {
 
     #[never_panics]
     pub fn seal(&self, nonce: &[u8; 12], associated_data: &[u8], plaintext: &[u8]) -> Vec<u8> {
-        let mut sealed = plaintext.to_vec();
+        let mut sealed = Vec::with_capacity(plaintext.len().saturating_add(TAG_SIZE));
+        sealed.extend_from_slice(plaintext);
         let tag_mask = self.apply_keystream_returning_tag_mask(nonce, &mut sealed);
         let tag = self.tag(associated_data, &sealed, &tag_mask);
         sealed.extend_from_slice(&tag);
