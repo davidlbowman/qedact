@@ -13,7 +13,7 @@
 | scrubadub 2.0.1 | 53.8% | 240 | 265.4 |
 | OTel Collector `redaction` processor | 91.2% | 4 | 42,516 |
 
-- **Speed against Presidio running BERT models.** When every text goes through the model, qedact is 13× faster: it runs one six-layer model where that Presidio runs two of twelve. On realistic telemetry, once it has seen some traffic, it handles 15,430 texts/s against 18.2.
+- **Speed against Presidio running BERT models.** When every text goes through the model, qedact is 15× faster: it runs one six-layer model where that Presidio runs two of twelve. On realistic telemetry, once it has seen some traffic, it handles 15,430 texts/s against 18.2.
 - **Against Presidio's defaults.** spaCy reads a text 2× faster than qedact's model, but leaks more than 50 times as much.
 - **Names in non-Latin scripts.** qedact leaks none of the test set's; GLiNER's multilingual model leaks 6%.
 - **When it was measured.** qedact's rows are for version 0.4.0, whose model is as fast as the one before. Its speed on live traffic, and the other tools' rows, are from an earlier run on the same texts.

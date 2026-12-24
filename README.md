@@ -60,7 +60,7 @@ Leaks are the sensitive values that got through. These six test sets were made b
 - **Weakest spots, in our own telemetry:** dates (1.4% leak), places (0.9%), names (0.7%), and record numbers in formats it has not seen.
 - **Disguised values:** 1.1% leak when the same kinds of text are URL-encoded, base64, spaced out, in all capitals or [disguised in 19 other ways](docs/evaluation.md#disguised-values).
 - **Other languages:** 1 value of 2,774 leaks in [short requests in twelve languages](docs/evaluation.md#other-languages), three of which it was never trained on.
-- **Speed:** with every text read by the models, it's 13 times faster than Presidio with BERT models on the same four cores. Telemetry repeats itself, so in practice most of it is much faster. A new prompt adds about 12 ms at 200 bytes, 50 ms at 2 KB and 0.4 s at 20 KB ([measured with 16 threads](docs/adapters/openrouter.md#what-it-costs)); text it has already seen adds about a millisecond.
+- **Speed:** with every text read by the models, it's 15 times faster than Presidio with BERT models on the same four cores. Telemetry repeats itself, so in practice most of it is much faster. A new prompt adds about 12 ms at 200 bytes, 50 ms at 2 KB and 0.4 s at 20 KB ([measured with 16 threads](docs/adapters/openrouter.md#what-it-costs)); text it has already seen adds about a millisecond.
 - **Method and caveats:** [evaluation](docs/evaluation.md) and [comparison](docs/comparison.md).
 
 ## Try it
@@ -101,7 +101,7 @@ If ports 3000, 4317 or 4318 are taken, set `GRAFANA_PORT`, `QEDACT_GRPC_PORT` an
 ```sh
 scripts/build-rattle.sh
 make models        # the public models, about 1.5 GB, checked by sha256
-make train         # makes the default model from them, on made-up text: about 40 minutes with TRAIN_THREADS=16
+make train         # makes the default model from them, on made-up text: about two hours with TRAIN_THREADS=24
 make image
 ```
 

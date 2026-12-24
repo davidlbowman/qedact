@@ -302,16 +302,17 @@ fn is_key(value: &str, link: Link, _: bool) -> bool {
 mod tests {
     use crate::Recognizers;
 
-    fn secrets(text: &str) -> Vec<&str> {
-        Recognizers::new().scan(text).into_iter().filter(|hit| hit.entity == "SECRET").map(|hit| &text[hit.start..hit.end]).collect()
+    fn secrets<'a>(recognizers: &Recognizers, text: &'a str) -> Vec<&'a str> {
+        recognizers.scan(text).into_iter().filter(|hit| hit.entity == "SECRET").map(|hit| &text[hit.start..hit.end]).collect()
     }
 
-    fn assert_found(text: &str, secret: &str) {
-        assert!(secrets(text).contains(&secret), "{text}: {:?}", secrets(text));
+    fn assert_found(recognizers: &Recognizers, text: &str, secret: &str) {
+        assert!(secrets(recognizers, text).contains(&secret), "{text}: {:?}", secrets(recognizers, text));
     }
 
     #[test]
     fn keys_are_known_by_what_their_issuer_starts_them_with() {
+        let recognizers = Recognizers::new();
         for (prefix, body) in [
             ("AKIA", "Q3EGRIZSOMEX7T2B"),
             ("ghp_", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"),
@@ -321,14 +322,15 @@ mod tests {
             ("glpat-", "x7Yk2Lm9Qp4Rt6Wv8Zb3"),
         ] {
             let key = format!("{prefix}{body}");
-            assert_found(&format!("rotate {key}, please"), &key);
-            assert_found(&format!("url?k={key}&x=1"), &key);
+            assert_found(&recognizers, &format!("rotate {key}, please"), &key);
+            assert_found(&recognizers, &format!("url?k={key}&x=1"), &key);
         }
-        assert_eq!(secrets("the disk-usage-report-for-2026-12 task, sk-learn and AKIA"), Vec::<&str>::new());
+        assert_eq!(secrets(&recognizers, "the disk-usage-report-for-2026-12 task, sk-learn and AKIA"), Vec::<&str>::new());
     }
 
     #[test]
     fn a_password_is_found_after_its_label() {
+        let recognizers = Recognizers::new();
         for (text, password) in [
             ("Password: Harbor!42x", "Harbor!42x"),
             ("**Password:** Harbor!42x\n", "Harbor!42x"),
@@ -346,12 +348,13 @@ mod tests {
             ("?password=2R7nwp7&page=2", "2R7nwp7"),
             ("password hashed as 'I8h_mdihaq&'.", "I8h_mdihaq&"),
         ] {
-            assert_found(text, password);
+            assert_found(&recognizers, text, password);
         }
     }
 
     #[test]
     fn a_password_is_found_after_the_option_that_carries_it() {
+        let recognizers = Recognizers::new();
         for (text, password) in [
             ("mysql -h db -u app -pgrapevine orders", "grapevine"),
             ("redis-cli -h cache -a grapevine info", "grapevine"),
@@ -362,7 +365,7 @@ mod tests {
             ("openssl rsa -in key.pem -passin pass:grapevine", "grapevine"),
             ("unzip -P grapevine archive.zip", "grapevine"),
         ] {
-            assert_found(text, password);
+            assert_found(&recognizers, text, password);
         }
         for text in [
             "mysql -h db -u app -p orders",
@@ -374,12 +377,13 @@ mod tests {
             "redis-cli -a \"$REDIS_PASSWORD\" info",
             "unzip -p archive.zip notes.txt",
         ] {
-            assert_eq!(secrets(text), Vec::<&str>::new(), "{text}");
+            assert_eq!(secrets(&recognizers, text), Vec::<&str>::new(), "{text}");
         }
     }
 
     #[test]
     fn a_key_is_found_after_its_label() {
+        let recognizers = Recognizers::new();
         for (text, key) in [
             ("api_key=K9mWb8rTj2yZv7xP", "K9mWb8rTj2yZv7xP"),
             ("the api key: K9mWb8rTj2yZv7xP, to", "K9mWb8rTj2yZv7xP"),
@@ -391,21 +395,23 @@ mod tests {
             ("an issue with the API key api_prod_A9LzW4tZ3rX6 was reported", "api_prod_A9LzW4tZ3rX6"),
             ("clientSecret: 'Zx81kLmQpRtv'", "Zx81kLmQpRtv"),
         ] {
-            assert_found(text, key);
+            assert_found(&recognizers, text, key);
         }
     }
 
     #[test]
     fn a_login_in_a_url_and_a_private_key_are_covered_whole() {
-        assert_found("postgresql://app:Va@Put5#38@db.internal:5432/clinic", "app:Va@Put5#38");
-        assert_found("redis://:hunter22@cache:6379", ":hunter22");
+        let recognizers = Recognizers::new();
+        assert_found(&recognizers, "postgresql://app:Va@Put5#38@db.internal:5432/clinic", "app:Va@Put5#38");
+        assert_found(&recognizers, "redis://:hunter22@cache:6379", ":hunter22");
         let private_key = "-----BEGIN RSA PRIVATE KEY-----\nMIIEow==\nabc\n-----END RSA PRIVATE KEY-----";
-        assert_found(&format!("key:\n{private_key}\nthanks"), private_key);
-        assert_found("k -----BEGIN PRIVATE KEY-----\\nMIIEow", "-----BEGIN PRIVATE KEY-----\\nMIIEow");
+        assert_found(&recognizers, &format!("key:\n{private_key}\nthanks"), private_key);
+        assert_found(&recognizers, "k -----BEGIN PRIVATE KEY-----\\nMIIEow", "-----BEGIN PRIVATE KEY-----\\nMIIEow");
     }
 
     #[test]
     fn talk_about_secrets_is_not_a_secret() {
+        let recognizers = Recognizers::new();
         for text in [
             "password reset for 3 users, password: required, password=None",
             "wrong password 3 times; the password is incorrect",
@@ -418,7 +424,7 @@ mod tests {
             "the secret to good soup; an API key rotation; private key exchange",
             "const token = await getToken(); let password = config.db.password;",
         ] {
-            assert_eq!(secrets(text), Vec::<&str>::new(), "{text}");
+            assert_eq!(secrets(&recognizers, text), Vec::<&str>::new(), "{text}");
         }
     }
 }

@@ -109,6 +109,8 @@ What is looked for is optional too: turn off any [type of data](custom-data-type
 | `QEDACT_METRICS_INTERVAL` | 15 | seconds between metric pushes upstream, or `off` |
 | `QEDACT_SHUTDOWN_TIMEOUT` | 10 | seconds to drain on SIGTERM |
 | `NER_THREADS` | one per core | threads the name model uses |
+| `NER_TEAM` | 4 | the fewest of those threads that read one batch together |
+| `HOSTNAME` | `qedact` | the name of this instance in what it reports |
 
 ### OTLP
 
@@ -122,7 +124,7 @@ What is looked for is optional too: turn off any [type of data](custom-data-type
 | `QEDACT_GRPC_LISTEN` | `0.0.0.0:4317` | OTLP/gRPC, or `off` |
 | `QEDACT_THREADS`, `QEDACT_GRPC_CONNECTIONS` | 16, 64 | connections served at once |
 | `QEDACT_MAX_BODY_MIB` | 64 | the largest request, after decompression |
-| `QEDACT_QUEUE` | `memory` | `memory`, `disk` to keep the queue on disk across crashes, or `off` to wait for the upstream before answering |
+| `QEDACT_QUEUE` | `memory` | `memory` (or `on`), `disk` to keep the queue on disk across crashes, or `off` to wait for the upstream before answering |
 | `QEDACT_QUEUE_DIR` | `/var/lib/qedact/queue` | the folder a disk queue keeps its requests in |
 | `QEDACT_QUEUE_SIZE`, `QEDACT_QUEUE_MAX_MIB` | 1000, 1024 | the most requests, and gzipped MiB, the queue holds |
 | `QEDACT_QUEUE_CONSUMERS` | 10 | sends from the queue at once |

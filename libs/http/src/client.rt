@@ -11,7 +11,8 @@ use crate::message::{
 use crate::stream::Stream;
 use tls::{CertifiedKey, ClientConfig, RootStore, TlsStream};
 
-pub const DEFAULT_CA_FILE: &str = "/etc/ssl/certs/ca-certificates.crt";
+pub use tls::DEFAULT_CA_FILE;
+
 const MAX_IDLE_CONNECTIONS: usize = 64;
 const HTTP_PORT: u16 = 80;
 const HTTPS_PORT: u16 = 443;

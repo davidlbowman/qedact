@@ -11,7 +11,6 @@ rattle_binary(
         "//adapters/json:json_adapter",
         "//adapters/json/redaction:json_redaction",
         "//adapters/otlp:otlp_adapter",
-        "//adapters/otlp/redaction:otlp_redaction",
         "//adapters/prompts:prompt_adapter",
         "//adapters/prompts/format:prompt_format",
         "//adapters/prompts/formats/openrouter:openrouter_format",
@@ -22,9 +21,12 @@ rattle_binary(
         "//detect/engine",
         "//libs/http",
         "//libs/json",
-        "//libs/otlp",
         "//libs/settings",
         "@rattle//library/std",
+    ],
+    test_deps = [
+        "//adapters/otlp/redaction:otlp_redaction",
+        "//libs/otlp",
     ],
 )
 

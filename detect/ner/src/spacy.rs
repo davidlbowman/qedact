@@ -1,5 +1,6 @@
 use crate::tables::{in_ranges, ICONS};
 use crate::Entity;
+use matcher::is_space;
 use std::collections::HashMap;
 
 const SPECIAL_CASES: &str = include_str!("spacy_exceptions.txt");
@@ -53,7 +54,7 @@ impl Tokenizer {
         let mut tokens = Vec::new();
         let mut piece_start = None;
         for (offset, character) in text.char_indices().chain([(text.len(), ' ')]) {
-            match (piece_start, is_python_space(character)) {
+            match (piece_start, is_space(character)) {
                 (None, false) => piece_start = Some(offset),
                 (Some(start), true) => {
                     self.split_piece(text, start, offset, SpecialCases::Applied, &mut tokens);
@@ -198,11 +199,6 @@ impl Tokenizer {
         }
         kept
     }
-}
-
-fn is_python_space(character: char) -> bool {
-    matches!(character, '\t'..='\r' | '\u{1C}'..='\u{1F}' | ' ' | '\u{85}' | '\u{A0}' | '\u{1680}' | '\u{2000}'..='\u{200A}'
-        | '\u{2028}' | '\u{2029}' | '\u{202F}' | '\u{205F}' | '\u{3000}')
 }
 
 fn is_icon(character: char) -> bool {

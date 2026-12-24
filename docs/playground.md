@@ -22,7 +22,7 @@ It redacts in three ways:
 | `scripts/build-rattle.sh` | 4 to 6 hours on 12 cores, 32 GiB of memory, once | The compiler. Nothing runs without it |
 | `make demo` | The first build also checks the proofs of Rattle's standard library, which alone takes about 5 minutes. After that, seconds | The page, with pattern rules only |
 | `make models` | A 1.5 GB download | The public models that qedact's own is made from |
-| `make train` | About 40 minutes with `TRAIN_THREADS=16`, longer on fewer | The default model, so everything qedact finds |
+| `make train` | About two hours with `TRAIN_THREADS=24`, longer on fewer | The default model, so everything qedact finds |
 
 The page works after any step from the second on. It says at the top which models are loaded and what that costs:
 

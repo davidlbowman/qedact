@@ -159,10 +159,10 @@ These scores are from when that model was made. Rules written since brought the 
 - **The cost** is a few more leaks: 65 of 9,941 held-out values against 57.
 - **Test and held-out were scored more than once.** The rules written from other people's test sets were tuned on dev parts only, then test and held-out were scored once: against the scores before, telemetry leaks 1 more value of 2,341 on test and 2 more of 4,689 on held-out (4 more names, 2 fewer member IDs: the cost of the word lists), disguised values 1 more of 4,542, and prompts and other languages leak fewer. An early first stage was scored on test, then trained again on more kinds of names, chosen from what dev missed. An early second stage, without the chat answers, was scored on both; it took most short answers for names, which showed on neither set, so it was trained again. The rule for known terms was also written after a first scoring of held-out, from what dev showed.
 
-**What learning secrets changed.** Against 0.3.0 on test:
+**What learning secrets changed.** Against 0.3.0:
 - Secrets leak far less, on [every set](comparison.md#passwords-and-keys).
-- Held-out telemetry leaks 0.9% where it leaked 0.8%, disguised values 1.1% (0.8%), and span attributes 0.7% (0.5%). Held-out prompts leak 0.1% (0.2%).
-- False alarms fell on telemetry (108 per 1,000 texts, from 125) and short chat answers (33, from 61). They rose on prompts (46, from 21), tool definitions (74, from 43) and attributes (59, from 40).
+- Held-out telemetry leaks 0.9% where it leaked 0.8%, and held-out prompts 0.1% (0.2%). On test, disguised values leak 1.1% (0.8%) and span attributes 0.7% (0.5%).
+- On test, false alarms fell on telemetry (108 per 1,000 texts, from 125) and short chat answers (33, from 61). They rose on prompts (46, from 21), tool definitions (74, from 43) and attributes (59, from 40).
 - Every test set was scored twice for it: once with the finished model, and again after the [rule about hashes](comparison.md#passwords-and-keys).
 
 **What it replaced.** qedact used to run every text through two 12-layer models. The one model does about a quarter of the work, leaks less on every set above, and raises fewer false alarms.

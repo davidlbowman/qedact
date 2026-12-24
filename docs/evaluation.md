@@ -102,7 +102,7 @@ People type "thanks", "sounds good" and "port it to Go". A model that has learne
 
 `secrets-test` has 1,200 texts: prompts with a pasted key, config files, logs, and talk about secrets that holds none, such as "password reset requested". It leaks none of 883 values, with 191 false alarms per 1,000 texts, a third of them for secrets.
 
-`chat-secrets-test` has 1,600: door codes and PINs, one-time codes, WiFi passphrases, logins shared in a chat, and passwords in commands. A quarter hold none, such as "error code 581 means the disk is full". It leaks 2.7% of 1,471 values, where version 0.3.0 leaked 48.5%, with 173 false alarms per 1,000 texts.
+`chat-secrets-test` has 1,600: door codes and PINs, one-time codes, WiFi passphrases, logins shared in a chat, and passwords in commands. A quarter hold none, such as "error code 581 means the disk is full". It leaks 2.7% of 1,471 values, every type counted ([of its 1,232 secrets alone](comparison.md#passwords-and-keys), 2.8%), where version 0.3.0 leaked 48.5%, with 173 false alarms per 1,000 texts.
 
 `lookalikes-test` has 600 texts with nothing secret in them: commit hashes, checksums, trace ids, digests. They raise 323 false alarms per 1,000, where 0.3.0 raised 173. It was written after the model was trained, so the training text wasn't checked against its words.
 

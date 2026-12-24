@@ -5,6 +5,7 @@ use crate::pem;
 use crate::x509::{Certificate, KEY_USAGE_DIGITAL_SIGNATURE, KEY_USAGE_KEY_CERT_SIGN};
 use std::net::{Ipv4Addr, Ipv6Addr};
 
+pub const DEFAULT_CA_FILE: &str = "/etc/ssl/certs/ca-certificates.crt";
 const MAX_PATH_LENGTH: usize = 10;
 const MAX_SIGNATURE_CHECKS: usize = 100;
 

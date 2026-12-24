@@ -7,7 +7,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tls::{CertifiedKey, ClientConfig, RootStore, ServerConfig, TlsStream, SECP256R1, X25519};
+use tls::{CertifiedKey, ClientConfig, RootStore, ServerConfig, TlsStream, DEFAULT_CA_FILE, SECP256R1, X25519};
 
 const USAGE: &str = "usage: cli client HOST PORT [options] | cli server PORT CHAIN KEY [options] | cli bench
 
@@ -19,7 +19,6 @@ options: --ca FILE (/etc/ssl/certs/ca-certificates.crt), --sni NAME, --alpn PROT
 --suite 1301|1302|1303, --group x25519|p256|none, --cert FILE --key FILE, --path /, --echo TEXT,
 --count N";
 
-const DEFAULT_CA_FILE: &str = "/etc/ssl/certs/ca-certificates.crt";
 const SOCKET_TIMEOUT_SECONDS: u64 = 15;
 const QUIT: &[u8] = b"quit";
 

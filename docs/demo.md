@@ -8,7 +8,7 @@ The quickest way is `make download`, then `make up`. To build everything instead
 
 ```sh
 make models                       # the public models, about 1.5 GB, checked by sha256
-make train                        # the default model, made from them: about 40 minutes with TRAIN_THREADS=16
+make train                        # the default model, made from them: about two hours with TRAIN_THREADS=24
 make image                        # build and prove everything, then the image
 make up                           # Grafana at http://localhost:3000
 make leakcheck                    # one run through qedact, then a search for its PHI

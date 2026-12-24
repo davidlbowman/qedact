@@ -1,6 +1,6 @@
 # qedact
 
-qedact finds, redacts and flags PHI and PII that was sent by accident: in OpenTelemetry telemetry (adapters/otlp), AI prompts (adapters/prompts), JSON (adapters/json) and ClickHouse INSERTs (adapters/clickhouse). It is written entirely in Rattle, a Rust dialect with proofs in AnTT. The only exception is the LGTM backend of the demo. README.md is the overview and docs/ has the detail.
+qedact finds, redacts and flags PHI and PII that was sent by accident: in OpenTelemetry telemetry (adapters/otlp), AI prompts (adapters/prompts), JSON (adapters/json) and ClickHouse INSERTs (adapters/clickhouse). It is written in Rattle, a Rust dialect with proofs in AnTT. The exceptions are the demo's LGTM backend, the shell in `scripts/`, and the Python runners of the other detectors in `tools/compare`. README.md is the overview and docs/ has the detail.
 
 ## Layout
 

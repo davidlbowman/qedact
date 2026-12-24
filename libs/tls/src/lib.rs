@@ -18,7 +18,7 @@ pub use keys::{CertifiedKey, SigningKey};
 pub use record::{TlsReader, TlsStream, TlsWriter};
 pub use server::ServerConfig;
 pub use suite::{TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256};
-pub use verify::RootStore;
+pub use verify::{RootStore, DEFAULT_CA_FILE};
 pub use x509::Certificate;
 
 #[cfg(test)]
