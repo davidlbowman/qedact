@@ -161,14 +161,8 @@ impl SlotEvidence {
         }
     }
 
-    pub fn revise(&mut self, signature: u64, settings: &SlotSettings) {
-        self.clock += 1;
-        let evidence = self.signatures.entry(signature).or_default();
-        evidence.last_used = self.clock;
-        evidence.revision += 1;
-        if self.signatures.len() > settings.max_templates {
-            forget_least_recent_half(&mut self.signatures, |evidence| evidence.last_used);
-        }
+    pub fn revise(&mut self, signature: u64) {
+        self.signatures.entry(signature).or_default().revision += 1;
     }
 
     pub fn revision(&self, signature: u64) -> u64 {

@@ -434,7 +434,7 @@ impl Learning {
         };
         let min_observations = policy.slots.min_observations as u64;
         if template.observations == min_observations {
-            self.evidence.revise(template.signature, &policy.slots);
+            self.evidence.revise(template.signature);
         }
         let is_known = template.observations >= min_observations;
         let mut verified: Vec<bool> = template.static_positions.iter().map(|&is_static| is_known && is_static).collect();

@@ -50,7 +50,7 @@ pub fn seconds(name: &str, default: Duration) -> Result<Duration, String> {
 
 fn parse_seconds(value: &str) -> Option<Duration> {
     let seconds: f64 = value.trim().trim_end_matches('s').parse().ok()?;
-    (seconds.is_finite() && seconds >= 0.0).then(|| Duration::try_from_secs_f64(seconds).ok()).flatten()
+    (seconds.is_finite() && seconds >= 0.0).then(|| Duration::from_secs_f64(seconds))
 }
 
 pub fn pair(first: &str, second: &str) -> Result<Option<(String, String)>, String> {

@@ -10,8 +10,6 @@ use crate::message::{
 use crate::stream::Stream;
 use tls::{ServerConfig, TlsStream};
 
-const PAUSE_AFTER_FAILED_ACCEPT: Duration = Duration::from_millis(10);
-
 pub fn serve<H>(address: &str, threads: usize, limits: Limits, idle: Duration, handler: H) -> io::Result<()>
 where
     H: Fn(&Request) -> Response + Sync,
@@ -58,11 +56,8 @@ where
     std::thread::scope(|scope| {
         for _ in 0..threads.max(1) {
             scope.spawn(move || loop {
-                match listener.accept() {
-                    Ok((stream, _)) => {
-                        let _ = serve_connection(stream, tls, limits, idle, handler);
-                    }
-                    Err(_) => std::thread::sleep(PAUSE_AFTER_FAILED_ACCEPT),
+                if let Ok((stream, _)) = listener.accept() {
+                    let _ = serve_connection(stream, tls, limits, idle, handler);
                 }
             });
         }
