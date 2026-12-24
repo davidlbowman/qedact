@@ -17,7 +17,6 @@ const DER_SEQUENCE: u8 = 0x30;
 const DER_ONE_LENGTH_BYTE: u8 = 0x81;
 
 pub struct Curve {
-    pub name: &'static str,
     field: Modulus,
     order: Modulus,
     pub field_size: usize,
@@ -37,7 +36,6 @@ pub struct Point {
 }
 
 struct CurveParameters {
-    name: &'static str,
     field_prime: &'static [u64],
     order: &'static [u64],
     constant_term: &'static [u64],
@@ -52,7 +50,6 @@ struct CurveParameters {
 }
 
 const P256: CurveParameters = CurveParameters {
-    name: "P-256",
     field_prime: &[0xffffffffffffffff, 0x00000000ffffffff, 0x0000000000000000, 0xffffffff00000001],
     order: &[0xf3b9cac2fc632551, 0xbce6faada7179e84, 0xffffffffffffffff, 0xffffffff00000000],
     constant_term: &[0x3bce3c3e27d2604b, 0x651d06b0cc53b0f6, 0xb3ebbd55769886bc, 0x5ac635d8aa3a93e7],
@@ -61,7 +58,6 @@ const P256: CurveParameters = CurveParameters {
 };
 
 const P384: CurveParameters = CurveParameters {
-    name: "P-384",
     field_prime: &[0x00000000ffffffff, 0xffffffff00000000, 0xfffffffffffffffe, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff],
     order: &[0xecec196accc52973, 0x581a0db248b0a77a, 0xc7634d81f4372ddf, 0xffffffffffffffff, 0xffffffffffffffff, 0xffffffffffffffff],
     constant_term: &[0x2a85c8edd3ec2aef, 0xc656398d8a2ed19d, 0x0314088f5013875a, 0x181d9c6efe814112, 0x988e056be3f82d19, 0xb3312fa7e23ee7e4],
@@ -81,7 +77,7 @@ impl Curve {
             scale: field.montgomery_one.clone(),
         };
         let field_size = field.limbs() * 8;
-        Curve { name: parameters.name, field, order, field_size, constant_term, generator }
+        Curve { field, order, field_size, constant_term, generator }
     }
 
     #[never_panics]

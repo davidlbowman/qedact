@@ -15,7 +15,7 @@ pub fn iban() -> Recognizer {
 
 impl IbanFinder {
     fn new() -> IbanFinder {
-        let pattern = Pattern::new(
+        let pattern = Pattern::built_in(
             r"(?<![A-Z0-9])([A-Z]{2}[0-9]{2}(?:[ -]?[A-Z0-9]{4}){2,6})((?:[ -]?[A-Z0-9]{4})?)((?:[ -]?[A-Z0-9]{1,3})?)(?![A-Z0-9])",
             0.5,
             Prerequisite::AnyDigit,

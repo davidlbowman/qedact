@@ -110,12 +110,12 @@ pub struct Detector {
 enum ModelPlan {
     Read { template: Option<Template> },
     CopyLeader { leader: usize, slots: Slots },
-    ReuseTemplate { slots: Slots, hits: Vec<Hit> },
+    ReuseTemplate { from_slots: Slots, to_slots: Slots, hits: Vec<Hit> },
     Skip,
 }
 
 impl Detector {
-    pub fn new(policy: &Policy, models_folder: &str, cache: usize) -> Result<Detector, String> {
+    pub fn new(policy: &Policy, models_folder: &str, cache_size: usize) -> Result<Detector, String> {
         let mut models = Vec::new();
         for config in &policy.models {
             let path = if config.path.starts_with('/') { config.path.clone() } else { format!("{}/{}", models_folder.trim_end_matches('/'), config.path) };
@@ -123,24 +123,24 @@ impl Detector {
             let model = ner::Model::load_with_aggregation(&path, aggregation, config.precision).map_err(|error| format!("model {}: {error}", config.name))?;
             models.push(LoadedModel { config: config.clone(), model });
         }
-        Ok(Detector::with_models(models, cache, policy.template_cache, policy.gate.words))
+        Ok(Detector::with_models(models, cache_size, policy.template_cache, policy.gate.words))
     }
 
-    pub fn load(policy: &Policy, models_folder: Option<&str>, cache: usize) -> Result<Detector, String> {
-        models_folder.map_or_else(|| Ok(Detector::patterns_only(cache)), |folder| Detector::new(policy, folder, cache))
+    pub fn load(policy: &Policy, models_folder: Option<&str>, cache_size: usize) -> Result<Detector, String> {
+        models_folder.map_or_else(|| Ok(Detector::patterns_only(cache_size)), |folder| Detector::new(policy, folder, cache_size))
     }
 
-    pub fn patterns_only(cache: usize) -> Detector {
-        Detector::with_models(Vec::new(), cache, 0, 0)
+    pub fn patterns_only(cache_size: usize) -> Detector {
+        Detector::with_models(Vec::new(), cache_size, 0, 0)
     }
 
-    fn with_models(models: Vec<LoadedModel>, cache: usize, template_cache: usize, gate_words: usize) -> Detector {
+    fn with_models(models: Vec<LoadedModel>, cache_size: usize, template_cache: usize, gate_words: usize) -> Detector {
         Detector {
             event_times: patterns::EventTimes::new(),
             machine_shapes: MachineShapes::new(),
             whole_values: WholeValues::new(),
             models,
-            cache: Mutex::new(RecentCache::new(cache)),
+            cache: Mutex::new(RecentCache::new(cache_size)),
             template_answers: Mutex::new(RecentCache::new(template_cache)),
             vocabulary: Mutex::new(Vocabulary::new(gate_words)),
             learning: Mutex::new(Learning { templates: TemplateMiner::new(), evidence: SlotEvidence::new(), unverified: UnverifiedTokens::new() }),
@@ -162,49 +162,50 @@ impl Detector {
     }
 
     pub fn analyze_from(&self, texts: &[String], origins: &[TextOrigin], policy: &Policy) -> (Vec<Vec<Hit>>, Stats) {
-        let encoded: Vec<Vec<Encoded>> = texts.iter().map(|text| encoded_texts(text)).collect();
+        let encoded_by_text: Vec<Vec<Encoded>> = texts.iter().map(|text| encoded_texts(text)).collect();
         let (mut hits, stats) = self.analyze_as_read(texts, origins, policy);
-        let decoded: Vec<String> = encoded.iter().flatten().map(|encoded| encoded.decoded.clone()).collect();
+        let decoded: Vec<String> = encoded_by_text.iter().flatten().map(|found| found.decoded.clone()).collect();
         if decoded.is_empty() {
             return (hits, stats);
         }
         let mut hits_inside = self.analyze(&decoded, policy).0.into_iter();
-        for (hits, encoded) in hits.iter_mut().zip(&encoded).filter(|(_, encoded)| !encoded.is_empty()) {
-            hits.extend(encoded.iter().zip(&mut hits_inside).filter_map(|(encoded, inside)| encoded.covered_by(&inside)));
-            *hits = merge(std::mem::take(hits));
+        for (text_hits, text_encoded) in hits.iter_mut().zip(&encoded_by_text).filter(|(_, text_encoded)| !text_encoded.is_empty()) {
+            text_hits.extend(text_encoded.iter().zip(&mut hits_inside).filter_map(|(found, inside)| found.covered_by(&inside)));
+            *text_hits = merge(std::mem::take(text_hits));
         }
         (hits, stats)
     }
 
     fn analyze_as_read(&self, texts: &[String], origins: &[TextOrigin], policy: &Policy) -> (Vec<Vec<Hit>>, Stats) {
-        let readable: Vec<Option<Readable>> = texts.iter().map(|text| Readable::of(text)).collect();
-        if readable.iter().all(Option::is_none) {
-            return self.analyze_readable(texts, origins, policy);
-        }
-        let as_read: Vec<String> = texts.iter().zip(&readable).map(|(text, readable)| readable.as_ref().map_or(text.as_str(), |readable| readable.text(text)).to_string()).collect();
+        let readable_by_text: Vec<Option<Readable>> = texts.iter().map(|text| Readable::of(text)).collect();
+        let as_read: Vec<&str> = texts.iter().zip(&readable_by_text).map(|(text, readable)| readable.as_ref().map_or(text.as_str(), |readable| readable.text(text))).collect();
         let (hits, stats) = self.analyze_readable(&as_read, origins, policy);
-        let in_original = |(hits, readable): (Vec<Hit>, &Option<Readable>)| match readable {
-            Some(readable) => hits.into_iter().map(|hit| readable.to_original(hit)).collect(),
-            None => hits,
+        if readable_by_text.iter().all(Option::is_none) {
+            return (hits, stats);
+        }
+        let in_original = |(text_hits, readable): (Vec<Hit>, &Option<Readable>)| match readable {
+            Some(readable) => text_hits.into_iter().map(|hit| readable.to_original(hit)).collect(),
+            None => text_hits,
         };
-        (hits.into_iter().zip(&readable).map(in_original).collect(), stats)
+        (hits.into_iter().zip(&readable_by_text).map(in_original).collect(), stats)
     }
 
-    fn analyze_readable(&self, texts: &[String], origins: &[TextOrigin], policy: &Policy) -> (Vec<Vec<Hit>>, Stats) {
+    fn analyze_readable(&self, texts: &[&str], origins: &[TextOrigin], policy: &Policy) -> (Vec<Vec<Hit>>, Stats) {
         let started = Instant::now();
         let mut stats = Stats::default();
         let mut answers = self.cached_answers(texts, origins, policy, &mut stats);
         let unanswered: Vec<usize> = (0..texts.len()).filter(|&index| answers[index].is_none()).collect();
         stats.analyzed = unanswered.len();
         if !unanswered.is_empty() {
-            let unanswered_texts: Vec<&str> = unanswered.iter().map(|&index| texts[index].as_str()).collect();
+            let unanswered_texts: Vec<&str> = unanswered.iter().map(|&index| texts[index]).collect();
             let scans = self.scan_with_patterns_and_models(&unanswered_texts, policy, &mut stats);
+            let accept = |(text, scan): (&&str, PatternScan)| (accepted_hits(text, scan.hits, &scan.event_times, policy, &self.whole_values), scan.strict_safe_spans);
+            let accepted_scans: Vec<(Vec<Hit>, Vec<(usize, usize)>)> = unanswered_texts.iter().zip(scans).map(accept).collect();
             let mut cache = self.cache.lock().unwrap();
             let mut learning = self.learning.lock().unwrap();
-            for ((index, text), scan) in unanswered.into_iter().zip(unanswered_texts).zip(scans) {
-                let accepted = accepted_hits(text, scan.hits, &scan.event_times, policy, &self.whole_values);
+            for ((index, text), (accepted, strict_safe_spans)) in unanswered.into_iter().zip(unanswered_texts).zip(accepted_scans) {
                 let learned = if policy.slots.enabled || policy.is_strict() {
-                    let lesson = Lesson { text, origin: origins.get(index), strict_safe_spans: &scan.strict_safe_spans, policy };
+                    let lesson = Lesson { text, origin: origins.get(index), strict_safe_spans: &strict_safe_spans, policy };
                     learning.apply(lesson, accepted, &mut stats)
                 } else {
                     CachedAnswer { hits: accepted, template_revision: None, strict_origin: None }
@@ -219,10 +220,10 @@ impl Detector {
         (answers.into_iter().map(Option::unwrap_or_default).collect(), stats)
     }
 
-    fn cached_answers(&self, texts: &[String], origins: &[TextOrigin], policy: &Policy, stats: &mut Stats) -> Vec<Option<Vec<Hit>>> {
+    fn cached_answers(&self, texts: &[&str], origins: &[TextOrigin], policy: &Policy, stats: &mut Stats) -> Vec<Option<Vec<Hit>>> {
         let mut cache = self.cache.lock().unwrap();
         let learning = self.learning.lock().unwrap();
-        let answer = |(index, text): (usize, &String)| {
+        let answer = |(index, text): (usize, &&str)| {
             if text.len() < policy.min_length {
                 return Some(Vec::new());
             }
@@ -245,20 +246,22 @@ impl Detector {
     }
 
     fn plan_model_reads(&self, texts: &[&str], policy: &Policy, stats: &mut Stats) -> Vec<ModelPlan> {
+        let is_worded = |text: &&str| text.chars().any(char::is_alphabetic);
+        let template_of = |text: &&str| if is_worded(text) && policy.template_cache > 0 && text.len() <= LONGEST_CACHED_TEXT { template::template(text) } else { None };
+        let templates: Vec<Option<Template>> = texts.iter().map(template_of).collect();
         let mut template_answers = self.template_answers.lock().unwrap();
         let mut vocabulary = self.vocabulary.lock().unwrap();
         let mut leaders: HashMap<String, usize> = HashMap::new();
         let mut plans = Vec::with_capacity(texts.len());
-        for (index, text) in texts.iter().enumerate() {
-            if !text.chars().any(char::is_alphabetic) {
+        for ((index, text), template) in texts.iter().enumerate().zip(templates) {
+            if !is_worded(text) {
                 plans.push(ModelPlan::Skip);
                 continue;
             }
-            let template = if policy.template_cache > 0 && text.len() <= LONGEST_CACHED_TEXT { template::template(text) } else { None };
             if let Some(template) = &template {
-                if let Some((slots, hits)) = template_answers.get(&template.key) {
+                if let Some((from_slots, hits)) = template_answers.get(&template.key) {
                     stats.reused_from_template += 1;
-                    plans.push(ModelPlan::ReuseTemplate { slots, hits });
+                    plans.push(ModelPlan::ReuseTemplate { from_slots, to_slots: template.slots.clone(), hits });
                     continue;
                 }
                 if let Some(&leader) = leaders.get(&template.key) {
@@ -295,7 +298,7 @@ impl Detector {
         }
         for index in 0..texts.len() {
             let moved = match &plans[index] {
-                ModelPlan::ReuseTemplate { slots, hits: known } => move_hits(known, slots, &template::slots(texts[index])),
+                ModelPlan::ReuseTemplate { from_slots, to_slots, hits: known } => move_hits(known, from_slots, to_slots),
                 ModelPlan::CopyLeader { leader, slots } => match &plans[*leader] {
                     ModelPlan::Read { template: Some(template) } => move_hits(&hits[*leader], &template.slots, slots),
                     _ => Vec::new(),
@@ -307,10 +310,10 @@ impl Detector {
         hits
     }
 
-    fn remember(&self, texts: &[&str], plans: &[ModelPlan], read: &[usize], hits: &[Vec<Hit>], policy: &Policy) {
+    fn remember(&self, texts: &[&str], plans: &[ModelPlan], read_indexes: &[usize], hits: &[Vec<Hit>], policy: &Policy) {
         let mut template_answers = self.template_answers.lock().unwrap();
         let mut vocabulary = self.vocabulary.lock().unwrap();
-        for &index in read {
+        for &index in read_indexes {
             if policy.gate.known_after > 0 {
                 let entities: Vec<(usize, usize)> = hits[index].iter().filter(|hit| !policy.ignores(&hit.entity)).map(|hit| (hit.start, hit.end)).collect();
                 vocabulary.learn(texts[index], &entities);
@@ -376,7 +379,7 @@ impl Learning {
     }
 
     fn apply(&mut self, lesson: Lesson, accepted: Vec<Hit>, stats: &mut Stats) -> CachedAnswer {
-        let Lesson { text, origin, policy, .. } = lesson;
+        let Lesson { text, origin, strict_safe_spans, policy } = lesson;
         let scope = origin.map(TextOrigin::scope).unwrap_or_default();
         let template = self.templates.observe(&scope, text, policy.slots.max_templates);
         let mut added = Vec::new();
@@ -386,7 +389,7 @@ impl Learning {
         }
         let allowed_attribute = origin.and_then(TextOrigin::attribute_key).is_some_and(|key| policy.strict_allows_key(key));
         if policy.is_strict() && !allowed_attribute {
-            let strict_hits = self.strict_hits(lesson.text, template.as_ref(), lesson.strict_safe_spans, policy);
+            let strict_hits = self.strict_hits(text, template.as_ref(), strict_safe_spans, policy);
             stats.redacted_by_strict += strict_hits.iter().filter(|hit| !is_covered(&accepted, hit.start, hit.end)).count();
             added.extend(strict_hits);
         }
@@ -437,7 +440,7 @@ impl Learning {
         };
         let min_observations = policy.slots.min_observations as u64;
         if template.observations == min_observations {
-            self.evidence.revise(template.signature);
+            self.evidence.revise(template.signature, &policy.slots);
         }
         let is_known = template.observations >= min_observations;
         let mut verified: Vec<bool> = template.static_positions.iter().map(|&is_static| is_known && is_static).collect();

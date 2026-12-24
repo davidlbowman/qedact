@@ -25,7 +25,7 @@ help:
 	@echo "make up / down              start or remove the demo stack"
 	@echo
 	@echo "make check                  build everything and run every unit test (cached; no models, no Docker)"
-	@echo "make verify                 before a push: check, every eval against its baseline, then the leak checks"
+	@echo "make verify                 before a push: check, every eval against its baseline, the image, the leak checks, then crashcheck"
 	@echo "make release VERSION=...    verify, then pack a release in dist/release; publish-release uploads it"
 	@echo "make lint                   comments and abbreviated names; make crates, deps and rdeps show the crate graph"
 	@echo

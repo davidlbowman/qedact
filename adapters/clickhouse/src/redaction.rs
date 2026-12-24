@@ -6,17 +6,21 @@ use service::{Service, TelemetrySink};
 
 use crate::columns::Columns;
 use crate::configuration::{Settings, TypedColumns};
-use crate::insert::{invalid, Insert};
+use crate::insert::{refused, Insert};
 use crate::proxy::SIGNAL;
 use crate::rows;
 
-pub fn inspect(service: &Service, app: &str, insert: &Insert) -> Result<Inspected, Refusal> {
-    let mut documents = insert.rows.clone();
+pub fn inspect(service: &Service, app: &str, insert: &Insert, rows: Vec<Value>) -> Result<Inspected, Refusal> {
+    let mut documents = rows;
     documents.push(insert.names_as_members());
     service
         .detection
         .inspect(|policy, detector| json_redaction::inspect(policy, detector, app, documents))
         .map_err(|error| Refusal::new(413, "too_large", format!("the rows can't be read: {}", error.reason())))
+}
+
+pub fn rows_of<'a>(insert: &Insert, inspected: &'a Inspected) -> &'a [Value] {
+    &inspected.originals()[..insert.row_count]
 }
 
 fn change_for(settings: &Settings, insert: &Insert, columns: &Columns, found: &Found) -> Change {
@@ -35,7 +39,7 @@ fn typed_refusal(inspected: &Inspected, row: usize, found: &Found, columns: &Col
     let (column, data_type) = columns.known(&found.steps).unwrap_or(("", ""));
     let shown = if inspected.shows_name(column) { column } else { "*" };
     let outer_type = data_type.split('(').next().unwrap_or("");
-    invalid(format!(
+    refused(format!(
         "row {} has {} in column {shown}, whose type, {outer_type}, can't hold a label in its place, so nothing was inserted. If this column may hold it, \
          add it to QEDACT_CLICKHOUSE_KEEP_COLUMNS; to store null instead, set QEDACT_CLICKHOUSE_TYPED_COLUMNS=null. qedact setup-clickhouse suggests which date columns to keep",
         row + 1,
@@ -44,14 +48,14 @@ fn typed_refusal(inspected: &Inspected, row: usize, found: &Found, columns: &Col
 }
 
 fn refuse_names(insert: &Insert, inspected: &Inspected, columns: Option<&Columns>) -> Result<(), Refusal> {
-    let of_the_statement = inspected.found.get(insert.rows.len()).and_then(|found| found.first());
+    let of_the_statement = inspected.found.get(insert.row_count).and_then(|found| found.first());
     if let Some(found) = of_the_statement {
-        return Err(invalid(format!("a name, id or token of this INSERT looks like it holds {}, so nothing was inserted", found.hit.entity)));
+        return Err(refused(format!("a name, id or token of this INSERT looks like it holds {}, so nothing was inserted", found.hit.entity)));
     }
     for (row, found) in inspected.found.iter().enumerate() {
         for found in found.iter().filter(|found| found.part == Part::Name) {
             if !columns.is_some_and(|columns| columns.may_rename(&found.steps)) {
-                return Err(invalid(format!("row {} has a column whose name looks like it holds {}, so nothing was inserted", row + 1, found.hit.entity)));
+                return Err(refused(format!("row {} has a column whose name looks like it holds {}, so nothing was inserted", row + 1, found.hit.entity)));
             }
         }
     }
@@ -66,7 +70,7 @@ pub struct Outgoing {
 
 pub fn unchanged(insert: &Insert, inspected: &Inspected) -> Outgoing {
     let actions = inspected.found.iter().map(|found| vec![Action::Flagged; found.len()]).collect();
-    Outgoing { body: rows::written(&insert.rows), is_changed: false, actions }
+    Outgoing { body: rows::written(rows_of(insert, inspected)), is_changed: false, actions }
 }
 
 pub fn redact(settings: &Settings, insert: &Insert, inspected: &Inspected, columns: Option<&Columns>) -> Result<Outgoing, Refusal> {
@@ -86,7 +90,7 @@ pub fn redact(settings: &Settings, insert: &Insert, inspected: &Inspected, colum
         actions.push(row_actions);
     }
     let mut redacted: Vec<Value> = inspected.redacted(Replacement::Labels, &|_, found| change_for(settings, insert, columns, found));
-    redacted.truncate(insert.rows.len());
+    redacted.truncate(insert.row_count);
     let is_changed = actions.iter().flatten().any(|action| *action == Action::Redacted);
     Ok(Outgoing { body: rows::written(&redacted), is_changed, actions })
 }

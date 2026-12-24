@@ -8,8 +8,8 @@ fetch_and_verify() {
     if ! echo "$sha256  $folder/$file" | sha256sum -c --status 2>/dev/null; then
         echo "fetching $repository $file"
         curl -fsSL --retry 3 -o "$folder/$file.part" "https://huggingface.co/$repository/resolve/$revision/$file"
+        echo "$sha256  $folder/$file.part" | sha256sum -c --quiet
         mv "$folder/$file.part" "$folder/$file"
-        echo "$sha256  $folder/$file" | sha256sum -c --quiet
     fi
 }
 

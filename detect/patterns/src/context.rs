@@ -34,10 +34,18 @@ impl ContextEnhancer {
     }
 
     pub fn enhance(&self, text: &str, hits: &mut [Hit], context_words_of_hits: &[&[String]]) {
-        if hits.is_empty() {
+        if context_words_of_hits.iter().take(hits.len()).all(|context_words| context_words.is_empty()) {
             return;
         }
         let tokens = self.tokens(text);
+        let are_in_order = tokens.iter().all(|token| token.start < token.end) && tokens.windows(2).all(|pair| pair[0].end <= pair[1].start);
+        let first_ending_after = |start: usize| {
+            if are_in_order {
+                Some(tokens.partition_point(|token| token.end <= start)).filter(|&index| index < tokens.len())
+            } else {
+                tokens.iter().position(|token| token.start == start || start < token.end)
+            }
+        };
         let keywords: HashSet<&str> = tokens
             .iter()
             .map(|token| token.lemma.as_str())
@@ -46,9 +54,7 @@ impl ContextEnhancer {
             .collect();
         let is_keyword = |token: &&Token| keywords.contains(token.lemma.as_str());
         for (hit, context_words) in hits.iter_mut().zip(context_words_of_hits.iter()) {
-            let Some(hit_token) = tokens.iter().position(|token| token.start == hit.start || hit.start < token.end) else {
-                continue;
-            };
+            let Some(hit_token) = first_ending_after(hit.start) else { continue };
             let before = tokens[..=hit_token].iter().rev().filter(is_keyword).take(KEYWORDS_BEFORE_HIT);
             let after = tokens[hit_token..].iter().filter(is_keyword).take(KEYWORDS_AFTER_HIT);
             let nearby_keywords: Vec<&str> = before.chain(after).map(|token| token.lemma.as_str()).collect();

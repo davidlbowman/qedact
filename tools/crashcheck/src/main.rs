@@ -170,7 +170,7 @@ fn report(exchange: &Exchange) -> i32 {
         println!("FAIL: fewer than {FEWEST_ACCEPTED} records were accepted, too few to tell");
         return EXIT_UNTESTED;
     }
-    0
+    leaks::EXIT_PASSED
 }
 
 #[cfg(test)]

@@ -41,7 +41,8 @@ pub fn is_placeholder(value: &str) -> bool {
 }
 
 fn is_abbreviated(key: &str) -> bool {
-    key_spellings(key).last().is_some_and(|spelling| spelling.len() <= LONGEST_ABBREVIATED_KEY)
+    let key = key.trim_start_matches('@');
+    snake_case(key.rsplit_once('.').map_or(key, |(_, last_segment)| last_segment)).len() <= LONGEST_ABBREVIATED_KEY
 }
 
 pub fn keyed_value_hits(text: &str, keyed_values: &[KeyedValue], policy: &Policy) -> Vec<Hit> {

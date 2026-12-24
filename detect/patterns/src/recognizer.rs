@@ -35,7 +35,7 @@ pub struct Pattern {
 }
 
 impl Pattern {
-    pub fn new(regex: &str, score: f64, prerequisite: Prerequisite) -> Pattern {
+    pub fn built_in(regex: &str, score: f64, prerequisite: Prerequisite) -> Pattern {
         Pattern::with_flags(regex, PRESIDIO_FLAGS, score, prerequisite).unwrap_or_else(|error| panic!("pattern {regex:?} refused: {error:?}"))
     }
 

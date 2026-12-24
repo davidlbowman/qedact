@@ -50,7 +50,7 @@ Leaks are the sensitive values that got through. These six test sets were made b
 
 **All of this is synthetic text. QEDact has not been measured on real data**, so label a sample of your own before you rely on it.
 
-**Passwords, API keys, tokens and private keys** aren't counted above. You can [turn that off](docs/custom-data-types.md#passwords-and-keys). On two sets of them that nothing was tuned on:
+**Passwords, API keys, tokens and private keys** aren't counted above. QEDact looks for them by default, and you can [turn that off](docs/custom-data-types.md#passwords-and-keys). On two sets of them that nothing was tuned on:
 - **1.1% leaked** from configs, logs and code full of strings that only look secret. The price is false alarms: about 4 for every 9 of those texts.
 - **11.0% leaked** from a set written to be hard: door codes, passphrases of ordinary words, passwords shared in a casual chat. In 0.3.0 it was 55.5%. [More](docs/comparison.md#passwords-and-keys).
 

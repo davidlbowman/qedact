@@ -234,7 +234,7 @@ impl<'a> Network<'a> {
         let hidden = self.weights.layout.hidden_size;
         let rows = input.len() / hidden;
         let (weight, bias) = (self.parameters(&norm.weight), self.parameters(&norm.bias));
-        let eps = self.weights.layout.layer_norm_eps as f64;
+        let epsilon = self.weights.layout.layer_norm_epsilon as f64;
         let mut normalized = Normalized { output: vec![0.0; input.len()], normalized: input.to_vec(), inverse_deviations: vec![0.0; rows] };
         let rows_per_thread = rows.div_ceil(self.threads.clamp(1, rows.max(1))).max(1);
         std::thread::scope(|scope| {
@@ -250,7 +250,7 @@ impl<'a> Network<'a> {
                         let count = row.len() as f64;
                         let mean = row.iter().map(|&value| value as f64).sum::<f64>() / count;
                         let variance = row.iter().map(|&value| (value as f64 - mean) * (value as f64 - mean)).sum::<f64>() / count;
-                        let scale = 1.0 / (variance + eps).sqrt();
+                        let scale = 1.0 / (variance + epsilon).sqrt();
                         for dimension in 0..row.len() {
                             row[dimension] = ((row[dimension] as f64 - mean) * scale) as f32;
                             output_row[dimension] = row[dimension] * weight[dimension] + bias[dimension];

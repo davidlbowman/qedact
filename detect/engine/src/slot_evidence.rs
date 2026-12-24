@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::log_templates::Gap;
-use crate::recency::median_stamp;
+use crate::recency::forget_least_recent_half;
 
 const LOWEST_SHARE_TO_STAY_INFERRED: f64 = 0.8;
 const MOST_ENUMERATED_VALUES: usize = 8;
@@ -156,12 +156,18 @@ impl SlotEvidence {
             evidence.revision += 1;
         }
         if self.signatures.len() > settings.max_templates {
-            self.forget_least_recent_half();
+            forget_least_recent_half(&mut self.signatures, |evidence| evidence.last_used);
         }
     }
 
-    pub fn revise(&mut self, signature: u64) {
-        self.signatures.entry(signature).or_default().revision += 1;
+    pub fn revise(&mut self, signature: u64, settings: &SlotSettings) {
+        self.clock += 1;
+        let evidence = self.signatures.entry(signature).or_default();
+        evidence.last_used = self.clock;
+        evidence.revision += 1;
+        if self.signatures.len() > settings.max_templates {
+            forget_least_recent_half(&mut self.signatures, |evidence| evidence.last_used);
+        }
     }
 
     pub fn revision(&self, signature: u64) -> u64 {
@@ -182,12 +188,6 @@ impl SlotEvidence {
 
     pub fn is_enumeration(&self, signature: u64, gap_index: usize, settings: &SlotSettings) -> bool {
         self.gap(signature, gap_index).is_some_and(|gap| gap.is_enumeration(settings))
-    }
-
-    fn forget_least_recent_half(&mut self) {
-        if let Some(median) = median_stamp(self.signatures.values().map(|evidence| evidence.last_used)) {
-            self.signatures.retain(|_, evidence| evidence.last_used > median);
-        }
     }
 }
 

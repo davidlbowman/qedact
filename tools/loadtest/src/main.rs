@@ -179,9 +179,7 @@ fn run_dump(options: &Options) {
     let policy = parse_file(&options.policy, Policy::parse);
     for (signal, body) in generate_requests(options, options.measured_requests(100)) {
         for text in texts_of(&policy, signal, &body) {
-            let mut line = String::new();
-            json::write_string(&mut line, &text);
-            println!("{line}");
+            println!("{}", json::quoted(&text));
         }
     }
 }
@@ -275,7 +273,7 @@ fn run_http(options: &Options) {
     };
     let post = |poster: &mut Poster, (signal, body): &(Signal, Vec<u8>), failures: &Mutex<usize>| {
         let accepted = match poster.client.send("POST", &format!("{base_path}/v1/{}", signal.name()), &poster.headers, body) {
-            Ok(response) => response.status / 100 == 2,
+            Ok(response) => http::is_success(response.status),
             Err(_) => false,
         };
         if !accepted {

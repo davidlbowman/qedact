@@ -237,8 +237,7 @@ pub fn verify_name(leaf: &Certificate, host: &str) -> Result<(), Error> {
         }
         return Err(Error::WrongName(format!("the certificate has no IP address {host}")));
     }
-    let host_lowercase = host.to_ascii_lowercase();
-    if leaf.dns_names.iter().any(|pattern| dns_name_matches(pattern, &host_lowercase)) {
+    if leaf.dns_names.iter().any(|pattern| dns_name_matches(pattern, host)) {
         return Ok(());
     }
     Err(Error::WrongName(format!("the certificate is for {:?}, not {host}", leaf.dns_names)))

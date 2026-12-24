@@ -83,7 +83,7 @@ fn config_json(config: &Config, layer_count: usize, labels: &[String]) -> String
     }
     format!(
         "{{\"model_type\":\"bert\",\"hidden_act\":\"gelu\",\"hidden_size\":{},\"num_attention_heads\":{},\"num_hidden_layers\":{layer_count},\"intermediate_size\":{},\"max_position_embeddings\":{},\"vocab_size\":{},\"layer_norm_eps\":{:e},\"id2label\":{{{names}}}}}\n",
-        config.hidden_size, config.attention_heads, config.intermediate_size, config.max_positions, config.vocabulary_size, config.layer_norm_eps
+        config.hidden_size, config.attention_heads, config.intermediate_size, config.max_positions, config.vocabulary_size, config.layer_norm_epsilon
     )
 }
 
@@ -100,11 +100,11 @@ mod tests {
             intermediate_size: 64,
             max_positions: 16,
             vocabulary_size: 20,
-            layer_norm_eps: 1e-12,
+            layer_norm_epsilon: 1e-12,
             labels: vec!["O".to_string(), "B-PER".to_string()],
         };
         let config = Config::parse(&config_json(&teacher, 3, &["O".to_string(), "B-PER".to_string(), "B-ID".to_string()])).unwrap();
-        assert_eq!((config.layer_count, config.labels.len(), config.layer_norm_eps), (3, 3, 1e-12));
+        assert_eq!((config.layer_count, config.labels.len(), config.layer_norm_epsilon), (3, 3, 1e-12));
     }
 
     #[test]

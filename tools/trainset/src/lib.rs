@@ -10,14 +10,14 @@ mod values;
 #[cfg(test)]
 mod tests;
 
+use forms::FORM_FAMILIES;
 use languages::LANGUAGE_FAMILIES;
 use names::{LATIN_ORIGINS, ORGANIZATIONS};
 use people::{is_clean, name_words, Pools};
 use random::SplitMix64;
-use std::collections::HashSet;
-use forms::FORM_FAMILIES;
-use shared_secrets::SECRET_FAMILIES;
+use shared_secrets::{capitalized, SECRET_FAMILIES};
 use small_talk::SMALL_TALK_FAMILY;
+use std::collections::HashSet;
 use templates::*;
 use values::{any_phone, compact_date, noise, personal_date, record_number, street};
 
@@ -275,10 +275,6 @@ fn evaluation_words(stage: Stage) -> HashSet<String> {
         }
     }
     words
-}
-
-fn capitalized(word: &str) -> String {
-    format!("{}{}", word[..1].to_uppercase(), &word[1..])
 }
 
 pub fn generate_from_vocabulary(stage: Stage, vocabulary: &str, seed: u64, count: usize, id_prefix: &str) -> Vec<Example> {

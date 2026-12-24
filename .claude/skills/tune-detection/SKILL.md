@@ -35,7 +35,7 @@ Training text (`tools/trainset`) must share no names and no phrases with it. The
 - Adding a set to `evaluation_words` in `tools/trainset` changes the vocabulary text, and so the model. A set written after training stays out of it, and the docs say so.
 - To change only the second stage, leave the text of `--stage names` alone and start from a kept first-stage model.
 - Compare candidates with `SCORE_MODELS=<folder holding multilingual-bert-ner-compact> scripts/score.sh dev`. Compare against the shipped model, not only the last try.
-- If the shipped model changes, update `published_sha256` in the script.
+- If the shipped model changes, update `deploy/model/SHA256SUMS`, which the script compares its result with.
 
 ## Finishing
 

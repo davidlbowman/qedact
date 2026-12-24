@@ -9,7 +9,7 @@ pub fn median_stamp(stamps: impl Iterator<Item = u64>) -> Option<u64> {
     Some(stamps[stamps.len() / 2])
 }
 
-pub fn forget_least_recent_half<T>(entries: &mut HashMap<String, T>, last_used: impl Fn(&T) -> u64) {
+pub fn forget_least_recent_half<Key, T>(entries: &mut HashMap<Key, T>, last_used: impl Fn(&T) -> u64) {
     if let Some(median) = median_stamp(entries.values().map(&last_used)) {
         entries.retain(|_, entry| last_used(entry) > median);
     }

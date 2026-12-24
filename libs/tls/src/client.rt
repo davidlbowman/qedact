@@ -9,6 +9,7 @@ use crate::suite::{KeySchedule, Suite, TrafficSecrets, DEFAULT_SUITES};
 use crate::verify::{self, RootStore};
 use crate::x509::{self, Certificate};
 use crypto::constant_time;
+use crypto::secret::wipe;
 use crypto::sha2::Hash;
 use std::io::{Read, Write};
 use std::sync::Arc;
@@ -164,10 +165,11 @@ impl<S: Read + Write> TlsStream<S> {
     }
 
     fn client_handshake(&mut self, host: &str, config: &ClientConfig) -> Result<(), Error> {
-        let (suite, shared_secret, mut transcript) = self.negotiate_key_exchange(host, config)?;
+        let (suite, mut shared_secret, mut transcript) = self.negotiate_key_exchange(host, config)?;
         self.suite = Some(suite);
         let hash = suite.hash;
         let schedule = KeySchedule::without_psk(hash, &shared_secret);
+        wipe(&mut shared_secret);
         let handshake_secrets = schedule.handshake_traffic_secrets(&transcript.hash(hash));
         self.change_traffic_keys(suite, &handshake_secrets.server, &handshake_secrets.client)?;
 

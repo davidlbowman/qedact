@@ -2,10 +2,10 @@ use random::SplitMix64;
 
 use crate::templates::Category;
 
-const DIGITS: &str = "0123456789";
-const HEX: &str = "0123456789ABCDEF";
-const BASE64_LETTERS_AND_DIGITS: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-const BASE64: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+pub(crate) const DIGITS: &str = "0123456789";
+const UPPER_HEX: &str = "0123456789ABCDEF";
+pub(crate) const LETTERS_AND_DIGITS: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+pub(crate) const BASE64: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const RECOVERY_CHARACTERS: &str = "abcdefghjkmnpqrstuvwxyz23456789";
 
 const WORDS: &[&str] = &[
@@ -15,6 +15,7 @@ const WORDS: &[&str] = &[
 ];
 
 pub const PIN_FORMATS: usize = 6;
+pub const ONE_TIME_CODE_FORMATS: usize = 6;
 pub const PASSPHRASE_FORMATS: usize = 5;
 pub const CHOSEN_PASSWORD_FORMATS: usize = 8;
 pub const RECOVERY_CODE_FORMATS: usize = 4;
@@ -195,7 +196,7 @@ const LOOKALIKES: &[&str] = &[
     "block hash 0x‹sha256›",
 ];
 
-fn characters(random: &mut SplitMix64, alphabet: &str, count: usize) -> String {
+pub(crate) fn characters(random: &mut SplitMix64, alphabet: &str, count: usize) -> String {
     let alphabet = alphabet.as_bytes();
     (0..count).map(|_| alphabet[random.below(alphabet.len() as u64) as usize] as char).collect()
 }
@@ -270,7 +271,7 @@ pub fn lookalike(slot: &str, random: &mut SplitMix64) -> Option<String> {
         "commit" => random.hex_digits(40),
         "hex_color" => random.hex_digits(6),
         "base64_digest" => characters(random, BASE64, 43),
-        "random_id" => characters(random, BASE64_LETTERS_AND_DIGITS, 16),
+        "random_id" => characters(random, LETTERS_AND_DIGITS, 16),
         _ => return None,
     })
 }
@@ -282,7 +283,7 @@ pub fn value(slot: &str, random: &mut SplitMix64, mut pick_format: impl FnMut(&m
             pin(random, format)
         }
         "secret_otp" => {
-            let format = pick_format(random, PIN_FORMATS);
+            let format = pick_format(random, ONE_TIME_CODE_FORMATS);
             one_time_code(random, format)
         }
         "secret_long_pin" => characters(random, DIGITS, 8),
@@ -298,7 +299,7 @@ pub fn value(slot: &str, random: &mut SplitMix64, mut pick_format: impl FnMut(&m
             let format = pick_format(random, RECOVERY_CODE_FORMATS);
             recovery_code(random, format)
         }
-        "secret_bytes" => (0..8).map(|_| characters(random, HEX, 2)).collect::<Vec<_>>().join(":"),
+        "secret_bytes" => (0..8).map(|_| characters(random, UPPER_HEX, 2)).collect::<Vec<_>>().join(":"),
         _ => return None,
     })
 }

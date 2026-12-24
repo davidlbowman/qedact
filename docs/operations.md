@@ -21,7 +21,9 @@
 
 Findings go to the same backend as the data, as logs of the service `qedact`. Each finding has these attributes:
 - `qedact.entity`, `qedact.field` and `qedact.detector`;
-- `qedact.source.service` and `qedact.count`;
+- `qedact.source.service`, `qedact.source.instance` and `qedact.count`;
+- `qedact.signal`, `qedact.action` (`redacted`, `flagged` or `blocked`) and `qedact.score`, the highest score;
+- `qedact.owner.team` and `qedact.owner.contact`, when [someone owns it](configuration.md#who-owns-a-finding);
 - `qedact.source.code`: the line of code that logged it, as `billing/claims.py:214 (submit_claim)`. It is taken from the record's `code.*` attributes, which OTel's logging bridges set. Anything detected in the location, such as a username in a path, is redacted from the finding too.
 
 Each is also linked to the trace and span it came from.
@@ -44,7 +46,7 @@ Each is also linked to the trace and span it came from.
 
 | OTel name | Prometheus name | What it counts |
 |---|---|---|
-| `qedact.requests` | `qedact_requests_total` | export requests, by `signal`, `protocol` and `outcome`: `accepted`, `invalid`, `too_large`, `queue_full`, `draining`, `upstream_rejected`, `upstream_unavailable`, `failed` |
+| `qedact.requests` | `qedact_requests_total` | export requests, by `signal`, `protocol` and `outcome`: `accepted`, `invalid`, `too_large`, `queue_full`, `queue_unavailable`, `draining`, `upstream_rejected`, `upstream_unavailable`, `failed` |
 | `qedact.request.size` | `qedact_request_size_bytes_total` | protobuf bytes received, after decompression |
 | `qedact.findings` | `qedact_findings_total` | values found, by `entity`, `service` and the owning `team` |
 | `qedact.redactions` | `qedact_redactions_total` | values replaced; none in flag mode |
@@ -68,12 +70,12 @@ Each is also linked to the trace and span it came from.
 - **Inputs:** `inputs.telemetry`, `inputs.prompts`, `inputs.json` and `inputs.clickhouse` each have `enabled`; only telemetry is on by default. The Service, the container and the NetworkPolicy open a port for those that are on, and none for the rest. Rarer settings go in the input's `env`.
   - Without telemetry, `upstream.endpoint` is only where findings go. Set it to `""` to keep them in qedact's log and `/metrics`.
   - `inputs.prompts.keySecret` and `inputs.clickhouse.keySecret` name Secrets with a `key`, in hex. Set them when there's more than one pod, or each pod uses a key of its own.
-  - `inputs.json.tokenSecret` names a Secret with a `token` that callers must send.
+  - `inputs.json.tokenSecret` names a Secret with a `token` that callers must send. `inputs.json.keySecret` names one with a `key`, needed for `replace=stand-ins`.
 - **`role: gateway`** (the default): a Deployment of qedact behind a Service, with an HPA, a PodDisruptionBudget, anti-affinity across nodes, and probes on `/healthz` and `/readyz`. Pods carry Prometheus scrape annotations, and `metrics.serviceMonitor.enabled` adds a ServiceMonitor. With `queue.type: disk` and `queue.disk.persistent: true` it becomes a StatefulSet with a volume per pod, so a restarted pod sends what it held; otherwise a disk queue uses an `emptyDir`, which survives a crash of the container but not of the pod.
 - **`role: sidecar`:** qedact runs beside an app (`sidecar.app.*`) in each pod, and the app sends to `http://localhost:4318`.
 - **Models:** `models.source` is `image` (an image built `FROM` qedact's with the models at `models.path`), `persistentVolumeClaim`, or `initContainer` (an image with `sh`, whose `models.initContainer.sourcePath` is copied into an `emptyDir`).
 - **Policy and owners:** `policy.content` (or `policy.existingConfigMap`) and `policy.codeowners` become ConfigMaps mounted as folders, so edits reach qedact through its reload.
-- **TLS and upstream:** `tls.secretName` serves both listeners over TLS from a `kubernetes.io/tls` Secret; `upstream.caConfigMap`, `upstream.clientCertificateSecret` and `upstream.headersSecret` set up an `https` upstream.
+- **TLS and upstream:** `tls.secretName` serves every listener but the health one over TLS from a `kubernetes.io/tls` Secret; `upstream.caConfigMap`, `upstream.clientCertificateSecret` and `upstream.headersSecret` set up an `https` upstream.
 - **Locked down:** non-root (65534), a read-only root filesystem, every capability dropped, seccomp `RuntimeDefault`, no service account token, and a NetworkPolicy that admits only the inputs' ports and metrics, and lets out only DNS and the ports in `networkPolicy.upstreamPorts` and of the AI provider and ClickHouse.
 
 The chart passes `helm lint`, and `helm template` renders for the gateway, sidecar, disk, persistent, TLS, PVC and init-container variants and each input alone, every one valid under `kubeconform -strict`. On 2026-12-23 it was installed on a local kind cluster: once with only the prompt and JSON inputs, which answered through their Service, and once with a persistent disk queue, which found all seven queued requests again after its pod was killed. ClickHouse and cloud clusters haven't been tried.

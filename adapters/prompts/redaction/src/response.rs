@@ -204,8 +204,8 @@ impl<'a> SseRestorer<'a> {
         self.line.extend_from_slice(bytes);
         let mut output = String::new();
         while let Some(newline) = self.line.iter().position(|&byte| byte == b'\n') {
-            let line: Vec<u8> = self.line.drain(..=newline).collect();
-            let text = String::from_utf8_lossy(&line[..newline]).trim_end_matches('\r').to_string();
+            let text = String::from_utf8_lossy(&self.line[..newline]).trim_end_matches('\r').to_string();
+            self.line.drain(..=newline);
             if text.is_empty() {
                 output.push_str(&self.restore_event());
                 output.push('\n');

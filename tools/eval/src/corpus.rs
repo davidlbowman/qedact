@@ -1,8 +1,8 @@
 use random::SplitMix64;
 
 use crate::attacks::attack_all;
-use crate::chat_secrets;
 use crate::attributes::{self, FIELD_SEPARATOR};
+use crate::chat_secrets;
 use crate::filler::Filler;
 use crate::item::Item;
 use crate::labeled_text::{LabeledText, Span};

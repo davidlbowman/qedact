@@ -1,6 +1,7 @@
+use engine::{refuse_unknown_keys, string_array};
 use json::Value;
 
-use crate::policy_table::{refuse_unknown_keys, string_list, table_of_policy};
+use crate::policy_table::table_of_policy;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Owner {
@@ -87,9 +88,9 @@ fn required_text(rule: &Value, key: &str, setting: &str) -> Result<String, Strin
 
 impl Rule {
     fn parse(rule: &Value, setting: &str) -> Result<Rule, String> {
-        refuse_unknown_keys(rule, setting, &["team", "contact", "paths", "services"])?;
-        let paths = string_list(rule.get("paths"), &format!("{setting}.paths"))?;
-        let services = string_list(rule.get("services"), &format!("{setting}.services"))?;
+        refuse_unknown_keys(Some(rule), setting, &["team", "contact", "paths", "services"])?;
+        let paths = string_array(rule.get("paths"), &format!("{setting}.paths"))?;
+        let services = string_array(rule.get("services"), &format!("{setting}.services"))?;
         if paths.is_empty() && services.is_empty() {
             return Err(format!("{setting} needs paths, services or both"));
         }
@@ -105,8 +106,8 @@ impl Rule {
 impl Owners {
     pub fn from_policy(policy_text: &str) -> Result<Owners, String> {
         let Some(table) = table_of_policy(policy_text, "owners")? else { return Ok(Owners::default()) };
-        refuse_unknown_keys(&table, "[owners]", &["code_roots", "rules"])?;
-        let code_roots = string_list(table.get("code_roots"), "owners.code_roots")?;
+        refuse_unknown_keys(Some(&table), "[owners]", &["code_roots", "rules"])?;
+        let code_roots = string_array(table.get("code_roots"), "owners.code_roots")?;
         let listed_rules = match table.get("rules") {
             None => &[][..],
             Some(Value::Array(items)) => items.as_slice(),

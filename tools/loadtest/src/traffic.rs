@@ -6,7 +6,7 @@ use synth::Date;
 const TIMESTAMPS_START_NANOS: u64 = 1_766_000_000_000_000_000;
 const PODS_PER_SERVICE: u64 = 6;
 
-pub fn seeded_random(seed: u64) -> SplitMix64 {
+fn seeded_random(seed: u64) -> SplitMix64 {
     SplitMix64::new(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(0x2545_F491_4F6C_DD1D))
 }
 

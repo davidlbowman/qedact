@@ -51,16 +51,16 @@ fn parse_options() -> Options {
     options
 }
 
-pub struct Conversation {
-    pub body: String,
-    pub last_user_text: String,
-    pub streams: bool,
+struct Conversation {
+    body: String,
+    last_user_text: String,
+    streams: bool,
 }
 
 const TOOLS: &str =
     r#"[{"type":"function","function":{"name":"lookup_patient","description":"Finds a patient","parameters":{"type":"object","properties":{"mrn":{"type":"string"}}}}}]"#;
 
-pub fn conversations(patient: &Patient, streams: bool) -> Vec<Conversation> {
+fn conversations(patient: &Patient, streams: bool) -> Vec<Conversation> {
     let name = patient.full_name();
     let reminder = format!(
         "{REMINDER_REQUEST} {name}, born {}, MRN {}. Call them at {} or write to {}.",
@@ -75,7 +75,7 @@ pub fn conversations(patient: &Patient, streams: bool) -> Vec<Conversation> {
         quoted(&name),
         quoted(&patient.social_security_number),
         quoted(&patient.birth_date.us()),
-        quoted(&format!("{}, {}", patient.street, patient.city_state_zip)),
+        quoted(&patient.address()),
         quoted(&patient.member_id)
     );
     let follow_up = format!("Now draft the appeal for {} at {}, member {}, born {}.", patient.last_name, patient.street, patient.member_id, patient.birth_date.long());
@@ -137,9 +137,9 @@ fn request_headers() -> Headers {
 }
 
 #[derive(Default)]
-pub struct Reply {
-    pub content: String,
-    pub tool_arguments: String,
+struct Reply {
+    content: String,
+    tool_arguments: String,
 }
 
 fn text_member(message: &Value, key: &str) -> Option<String> {
@@ -157,7 +157,7 @@ fn collect_message(message: &Value, reply: &mut Reply) {
     }
 }
 
-pub fn read_reply(body: &str, streamed: bool) -> Result<Reply, String> {
+fn read_reply(body: &str, streamed: bool) -> Result<Reply, String> {
     let mut reply = Reply::default();
     if !streamed {
         let parsed = json::parse(body).map_err(|_| format!("the reply isn't JSON: {}", excerpt(body)))?;
@@ -249,8 +249,7 @@ fn send_conversations(proxy: &Client, patients: &[Patient]) -> Exchanges {
 
 fn main() {
     let options = parse_options();
-    let run = options.run_id.to_lowercase();
-    let run_number = synth::parse_run_id(&run).unwrap_or_else(|error| fail(&error));
+    let (run, run_number) = leaks::run_of(&options.run_id);
     let proxy = client_for(&options.proxy, REQUEST_TIMEOUT);
     let mock = client_for(&options.mock, REQUEST_TIMEOUT);
     if let Err(error) = mock.send("DELETE", "/received", &Headers::new(), b"") {

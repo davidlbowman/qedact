@@ -173,6 +173,9 @@ impl<S: Read + Write> TlsStream<S> {
     fn receive_at_least(&mut self, wanted: usize) -> Result<(), Error>
         ensures received { result ≡ Ok tt → wanted ≤ length self.new.received }
     {
+        if self.received.len() >= wanted {
+            return Ok(());
+        }
         let mut chunk = [0u8; READ_CHUNK_LENGTH];
         while self.received.len() < wanted {
             let count = match self.transport.read(&mut chunk) {

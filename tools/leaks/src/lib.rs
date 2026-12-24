@@ -15,6 +15,12 @@ pub fn client_for(url: &str, timeout: Duration) -> Client {
     Client::new(&parsed, timeout)
 }
 
+pub fn run_of(run_id: &str) -> (String, u32) {
+    let run = run_id.to_lowercase();
+    let run_number = synth::parse_run_id(&run).unwrap_or_else(|error| fail(&error));
+    (run, run_number)
+}
+
 pub fn collect_strings(value: &Value, into: &mut Vec<String>) {
     match value {
         Value::String(text) => {

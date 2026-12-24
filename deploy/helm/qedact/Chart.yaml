@@ -1,6 +1,6 @@
 apiVersion: v2
 name: qedact
-description: Finds, redacts and reports PHI and PII in OpenTelemetry telemetry, as a gateway or as a sidecar
+description: Finds, redacts and reports PHI and PII in telemetry, AI prompts, JSON and ClickHouse INSERTs, as a gateway or as a sidecar
 type: application
 version: 0.4.0
 appVersion: "0.4.0"

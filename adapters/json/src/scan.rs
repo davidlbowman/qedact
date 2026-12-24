@@ -16,6 +16,7 @@ use crate::options::{Format, Options};
 
 const SIGNAL: &str = "json";
 const SCAN_PATH: &str = "/v1/scan";
+const NOT_SERVED: &str = "qedact's JSON API serves /v1/scan";
 const MOST_STAND_INS: usize = 20_000;
 
 fn invalid(reason: impl Into<String>) -> Refusal {
@@ -41,19 +42,19 @@ pub fn answer(settings: &Settings, service: &Service, sink: &dyn TelemetrySink, 
     match (request.method.as_str(), request.path()) {
         ("POST", SCAN_PATH) => {}
         (_, SCAN_PATH) => return error_response(405, "use POST"),
-        ("GET", path) => return service.answer_health(path).unwrap_or_else(|| error_response(404, "qedact's JSON API serves /v1/scan")),
-        _ => return error_response(404, "qedact's JSON API serves /v1/scan"),
+        ("GET", path) => return service.answer_health(path).unwrap_or_else(|| error_response(404, NOT_SERVED)),
+        _ => return error_response(404, NOT_SERVED),
     }
     if !is_authorized(settings.token.as_deref(), &request.headers) {
         record_request(service, "", "unauthorized");
         return refusal_response(&Refusal::new(401, "unauthorized", "send the token as Authorization: Bearer TOKEN"));
     }
     let app = calling_app(&request.headers);
+    let _in_flight = service.lifecycle.track_request();
     if service.lifecycle.is_draining() {
         record_request(service, &app, "draining");
         return refusal_response(&Refusal::new(503, "draining", "qedact is shutting down"));
     }
-    let _in_flight = service.lifecycle.track_request();
     match scan(settings, service, sink, request, &app) {
         Ok(response) => {
             record_request(service, &app, "scanned");

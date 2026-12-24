@@ -163,6 +163,10 @@ impl Patient {
         format!("{} {}", self.first_name, self.last_name)
     }
 
+    pub fn address(&self) -> String {
+        format!("{}, {}", self.street, self.city_state_zip)
+    }
+
     pub fn planted_values(&self) -> Vec<(Kind, String)> {
         vec![
             (Kind::FullName, self.full_name()),

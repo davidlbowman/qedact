@@ -3,12 +3,15 @@ use http::Headers;
 use crate::statement::Statement;
 
 const CREDENTIALS: [&str; 2] = ["user", "password"];
-const NAMES_AND_TOKENS: [&str; 6] = ["database", "role", "quota_key", "query_id", "session_id", INSERT_DEDUPLICATION_TOKEN];
+const NAMES_AND_TOKENS: [&str; 6] = [DATABASE, ROLE, QUOTA_KEY, "query_id", "session_id", INSERT_DEDUPLICATION_TOKEN];
 const QUERY: &str = "query";
 const DATABASE: &str = "database";
+const ROLE: &str = "role";
+const QUOTA_KEY: &str = "quota_key";
 const LONGEST_CLOSED_VALUE: usize = 32;
 
 pub const INSERT_DEDUPLICATION_TOKEN: &str = "insert_deduplication_token";
+pub const DATABASE_HEADER: &str = "X-ClickHouse-Database";
 
 const CLOSED_SETTINGS: [&str; 48] = [
     "async_insert",
@@ -104,7 +107,7 @@ impl Parameters {
             if !CREDENTIALS.contains(&name.as_str()) {
                 check(&name, &value)?;
             }
-            if name != "role" && parameters.get(&name).is_some() {
+            if name != ROLE && parameters.get(&name).is_some() {
                 return Err("a parameter is given twice".to_string());
             }
             parameters.pairs.push((name, value));
@@ -130,7 +133,7 @@ impl Parameters {
     }
 
     pub fn database<'a>(&'a self, statement: &'a Statement, headers: &'a Headers) -> Option<&'a str> {
-        statement.database.as_deref().or_else(|| self.get(DATABASE)).or_else(|| headers.get("X-ClickHouse-Database"))
+        statement.database.as_deref().or_else(|| self.get(DATABASE)).or_else(|| headers.get(DATABASE_HEADER))
     }
 
     pub fn for_insert(&self, query: &str, token: Option<&str>) -> String {
@@ -142,7 +145,7 @@ impl Parameters {
 
     pub fn for_lookup(&self, query: &str) -> String {
         let mut pairs = vec![(QUERY, query)];
-        let is_kept = |name: &str| CREDENTIALS.contains(&name) || matches!(name, DATABASE | "role" | "quota_key");
+        let is_kept = |name: &str| CREDENTIALS.contains(&name) || matches!(name, DATABASE | ROLE | QUOTA_KEY);
         pairs.extend(self.pairs.iter().filter(|(name, _)| is_kept(name)).map(|(name, value)| (name.as_str(), value.as_str())));
         http::query_string(&pairs)
     }

@@ -104,13 +104,13 @@ pub struct Tally {
 }
 
 pub fn tally(hits: &[Hit]) -> Vec<Tally> {
-    let mut by_entity_and_detector: BTreeMap<(String, String), (u64, f64)> = BTreeMap::new();
+    let mut by_entity_and_detector: BTreeMap<(&str, &str), (u64, f64)> = BTreeMap::new();
     for hit in hits {
-        let (count, highest_score) = by_entity_and_detector.entry((hit.entity.clone(), hit.detector.clone())).or_insert((0, 0.0));
+        let (count, highest_score) = by_entity_and_detector.entry((hit.entity.as_str(), hit.detector.as_str())).or_insert((0, 0.0));
         *count += 1;
         *highest_score = highest_score.max(hit.score);
     }
-    by_entity_and_detector.into_iter().map(|((entity, detector), (count, highest_score))| Tally { entity, detector, count, highest_score }).collect()
+    by_entity_and_detector.into_iter().map(|((entity, detector), (count, highest_score))| Tally { entity: entity.to_string(), detector: detector.to_string(), count, highest_score }).collect()
 }
 
 pub fn values_found(findings: &Findings) -> u64 {

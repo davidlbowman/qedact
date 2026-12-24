@@ -36,7 +36,7 @@ fn content_text(content: &Value) -> String {
     }
 }
 
-pub fn last_user_text(request: &Value) -> String {
+fn last_user_text(request: &Value) -> String {
     let messages = request.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
     let last_user = messages.iter().rev().find(|message| message.get("role").and_then(Value::as_str) == Some("user"));
     match last_user.and_then(|message| message.get("content")) {
@@ -78,7 +78,7 @@ fn pieces(text: &str) -> Vec<String> {
     characters.chunks(STREAMED_PIECE_CHARACTERS).map(|piece| piece.iter().collect()).collect()
 }
 
-pub fn streamed_events(echo: &str, tool: Option<&str>) -> Vec<String> {
+fn streamed_events(echo: &str, tool: Option<&str>) -> Vec<String> {
     let mut events = vec![": OPENROUTER PROCESSING\n\n".to_string()];
     for piece in pieces(&format!("You said: {echo}")) {
         events.push(delta_event(&format!("{{\"content\":{}}}", json::quoted(&piece)), "null"));
@@ -145,7 +145,7 @@ impl Mock {
 }
 
 fn healthcheck(listen: &str) -> bool {
-    let port = listen.rsplit(':').next().unwrap_or("8791");
+    let port = listen.rsplit_once(':').map_or(listen, |(_, port)| port);
     let Ok(url) = Url::parse(&format!("http://127.0.0.1:{port}")) else { return false };
     Client::new(&url, Duration::from_secs(5)).send("GET", "/healthz", &Headers::new(), b"").is_ok_and(|response| response.status == 200)
 }

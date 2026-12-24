@@ -97,7 +97,7 @@ fn rows_of(patient: &Patient) -> Vec<String> {
         patient.phone,
         patient.email
     );
-    let address = format!("{}, {}", patient.street, patient.city_state_zip);
+    let address = patient.address();
     let log = format!("ERROR lookup failed for {name} ssn={} from {} zip={}", patient.social_security_number, patient.documentation_ip, patient.zip);
     let nested = format!("{{\"name\":{},\"dob\":{},\"member_id\":{}}}", quoted(&name), quoted(&patient.birth_date.us()), quoted(&patient.member_id));
     vec![
@@ -155,8 +155,7 @@ fn send_rows(proxy: &Server, table: &str, patients: &[Patient]) -> (usize, Vec<S
 
 fn main() {
     let options = parse_options();
-    let run = options.run_id.to_lowercase();
-    let run_number = synth::parse_run_id(&run).unwrap_or_else(|error| fail(&error));
+    let (run, run_number) = leaks::run_of(&options.run_id);
     let (proxy, clickhouse) = (Server::at(&options.proxy), Server::at(&options.clickhouse));
     let table = format!("clickhousecheck_{run}");
     if let Err(error) = clickhouse.query(&format!("CREATE TABLE {table} ({COLUMNS}) ENGINE = MergeTree ORDER BY id")) {

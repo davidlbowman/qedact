@@ -35,7 +35,7 @@ fn below(path: &[Step], last: Step) -> Vec<Step>
     copied
 }
 
-fn copy_path(path: &[Step]) -> Vec<Step>
+pub fn copy_path(path: &[Step]) -> Vec<Step>
     ensures { result ≡ path.now }
 {
     let mut copied = Vec::new();

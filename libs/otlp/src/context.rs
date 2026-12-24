@@ -84,8 +84,21 @@ fn last_id(input: &[u8], fields: &[Record], number: u64) -> String {
     payloads_of(input, fields, number).last().map(hex::encode).unwrap_or_default()
 }
 
+const CODE_ATTRIBUTES: [&str; 7] = ["code.file.path", "code.filepath", "code.line.number", "code.lineno", "code.function.name", "code.function", "code.namespace"];
+
 fn code_location(input: &[u8], fields: &[Record], attributes_field: u64) -> String {
-    let first_present = |names: &[&str]| names.iter().find_map(|name| last_attribute_value(input, fields, attributes_field, name)).filter(|value| !value.is_empty());
+    let mut values: [Option<String>; CODE_ATTRIBUTES.len()] = Default::default();
+    for key_value in payloads_of(input, fields, attributes_field) {
+        let Some(parts) = read_records(key_value) else {
+            continue;
+        };
+        let key = payloads_of(key_value, &parts, key_value::KEY).last();
+        if let Some(slot) = CODE_ATTRIBUTES.iter().position(|name| key == Some(name.as_bytes())) {
+            values[slot] = scalar_text(&merged_payloads(key_value, &parts, key_value::VALUE));
+        }
+    }
+    let value_of = |name: &&str| CODE_ATTRIBUTES.iter().position(|known| known == name).and_then(|slot| values[slot].clone());
+    let first_present = |names: &[&str]| names.iter().find_map(value_of).filter(|value| !value.is_empty());
     let path = first_present(&["code.file.path", "code.filepath"]);
     let line = first_present(&["code.line.number", "code.lineno"]);
     let function = first_present(&["code.function.name", "code.function"]).map(|function| match first_present(&["code.namespace"]) {
@@ -108,6 +121,9 @@ fn code_location(input: &[u8], fields: &[Record], attributes_field: u64) -> Stri
 }
 
 pub(crate) fn message_context(message_type: MessageType, input: &[u8], records: &[Record], outer: &Context) -> Option<Context> {
+    if !matches!(message_type, MessageType::ResourceSpans | MessageType::ResourceLogs | MessageType::ResourceMetrics | MessageType::Span | MessageType::LogRecord) {
+        return None;
+    }
     let mut context = outer.clone();
     match message_type {
         MessageType::ResourceSpans | MessageType::ResourceLogs | MessageType::ResourceMetrics => {

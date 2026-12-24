@@ -1,6 +1,7 @@
+use engine::{refuse_unknown_keys, string_array};
 use json::Value;
 
-use crate::policy_table::{refuse_unknown_keys, string_list, table_of_policy};
+use crate::policy_table::table_of_policy;
 use crate::{Action, Mode};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -25,9 +26,9 @@ impl Default for PromptRules {
 impl PromptRules {
     pub fn from_policy(policy_text: &str) -> Result<PromptRules, String> {
         let Some(table) = table_of_policy(policy_text, "prompts")? else { return Ok(PromptRules::default()) };
-        refuse_unknown_keys(&table, "[prompts]", &["block", "flag", "attachments"])?;
-        let block = string_list(table.get("block"), "prompts.block")?;
-        let flag = string_list(table.get("flag"), "prompts.flag")?;
+        refuse_unknown_keys(Some(&table), "[prompts]", &["block", "flag", "attachments"])?;
+        let block = string_array(table.get("block"), "prompts.block")?;
+        let flag = string_array(table.get("flag"), "prompts.flag")?;
         if let Some(both) = block.iter().find(|entity| flag.contains(entity)) {
             return Err(format!("prompts: {both} is in both block and flag"));
         }

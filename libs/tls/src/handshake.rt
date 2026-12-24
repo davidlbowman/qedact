@@ -2,10 +2,11 @@
 
 use crate::codec::{handshake_message, read_whole, Reader, Writer};
 use crate::error::{decode_error, illegal_parameter, Error};
-use crypto::sha2::Hash;
+use crypto::constant_time;
 use crypto::curve25519::{x25519, x25519_base};
 use crypto::ec::Curve;
 use crypto::secret::wipe;
+use crypto::sha2::Hash;
 
 pub const CLIENT_HELLO: u8 = 1;
 pub const SERVER_HELLO: u8 = 2;
@@ -122,11 +123,13 @@ impl EphemeralSecret {
         match self {
             EphemeralSecret::X25519(secret) => {
                 let peer_share: [u8; 32] = peer_share.try_into().map_err(|_| illegal_parameter("bad x25519 share"))?;
-                let shared = x25519(secret, &peer_share);
-                if shared.iter().all(|&byte| byte == 0) {
+                let mut shared = x25519(secret, &peer_share);
+                if constant_time::equal(&shared, &[0u8; 32]) {
                     return Err(illegal_parameter("x25519 share of low order"));
                 }
-                Ok(shared.to_vec())
+                let agreed = shared.to_vec();
+                wipe(&mut shared);
+                Ok(agreed)
             }
             EphemeralSecret::P256(secret) => Curve::p256().ecdh(secret, peer_share).ok_or_else(|| illegal_parameter("bad secp256r1 share")),
         }

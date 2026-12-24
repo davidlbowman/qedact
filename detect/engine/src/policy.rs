@@ -193,13 +193,8 @@ fn parse_models(models: Option<&Value>) -> Result<Vec<Model>, String> {
     models.iter().map(parse_model).collect()
 }
 
-fn entity_named_by_key<'a>(keys_by_entity: &'a [(String, RegexSet)], key: &str) -> Option<&'a str> {
-    if keys_by_entity.is_empty() {
-        return None;
-    }
-    key_spellings(key)
-        .iter()
-        .find_map(|spelling| keys_by_entity.iter().find(|(_, keys)| keys.is_full_match_any(spelling)).map(|(entity, _)| entity.as_str()))
+fn entity_named_by_spellings<'a>(keys_by_entity: &'a [(String, RegexSet)], spellings: &[String]) -> Option<&'a str> {
+    spellings.iter().find_map(|spelling| keys_by_entity.iter().find(|(_, keys)| keys.is_full_match_any(spelling)).map(|(entity, _)| entity.as_str()))
 }
 
 impl Policy {
@@ -304,7 +299,10 @@ impl Policy {
     }
 
     pub fn entity_of_whole_value(&self, key: &str) -> Option<&str> {
-        entity_named_by_key(&self.whole_value_keys, key)
+        if self.whole_value_keys.is_empty() {
+            return None;
+        }
+        entity_named_by_spellings(&self.whole_value_keys, &key_spellings(key))
     }
 
     pub fn skips_key(&self, key: &str) -> bool {
@@ -328,7 +326,11 @@ impl Policy {
     }
 
     pub fn keyed_value_entity(&self, key: &str) -> Option<&str> {
-        self.entity_of_whole_value(key).or_else(|| entity_named_by_key(&self.keyed_values, key))
+        if self.whole_value_keys.is_empty() && self.keyed_values.is_empty() {
+            return None;
+        }
+        let spellings = key_spellings(key);
+        entity_named_by_spellings(&self.whole_value_keys, &spellings).or_else(|| entity_named_by_spellings(&self.keyed_values, &spellings))
     }
 
     pub fn is_strict(&self) -> bool {

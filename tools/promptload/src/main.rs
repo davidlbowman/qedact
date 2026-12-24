@@ -32,12 +32,12 @@ fn line_about(patient: &Patient, line: usize) -> String {
     match line % 4 {
         0 => format!("Seen {} (MRN {}), born {}, for follow up.", patient.full_name(), patient.medical_record_number, patient.birth_date.iso()),
         1 => format!("Call back at {} or write to {} with the results.", patient.phone, patient.email),
-        2 => format!("Lives at {}, {}; member id {}.", patient.street, patient.city_state_zip, patient.member_id),
+        2 => format!("Lives at {}; member id {}.", patient.address(), patient.member_id),
         _ => format!("Dr. {} reviewed the chart for {} today.", patient.last_name, patient.first_name),
     }
 }
 
-pub fn clinical_text(request: u32, size: usize) -> String {
+fn clinical_text(request: u32, size: usize) -> String {
     let mut text = String::new();
     let mut line = 0;
     while text.len() < size {
@@ -75,7 +75,7 @@ fn time_request(client: &Client, body: &str) -> Duration {
     }
 }
 
-pub fn percentile(sorted: &[Duration], fraction: f64) -> Duration {
+fn percentile(sorted: &[Duration], fraction: f64) -> Duration {
     if sorted.is_empty() {
         return Duration::ZERO;
     }

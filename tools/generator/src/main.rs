@@ -100,7 +100,7 @@ fn post(client: &Client, path: &str, body: &[u8]) -> Result<(), String> {
     let mut headers = Headers::new();
     headers.add("Content-Type", "application/x-protobuf");
     match client.send("POST", path, &headers, body) {
-        Ok(response) if response.status / 100 == 2 => Ok(()),
+        Ok(response) if http::is_success(response.status) => Ok(()),
         Ok(response) => Err(format!("POST {path}: {} {}", response.status, String::from_utf8_lossy(&response.body).trim())),
         Err(error) => Err(format!("POST {path}: {error}")),
     }
@@ -148,7 +148,7 @@ impl PatientTrace {
 
     fn server_span_with_phi_in_attributes(&self, patient: &Patient) -> Span {
         let record_number = &patient.medical_record_number;
-        let address = format!("{}, {}", patient.street, patient.city_state_zip);
+        let address = patient.address();
         let mut server = Span::new(&self.trace_id, &self.server_id);
         server
             .name("GET /patients/{id}/labs")
@@ -260,11 +260,10 @@ fn build_batch(run: &str, run_number: u32, batch_number: u64, patient_count: u32
         records.push(render_failed);
 
         let patient_as_json = format!(
-            r#"loaded patient {{"name":"{name}","dob":"{}","ssn":"{}","address":"{}, {}","insurance":{{"member_id":"{}"}}}}"#,
+            r#"loaded patient {{"name":"{name}","dob":"{}","ssn":"{}","address":"{}","insurance":{{"member_id":"{}"}}}}"#,
             patient.birth_date.us(),
             patient.social_security_number,
-            patient.street,
-            patient.city_state_zip,
+            patient.address(),
             patient.member_id
         );
         records.push(trace.log_record(

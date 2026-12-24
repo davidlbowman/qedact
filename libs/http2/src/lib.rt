@@ -146,12 +146,6 @@ impl Transport for TcpStream {
     }
 }
 
-pub fn serve<H: Handler>(address: &str, connections: usize, limits: Limits, idle: Duration, handler: &H) -> io::Result<()> {
-    let listener = TcpListener::bind(address)?;
-    serve_on(&listener, connections, limits, idle, &|tcp: TcpStream| Ok(tcp), handler);
-    Ok(())
-}
-
 pub fn serve_on<T, W, H>(listener: &TcpListener, connections: usize, limits: Limits, idle: Duration, wrap: &W, handler: &H)
 where
     T: Transport,

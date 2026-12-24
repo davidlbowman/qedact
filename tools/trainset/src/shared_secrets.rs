@@ -386,7 +386,7 @@ fn characters(random: &mut SplitMix64, alphabet: &str, count: usize) -> String {
     (0..count).map(|_| alphabet[random.below(alphabet.len() as u64) as usize] as char).collect()
 }
 
-fn capitalized(word: &str) -> String {
+pub(crate) fn capitalized(word: &str) -> String {
     format!("{}{}", word[..1].to_uppercase(), &word[1..])
 }
 

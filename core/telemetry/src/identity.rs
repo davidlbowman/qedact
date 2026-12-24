@@ -1,6 +1,6 @@
 use otlp::build::{Attributes, Resource, Scope};
 
-pub const SERVICE_NAME: &str = "qedact";
+const SERVICE_NAME: &str = "qedact";
 
 pub fn resource(instance: &str) -> Resource {
     let mut resource = Resource::new();

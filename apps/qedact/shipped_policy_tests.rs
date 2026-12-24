@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 
 use engine::{Detector, Hit, Policy};
 use findings::{FindingKey, Findings, Mode};
@@ -201,7 +200,7 @@ fn finding_summaries_name_the_entity_field_service_and_code() {
     };
     let finding = findings::Finding { count: 2, highest_score: 0.9, first_trace_id: String::new(), first_span_id: String::new() };
     assert_eq!(findings::export::summary(&key, &finding), "redacted 2 PERSON in log.body of clinic-api, logged at labs.py:42");
-    let mut findings = BTreeMap::new();
+    let mut findings = Findings::new();
     findings.insert(key, finding);
     let unowned = findings::export::export_request(&findings, &|_| None, "qedact-0", 1);
     assert!(!contains(&unowned, b"qedact.owner.team"));

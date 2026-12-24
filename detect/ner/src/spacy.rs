@@ -163,6 +163,9 @@ impl Tokenizer {
     }
 
     pub fn expand_to_whole_tokens(&self, text: &str, entities: Vec<Entity>) -> Vec<Entity> {
+        if entities.is_empty() {
+            return entities;
+        }
         let tokens = self.tokens(text);
         let mut kept = Vec::new();
         let mut previous_end = 0;
@@ -226,7 +229,7 @@ fn suffix_start(piece: &str) -> Option<usize> {
         let rest = &piece[at..];
         let back = |distance: usize| if index >= distance { Some(characters[index - distance].1) } else { None };
         let after_digit = back(1).is_some_and(|previous| previous.is_ascii_digit());
-        let is_last_character = rest.chars().count() == 1;
+        let is_last_character = index + 1 == characters.len();
         let final_period = rest == ".";
         let matched = (is_last_character && (SUFFIXES.contains(character) || is_icon(character)))
             || rest == "……"

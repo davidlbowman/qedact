@@ -25,6 +25,7 @@ pub use keyed::key_spellings;
 pub use patterns::POLICY_RECOGNIZER;
 pub use policy::{DetectionMode, Gate, Model, Policy};
 pub use rewritten::Rewritten;
+pub use settings_values::{refuse_unknown_keys, string_array};
 pub use slot_evidence::SlotSettings;
 pub use types::{word_files, SENSITIVE_KEY_ENTITY};
 pub use unverified::{STRICT_DETECTOR, UNVERIFIED_ENTITY};

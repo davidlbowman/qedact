@@ -80,17 +80,6 @@ impl Model {
         Ok(Model { bert, tokenizer, aggregator, threads })
     }
 
-    pub fn labels(&self) -> Vec<String> {
-        let mut groups: Vec<String> = Vec::new();
-        for label in self.bert.labels() {
-            let group = label.strip_prefix("B-").or(label.strip_prefix("I-")).unwrap_or(label);
-            if group != "O" && !groups.iter().any(|known| known == group) {
-                groups.push(group.to_string());
-            }
-        }
-        groups
-    }
-
     pub fn entities(&self, text: &str) -> Vec<Entity> {
         self.entities_batch(&[text]).pop().unwrap_or_default()
     }

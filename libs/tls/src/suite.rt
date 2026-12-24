@@ -120,9 +120,11 @@ impl Drop for TrafficKeys {
 impl TrafficKeys {
     #[never_panics]
     pub fn new(suite: Suite, secret: Vec<u8>) -> TrafficKeys {
-        let key = expand_label(suite.hash, &secret, b"key", b"", suite.key_length);
+        let mut key = expand_label(suite.hash, &secret, b"key", b"", suite.key_length);
         let initialization_vector = expand_label(suite.hash, &secret, b"iv", b"", NONCE_LENGTH).try_into().expect("the IV is expanded to its length");
-        TrafficKeys { aead: Aead::new(&suite, &key), suite, secret, initialization_vector, sequence: 0 }
+        let aead = Aead::new(&suite, &key);
+        wipe(&mut key);
+        TrafficKeys { aead, suite, secret, initialization_vector, sequence: 0 }
     }
 
     #[never_panics]

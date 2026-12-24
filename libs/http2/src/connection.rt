@@ -115,13 +115,12 @@ fn drain_until_reader_and_handlers_finish(receiver: &Receiver<Event>, mut reader
 }
 
 fn forward_reads<R: Read>(mut reader: R, events: SyncSender<Event>) {
+    let mut buffer = vec![0u8; READ_SIZE];
     loop {
-        let mut buffer = vec![0u8; READ_SIZE];
         match reader.read(&mut buffer) {
             Ok(0) => break,
             Ok(read) => {
-                buffer.truncate(read);
-                if events.send(Event::Read(buffer)).is_err() {
+                if events.send(Event::Read(buffer.get(..read).unwrap_or(&[]).to_vec())).is_err() {
                     return;
                 }
             }
@@ -280,8 +279,16 @@ impl Connection {
         if !self.preface_received && !self.check_preface()? {
             return Ok(());
         }
+        let input = std::mem::take(&mut self.input);
+        let handled = self.handle_whole_frames_of(&input, handler);
+        self.input = input;
+        handled
+    }
+
+    #[never_panics]
+    fn handle_whole_frames_of<H: Handler>(&mut self, input: &[u8], handler: &H) -> Result<(), ConnectionError> {
         loop {
-            let Some(header) = FrameHeader::parse(self.unconsumed()) else {
+            let Some(header) = FrameHeader::parse(input.get(self.consumed..).unwrap_or(&[])) else {
                 return Ok(());
             };
             if header.length > self.limits.max_frame {
@@ -289,12 +296,11 @@ impl Connection {
             }
             let payload_start = self.consumed.saturating_add(frame::HEADER_LENGTH);
             let payload_end = payload_start.saturating_add(header.length);
-            let Some(payload) = self.input.get(payload_start..payload_end) else {
+            let Some(payload) = input.get(payload_start..payload_end) else {
                 return Ok(());
             };
-            let payload = payload.to_vec();
             self.consumed = payload_end;
-            self.handle_frame(header, &payload, handler)?;
+            self.handle_frame(header, payload, handler)?;
             if self.reading_over {
                 return Ok(());
             }

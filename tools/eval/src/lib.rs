@@ -1,5 +1,6 @@
 pub mod attacks;
 pub mod attributes;
+pub mod chat_secrets;
 mod check_digits;
 pub mod corpus;
 mod dates;
@@ -14,7 +15,6 @@ pub mod prompts;
 pub mod recorded;
 pub mod replies;
 pub mod score;
-pub mod chat_secrets;
 pub mod secrets;
 pub mod templates;
 pub mod tool_definitions;

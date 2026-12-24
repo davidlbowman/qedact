@@ -18,9 +18,10 @@ use telemetry::metrics::Metrics;
 
 pub use configuration::{Listening, Settings};
 
-use configuration::{QueueSettings, QueueStorage};
+use configuration::{QueueSettings, QueueStorage, OFF};
 use delivery::{Delivery, SendingQueue};
 
+const MAX_HEAD: usize = 64 * 1024;
 const TLS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub struct OtlpAdapter {
@@ -55,7 +56,7 @@ impl OtlpAdapter {
     }
 
     fn serve_http(&self, service: &Service, listen: &str) {
-        let limits = Limits { max_head: 64 * 1024, max_body: self.max_body };
+        let limits = Limits { max_head: MAX_HEAD, max_body: self.max_body };
         let listener = Listener { address: listen, threads: self.listening.http_threads, limits, tls: self.listening.tls.as_ref().map(|tls| &tls.http) };
         listener.serve(|request: &Request| export::answer_http(self, service, request));
     }
@@ -64,10 +65,10 @@ impl OtlpAdapter {
 impl Adapter for OtlpAdapter {
     fn status(&self) -> Vec<(&'static str, Field<'_>)> {
         vec![
-            ("listen", Field::Text(self.listening.http_listen.as_deref().unwrap_or("off"))),
-            ("grpc", Field::Text(self.listening.grpc_listen.as_deref().unwrap_or("off"))),
+            ("listen", Field::Text(self.listening.http_listen.as_deref().unwrap_or(OFF))),
+            ("grpc", Field::Text(self.listening.grpc_listen.as_deref().unwrap_or(OFF))),
             ("tls", Field::Flag(self.listening.tls.is_some())),
-            ("queue", Field::Text(self.delivery.queue.as_ref().map_or("off", |queue| queue.storage_name()))),
+            ("queue", Field::Text(self.delivery.queue.as_ref().map_or(OFF, |queue| queue.storage_name()))),
         ]
     }
 

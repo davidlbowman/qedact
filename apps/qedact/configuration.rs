@@ -19,7 +19,11 @@ pub struct Configuration {
     pub shutdown_timeout: Duration,
 }
 
-pub const DEFAULT_HEALTH_LISTEN: &str = "127.0.0.1:13133";
+const DEFAULT_HEALTH_LISTEN: &str = "127.0.0.1:13133";
+
+pub fn health_listen() -> String {
+    settings::text_or("QEDACT_HEALTH_LISTEN", DEFAULT_HEALTH_LISTEN)
+}
 
 pub fn policy_path() -> String {
     settings::text_or("QEDACT_POLICY", "/etc/qedact/qedact.toml")
@@ -37,7 +41,7 @@ impl Configuration {
             sends_finding_logs: settings::text("QEDACT_NO_FINDING_LOGS").is_none(),
             instance: settings::text_or("HOSTNAME", "qedact"),
             metrics_interval: settings::seconds_or_off("QEDACT_METRICS_INTERVAL", Some(Duration::from_secs(15)))?,
-            health_listen: settings::text_or("QEDACT_HEALTH_LISTEN", DEFAULT_HEALTH_LISTEN),
+            health_listen: health_listen(),
             policy_reload_interval: settings::seconds_or_off("QEDACT_POLICY_RELOAD", Some(Duration::from_secs(10)))?,
             shutdown_timeout: settings::seconds("QEDACT_SHUTDOWN_TIMEOUT", Duration::from_secs(10))?,
         })

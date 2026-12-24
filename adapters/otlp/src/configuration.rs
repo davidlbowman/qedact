@@ -34,7 +34,7 @@ pub struct Listening {
     pub grpc_connections: usize,
 }
 
-const OFF: &str = "off";
+pub const OFF: &str = "off";
 const LISTEN_SETTINGS: [&str; 2] = ["QEDACT_LISTEN", "QEDACT_GRPC_LISTEN"];
 const DEFAULT_QUEUE_FOLDER: &str = "/var/lib/qedact/queue";
 

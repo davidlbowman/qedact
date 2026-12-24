@@ -108,11 +108,11 @@ fn inspect(adapter: &PromptAdapter, service: &Service, request: &Request, app: &
 fn proxy_prompt(adapter: &PromptAdapter, service: &Service, sink: &dyn TelemetrySink, route: &Route, request: &Request, responder: &mut Responder) -> Option<Response> {
     let started = Instant::now();
     let app = calling_app(&adapter.settings.format.headers, &request.headers);
+    let _in_flight = service.lifecycle.track_request();
     if service.lifecycle.is_draining() {
         record_request(service, &app, &outcome("draining"));
         return Some(draining_response(adapter));
     }
-    let _in_flight = service.lifecycle.track_request();
     let redaction = match inspect(adapter, service, request, &app) {
         Ok(redaction) => redaction,
         Err(error) => {

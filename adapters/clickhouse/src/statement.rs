@@ -263,7 +263,10 @@ pub fn quoted_name(name: &str) -> String {
 impl Statement {
     pub fn quoted_table(&self) -> String {
         let table = quoted_name(&self.table);
-        self.database.as_ref().map_or(table.clone(), |database| format!("{}.{table}", quoted_name(database)))
+        match &self.database {
+            Some(database) => format!("{}.{table}", quoted_name(database)),
+            None => table,
+        }
     }
 
     pub fn canonical(&self) -> String {

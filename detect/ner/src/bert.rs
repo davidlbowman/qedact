@@ -10,7 +10,7 @@ const MOST_ROWS_PER_PASS: usize = 512;
 const DEFAULT_FEWEST_TEAM_MEMBERS: usize = 4;
 const FEWEST_ROWS_PER_MEMBER: usize = 8;
 const HEAD_SIZE_MULTIPLE: usize = 16;
-const DEFAULT_LAYER_NORM_EPS: f64 = 1e-12;
+const DEFAULT_LAYER_NORM_EPSILON: f64 = 1e-12;
 
 fn fewest_team_members() -> usize {
     parallel::count_from_environment("NER_TEAM").filter(|&count| count > 0).unwrap_or(DEFAULT_FEWEST_TEAM_MEMBERS)
@@ -23,7 +23,7 @@ pub struct Config {
     pub intermediate_size: usize,
     pub max_positions: usize,
     pub vocabulary_size: usize,
-    pub layer_norm_eps: f32,
+    pub layer_norm_epsilon: f32,
     pub labels: Vec<String>,
 }
 
@@ -50,7 +50,7 @@ impl Config {
             intermediate_size: size("intermediate_size")?,
             max_positions: size("max_position_embeddings")?,
             vocabulary_size: size("vocab_size")?,
-            layer_norm_eps: value.get("layer_norm_eps").and_then(json::Value::as_f64).unwrap_or(DEFAULT_LAYER_NORM_EPS) as f32,
+            layer_norm_epsilon: value.get("layer_norm_eps").and_then(json::Value::as_f64).unwrap_or(DEFAULT_LAYER_NORM_EPSILON) as f32,
             labels,
         };
         let heads_divide_hidden = config.attention_heads != 0 && config.hidden_size % config.attention_heads == 0;
@@ -167,7 +167,7 @@ impl Bert {
                 states.extend((0..hidden).map(|dimension| (word[dimension] + self.token_type_embedding[dimension]) + place[dimension]));
             }
             for row in states.chunks_mut(hidden) {
-                self.embedding_norm.apply(row, self.config.layer_norm_eps);
+                self.embedding_norm.apply(row, self.config.layer_norm_epsilon);
             }
             for layer in &self.layers {
                 states = self.encoder_layer(layer, &states, own_rows.clone(), &spans, team);
@@ -192,7 +192,7 @@ impl Bert {
             for (value, residual_value) in row.iter_mut().zip(residual_row) {
                 *value += residual_value;
             }
-            norm.apply(row, self.config.layer_norm_eps);
+            norm.apply(row, self.config.layer_norm_epsilon);
         }
         output
     }
@@ -263,12 +263,12 @@ pub fn logits_of_each(models: &[(&Bert, Vec<Vec<u32>>)], threads: usize) -> Vec<
 }
 
 impl LayerNorm {
-    fn apply(&self, row: &mut [f32], eps: f32) {
+    fn apply(&self, row: &mut [f32], epsilon: f32) {
         let count = row.len() as f32;
         let mean = sum_of(row, |lanes| lanes) / count;
         let lanes_mean = f32x8::splat(mean);
         let variance = sum_of(row, |lanes| (lanes - lanes_mean) * (lanes - lanes_mean)) / count;
-        let scale = 1.0 / (variance + eps).sqrt();
+        let scale = 1.0 / (variance + epsilon).sqrt();
         for ((value, weight), bias) in row.iter_mut().zip(&self.weight).zip(&self.bias) {
             *value = ((*value - mean) * scale) * weight + bias;
         }

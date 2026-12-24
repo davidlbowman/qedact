@@ -9,12 +9,11 @@ use engine::{Detector, Hit, Policy, Stats, TextOrigin};
 use findings::{Action, FindingKey, Findings, Trace, SENSITIVE_KEY_DETECTOR, SENSITIVE_KEY_ENTITY};
 use json::Value;
 use prompt_redaction::scan::{analyze, ScannedText};
-use request_texts::Leaf;
+use request_texts::{copy_path, Leaf};
 
 use names::Names;
 use reading::{Slot, Texts};
 
-pub use names::hits_that_rename;
 pub use request_texts::Step;
 pub use rewriting::{Change, Replacement};
 
@@ -74,14 +73,6 @@ pub struct Inspected {
     names: Names,
     pub found: Vec<Vec<Found>>,
     pub stats: Stats,
-}
-
-fn copied(steps: &[Step]) -> Vec<Step> {
-    let copy = |step: &Step| match step {
-        Step::Item(index) => Step::Item(*index),
-        Step::Member(name) => Step::Member(name.clone()),
-    };
-    steps.iter().map(copy).collect()
 }
 
 fn whole(entity: &str, detector: &str, length: usize) -> Hit {
@@ -155,7 +146,7 @@ impl Inspected {
                 part: Part::Value,
                 path: path.clone(),
                 field: field.clone(),
-                steps: copied(&text.leaf.path),
+                steps: copy_path(&text.leaf.path),
                 hit: hit.clone(),
             }));
         }
@@ -178,7 +169,7 @@ impl Inspected {
                 for (name, member) in members {
                     path.push(Step::Member(name.clone()));
                     for hit in self.names.renaming_hits(name) {
-                        found.push(Found { place: 0, part: Part::Name, path: places::path(&self.names, path), field: places::field(&self.names, path), steps: copied(path), hit: hit.clone() });
+                        found.push(Found { place: 0, part: Part::Name, path: places::path(&self.names, path), field: places::field(&self.names, path), steps: copy_path(path), hit: hit.clone() });
                     }
                     self.find_in_names(member, path, found);
                     path.pop();

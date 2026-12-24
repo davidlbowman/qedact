@@ -10,7 +10,7 @@ fn tiny_config() -> Config {
         intermediate_size: 24,
         max_positions: 12,
         vocabulary_size: 20,
-        layer_norm_eps: 1e-12,
+        layer_norm_epsilon: 1e-12,
         labels: vec!["O".to_string(), "PATIENT".to_string(), "DATE".to_string()],
     }
 }

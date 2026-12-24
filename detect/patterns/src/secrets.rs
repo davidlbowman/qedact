@@ -106,14 +106,14 @@ pub fn web_token() -> Recognizer {
 pub fn authorization_header() -> Recognizer {
     let mentions_one = Prerequisite::AnyWord(&["bearer", "basic", "authorization"]);
     let patterns = vec![
-        Pattern::new(r"(?<=\bbearer )(?=[\w.~+/=-]*\d)[\w.~+/=-]{12,}", LABELLED_SCORE, mentions_one),
-        Pattern::new(r"(?<=\bauthorization: basic )[A-Za-z0-9+/]{6,}={0,2}", LABELLED_SCORE, mentions_one),
+        Pattern::built_in(r"(?<=\bbearer )(?=[\w.~+/=-]*\d)[\w.~+/=-]{12,}", LABELLED_SCORE, mentions_one),
+        Pattern::built_in(r"(?<=\bauthorization: basic )[A-Za-z0-9+/]{6,}={0,2}", LABELLED_SCORE, mentions_one),
     ];
     Recognizer::unchecked("AuthorizationHeaderRecognizer", SECRET, patterns, &[])
 }
 
 pub fn login_in_url() -> Recognizer {
-    let login = Pattern::new(r#"(?<=://)[^\s/:@"'<>]*:[^\s/"'<>]+(?=@[\w\[])"#, 0.95, Prerequisite::AnyWord(&["://"]));
+    let login = Pattern::built_in(r#"(?<=://)[^\s/:@"'<>]*:[^\s/"'<>]+(?=@[\w\[])"#, 0.95, Prerequisite::AnyWord(&["://"]));
     Recognizer::new("UrlLoginRecognizer", SECRET, vec![login], &[], Check::DropIfInvalid(has_no_real_password))
 }
 

@@ -20,7 +20,7 @@ pub struct Names {
     in_order: Vec<String>,
 }
 
-pub fn hits_that_rename(policy: &Policy, hits: &[Hit]) -> Vec<Hit> {
+fn hits_that_rename(policy: &Policy, hits: &[Hit]) -> Vec<Hit> {
     hits.iter().filter(|hit| policy.accepts_in_key(&hit.entity)).cloned().collect()
 }
 

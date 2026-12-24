@@ -21,4 +21,6 @@ wait_until_answering() {
         done
         return
     done
+    echo "no answer from $* after 120 seconds" >&2
+    return 1
 }

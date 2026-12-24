@@ -20,7 +20,7 @@ fn readable_text(bytes: Vec<u8>) -> Option<String> {
 }
 
 fn from_base64(token: &str) -> Option<String> {
-    readable_text(base64::decode(&token.replace('-', "+").replace('_', "/"))?)
+    readable_text(base64::decode(token)?)
 }
 
 fn decode(token: &str) -> Option<String> {

@@ -69,7 +69,7 @@ Exempt a field only if the caller can't put free text in it. If in doubt, leave 
 
 **Attachments** are blocked by default, and never sent on unnoticed:
 
-- `part_lists`: lists whose items say their kind. An item is an attachment if its kind isn't in `text_kinds`, including a kind the format doesn't know, or if it's of a text kind but has one of the `payload_members`.
+- `part_lists`: lists whose items say their kind. An item is an attachment if its kind isn't in `text_kinds`, including a kind the format doesn't know, or if it's of a text kind but has one of the `payload_members`. `attachment_kinds` names the kinds you know, so a finding can say which one it was; any other is reported as unknown.
 - `media_paths`: places that hold media whenever they aren't null.
 - `payload_paths`: where the bytes or URLs are, so they aren't read as text. They are skipped only in a request in which an attachment was found by one of the rules above. A payload that no rule notices is scanned as text.
 

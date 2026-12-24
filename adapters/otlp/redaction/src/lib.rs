@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 pub use engine::TextOrigin;
 
@@ -129,7 +129,7 @@ impl<'a> Redactor<'a> {
     }
 
     pub fn new(policy: &'a Policy, texts: Vec<String>, hits: Vec<Vec<Hit>>, mode: Mode) -> Redactor<'a> {
-        Redactor { policy, hits_by_text: texts.into_iter().zip(hits).collect(), mode, findings: BTreeMap::new() }
+        Redactor { policy, hits_by_text: texts.into_iter().zip(hits).collect(), mode, findings: Findings::new() }
     }
 
     fn record(&mut self, context: &Context, field: &str, entity: &str, detector: &str, count: u64, score: f64) {
@@ -271,8 +271,9 @@ pub enum RedactionError {
 }
 
 pub fn redact_request(policy: &Policy, detector: &Detector, signal: Signal, body: &[u8], mode: Mode) -> Result<Redaction, RedactionError> {
-    let collected = collect_texts_with_origins(policy, signal, body).map_err(RedactionError::NotOtlp)?;
-    let (texts, origins): (Vec<String>, Vec<TextOrigin>) = collected.into_iter().unzip();
+    let mut collector = TextCollector::new(policy, true);
+    otlp::rewrite(signal, body, &mut collector).map_err(RedactionError::NotOtlp)?;
+    let (texts, origins) = (collector.texts, collector.origins.unwrap_or_default());
     let (hits, stats) = detector.analyze_from(&texts, &origins, policy);
     let mut redactor = Redactor::new(policy, texts, hits, mode);
     let redacted = otlp::rewrite(signal, body, &mut redactor).map_err(|_| RedactionError::SecondWalkFailed)?;

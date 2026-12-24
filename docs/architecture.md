@@ -73,6 +73,7 @@ libs/                 protocols and formats
   http2/ grpc/          HTTP/2 (h2c or TLS) and unary gRPC, for OTLP/gRPC
   tls/                  TLS 1.3 client and server, X.509; tls/frame is its proved framing
   crypto/               SHA-2, HMAC/HKDF, AES-GCM, ChaCha20-Poly1305, X25519, Ed25519, P-256/384, RSA
+    timing/               the timing test of its secret-dependent code
   gzip/ json/ toml/ hex/ base64/
   settings/             environment settings, shared by the service and the tools
 tools/                everything that tests, measures or trains it
@@ -106,7 +107,7 @@ compose.yaml          the demo stack
 third_party/rattle/   the Rattle compiler, a submodule
 ```
 
-A crate's code is in `src/`; a binary's is at the top of its folder. Where a crate is proved, its specs are in `specs/` and its proofs in `proofs/`.
+A crate's code is in `src/`, and its commands in `cli/` where it has both. Only `apps/qedact` keeps its files at the top of its folder. Where a crate is proved, its specs are in `specs/` and its proofs in `proofs/`.
 
 ## What an adapter does
 
@@ -121,7 +122,7 @@ An adapter turns its traffic into texts with their context, asks the core what t
 
 A `TelemetrySink` is where the core's own telemetry goes: `fn send(&self, signal: Signal, request: &[u8], metrics: &Metrics)`. The OTLP adapter is one, sending through its queue to the same backend as the data. Without `QEDACT_UPSTREAM` the sink is `NoTelemetrySink`, and findings stay in the log and `/metrics`. That is the only place the core knows OTLP: it writes qedact's own findings and metrics in it, whatever the input was.
 
-Every adapter implements `service::Adapter`: `serve(service, sink)` runs until the process ends, `status()` gives its fields for the startup log, and an adapter that queues also says what is unsent when qedact stops. `apps/qedact/adapters.rs` is the only file that names them. [Adding an input](adding-an-input.md) shows how to write one, and how to teach the prompt adapter another API without writing one.
+Every adapter implements `service::Adapter`: `serve(service, sink)` runs until the process ends, `status()` gives its fields for the startup log, and an adapter that queues also says what is unsent when qedact stops. `apps/qedact/adapters.rs` is the only file that turns them on. [Adding an input](adding-an-input.md) shows how to write one, and how to teach the prompt adapter another API without writing one.
 
 The core decides nothing about delivery. The OTLP adapter queues and retries, as the Collector does ([the OTLP adapter](adapters/otlp.md)). The prompt adapter is inline: it answers the caller directly, with the provider's reply or a refusal, and sends its findings through the `TelemetrySink` it's given. It replaces values with keyed stand-ins rather than type labels, through the same proved `splice::redact`, and so its output is not covered by the non-interference proof, which is about labels.
 
@@ -152,6 +153,7 @@ Rattle checks proofs as part of the build, so a build that succeeds has proved w
 - `libs/tls/frame`: the readers for records, handshake messages, length-prefixed vectors and DER elements give exactly their spec, and each part they find lies inside its parent. All of TLS's parsing goes through them.
 - `libs/crypto`: SHA-256 equals FIPS 180-4, HMAC-SHA256 equals RFC 2104, and the constant-time comparison is right.
 - `libs/json`: a string written out reads back. `libs/hex` and `libs/base64` equal their specs, and decoding an encoding gives the bytes back. `libs/http2`: HPACK's integers equal their spec.
+- `adapters/otlp`, the disk queue's records: a file is read back only if it is exactly a record that was written, with its signal, length and SHA-256, and every written record reads back as its payload.
 - `libs/gzip` wraps Rattle's verified zlib in the header, CRC and size checks.
 
 **Input can't crash it.** A panic ends the whole process, so the crates that read untrusted bytes are proved never to panic: `libs/http`, `http2`, `grpc`, `gzip`, `json`, `toml`, the ciphers, curves and signatures of `libs/crypto`, and the proved crates above.

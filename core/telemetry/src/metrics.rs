@@ -195,7 +195,7 @@ fn unit_suffix(unit: &str) -> &'static str {
     }
 }
 
-pub fn prometheus_name(metric: &Metric) -> String {
+fn prometheus_name(metric: &Metric) -> String {
     let total = if matches!(metric.kind, Kind::Counter) { "_total" } else { "" };
     format!("{}{}{total}", metric.name.replace('.', "_"), unit_suffix(metric.unit))
 }

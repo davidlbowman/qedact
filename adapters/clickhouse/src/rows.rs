@@ -52,15 +52,15 @@ fn parse_object(text: &str, number: usize) -> Result<Value, BadRow> {
     }
 }
 
-fn blank(character: char) -> bool {
+fn is_blank(character: char) -> bool {
     matches!(character, ' ' | '\t' | '\n' | '\r')
 }
 
 pub fn parse(text: &str) -> Result<Vec<Value>, BadRow> {
-    let mut rest = text.trim_matches(blank);
-    rest = rest.strip_suffix(';').unwrap_or(rest).trim_end_matches(blank);
+    let mut rest = text.trim_matches(is_blank);
+    rest = rest.strip_suffix(';').unwrap_or(rest).trim_end_matches(is_blank);
     if let Some(inside) = rest.strip_prefix('[') {
-        rest = inside.strip_suffix(']').ok_or(BadRow { number: 1, reason: "an array of rows without its end", at: 0 })?.trim_matches(blank);
+        rest = inside.strip_suffix(']').ok_or(BadRow { number: 1, reason: "an array of rows without its end", at: 0 })?.trim_matches(is_blank);
     }
     let mut rows = Vec::new();
     while !rest.is_empty() {
@@ -70,8 +70,8 @@ pub fn parse(text: &str) -> Result<Vec<Value>, BadRow> {
         }
         let (row, after) = rest.split_at(object_length(rest));
         rows.push(parse_object(row, number)?);
-        let after = after.trim_start_matches(blank);
-        rest = after.strip_prefix(',').unwrap_or(after).trim_start_matches(blank);
+        let after = after.trim_start_matches(is_blank);
+        rest = after.strip_prefix(',').unwrap_or(after).trim_start_matches(is_blank);
     }
     Ok(rows)
 }

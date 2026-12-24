@@ -40,7 +40,7 @@ struct Token {
 const ABBREVIATIONS: &[&str] = &[
     "addr", "arg", "args", "attr", "attrs", "buf", "bufs", "calc", "cb", "cfg", "chk", "cmd", "cmds", "cnt", "col", "cols", "conf", "conn", "ctx",
     "cur", "curr", "dec", "decl", "def", "del", "desc", "dest", "dict", "dir", "dirs", "doc", "docs", "dst", "dur", "el", "elem", "elems", "enc",
-    "env", "err", "errs", "evt", "expr", "ext", "fd", "fmt", "freq", "func", "funcs", "hdr", "hdrs", "idx", "impl", "init", "iter", "kv", "len",
+    "env", "eps", "err", "errs", "evt", "expr", "ext", "fd", "fmt", "freq", "func", "funcs", "hdr", "hdrs", "idx", "impl", "init", "iter", "kv", "len",
     "lhs", "lib", "lit", "ln", "loc", "lst", "mgr", "misc", "msg", "msgs", "nbr", "num", "nums", "obj", "objs", "op", "ops", "opt", "opts", "param",
     "params", "pkt", "pos", "prev", "proc", "prop", "props", "ptr", "recv", "refs", "rel", "rem", "req", "reqs", "res", "resp", "ret", "rhs",
     "rng", "secs", "seg", "sep", "seq", "sig", "sock", "src", "srv", "stat", "str", "sz", "tmp", "tok", "toks", "txt", "typ", "usr", "util",

@@ -78,7 +78,7 @@ pub fn iso_date_times() -> Recognizer {
     Recognizer::unchecked(
         "IsoDateTimeRecognizer",
         "DATE_TIME",
-        vec![Pattern::new(&format!(r"(?<![0-9A-Za-z_.:/-]){ISO_DATE_TIME}(?![\w:])"), 0.6, Prerequisite::AnyByte(b"-"))],
+        vec![Pattern::built_in(&format!(r"(?<![0-9A-Za-z_.:/-]){ISO_DATE_TIME}(?![\w:])"), 0.6, Prerequisite::AnyByte(b"-"))],
         &[],
     )
 }

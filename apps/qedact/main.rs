@@ -21,7 +21,7 @@ use telemetry::log::{self, fail, Field};
 use telemetry::metrics::Metrics;
 
 use adapters::Adapters;
-use configuration::{policy_path, Configuration, DEFAULT_HEALTH_LISTEN};
+use configuration::{health_listen, policy_path, Configuration};
 
 const USAGE: &str = "qedact: finds, redacts and reports PHI and PII in OTLP telemetry, AI prompts, JSON and ClickHouse.
 Every input is optional: turn on the ones you want, at least one.
@@ -32,8 +32,8 @@ Settings, from the environment:
   QEDACT_CA_FILE             PEM roots trusted for an https upstream (/etc/ssl/certs/ca-certificates.crt)
   QEDACT_UPSTREAM_CERT       a PEM chain to show an https upstream that asks (mTLS), with
   QEDACT_UPSTREAM_KEY          its PEM key, EC P-256 or Ed25519
-  QEDACT_TLS_CERT            a PEM chain, leaf first, to serve OTLP over TLS, with
-  QEDACT_TLS_KEY               its PEM key, EC P-256 or Ed25519 (both listeners; plain if unset)
+  QEDACT_TLS_CERT            a PEM chain, leaf first, to serve over TLS, with
+  QEDACT_TLS_KEY               its PEM key, EC P-256 or Ed25519 (every listener but the health one; plain if unset)
   QEDACT_HEALTH_LISTEN       a plain-HTTP address for health checks and /metrics (127.0.0.1:13133)
   QEDACT_LISTEN              the address for OTLP/HTTP, or off (0.0.0.0:4318)
   QEDACT_GRPC_LISTEN         the address for OTLP/gRPC, or off (0.0.0.0:4317)
@@ -98,7 +98,7 @@ fn main() {
         return;
     }
     if command.as_deref() == Some("healthcheck") {
-        let health_listen = settings::text_or("QEDACT_HEALTH_LISTEN", DEFAULT_HEALTH_LISTEN);
+        let health_listen = health_listen();
         std::process::exit(if health_listener_is_ready(&health_listen) { 0 } else { 1 });
     }
     let signals = Signals::new(&SUBSCRIBED_SIGNALS)
@@ -163,7 +163,7 @@ fn start(configuration: Configuration) -> (App, Timings) {
 }
 
 fn health_listener_is_ready(health_listen: &str) -> bool {
-    let port = health_listen.rsplit(':').next().unwrap_or("13133");
+    let port = health_listen.rsplit(':').next().unwrap_or_default();
     let url = Url::parse(&format!("http://127.0.0.1:{port}")).unwrap_or_else(|error| fail(&error));
     Client::new(&url, Duration::from_secs(5)).send("GET", "/readyz", &Headers::new(), b"").map_or(false, |response| response.status == 200)
 }

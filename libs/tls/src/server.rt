@@ -7,6 +7,7 @@ use crate::keys::CertifiedKey;
 use crate::record::TlsStream;
 use crate::suite::{KeySchedule, Suite, TrafficKeys, DEFAULT_SUITES};
 use crypto::constant_time;
+use crypto::secret::wipe;
 use std::io::{Read, Write};
 
 const MAX_SESSION_ID_LENGTH: usize = 32;
@@ -188,7 +189,7 @@ impl<S: Read + Write> TlsStream<S> {
             }
         };
         let (secret, public) = EphemeralSecret::generate(group).expect("supported groups can be generated");
-        let shared_secret = secret.agree(&client_share)?;
+        let mut shared_secret = secret.agree(&client_share)?;
         self.key_exchange_group = group;
         self.suite = Some(suite);
         let hello = server_hello(&random(), &offer.session_id, suite.id, ServerHelloKeyShare::Chosen(group, &public));
@@ -197,6 +198,7 @@ impl<S: Read + Write> TlsStream<S> {
         self.is_change_cipher_spec_pending = !offer.session_id.is_empty() && !sent_hello_retry_request;
         let hash = suite.hash;
         let schedule = KeySchedule::without_psk(hash, &shared_secret);
+        wipe(&mut shared_secret);
         let handshake_secrets = schedule.handshake_traffic_secrets(&transcript.hash(hash));
         self.write_keys = Some(TrafficKeys::new(suite, handshake_secrets.server.clone()));
 

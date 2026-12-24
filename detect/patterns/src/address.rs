@@ -15,7 +15,7 @@ pub fn zip_code_after_state_name() -> Recognizer {
     Recognizer::unchecked(
         "UsZipAfterStateNameRecognizer",
         "US_ZIP_CODE",
-        vec![Pattern::new(&format!(r"(?<=\b(?:{US_STATE_NAMES}),?[ \t]+)\d{{5}}(?:-\d{{4}})?\b"), 0.7, Prerequisite::AnyDigit)],
+        vec![Pattern::built_in(&format!(r"(?<=\b(?:{US_STATE_NAMES}),?[ \t]+)\d{{5}}(?:-\d{{4}})?\b"), 0.7, Prerequisite::AnyDigit)],
         &[],
     )
 }
@@ -32,10 +32,10 @@ pub fn street_address() -> Recognizer {
         "StreetAddressRecognizer",
         "LOCATION",
         vec![
-            Pattern::new(&address, 0.75, Prerequisite::AnyDigit),
-            Pattern::new(&with_less_common_suffix, 0.6, Prerequisite::AnyDigit),
-            Pattern::new(&with_street_word_first, 0.6, Prerequisite::AnyDigit),
-            Pattern::new(with_german_ending, 0.6, Prerequisite::AnyDigit),
+            Pattern::built_in(&address, 0.75, Prerequisite::AnyDigit),
+            Pattern::built_in(&with_less_common_suffix, 0.6, Prerequisite::AnyDigit),
+            Pattern::built_in(&with_street_word_first, 0.6, Prerequisite::AnyDigit),
+            Pattern::built_in(with_german_ending, 0.6, Prerequisite::AnyDigit),
         ],
         &["address", "street", "lives", "ship", "billing", "mailing"],
     )
@@ -48,7 +48,7 @@ pub fn labelled_address() -> Recognizer {
     Recognizer::unchecked(
         "LabelledAddressRecognizer",
         "LOCATION",
-        vec![Pattern::new(&format!(r"(?<=\b{label}(?:\*\*:|:\*\*|:)[ \n]{{0,2}})(?=\d{{1,6}}[A-Z]?[ ,/]|H\. ?No|No\.|Flat ){first_line}{next_line}"), 0.6, Prerequisite::AnyByte(b":"))],
+        vec![Pattern::built_in(&format!(r"(?<=\b{label}(?:\*\*:|:\*\*|:)[ \n]{{0,2}})(?=\d{{1,6}}[A-Z]?[ ,/]|H\. ?No|No\.|Flat ){first_line}{next_line}"), 0.6, Prerequisite::AnyByte(b":"))],
         &[],
     )
 }
@@ -57,7 +57,7 @@ pub fn military_address() -> Recognizer {
     Recognizer::unchecked(
         "MilitaryAddressRecognizer",
         "LOCATION",
-        vec![Pattern::new(
+        vec![Pattern::built_in(
             r"\b(?-i:(?:(?:PSC|Unit|UNIT|USNS|USS|USNV|USCGC) [A-Za-z0-9]+,?(?: Box \d{1,5})?,?\s{1,3})?(?:APO|FPO|DPO),? A[AEP]) \d{5}(?:-\d{4})?\b",
             0.75,
             Prerequisite::AnyWord(&["apo", "fpo", "dpo"]),
@@ -71,7 +71,7 @@ pub fn county() -> Recognizer {
     Recognizer::unchecked(
         "CountyRecognizer",
         "LOCATION",
-        vec![Pattern::new(
+        vec![Pattern::built_in(
             &format!(r"\b(?-i:{not_a_name}[A-Z][a-z]+(?:[ -]{not_a_name}[A-Z][a-z]+)? (?:County|Parish)|(?:County|COUNTY) (?:of|OF) [A-Z][A-Za-z]+)\b"),
             0.6,
             Prerequisite::AnyWord(&["county", "parish"]),

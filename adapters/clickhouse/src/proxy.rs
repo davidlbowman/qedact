@@ -8,7 +8,7 @@ use telemetry::log::{self, Field};
 
 use crate::columns::Columns;
 use crate::configuration::Settings;
-use crate::insert::{invalid, Insert};
+use crate::insert::{refused, Insert};
 use crate::metrics::{CLICKHOUSE_OVERHEAD, CLICKHOUSE_REQUESTS, CLICKHOUSE_ROWS};
 use crate::redaction::{self, inspect, needs_columns, report};
 use crate::statement::NOT_AN_INSERT;
@@ -62,8 +62,8 @@ fn columns(settings: &Settings, insert: &Insert) -> Result<Columns, Failure> {
 
 fn insert(settings: &Settings, service: &Service, sink: &dyn TelemetrySink, request: &Request, app: &str) -> Result<Response, Failure> {
     let started = Instant::now();
-    let insert = Insert::read(settings, request).map_err(Failure::Refused)?;
-    let inspected = inspect(service, app, &insert).map_err(Failure::Refused)?;
+    let (insert, rows) = Insert::read(settings, request).map_err(Failure::Refused)?;
+    let inspected = inspect(service, app, &insert, rows).map_err(Failure::Refused)?;
     let outgoing = if service.mode.redacts() {
         let columns = if needs_columns(&inspected) { Some(columns(settings, &insert)?) } else { None };
         redaction::redact(settings, &insert, &inspected, columns.as_ref()).map_err(|refusal| {
@@ -73,18 +73,18 @@ fn insert(settings: &Settings, service: &Service, sink: &dyn TelemetrySink, requ
     } else {
         redaction::unchanged(&insert, &inspected)
     };
-    let token = if outgoing.is_changed { insert.token_for_redacted_rows(&settings.key) } else { None };
+    let token = if outgoing.is_changed { insert.token_for_redacted_rows(&settings.key, redaction::rows_of(&insert, &inspected)) } else { None };
     report(service, sink, app, &insert, &inspected, &|row, position| outgoing.actions[row][position]);
     service.metrics.record_duration(&CLICKHOUSE_OVERHEAD, &[], started.elapsed());
     let response = ask(settings, "POST", &insert.target(token.as_deref()), &insert.headers, &outgoing.body).map_err(Failure::Refused)?;
     if response.status == 200 {
-        service.metrics.add(&CLICKHOUSE_ROWS, &[("app", app)], insert.rows.len() as f64);
+        service.metrics.add(&CLICKHOUSE_ROWS, &[("app", app)], insert.row_count as f64);
     }
     log::info(
         "clickhouse insert",
         &[
             ("app", Field::Text(app)),
-            ("rows", Field::Number(insert.rows.len() as u64)),
+            ("rows", Field::Number(insert.row_count as u64)),
             ("analyzed", Field::Number(inspected.stats.analyzed as u64)),
             ("detect_ms", Field::Number(inspected.stats.elapsed.as_millis() as u64)),
             ("found", Field::Number(inspected.values_found() as u64)),
@@ -114,15 +114,15 @@ pub fn answer(settings: &Settings, service: &Service, sink: &dyn TelemetrySink, 
     }
     let app = calling_app(&request.headers);
     let count = |outcome: &str| service.metrics.add(&CLICKHOUSE_REQUESTS, &[("outcome", outcome), ("app", &app)], 1.0);
+    let _in_flight = service.lifecycle.track_request();
     if service.lifecycle.is_draining() {
         count("draining");
         return plain(503, "it is shutting down; nothing was inserted");
     }
-    let _in_flight = service.lifecycle.track_request();
     let answered = match (request.method.as_str(), path) {
         ("POST", "/") => insert(settings, service, sink, request, &app),
-        ("GET", "/") => Err(Failure::Refused(invalid(NOT_AN_INSERT))),
-        _ => Err(Failure::Refused(Refusal { status: 404, ..invalid(NOT_SERVED) })),
+        ("GET", "/") => Err(Failure::Refused(refused(NOT_AN_INSERT))),
+        _ => Err(Failure::Refused(Refusal { status: 404, ..refused(NOT_SERVED) })),
     };
     match answered {
         Ok(response) | Err(Failure::Answered(response)) => {

@@ -90,8 +90,7 @@ fn planted_values(options: &Options, run_number: u32) -> Vec<PlantedValue> {
 
 fn main() {
     let options = parse_options();
-    let run = options.run_id.to_lowercase();
-    let run_number = synth::parse_run_id(&run).unwrap_or_else(|error| fail(&error));
+    let (run, run_number) = leaks::run_of(&options.run_id);
     let tempo = Url::parse(&options.tempo).unwrap_or_else(|error| fail(&error));
     let loki = Url::parse(&options.loki).unwrap_or_else(|error| fail(&error));
     let planted = planted_values(&options, run_number);

@@ -25,9 +25,9 @@ pub fn usernames() -> Recognizer {
     recognizer(
         "UsernameRecognizer",
         vec![
-            Pattern::new(r"(?<=(?-i:/home/|/Users/|\\Users\\))[A-Za-z0-9._-]{2,64}", 0.6, Prerequisite::AnyWord(&["home/", "users"])),
-            Pattern::new(r"(?<=\buid=)[^,+=\s]{2,64}", 0.6, Prerequisite::AnyWord(&["uid="])),
-            Pattern::new(r"(?:^|(?<=\s))@[A-Za-z][A-Za-z0-9_.-]{0,38}[A-Za-z0-9_](?=\s|$|[,;!?](?:\s|$))", 0.6, Prerequisite::AnyByte(b"@")),
+            Pattern::built_in(r"(?<=(?-i:/home/|/Users/|\\Users\\))[A-Za-z0-9._-]{2,64}", 0.6, Prerequisite::AnyWord(&["home/", "users"])),
+            Pattern::built_in(r"(?<=\buid=)[^,+=\s]{2,64}", 0.6, Prerequisite::AnyWord(&["uid="])),
+            Pattern::built_in(r"(?:^|(?<=\s))@[A-Za-z][A-Za-z0-9_.-]{0,38}[A-Za-z0-9_](?=\s|$|[,;!?](?:\s|$))", 0.6, Prerequisite::AnyByte(b"@")),
         ],
         is_shared_account,
     )
@@ -36,7 +36,7 @@ pub fn usernames() -> Recognizer {
 pub fn directory_common_names() -> Recognizer {
     recognizer(
         "DirectoryCommonNameRecognizer",
-        vec![Pattern::new(r"(?<=\bcn=)[^,+=\n]{2,64}", 0.6, Prerequisite::AnyWord(&["cn="]))],
+        vec![Pattern::built_in(r"(?<=\bcn=)[^,+=\n]{2,64}", 0.6, Prerequisite::AnyWord(&["cn="]))],
         is_shared_account_or_host_name,
     )
 }

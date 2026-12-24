@@ -1,6 +1,6 @@
 # Development
 
-`make help` lists every command. [Tooling](tooling.md) has the ones for finding your way in the code, and the lint.
+`make help` lists the main commands. [Tooling](tooling.md) has the ones for finding your way in the code, and the lint.
 
 ## Checking a change
 
@@ -10,7 +10,8 @@
   1. `make check`;
   2. every eval below, each against its baseline;
   3. `make image`;
-  4. the [leak checks](#leak-checks).
+  4. the [leak checks](#leak-checks), each once as it is and once in flag mode;
+  5. `make crashcheck`.
 
 `NICE` (default `nice -n 10`) and `NER_THREADS` (16) set how hard these run. On a shared machine, pin them too, as in `taskset -c 8-31 make verify`.
 
