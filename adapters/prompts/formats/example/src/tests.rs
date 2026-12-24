@@ -60,7 +60,7 @@ fn answer(request: &Request, responder: &mut Responder) -> Option<Response> {
     None
 }
 
-fn redacted() -> PromptRedaction {
+fn redacted() -> PromptRedaction<'static> {
     redact(&format(), &request(true))
 }
 

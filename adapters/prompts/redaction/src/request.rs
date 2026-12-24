@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use engine::{Detector, Hit, Policy, Stats, TextOrigin};
@@ -37,13 +38,19 @@ impl Inspection<'_> {
     }
 }
 
-pub struct PromptRedaction {
-    pub body: Vec<u8>,
+pub struct PromptRedaction<'body> {
+    pub body: Cow<'body, [u8]>,
     pub findings: Findings,
     pub stats: Stats,
     pub restoration: Restoration,
     pub blocked: Vec<String>,
     pub streams: bool,
+}
+
+impl PromptRedaction<'_> {
+    pub fn into_owned(self) -> PromptRedaction<'static> {
+        PromptRedaction { body: Cow::Owned(self.body.into_owned()), ..self }
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -116,7 +123,7 @@ fn with_stand_ins(inspection: &Inspection, request: &Value, leaves: &[Leaf], tex
     is_changed.then(|| request_texts::rewrite(request, &pieces))
 }
 
-pub fn redact_request(body: &[u8], inspection: &Inspection) -> Result<PromptRedaction, RequestError> {
+pub fn redact_request<'body>(body: &'body [u8], inspection: &Inspection) -> Result<PromptRedaction<'body>, RequestError> {
     let format = inspection.format;
     let request = parse_request(format, body)?;
     let streams = request.get(format.stream_member).and_then(Value::as_bool).unwrap_or(false);
@@ -131,10 +138,10 @@ pub fn redact_request(body: &[u8], inspection: &Inspection) -> Result<PromptReda
     let texts = Texts { leaves: &scanned_leaves, origins: &origins, scanned: &scanned };
     let findings = findings_of(inspection, &texts, &attachments, !blocked.is_empty());
     if !blocked.is_empty() {
-        return Ok(PromptRedaction { body: Vec::new(), findings, stats, restoration: Restoration::default(), blocked: blocked.into_iter().collect(), streams });
+        return Ok(PromptRedaction { body: Cow::Owned(Vec::new()), findings, stats, restoration: Restoration::default(), blocked: blocked.into_iter().collect(), streams });
     }
     let mut stand_ins = StandIns::new(inspection.key);
     let redacted = with_stand_ins(inspection, &request, &leaves, &texts, &mut stand_ins);
-    let body = redacted.map_or_else(|| body.to_vec(), |redacted| json::to_string(&redacted).into_bytes());
+    let body = redacted.map_or(Cow::Borrowed(body), |redacted| Cow::Owned(json::to_string(&redacted).into_bytes()));
     Ok(PromptRedaction { body, findings, stats, restoration: Restoration::from_stand_ins(&stand_ins), blocked: Vec::new(), streams })
 }

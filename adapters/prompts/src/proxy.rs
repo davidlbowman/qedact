@@ -90,7 +90,7 @@ fn pass_through(adapter: &PromptAdapter, route: &Route, request: &Request) -> Re
     }
 }
 
-fn inspect(adapter: &PromptAdapter, service: &Service, request: &Request, app: &str) -> Result<PromptRedaction, RequestError> {
+fn inspect<'body>(adapter: &PromptAdapter, service: &Service, request: &'body Request, app: &str) -> Result<PromptRedaction<'body>, RequestError> {
     service.detection.inspect_prompts(|policy, detector, rules| {
         let inspection = Inspection {
             format: &adapter.settings.format.request,

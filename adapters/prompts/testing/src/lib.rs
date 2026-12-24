@@ -15,25 +15,25 @@ pub fn stand_in_key() -> StandInKey {
     StandInKey::from_hex(service_testing::STAND_IN_KEY_HEX).unwrap()
 }
 
-pub fn redact_with(format: &Format, body: &str, rules: &PromptRules, mode: Mode) -> Result<PromptRedaction, RequestError> {
+pub fn redact_with(format: &Format, body: &str, rules: &PromptRules, mode: Mode) -> Result<PromptRedaction<'static>, RequestError> {
     redact_under("[keys]\nredact = ['patient']\n", format, body, rules, mode)
 }
 
-pub fn redact_under(policy: &str, format: &Format, body: &str, rules: &PromptRules, mode: Mode) -> Result<PromptRedaction, RequestError> {
+pub fn redact_under(policy: &str, format: &Format, body: &str, rules: &PromptRules, mode: Mode) -> Result<PromptRedaction<'static>, RequestError> {
     let detector = Detector::patterns_only(100);
     let policy = Policy::parse(policy).unwrap();
     let key = stand_in_key();
     let caller = Caller { app: APP, instance: "qedact-0" };
     let inspection = Inspection { format: &format.request, policy: &policy, detector: &detector, rules, mode, key: &key, caller };
-    redact_request(body.as_bytes(), &inspection)
+    redact_request(body.as_bytes(), &inspection).map(PromptRedaction::into_owned)
 }
 
-pub fn redact(format: &Format, body: &str) -> PromptRedaction {
+pub fn redact(format: &Format, body: &str) -> PromptRedaction<'static> {
     redact_with(format, body, &PromptRules::default(), Mode::Redact).unwrap()
 }
 
 pub fn assert_hides_ssn(format: &Format, body_with_ssn: &str) {
-    let forwarded = String::from_utf8(redact(format, &body_with_ssn.replace("SSN", SSN)).body).unwrap();
+    let forwarded = String::from_utf8(redact(format, &body_with_ssn.replace("SSN", SSN)).body.into_owned()).unwrap();
     assert!(forwarded.contains("US_SSN_") && !forwarded.contains(SSN), "{body_with_ssn}: {forwarded}");
     assert!(json::parse(&forwarded).is_ok(), "{body_with_ssn}: {forwarded}");
 }

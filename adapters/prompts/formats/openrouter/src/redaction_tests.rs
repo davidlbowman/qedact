@@ -9,11 +9,11 @@ use crate::format;
 
 const PHONE: &str = "(907) 555-0122";
 
-fn redact_with(body: &str, rules: &PromptRules, mode: Mode) -> Result<PromptRedaction, RequestError> {
+fn redact_with(body: &str, rules: &PromptRules, mode: Mode) -> Result<PromptRedaction<'static>, RequestError> {
     prompt_testing::redact_with(&format(), body, rules, mode)
 }
 
-fn redact(body: &str) -> PromptRedaction {
+fn redact(body: &str) -> PromptRedaction<'static> {
     prompt_testing::redact(&format(), body)
 }
 
@@ -37,7 +37,7 @@ fn the_format_has_no_problems() {
 #[test]
 fn stands_in_for_phi_in_every_place_a_chat_request_carries_text() {
     let redaction = redact(&chat_request());
-    let forwarded = String::from_utf8(redaction.body.clone()).unwrap();
+    let forwarded = String::from_utf8(redaction.body.to_vec()).unwrap();
     for value in [SSN, EMAIL, PHONE, "48213977"] {
         assert!(!forwarded.contains(value), "{value} reached upstream: {forwarded}");
     }
@@ -93,7 +93,7 @@ fn flag_mode_and_flagged_entities_pass_through_unchanged_but_are_reported() {
     assert_eq!(flagged.body, body.as_bytes().to_vec());
     assert!(!flagged.findings.is_empty() && flagged.findings.keys().all(|key| key.action == Action::Flagged));
     let rules = PromptRules::from_policy("[prompts]\nflag = ['EMAIL_ADDRESS']\n").unwrap();
-    let partly = String::from_utf8(redact_with(&body, &rules, Mode::Redact).unwrap().body).unwrap();
+    let partly = String::from_utf8(redact_with(&body, &rules, Mode::Redact).unwrap().body.into_owned()).unwrap();
     assert!(partly.contains(EMAIL) && !partly.contains(SSN));
 }
 
@@ -222,7 +222,7 @@ fn every_text_field_of_the_api_reference_is_scanned() {
 #[test]
 fn exempt_fields_and_schema_names_are_forwarded_unchanged() {
     let body = r#"{"model":"openai/gpt-4o","tools":[{"type":"function","function":{"name":"find","parameters":{"type":"object","properties":{"mrn":{"type":"string"}},"required":["mrn"]}}}],"messages":[{"role":"user","content":"mail ada.okafor@example.org"}]}"#;
-    let forwarded = String::from_utf8(redact(body).body).unwrap();
+    let forwarded = String::from_utf8(redact(body).body.into_owned()).unwrap();
     let before_messages = body.split("\"messages\"").next().unwrap();
     assert!(forwarded.starts_with(before_messages), "{forwarded}");
 }
@@ -275,7 +275,7 @@ fn a_type_the_policy_defines_gets_stand_ins_and_can_be_blocked_like_any_other() 
     let body = r#"{"model":"x","messages":[{"role":"user","content":"who has B-1234?"},{"role":"tool","tool_call_id":"c","content":"{\"badgeId\": 4417}"}]}"#;
     let inspect = |rules: &PromptRules| prompt_testing::redact_under(policy, &format(), body, rules, Mode::Redact).unwrap();
     let redaction = inspect(&PromptRules::default());
-    let forwarded = String::from_utf8(redaction.body).unwrap();
+    let forwarded = String::from_utf8(redaction.body.into_owned()).unwrap();
     assert!(forwarded.contains("who has [BADGE_") && forwarded.contains(r#"{\"badgeId\": \"[BADGE_"#) && !forwarded.contains("4417"), "{forwarded}");
     let blocking = PromptRules { block: vec!["BADGE".to_string()], ..PromptRules::default() };
     assert_eq!(inspect(&blocking).blocked, vec!["BADGE".to_string()]);
