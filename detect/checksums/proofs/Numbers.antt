@@ -9,20 +9,20 @@ from native.Nat use mod-add-mod, mod-mod, mul-mod
 from std.List use append-nil, reverse, reverse-cons
 from std.Path use ap, sym, ◌∙◌
 
-pub iban-number-append : (before : ℕ) (one other : List ℕ) → iban_number before (one ++ other) ≡ iban_number (iban_number before one) other
+iban-number-append : (before : ℕ) (one other : List ℕ) → iban_number before (one ++ other) ≡ iban_number (iban_number before one) other
 iban-number-append before [] other = refl
 iban-number-append before (byte ∷ rest) other = iban-number-append (iban_appended before byte) rest other
 
 mod-times : (before factor : ℕ) → before % 97 * factor % 97 ≡ before * factor % 97
 mod-times before factor = mul-mod (before % 97) factor 97 ∙ ap (λ left. left * (factor % 97) % 97) (mod-mod before 97) ∙ sym (mul-mod before factor 97)
 
-pub shifted-mod : (before factor added : ℕ) → (before % 97 * factor + added) % 97 ≡ (before * factor + added) % 97
+shifted-mod : (before factor added : ℕ) → (before % 97 * factor + added) % 97 ≡ (before * factor + added) % 97
 shifted-mod before factor added =
   sym (mod-add-mod (before % 97 * factor) 97 added)
   ∙ ap (λ product. (product + added) % 97) (mod-times before factor)
   ∙ mod-add-mod (before * factor) 97 added
 
-pub iban-appended-mod : (before byte : ℕ) → iban_appended (before % 97) byte % 97 ≡ iban_appended before byte % 97
+iban-appended-mod : (before byte : ℕ) → iban_appended (before % 97) byte % 97 ≡ iban_appended before byte % 97
 iban-appended-mod before byte = go (is_ascii_digit byte)
   where
     go : (is_digit : Bool) → cond is_digit (before % 97 * 10 + digit_of byte) (before % 97 * 100 + (to_ascii_uppercase byte - 55)) % 97
@@ -49,7 +49,7 @@ iban-parts account country =
   ∙ sym (mod-times whole 100)
   ∙ ap (λ number. number * 100 % 97) (sym (iban-number-mod (iban_number 0 account) country))
 
-pub polymod-append : (checksum : ℕ) (one other : List ℕ) → polymod checksum (one ++ other) ≡ polymod (polymod checksum one) other
+polymod-append : (checksum : ℕ) (one other : List ℕ) → polymod checksum (one ++ other) ≡ polymod (polymod checksum one) other
 polymod-append checksum [] other = refl
 polymod-append checksum (value ∷ rest) other = polymod-append (absorbed checksum value) rest other
 
@@ -69,7 +69,7 @@ pub value-append : (number : List ℕ) (byte : ℕ)
 value-append [] byte = omega
 value-append (first ∷ rest) byte = grind (value-append rest byte, power-next (length rest))
 
-pub carried : (scale value rest : ℕ) → scale * (value % 256) + scale * 256 * (value / 256 + 58 * rest) ≡ scale * (value + 58 * (256 * rest))
+carried : (scale value rest : ℕ) → scale * (value % 256) + scale * 256 * (value / 256 + 58 * rest) ≡ scale * (value + 58 * (256 * rest))
 carried scale value rest = grind
 
 pub all-hold : (first second third fourth fifth last : Bool) → first ≡ true → second ≡ true → third ≡ true → fourth ≡ true → fifth ≡ true

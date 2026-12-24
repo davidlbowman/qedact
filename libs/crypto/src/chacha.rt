@@ -79,7 +79,7 @@ impl Compression<POLY1305_BLOCK_SIZE> for Accumulator {
     }
 }
 
-pub struct Poly1305 {
+pub(crate) struct Poly1305 {
     final_addend: [u64; 2],
     buffer: BlockBuffer<Accumulator, POLY1305_BLOCK_SIZE>,
 }
@@ -156,7 +156,7 @@ fn reduce_below_prime(accumulator: [u64; 3]) -> [u64; 3] {
 
 impl Poly1305 {
     #[never_panics]
-    pub fn new(key: &[u8; 32]) -> Poly1305 {
+    pub(crate) fn new(key: &[u8; 32]) -> Poly1305 {
         Poly1305 {
             final_addend: [load_u64_little_endian(&key[16..24]), load_u64_little_endian(&key[24..32])],
             buffer: BlockBuffer::new(Accumulator {
@@ -167,12 +167,12 @@ impl Poly1305 {
     }
 
     #[never_panics]
-    pub fn update(&mut self, data: &[u8]) {
+    pub(crate) fn update(&mut self, data: &[u8]) {
         self.buffer.absorb(data);
     }
 
     #[never_panics]
-    pub fn finish(mut self) -> [u8; TAG_SIZE] {
+    pub(crate) fn finish(mut self) -> [u8; TAG_SIZE] {
         let pending = self.buffer.pending();
         if !pending.is_empty() {
             let mut last = [0u8; POLY1305_BLOCK_SIZE];

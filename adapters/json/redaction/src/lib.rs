@@ -113,7 +113,7 @@ pub fn inspect(policy: &Policy, detector: &Detector, app: &str, documents: Vec<V
     let numbers: Vec<Vec<usize>> = read.iter().map(|(_, leaves, slots)| leaves.iter().zip(slots).map(|(leaf, slot)| texts.add(slot, &leaf.text)).collect()).collect();
     let first_name = texts.count();
     names.each(|name| texts.add_name(name));
-    let origins: Vec<TextOrigin> = texts.fields.iter().map(|field| TextOrigin { service: app.to_string(), field: field.clone() }).collect();
+    let origins: Vec<TextOrigin> = std::mem::take(&mut texts.fields).into_iter().map(|field| TextOrigin { service: app.to_string(), field }).collect();
     let (scanned, stats) = analyze(policy, detector, &texts.texts, &origins);
     names.settle(policy, &scanned[first_name..]);
     let mut inspected = Inspected { originals: Vec::new(), documents: Vec::with_capacity(read.len()), names, found: Vec::new(), stats };

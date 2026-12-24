@@ -277,7 +277,7 @@ impl Sha512State {
 macro_rules! sha512_variant {
     ($name:ident, $output_size:literal, $initial_state:ident) => {
         #[derive(Clone)]
-        pub struct $name(Sha512State);
+        pub(crate) struct $name(Sha512State);
 
         impl Digest for $name {
             const OUTPUT_SIZE: usize = $output_size;

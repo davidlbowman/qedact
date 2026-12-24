@@ -46,8 +46,10 @@ pub enum Severity {
 }
 
 impl Severity {
+    const ALL: [Severity; 4] = [Severity::Debug, Severity::Info, Severity::Warn, Severity::Error];
+
     pub fn from_text(text: &str) -> Option<Severity> {
-        [Severity::Debug, Severity::Info, Severity::Warn, Severity::Error].into_iter().find(|severity| severity.text() == text)
+        Severity::ALL.into_iter().find(|severity| severity.text() == text)
     }
 
     pub fn number(self) -> u64 {
@@ -370,7 +372,7 @@ mod tests {
 
     #[test]
     fn reads_severities_by_their_text() {
-        for severity in [Severity::Debug, Severity::Info, Severity::Warn, Severity::Error] {
+        for severity in Severity::ALL {
             assert_eq!(Severity::from_text(severity.text()), Some(severity));
         }
         assert_eq!(Severity::from_text("TRACE"), None);

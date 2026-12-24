@@ -48,11 +48,15 @@ struct Totals {
     metrics: u64,
 }
 
-fn number_setting<T: std::str::FromStr>(name: &str, default: T) -> T {
-    settings::number(name, default).unwrap_or_else(|error| {
+fn or_exit<Setting>(setting: Result<Setting, String>) -> Setting {
+    setting.unwrap_or_else(|error| {
         eprintln!("echo_otlp: {error}");
         std::process::exit(2)
     })
+}
+
+fn number_setting<Number: std::str::FromStr>(name: &str, default: Number) -> Number {
+    or_exit(settings::number(name, default))
 }
 
 fn main() {
@@ -61,10 +65,7 @@ fn main() {
     let status_to_fail_with: Option<u32> = settings::text("ECHO_STATUS").map(|_| number_setting("ECHO_STATUS", 0));
     let delay = Duration::from_millis(number_setting("ECHO_DELAY_MS", 0));
     let idle = Duration::from_secs(number_setting("ECHO_IDLE_S", 120));
-    let max_message = settings::mebibytes("ECHO_MAX_MIB", 64).unwrap_or_else(|error| {
-        eprintln!("echo_otlp: {error}");
-        std::process::exit(2)
-    });
+    let max_message = or_exit(settings::mebibytes("ECHO_MAX_MIB", 64));
     let totals = Mutex::new(Totals::default());
     eprintln!("echo_otlp: listening on {listen}");
     let handler = |call: &Call| -> Result<Vec<u8>, Status> {

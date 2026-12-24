@@ -127,12 +127,12 @@ impl Detection {
         self.live.read().unwrap().detector.model_names()
     }
 
-    pub fn inspect<T>(&self, work: impl FnOnce(&Policy, &Detector) -> T) -> T {
+    pub fn inspect<Answer>(&self, work: impl FnOnce(&Policy, &Detector) -> Answer) -> Answer {
         let live = self.live.read().unwrap();
         work(&live.policy, &live.detector)
     }
 
-    pub fn inspect_prompts<T>(&self, work: impl FnOnce(&Policy, &Detector, &PromptRules) -> T) -> T {
+    pub fn inspect_prompts<Answer>(&self, work: impl FnOnce(&Policy, &Detector, &PromptRules) -> Answer) -> Answer {
         let live = self.live.read().unwrap();
         work(&live.policy, &live.detector, &live.prompt_rules)
     }

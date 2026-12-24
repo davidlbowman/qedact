@@ -7,7 +7,6 @@ use std::simd::{f32x8, num::SimdFloat, StdFloat};
 
 pub const IGNORED_LABEL: i32 = -1;
 
-#[derive(Clone)]
 pub struct Sequence {
     pub ids: Vec<u32>,
     pub labels: Vec<i32>,
@@ -128,20 +127,20 @@ impl<'a> Network<'a> {
         &self.weights.parameters[range.clone()]
     }
 
-    pub fn logits(&self, sequences: &[Sequence]) -> Vec<Vec<f32>> {
+    pub fn logits(&self, sequences: &[&Sequence]) -> Vec<Vec<f32>> {
         let rows = self.rows(sequences);
         let forward = self.forward(&rows);
         let label_count = self.weights.layout.label_count;
         rows.spans.iter().map(|span| forward.logits[span.start * label_count..(span.start + span.length) * label_count].to_vec()).collect()
     }
 
-    pub fn tally(&self, sequences: &[Sequence]) -> Tally {
+    pub fn tally(&self, sequences: &[&Sequence]) -> Tally {
         let rows = self.rows(sequences);
         let forward = self.forward(&rows);
         self.loss(&rows, &forward.logits, 1.0).0
     }
 
-    pub fn accumulate_gradients(&self, sequences: &[Sequence], token_weight: f32, gradients: &mut [f32]) -> Tally {
+    pub fn accumulate_gradients(&self, sequences: &[&Sequence], token_weight: f32, gradients: &mut [f32]) -> Tally {
         let rows = self.rows(sequences);
         let forward = self.forward(&rows);
         let (tally, logit_gradients) = self.loss(&rows, &forward.logits, token_weight);
@@ -149,7 +148,7 @@ impl<'a> Network<'a> {
         tally
     }
 
-    fn rows(&self, sequences: &[Sequence]) -> Rows {
+    fn rows(&self, sequences: &[&Sequence]) -> Rows {
         let layout = &self.weights.layout;
         let mut rows = Rows { positions: Vec::new(), labels: Vec::new(), spans: Vec::new() };
         let mut probabilities_start = 0;
@@ -378,7 +377,7 @@ impl<'a> Network<'a> {
         (query_gradient, key_gradient, value_gradient)
     }
 
-    fn run_tasks<T: Send, F: Fn(T) + Sync>(&self, tasks: Vec<T>, work: &F) {
+    fn run_tasks<Task: Send, Work: Fn(Task) + Sync>(&self, tasks: Vec<Task>, work: &Work) {
         let workers = self.threads.min(tasks.len()).max(1);
         let remaining = std::sync::Mutex::new(tasks.into_iter());
         let remaining = &remaining;

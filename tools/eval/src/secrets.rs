@@ -110,8 +110,8 @@ fn issued(random: &mut SplitMix64, format: usize) -> String {
     }
 }
 
-pub const ISSUED_FORMATS: usize = 12;
-pub const PASSWORD_FORMATS: usize = 8;
+const ISSUED_FORMATS: usize = 12;
+const PASSWORD_FORMATS: usize = 8;
 
 fn password(random: &mut SplitMix64, format: usize) -> String {
     let word = random.pick(WORDS).to_string();

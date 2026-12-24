@@ -1,6 +1,6 @@
 use json::Value;
 
-pub const DEFAULT_EDITION: &str = "2024";
+const DEFAULT_EDITION: &str = "2024";
 const STANDARD_LIBRARY_PACKAGE: &str = "@rattle//library/";
 const TEST_VARIANT_SUFFIX: &str = ".tests";
 const HARNESS_MARKER: &str = "_harness";

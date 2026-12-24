@@ -1,30 +1,26 @@
-from Prim.Native.Nat use suc, zero
 from Rattle.core.specs.Numbers.Bits use big_endian
 from Rattle.crypto.specs.Blocks use AllOfLength, Consumed, Runs, concatenated
 from Rattle.crypto.specs.Sha256 use compressed, hashed_blocks, initial_hash, padding, parsed, sha256, word_bytes, zero_bytes
 from RattleGenerated.Prelude use
-    List, [], drop, length, refl, take, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌
+    List, [], drop, length, refl, take, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌
 from native.List use drop_left, lengths, replicate, take_left
-from std.List use append-nil, append_assoc
+from std.List use append-nil
 from std.Path use ap, sym, ◌∙◌
 
-digit : (a b power : ℕ) → a ≡ b → a / power % 256 ≡ b / power % 256
-digit a b power same = ap (λ n. n / power % 256) same
+same_low_bytes : (left right : ℕ) → left % 2 ^ 64 ≡ right % 2 ^ 64 → big_endian 8 left ≡ big_endian 8 right
+same_low_bytes left right same =
+    let digit_7 : left / 2 ^ 56 % 256 ≡ right / 2 ^ 56 % 256 = omega same in
+    let digit_6 : left / 2 ^ 48 % 256 ≡ right / 2 ^ 48 % 256 = omega same in
+    let digit_5 : left / 2 ^ 40 % 256 ≡ right / 2 ^ 40 % 256 = omega same in
+    let digit_4 : left / 2 ^ 32 % 256 ≡ right / 2 ^ 32 % 256 = omega same in
+    let digit_3 : left / 2 ^ 24 % 256 ≡ right / 2 ^ 24 % 256 = omega same in
+    let digit_2 : left / 2 ^ 16 % 256 ≡ right / 2 ^ 16 % 256 = omega same in
+    let digit_1 : left / 2 ^ 8 % 256 ≡ right / 2 ^ 8 % 256 = omega same in
+    let digit_0 : left / 2 ^ 0 % 256 ≡ right / 2 ^ 0 % 256 = omega same in
+    λ position. digit_7 position ∷ digit_6 position ∷ digit_5 position ∷ digit_4 position ∷ digit_3 position ∷ digit_2 position ∷ digit_1 position ∷ digit_0 position ∷ []
 
-pub same_low_bytes : (a b : ℕ) → a % 2 ^ 64 ≡ b % 2 ^ 64 → big_endian 8 a ≡ big_endian 8 b
-same_low_bytes a b same =
-    let d7 : a / 2 ^ 56 % 256 ≡ b / 2 ^ 56 % 256 = omega same in
-    let d6 : a / 2 ^ 48 % 256 ≡ b / 2 ^ 48 % 256 = omega same in
-    let d5 : a / 2 ^ 40 % 256 ≡ b / 2 ^ 40 % 256 = omega same in
-    let d4 : a / 2 ^ 32 % 256 ≡ b / 2 ^ 32 % 256 = omega same in
-    let d3 : a / 2 ^ 24 % 256 ≡ b / 2 ^ 24 % 256 = omega same in
-    let d2 : a / 2 ^ 16 % 256 ≡ b / 2 ^ 16 % 256 = omega same in
-    let d1 : a / 2 ^ 8 % 256 ≡ b / 2 ^ 8 % 256 = omega same in
-    let d0 : a / 2 ^ 0 % 256 ≡ b / 2 ^ 0 % 256 = omega same in
-    λ i. d7 i ∷ d6 i ∷ d5 i ∷ d4 i ∷ d3 i ∷ d2 i ∷ d1 i ∷ d0 i ∷ []
-
-pub low_half : (n : ℕ) → drop 8 (big_endian 16 n) ≡ big_endian 8 n
-low_half n = refl
+pub low_half : (value : ℕ) → drop 8 (big_endian 16 value) ≡ big_endian 8 value
+low_half value = refl
 
 pub padding_of_wrapped : (message_length : ℕ) → padding (message_length % 2 ^ 64) ≡ padding message_length
 padding_of_wrapped message_length =
@@ -32,31 +28,25 @@ padding_of_wrapped message_length =
     ap (λ count. 0x80 ∷ replicate count 0 ++ big_endian 8 (8 * (message_length % 2 ^ 64))) zeros
     ∙ ap (λ bytes. 0x80 ∷ replicate (zero_bytes message_length) 0 ++ bytes) (same_low_bytes (8 * (message_length % 2 ^ 64)) (8 * message_length) omega)
 
-pub length-padding : (message_length : ℕ) → length (padding message_length) ≡ 1 + zero_bytes message_length + 8
+length-padding : (message_length : ℕ) → length (padding message_length) ≡ 1 + zero_bytes message_length + 8
 length-padding message_length = grind (lengths)
 
-pub padded_is_whole : (message_length : ℕ) → (message_length + length (padding message_length)) % 64 ≡ 0
+padded_is_whole : (message_length : ℕ) → (message_length + length (padding message_length)) % 64 ≡ 0
 padded_is_whole message_length = omega (length-padding message_length)
 
-pub zero_bytes_are_enough : (message_length : ℕ) → (message_length + 1 + zero_bytes message_length) % 64 ≡ 56
-zero_bytes_are_enough message_length = omega
-
-pub zero_bytes_are_fewest : (message_length : ℕ) → zero_bytes message_length < 64
-zero_bytes_are_fewest message_length = omega
-
-pub length-concatenated : (blocks : List (List ℕ)) → AllOfLength 64 blocks → length (concatenated blocks) ≡ 64 * length blocks
+length-concatenated : (blocks : List (List ℕ)) → AllOfLength 64 blocks → length (concatenated blocks) ≡ 64 * length blocks
 length-concatenated [] _ = refl
 length-concatenated (block ∷ blocks) all = grind (lengths, all.0, length-concatenated blocks all.1)
 
-pub parsed_blocks : (blocks : List (List ℕ)) → AllOfLength 64 blocks → parsed (length blocks) (concatenated blocks) ≡ blocks
+parsed_blocks : (blocks : List (List ℕ)) → AllOfLength 64 blocks → parsed (length blocks) (concatenated blocks) ≡ blocks
 unfolding parsed
 parsed_blocks [] _ = refl
 parsed_blocks (block ∷ blocks) all =
-    let front : take 64 (block ++ concatenated blocks) ≡ block = ap (λ n. take n (block ++ concatenated blocks)) (sym all.0) ∙ take_left block (concatenated blocks) in
-    let back : drop 64 (block ++ concatenated blocks) ≡ concatenated blocks = ap (λ n. drop n (block ++ concatenated blocks)) (sym all.0) ∙ drop_left block (concatenated blocks) in
+    let front : take 64 (block ++ concatenated blocks) ≡ block = ap (λ size. take size (block ++ concatenated blocks)) (sym all.0) ∙ take_left block (concatenated blocks) in
+    let back : drop 64 (block ++ concatenated blocks) ≡ concatenated blocks = ap (λ size. drop size (block ++ concatenated blocks)) (sym all.0) ∙ drop_left block (concatenated blocks) in
     rw (front, back) (ap (λ it. block ∷ it) (parsed_blocks blocks all.1))
 
-pub runs_hash : (hash : List ℕ) (blocks : List (List ℕ)) (end : List ℕ)
+runs_hash : (hash : List ℕ) (blocks : List (List ℕ)) (end : List ℕ)
     → Runs (λ old block new. new ≡ compressed old block) hash blocks end → end ≡ hashed_blocks hash blocks
 unfolding hashed_blocks
 runs_hash hash [] end run = run
@@ -74,6 +64,6 @@ hashed message state pending filled small long consumed =
     let whole : length padded % 64 ≡ 0 = grind (lengths, padded_is_whole (length message)) in
     let nothing_left : filled ≡ 0 = omega (size, whole) in
     let count : length padded / 64 ≡ length blocks = omega (size, nothing_left) in
-    let exact : padded ≡ concatenated blocks = consumed.make_message ∙ ap (λ n. concatenated blocks ++ take n pending) nothing_left ∙ append-nil (concatenated blocks) in
+    let exact : padded ≡ concatenated blocks = consumed.make_message ∙ ap (λ kept. concatenated blocks ++ take kept pending) nothing_left ∙ append-nil (concatenated blocks) in
     ap (λ it. word_bytes it) (runs_hash initial_hash blocks state consumed.run
       ∙ ap (λ it. hashed_blocks initial_hash it) (sym (rw (count, exact) (parsed_blocks blocks consumed.are_whole))))

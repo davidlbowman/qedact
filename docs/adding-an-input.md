@@ -142,7 +142,7 @@ pub trait Adapter: Sync {
 - `serve` listens and works until the process ends. qedact runs it on a thread of its own.
 - `wait_until_sent` and `keeps_unsent_on_disk` are for an adapter with a queue: how much is still unsent at the deadline, and whether it survives a restart.
 
-`adapters/example` takes a plain-text note and answers with the redacted note, in 76 lines. For each request an adapter does this:
+`adapters/example` takes a plain-text note and answers with the redacted note, in 79 lines. For each request an adapter does this:
 
 1. Refuse if `service.lifecycle.is_draining()`; else hold `service.lifecycle.track_request()` until the request is done, so qedact waits for it when it stops.
 2. Read the input into texts, each with a `TextOrigin`: who sent it, and which field it was. If you can't read it, refuse it whole.

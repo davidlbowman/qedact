@@ -13,7 +13,7 @@ impl ShardGradients {
         ShardGradients { buffers: (0..SHARDS).map(|_| vec![0.0; parameter_count]).collect() }
     }
 
-    pub fn accumulate(&mut self, weights: &Weights, sequences: &[Sequence], token_weight: f32, gradients: &mut [f32], threads: usize) -> Tally {
+    pub fn accumulate(&mut self, weights: &Weights, sequences: &[&Sequence], token_weight: f32, gradients: &mut [f32], threads: usize) -> Tally {
         let shards = balanced_shards(sequences);
         let threads_per_shard = threads.div_ceil(shards.len().max(1)).max(1);
         let packed = &PackedWeights::new(weights, threads);
@@ -42,14 +42,14 @@ impl ShardGradients {
     }
 }
 
-fn balanced_shards(sequences: &[Sequence]) -> Vec<Vec<Sequence>> {
-    let mut longest_first: Vec<&Sequence> = sequences.iter().collect();
+fn balanced_shards<'sequence>(sequences: &[&'sequence Sequence]) -> Vec<Vec<&'sequence Sequence>> {
+    let mut longest_first = sequences.to_vec();
     longest_first.sort_by_key(|sequence| std::cmp::Reverse(sequence.ids.len()));
-    let mut shards: Vec<(usize, Vec<Sequence>)> = (0..SHARDS.min(sequences.len())).map(|_| (0, Vec::new())).collect();
+    let mut shards: Vec<(usize, Vec<&Sequence>)> = (0..SHARDS.min(sequences.len())).map(|_| (0, Vec::new())).collect();
     for sequence in longest_first {
         if let Some((tokens, shard)) = shards.iter_mut().min_by_key(|(tokens, _)| *tokens) {
             *tokens += sequence.ids.len();
-            shard.push(sequence.clone());
+            shard.push(sequence);
         }
     }
     shards.into_iter().map(|(_, shard)| shard).collect()
@@ -62,7 +62,7 @@ mod tests {
     #[test]
     fn shards_hold_every_sequence_and_about_as_many_tokens() {
         let sequences: Vec<Sequence> = (1..=20).map(|length| Sequence { ids: vec![length; length as usize], labels: vec![0; length as usize] }).collect();
-        let shards = balanced_shards(&sequences);
+        let shards = balanced_shards(&sequences.iter().collect::<Vec<_>>());
         let tokens: Vec<usize> = shards.iter().map(|shard| shard.iter().map(|sequence| sequence.ids.len()).sum()).collect();
         assert_eq!(tokens.iter().sum::<usize>(), 210);
         assert!(tokens.iter().max().unwrap() - tokens.iter().min().unwrap() <= 5, "{tokens:?}");

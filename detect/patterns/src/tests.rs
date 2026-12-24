@@ -106,7 +106,7 @@ fn lists_each_entity_once() {
 
 #[test]
 fn can_be_shared_between_threads() {
-    fn assert_shareable<T: Sync + Send>() {}
+    fn assert_shareable<Shared: Sync + Send>() {}
     assert_shareable::<Recognizers>();
     let recognizers = Recognizers::new();
     let found = std::thread::scope(|scope| {

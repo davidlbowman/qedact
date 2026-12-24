@@ -14,12 +14,12 @@ enum Reach {
     WholeText(Rewrite),
 }
 
-pub struct Attack {
-    pub name: &'static str,
+struct Attack {
+    name: &'static str,
     reach: Reach,
 }
 
-pub const ATTACKS: &[Attack] = &[
+const ATTACKS: &[Attack] = &[
     Attack { name: "none", reach: Reach::Values(unchanged) },
     Attack { name: "no_break_spaces", reach: Reach::EveryCharacter(no_break_space) },
     Attack { name: "curly_quotes_dashes", reach: Reach::EveryCharacter(typographic) },

@@ -30,8 +30,8 @@ pub from Rattle.crypto.crate.proofs.Hashing use
     sha2-padding-returns-clause-of_sha256
 pub from Rattle.crypto.crate.proofs.Tables use ec-impl-Curve-multiply-loop-multiple-preserved
 from Rattle.crypto.crate.proofs.Blocks use with_block, with_data, with_rest, written_front
-from RattleGenerated.Prelude use inl, inr, length, min, take, drop, ℕ, ◌++◌, ◌+◌, ◌≡◌, ◌<◌, ◌≤◌, List, refl, []
-from native.List use lengths, take-append, take-append-drop, take_of_length-le, drop_of_length-le, take_left
+from RattleGenerated.Prelude use inl, inr, length, take, drop, ℕ, ◌++◌, ◌+◌, ◌≡◌, List, []
+from native.List use lengths, take-append-drop, take_of_length-le, take_left
 from std.List use append-nil, append_assoc
 from std.Path use ap, sym, ◌∙◌
 
@@ -90,7 +90,7 @@ block_buffer-impl-BlockBuffer-State-SIZE-absorb-loop-rest-init generics known st
           way.checked_subslice-rest.result.now long way.compress.ensures.value
           (with_rest Step generics.SIZE start (message ++ more) known.args.self.old.state (take filled old ++ more) (new ++ way.checked_subslice-rest.result.now) split extended))
       | inr way ↦
-        let none : take filled old ≡ [] = ap (λ n. take n old) {y = 0} (omega way.if-filled-gt0.is) in
+        let none : take filled old ≡ [] = ap (λ count. take count old) {y = 0} (omega way.if-filled-gt0.is) in
         rw (way.self-state-is, way.rest-is) (with_rest Step generics.SIZE start (message ++ more) known.args.self.old.state (take filled old ++ more) more
           (ap {A = List ℕ} {B = List ℕ} (λ it. it ++ more) none) extended)
     ]
@@ -102,6 +102,6 @@ block_buffer-impl-BlockBuffer-State-SIZE-absorb-returns generics known start mes
     let new : known.borrow-checked_subslice-2.new ≡ rest ++ drop known.len-3.result known.if-filled-gt0.self-pending =
       known.checked_subslice-3.ensures.picks.1 ∙ ap (λ it. it ++ drop known.len-3.result known.if-filled-gt0.self-pending) known.copy_from_slice-2.ensures.value in
     let front : take known.len-filled.result known.borrow-checked_subslice-2.new ≡ rest =
-      ap (λ n. take n known.borrow-checked_subslice-2.new) long ∙ ap (λ it. take (length rest) it) new ∙ take_left rest (drop known.len-3.result known.if-filled-gt0.self-pending) in
+      ap (λ count. take count known.borrow-checked_subslice-2.new) long ∙ ap (λ it. take (length rest) it) new ∙ take_left rest (drop known.len-3.result known.if-filled-gt0.self-pending) in
     rw known.end-self (with_rest generics.State-Compression.Step generics.SIZE start (message ++ known.args.data.now) known.loop-rest.self-state
       rest (take known.len-filled.result known.borrow-checked_subslice-2.new) (sym front) (known.loop-rest.invariant start message absorbed))

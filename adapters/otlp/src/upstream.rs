@@ -41,7 +41,7 @@ impl Upstream {
     }
 }
 
-pub fn failure_label(result: &Result<Response, String>) -> Option<String> {
+fn failure_label(result: &Result<Response, String>) -> Option<String> {
     match result {
         Ok(response) if is_success(response.status) => None,
         Ok(response) => Some(response.status.to_string()),

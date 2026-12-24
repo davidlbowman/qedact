@@ -14,11 +14,11 @@ const WORDS: &[&str] = &[
     "harvest", "iceberg", "jacket", "kitten", "lemonade", "mustard", "noodle", "octopus", "pumpkin", "rocket", "sandwich", "thunder", "violet", "waffle",
 ];
 
-pub const PIN_FORMATS: usize = 6;
-pub const ONE_TIME_CODE_FORMATS: usize = 6;
-pub const PASSPHRASE_FORMATS: usize = 5;
-pub const CHOSEN_PASSWORD_FORMATS: usize = 8;
-pub const RECOVERY_CODE_FORMATS: usize = 4;
+const PIN_FORMATS: usize = 6;
+const ONE_TIME_CODE_FORMATS: usize = 6;
+const PASSPHRASE_FORMATS: usize = 5;
+const CHOSEN_PASSWORD_FORMATS: usize = 8;
+const RECOVERY_CODE_FORMATS: usize = 4;
 
 pub const CATEGORIES: &[Category] = &[
     Category { name: "secret_code", weight: 22, log_header_percent: 0, templates: CODES },

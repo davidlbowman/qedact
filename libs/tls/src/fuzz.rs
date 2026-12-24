@@ -237,8 +237,7 @@ fn parsers_survive_mutated_input() {
     let root_store = roots(&[ROOT]);
     campaign.run("X.509 certificates and chains", |mutator| {
         let mut chain: Vec<Certificate> = Vec::new();
-        for encoding in pem::certificates(CHAIN).unwrap() {
-            let mut encoding = encoding;
+        for mut encoding in pem::certificates(CHAIN).unwrap() {
             if mutator.below(2) == 0 {
                 mutator.mutate(&mut encoding);
             }
@@ -260,8 +259,7 @@ fn parsers_survive_mutated_input() {
     campaign.run("PEM keys and bundles", |mutator| {
         let mut text = KEYS[mutator.below(KEYS.len())].as_bytes().to_vec();
         mutator.mutate(&mut text);
-        let text = String::from_utf8_lossy(&text).to_string();
-        let _ = SigningKey::from_pem(&text);
+        let _ = SigningKey::from_pem(&String::from_utf8_lossy(&text));
         let mut bundle = CERTIFICATE_BUNDLES[mutator.below(CERTIFICATE_BUNDLES.len())].as_bytes().to_vec();
         mutator.mutate(&mut bundle);
         let _ = RootStore::new().add_pem(&String::from_utf8_lossy(&bundle));

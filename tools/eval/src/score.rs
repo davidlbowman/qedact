@@ -5,7 +5,7 @@ use engine::Hit;
 use crate::item::Item;
 use crate::labeled_text::Span;
 
-pub fn counts_toward_coverage(character: char) -> bool {
+fn counts_toward_coverage(character: char) -> bool {
     character.is_alphanumeric()
 }
 
@@ -13,7 +13,7 @@ fn overlaps(hit: &Hit, span: &Span) -> bool {
     span.overlaps(hit.start, hit.end)
 }
 
-pub fn coverage(text: &str, span: &Span, hits: &[Hit]) -> (usize, usize) {
+fn coverage(text: &str, span: &Span, hits: &[Hit]) -> (usize, usize) {
     let (mut covered, mut total) = (0, 0);
     let end = span.end.min(text.len());
     for (offset, character) in text[span.start.min(end)..end].char_indices() {
@@ -37,7 +37,7 @@ pub enum Outcome {
 }
 
 impl Outcome {
-    pub fn of(covered: usize, total: usize) -> Outcome {
+    fn of(covered: usize, total: usize) -> Outcome {
         if covered >= total {
             Outcome::Covered
         } else if covered == 0 {
@@ -56,7 +56,7 @@ impl Outcome {
     }
 }
 
-pub fn dominant_entity(span: &Span, hits: &[Hit]) -> Option<String> {
+fn dominant_entity(span: &Span, hits: &[Hit]) -> Option<String> {
     let mut best: Option<(usize, &Hit)> = None;
     for hit in hits {
         if !overlaps(hit, span) {
@@ -70,7 +70,7 @@ pub fn dominant_entity(span: &Span, hits: &[Hit]) -> Option<String> {
     best.map(|(_, hit)| hit.entity.clone())
 }
 
-pub fn false_alarms<'a>(spans: &[Span], hits: &'a [Hit]) -> Vec<&'a Hit> {
+fn false_alarms<'a>(spans: &[Span], hits: &'a [Hit]) -> Vec<&'a Hit> {
     hits.iter().filter(|hit| !spans.iter().any(|span| overlaps(hit, span))).collect()
 }
 

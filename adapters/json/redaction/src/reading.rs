@@ -98,7 +98,7 @@ pub struct Texts {
     pub texts: Vec<String>,
     pub fields: Vec<String>,
     prefixes: Vec<usize>,
-    seen: HashMap<(String, String), usize>,
+    seen: HashMap<String, HashMap<String, usize>>,
 }
 
 fn is_readable_key(name: &str) -> bool {
@@ -119,8 +119,7 @@ impl Texts {
 
     pub fn add(&mut self, slot: &Slot, text: &str) -> usize {
         let name = slot.name.as_deref().unwrap_or("");
-        let known = (name.to_string(), text.to_string());
-        if let Some(&number) = self.seen.get(&known) {
+        if let Some(&number) = self.seen.get(name).and_then(|numbers| numbers.get(text)) {
             return number;
         }
         let field = format!("json[{name}]");
@@ -129,7 +128,7 @@ impl Texts {
         } else {
             self.push(field, 0, text.to_string())
         };
-        self.seen.insert(known, number);
+        self.seen.entry(name.to_string()).or_default().insert(text.to_string(), number);
         number
     }
 

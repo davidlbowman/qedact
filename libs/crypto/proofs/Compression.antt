@@ -1,7 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Compression ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use suc, zero
+from Prim.Native.Nat use suc
 from Rattle.crypto.crate.needs use
     sha2-compress_sha256-compress!schedule!-init-goal, sha2-compress_sha256-compress!schedule!-preserved-goal,
     sha2-compress_sha256-compress!rounds!-init-goal, sha2-compress_sha256-compress!rounds!-preserved-goal,
@@ -12,19 +12,20 @@ from Rattle.crypto.crate.proofs.Words use
     word_after, written_prefix
 from Rattle.core.specs.Numbers.Bits use of_big_endian
 from Rattle.crypto.specs.Sha256 use
-    Working, add, added, choice, lower_sigma_0, lower_sigma_1, majority, upper_sigma_0, upper_sigma_1, block_words, compressed, extended, next_word, round, round_constants, rounds, schedule, working_of
+    add, added, choice, lower_sigma_0, lower_sigma_1, majority, upper_sigma_0, upper_sigma_1, block_words, compressed, extended, next_word, round,
+    round_constants, schedule, working_of
 from RattleGenerated.Prelude use
-    List, Some, [], drop, length, refl, take, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌, bit_xor
+    List, [], drop, refl, take, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌∷◌, ◌≡◌
 from RattleLanguage.Target use address_space
-from native.List use get_elem?, get_or, lengths, set, take_of_length-le
+from native.List use get_or, lengths, take_of_length-le
 from std.Path use ap, sym, ◌∙◌
 
-one_round : (constant word a b c d e f g h tail_sum head_sum new_a new_e : ℕ)
-    → tail_sum ≡ add (add (add (add h (upper_sigma_1 e)) (choice e f g)) constant) word → head_sum ≡ add (upper_sigma_0 a) (majority a b c)
-    → new_a ≡ add tail_sum head_sum → new_e ≡ add d tail_sum
-    → (new_a, a, b, c, new_e, e, f, g) ≡ round constant word (a, b, c, d, e, f, g, h)
+one_round : (constant word working_0 working_1 working_2 working_3 working_4 working_5 working_6 working_7 tail_sum head_sum new_working_0 new_working_4 : ℕ)
+    → tail_sum ≡ add (add (add (add working_7 (upper_sigma_1 working_4)) (choice working_4 working_5 working_6)) constant) word → head_sum ≡ add (upper_sigma_0 working_0) (majority working_0 working_1 working_2)
+    → new_working_0 ≡ add tail_sum head_sum → new_working_4 ≡ add working_3 tail_sum
+    → (new_working_0, working_0, working_1, working_2, new_working_4, working_4, working_5, working_6) ≡ round constant word (working_0, working_1, working_2, working_3, working_4, working_5, working_6, working_7)
 unfolding round
-one_round constant word a b c d e f g h tail_sum head_sum new_a new_e tail_is head_is a_is e_is = rw (a_is, e_is, tail_is, head_is) refl
+one_round constant word working_0 working_1 working_2 working_3 working_4 working_5 working_6 working_7 tail_sum head_sum new_working_0 new_working_4 tail_is head_is working_0_is working_4_is = rw (working_0_is, working_4_is, tail_is, head_is) refl
 
 pub sha2-compress_sha256-loop-index-init {𝓁} : sha2-compress_sha256-loop-index-init-goal {𝓁}
 sha2-compress_sha256-loop-index-init known = (grind (lengths), omega, sym (no_block_words known.args.block.now))
@@ -32,44 +33,44 @@ sha2-compress_sha256-loop-index-init known = (grind (lengths), omega, sym (no_bl
 pub sha2-compress_sha256-loop-index-preserved {𝓁} : sha2-compress_sha256-loop-index-preserved-goal {𝓁}
 sha2-compress_sha256-loop-index-preserved known =
     let block : List ℕ = known.args.block.now in
-    let i : ℕ = known.loop-index.index in
+    let index : ℕ = known.loop-index.index in
     let words : List ℕ = known.loop-index.words in
     let word : ℕ = known.from_be_bytes-words.result in
     let invariant = known.loop-index.invariant in
-    let next : (i + 1) % address_space known.target ≡ suc i = grind (known.loop-index-test.is, known.ranges-loop-index.index, known.add.passed) in
-    let four = four_at block (4 * i) known.element-block.value known.element-block-2.value known.element-block-3.value known.element-block-4.value
+    let next : (index + 1) % address_space known.target ≡ suc index = grind (known.loop-index-test.is, known.ranges-loop-index.index, known.add.passed) in
+    let four = four_at block (4 * index) known.element-block.value known.element-block-2.value known.element-block-3.value known.element-block-4.value
       known.element-block.is known.element-block-2.is known.element-block-3.is known.element-block-4.is in
-    let word_is : word ≡ of_big_endian (take 4 (drop (4 * i) block)) = known.from_be_bytes-words.ensures.value.0 ∙ ap (λ it. of_big_endian it) (sym four) in
+    let word_is : word ≡ of_big_endian (take 4 (drop (4 * index) block)) = known.from_be_bytes-words.ensures.value.0 ∙ ap (λ it. of_big_endian it) (sym four) in
     rw next (grind (lengths, invariant.0), omega known.loop-index-test.is,
-      written_prefix words i word (omega (known.loop-index-test.is, invariant.0)) ∙ ap (λ it. it ++ [ word ]) invariant.2
-      ∙ ap (λ it. block_words i block ++ [ it ]) word_is ∙ sym (next_block_word i block))
+      written_prefix words index word (omega (known.loop-index-test.is, invariant.0)) ∙ ap (λ it. it ++ [ word ]) invariant.2
+      ∙ ap (λ it. block_words index block ++ [ it ]) word_is ∙ sym (next_block_word index block))
 
 pub sha2-compress_sha256-compress!schedule!-init {𝓁} : sha2-compress_sha256-compress!schedule!-init-goal {𝓁}
 sha2-compress_sha256-compress!schedule!-init known =
     let invariant = known.loop-index.invariant in
     let end : known.loop-index.index ≡ 16 = omega (known.loop-index-test.is, invariant.1) in
-    (invariant.0, omega, omega, ap (λ n. take n known.loop-index.words) (sym end) ∙ invariant.2 ∙ ap (λ n. block_words n known.args.block.now) end
+    (invariant.0, omega, omega, ap (λ steps. take steps known.loop-index.words) (sym end) ∙ invariant.2 ∙ ap (λ steps. block_words steps known.args.block.now) end
       ∙ sym (not_extended (block_words 16 known.args.block.now)))
 
 pub sha2-compress_sha256-compress!schedule!-preserved {𝓁} : sha2-compress_sha256-compress!schedule!-preserved-goal {𝓁}
 sha2-compress_sha256-compress!schedule!-preserved known =
     let first : List ℕ = block_words 16 known.args.block.now in
-    let i : ℕ = known.compress!schedule!.index! in
+    let index : ℕ = known.compress!schedule!.index! in
     let words : List ℕ = known.compress!schedule!.words in
     let word : ℕ = known.compress!wrapping_add-words.result in
     let invariant = known.compress!schedule!.invariant in
-    let next : (i + 1) % address_space known.target ≡ suc i = grind (known.compress!schedule!-test.is, known.ranges.block-length, known.requires) in
-    let after = word_after words i known.element-words.value known.element-words-3.value known.element-words-2.value known.element-words-4.value
+    let next : (index + 1) % address_space known.target ≡ suc index = grind (known.compress!schedule!-test.is, known.ranges.block-length, known.requires) in
+    let after = word_after words index known.element-words.value known.element-words-3.value known.element-words-2.value known.element-words-4.value
       invariant.1 (omega (invariant.0, invariant.2)) known.element-words.is known.element-words-3.is known.element-words-2.is known.element-words-4.is in
-    let word_is : word ≡ next_word (take i words) =
+    let word_is : word ≡ next_word (take index words) =
       let computed : word ≡ add (add (add (lower_sigma_1 known.element-words.value) known.element-words-3.value) (lower_sigma_0 known.element-words-2.value)) known.element-words-4.value
         = cc only (known.compress!wrapping_add-words.ensures.value, known.compress!wrapping_add-3.ensures.value, known.compress!wrapping_add-2.ensures.value, known.lower_sigma_1!.is, known.lower_sigma_0!.is,
             known.compress!rotate_right.ensures.value, known.compress!rotate_right-2.ensures.value, known.compress!rotate_right-3.ensures.value, known.compress!rotate_right-4.ensures.value) in
       computed ∙ sym after in
-    let count : suc i - 16 ≡ suc (i - 16) = omega invariant.1 in
+    let count : suc index - 16 ≡ suc (index - 16) = omega invariant.1 in
     rw next (grind (lengths, invariant.0), omega invariant.1, omega known.compress!schedule!-test.is,
-      written_prefix words i word (omega (known.compress!schedule!-test.is, invariant.0)) ∙ ap (λ it. take i words ++ [ it ]) word_is
-      ∙ ap (λ it. it ++ [ next_word it ]) invariant.3 ∙ sym (extended_once (i - 16) first) ∙ ap (λ n. extended n first) (sym count))
+      written_prefix words index word (omega (known.compress!schedule!-test.is, invariant.0)) ∙ ap (λ it. take index words ++ [ it ]) word_is
+      ∙ ap (λ it. it ++ [ next_word it ]) invariant.3 ∙ sym (extended_once (index - 16) first) ∙ ap (λ steps. extended steps first) (sym count))
 
 pub sha2-compress_sha256-compress!rounds!-init {𝓁} : sha2-compress_sha256-compress!rounds!-init-goal {𝓁}
 unfolding schedule
@@ -78,7 +79,7 @@ sha2-compress_sha256-compress!rounds!-init known =
     let end : known.compress!schedule!.index! ≡ 64 = omega (known.compress!schedule!-test.is, invariant.2) in
     let whole : known.compress!schedule!.words ≡ extended 48 (block_words 16 known.args.block.now) =
       sym (take_of_length-le known.compress!schedule!.words {i = known.compress!schedule!.index!} (omega (invariant.0, end))) ∙ invariant.3
-      ∙ ap (λ n. extended (n - 16) (block_words 16 known.args.block.now)) end in
+      ∙ ap (λ steps. extended (steps - 16) (block_words 16 known.args.block.now)) end in
     let state : List ℕ = known.args.state.old in
     let read = value_at state in
     let start : (known.element-state.value, known.element-state-2.value, known.element-state-3.value, known.element-state-4.value, known.element-state-5.value,
@@ -91,13 +92,13 @@ sha2-compress_sha256-compress!rounds!-init known =
 
 pub sha2-compress_sha256-compress!rounds!-preserved {𝓁} : sha2-compress_sha256-compress!rounds!-preserved-goal {𝓁}
 sha2-compress_sha256-compress!rounds!-preserved known =
-    let i : ℕ = known.compress!rounds!.round! in
+    let index : ℕ = known.compress!rounds!.round! in
     let words : List ℕ = known.compress!schedule!.words in
     let now = known.compress!rounds! in
     let invariant = known.compress!rounds!.invariant in
-    let next : (i + 1) % address_space known.target ≡ suc i = grind (known.compress!rounds!-test.is, known.ranges.block-length, known.requires) in
-    let constant : get_or round_constants i 0 ≡ known.element-value.value = value_at round_constants i known.element-value.value known.element-value.is in
-    let word : get_or words i 0 ≡ known.element-words.value = value_at words i known.element-words.value known.element-words.is in
+    let next : (index + 1) % address_space known.target ≡ suc index = grind (known.compress!rounds!-test.is, known.ranges.block-length, known.requires) in
+    let constant : get_or round_constants index 0 ≡ known.element-value.value = value_at round_constants index known.element-value.value known.element-value.is in
+    let word : get_or words index 0 ≡ known.element-words.value = value_at words index known.element-words.value known.element-words.is in
     let tail_sum : known.compress!wrapping_add-8.result ≡ add (add (add (add now.working_7! (upper_sigma_1 now.working_4!)) (choice now.working_4! now.working_5! now.working_6!)) known.element-value.value) known.element-words.value
       = cc only (known.compress!wrapping_add-8.ensures.value, known.compress!wrapping_add-7.ensures.value, known.compress!wrapping_add-6.ensures.value, known.compress!wrapping_add-5.ensures.value,
           known.upper_sigma_1!.is, known.choice!.is, known.compress!rotate_right-5.ensures.value, known.compress!rotate_right-6.ensures.value, known.compress!rotate_right-7.ensures.value) in
@@ -108,8 +109,8 @@ sha2-compress_sha256-compress!rounds!-preserved known =
       known.compress!wrapping_add-8.result known.compress!wrapping_add-9.result known.compress!wrapping_add-11.result known.compress!wrapping_add-10.result
       tail_sum head_sum known.compress!wrapping_add-11.ensures.value known.compress!wrapping_add-10.ensures.value in
     rw next (omega known.compress!rounds!-test.is, invariant.1,
-      stepped ∙ rw (← constant, ← word) (ap (λ it. round (get_or round_constants i 0) (get_or words i 0) it) invariant.2)
-      ∙ sym (one_more_round i words (working_of known.args.state.old)))
+      stepped ∙ rw (← constant, ← word) (ap (λ it. round (get_or round_constants index 0) (get_or words index 0) it) invariant.2)
+      ∙ sym (one_more_round index words (working_of known.args.state.old)))
 
 pub sha2-compress_sha256-returns {𝓁} : sha2-compress_sha256-returns-goal {𝓁}
 unfolding compressed

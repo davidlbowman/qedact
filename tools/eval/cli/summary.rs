@@ -25,7 +25,7 @@ fn counts_members(counts: &Counts) -> Vec<(&'static str, Value)> {
 pub fn summarize(options: &Options, detections: &Detections, score: &Score) -> Value {
     let date_alarms = score.date_alarm_count();
     let mut overall = counts_members(&score.overall);
-    overall.extend(vec![
+    overall.extend([
         ("false_alarms_per_1000", decimal(score.per_thousand_texts(score.alarm_count))),
         ("false_alarms_per_1000_not_date", decimal(score.per_thousand_texts(score.alarm_count - date_alarms))),
         ("date_false_alarms_per_1000", decimal(score.per_thousand_texts(date_alarms))),

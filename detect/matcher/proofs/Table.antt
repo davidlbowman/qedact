@@ -38,7 +38,7 @@ present [] index inside = absurd omega
 present (first ∷ rest) zero inside = (first, refl)
 present (first ∷ rest) (suc index) inside = present rest index omega
 
-pub leads-on : (program : Program) (before after : List State) (here : State) (reading : CharAfter) (transition : ℕ)
+leads-on : (program : Program) (before after : List State) (here : State) (reading : CharAfter) (transition : ℕ)
     → ((state : ℕ) (known : State) → get_elem? before state ≡ Some known → get_elem? after state ≡ Some known)
     → Leads program before here reading transition → Leads program after here reading transition
 leads-on program before after here reading transition extends leads = record {
@@ -68,7 +68,7 @@ slot-parts state count class inside =
   ( rw (swapped, add-mul-div_right class state positive, div-eq_of_lt inside) omega
   , rw (swapped, add-mul-mod_self_right class state count) (mod-eq_of_lt inside) )
 
-pub kind-alike : (program : Program) (representative character : ℕ) (kind : CharBefore) → Alike program representative character
+kind-alike : (program : Program) (representative character : ℕ) (kind : CharBefore) → Alike program representative character
     → IsKindOf representative kind → IsKindOf character kind
 kind-alike program representative character types.dfa-CharBefore.TextStart alike is = is
 kind-alike program representative character types.dfa-CharBefore.Newline alike is =
@@ -78,7 +78,7 @@ kind-alike program representative character types.dfa-CharBefore.Word alike is =
 kind-alike program representative character types.dfa-CharBefore.Other alike is =
   (grind only (newline-alike program representative character alike, is.0), word-alike program representative character false alike is.1)
 
-pub describes-next : (program : Program) (text : List ℕ) (at character size representative : ℕ) (after : CharAfter) (kind : CharBefore)
+describes-next : (program : Program) (text : List ℕ) (at character size representative : ℕ) (after : CharAfter) (kind : CharBefore)
     → character_at text at ≡ Some (character, size) → character_after after ≡ Some representative
     → Follows program text at after (Some (character, size)) → IsKindOf representative kind → Describes text (at + size) kind
 describes-next program text at character size representative after kind is is-after follows is-kind =

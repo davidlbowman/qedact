@@ -19,18 +19,18 @@ length-record_of signal body = grind (lengths, length-sha256 (checksummed (code_
 pub payload_of_record : (signal : schema-Signal) (body : List ℕ) → drop 49 (record_of signal body) ≡ body
 payload_of_record signal body =
     let digest : List ℕ = sha256 (checksummed (code_of signal) body) in
-    ap (λ n. drop n (digest ++ body)) (sym (length-sha256 (checksummed (code_of signal) body))) ∙ drop_left digest body
+    ap (λ it. drop it (digest ++ body)) (sym (length-sha256 (checksummed (code_of signal) body))) ∙ drop_left digest body
 
 pub digest_of_record : (signal : schema-Signal) (body : List ℕ) → between (record_of signal body) 17 49 ≡ digest_of signal body
 digest_of_record signal body =
     let digest : List ℕ = sha256 (checksummed (code_of signal) body) in
-    ap (λ n. take n (digest ++ body)) (sym (length-sha256 (checksummed (code_of signal) body))) ∙ take_left digest body
+    ap (λ it. take it (digest ++ body)) (sym (length-sha256 (checksummed (code_of signal) body))) ∙ take_left digest body
 
 pub code_of_record : (signal : schema-Signal) (body : List ℕ) (code : ℕ) → get_elem? (record_of signal body) 8 ≡ Some code → code ≡ code_of signal
 code_of_record signal body code found = cc only found
 
-pub read_length : (n : ℕ) → of_little_endian (little_endian 8 n) ≡ n % 2 ^ 64
-read_length n = omega
+pub read_length : (number : ℕ) → of_little_endian (little_endian 8 number) ≡ number % 2 ^ 64
+read_length number = omega
 
 split : (list : List ℕ) (start end : ℕ) → start ≤ end → end ≤ length list → drop start list ≡ between list start end ++ drop end list
 split list start end ordered fits =

@@ -99,7 +99,7 @@ pub struct Patient {
     pub phone: String,
     pub email: String,
     pub street: String,
-    pub city_state_zip: String,
+    city_state_zip: String,
     pub zip: String,
     pub documentation_ip: Ipv6Addr,
     pub member_id: String,

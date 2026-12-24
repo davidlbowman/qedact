@@ -9,17 +9,17 @@ from Rattle.matcher.types use
     dfa-CharAfter as CharAfter, dfa-CharBefore as CharBefore, dfa-Dfa as Dfa, dfa-State as State, program-Program as Program
 use Rattle.matcher.types as types
 from Rattle.matcher.crate.proofs.Decoding use decoded
-from Rattle.matcher.crate.proofs.Searching use finishes, scans-further
+from Rattle.matcher.crate.proofs.Searching use empty-has-none, finishes, scans-further
 from native.List use get_elem?, get_elem?-eq-get_or, get_or, lengths
 from std.Path use subst, sym, ◌∙◌
 
-pub scans-through : (text : List ℕ) (at from character size : ℕ) → Scans text at from → character_at text at ≡ Some (character, size)
+scans-through : (text : List ℕ) (at from character size : ℕ) → Scans text at from → character_at text at ≡ Some (character, size)
     → Scans text (at + size) from
 scans-through text at _ character size arrived is = scans_on at character size is arrived
 scans-through text at _ character size (scans_on from seen width seen-is more) is =
   scans_on from seen width seen-is (scans-through text at (from + width) character size more is)
 
-pub described-inside : (text : List ℕ) (at : ℕ) (before : CharBefore) → Describes text at before → at ≤ length text
+described-inside : (text : List ℕ) (at : ℕ) (before : CharBefore) → Describes text at before → at ≤ length text
 described-inside text at before (inl first) = omega first.0
 described-inside text at before (inr later) = let is = later.2 in grind only is
 
@@ -58,16 +58,13 @@ stays-on-track program text start earliest_start earliest_start_now at state tra
       let on = further begin end matches scans in
       ( elim earliest [
           | inl restarted ↦ elim on [
-              | inl live ↦ absurd (nothing live.0 leading.target.waiting (leading.idle restarted.0) live.1)
+              | inl live ↦ absurd (empty-has-none live.0 leading.target.waiting (leading.idle restarted.0) live.1)
               | inr later ↦ rw restarted.1 later
             ]
           | inr kept ↦ rw kept (starts begin end scans matches).0
         ]
       , on ) )
   where
-    nothing : (index : ℕ) (waiting : List ℕ) → waiting ≡ [] → Member index waiting → ⊥
-    nothing index waiting empty found = grind (at_bound waiting found.0 found.1, empty)
-
     goes : (end index : ℕ) {before after : List ℕ} {matched : Bool}
         → Carries program text at before (Some (character, size)) matched after → matched ≡ false → Starts before index
         → Finishes program text end index at

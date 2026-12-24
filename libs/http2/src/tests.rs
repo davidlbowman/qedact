@@ -203,13 +203,17 @@ impl TestClient {
 }
 
 fn with_server(limits: Limits, run_client: impl FnOnce(&mut TestClient) + Send) {
+    with_server_handling(&UppercasingEcho, limits, run_client);
+}
+
+fn with_server_handling<Handle: Handler>(handler: &Handle, limits: Limits, run_client: impl FnOnce(&mut TestClient) + Send) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
     std::thread::scope(|scope| {
         scope.spawn(|| {
             let (stream, _) = listener.accept().unwrap();
             stream.set_nodelay(true).unwrap();
-            serve_connection(stream, limits, Duration::from_secs(5), &UppercasingEcho).unwrap();
+            serve_connection(stream, limits, Duration::from_secs(5), handler).unwrap();
         });
         let tcp = TcpStream::connect(address).unwrap();
         tcp.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
@@ -346,7 +350,7 @@ fn refuses_a_bad_preface() {
         let _ = tcp.read_to_end(&mut all);
         let mut kinds = Vec::new();
         let mut at = 0;
-        while at + 9 <= all.len() {
+        while at + frame::HEADER_LENGTH <= all.len() {
             let header = FrameHeader::parse(&all[at..]).unwrap();
             kinds.push(header.kind);
             at += frame::HEADER_LENGTH + header.length;
@@ -387,18 +391,7 @@ impl Handler for AnswersEarlyPathsFromHeaders {
 
 #[test]
 fn answers_from_headers_when_the_handler_says() {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = listener.local_addr().unwrap();
-    std::thread::scope(|scope| {
-        scope.spawn(|| {
-            let (stream, _) = listener.accept().unwrap();
-            serve_connection(stream, Limits::new(100), Duration::from_secs(5), &AnswersEarlyPathsFromHeaders).unwrap();
-        });
-        let tcp = TcpStream::connect(address).unwrap();
-        tcp.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-        let mut client = TestClient { tcp, received: Vec::new(), decoder: Decoder::new(4096) };
-        client.tcp.write_all(frame::CLIENT_PREFACE).unwrap();
-        client.send(frame::SETTINGS, 0, 0, &[]);
+    with_server_handling(&AnswersEarlyPathsFromHeaders, Limits::new(100), |client| {
         let mut block = Vec::new();
         hpack::encode(&owned(&[(":method", "POST"), (":scheme", "http"), (":path", "/early/stream")]), &mut block);
         client.send(frame::HEADERS, frame::END_HEADERS, 1, &block);
@@ -411,6 +404,5 @@ fn answers_from_headers_when_the_handler_says() {
         client.request(3, "/fine", b"", &[]);
         let (_, payload) = client.until(frame::HEADERS, 3);
         assert_eq!(client.decoder.decode(&payload, 10000).unwrap().fields[0].1, "200");
-        client.tcp.shutdown(std::net::Shutdown::Both).unwrap();
     });
 }

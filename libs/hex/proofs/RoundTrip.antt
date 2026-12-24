@@ -1,13 +1,10 @@
-from RattleGenerated.Prelude use List, Some, [], refl, ℕ, ⊤, ◌%◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌
+from RattleGenerated.Prelude use List, Some, [], refl, ℕ, ◌%◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌
+from RattleGenerated.Logic.Shown use Each
 from std.Path use ap
 from Rattle.hex.specs use decode, encode
 from Rattle.hex.specs.Digits use nibble-digit
 
-abbrev pub AreBytes : List ℕ → Type 0
-AreBytes [] = ⊤
-AreBytes (byte ∷ rest) = (byte < 256) × AreBytes rest
-
-pub decode-encode : (bytes : List ℕ) → AreBytes bytes → decode (encode bytes) ≡ Some bytes
+pub decode-encode : (bytes : List ℕ) → Each (λ byte. byte < 256) bytes → decode (encode bytes) ≡ Some bytes
 decode-encode [] _ = refl
 decode-encode (byte ∷ rest) (small, others) =
   rw (nibble-digit (byte / 16) omega, nibble-digit (byte % 16) omega, decode-encode rest others)

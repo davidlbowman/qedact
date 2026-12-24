@@ -50,7 +50,7 @@ pub struct Serving {
     pub telemetry: Arc<SentTelemetry>,
 }
 
-pub fn serve<A: Adapter + Send + 'static>(adapter: A, service: Service, port: u16) -> Serving {
+pub fn serve<Served: Adapter + Send + 'static>(adapter: Served, service: Service, port: u16) -> Serving {
     let service = Arc::new(service);
     let telemetry = Arc::new(SentTelemetry::default());
     {

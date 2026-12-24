@@ -21,7 +21,7 @@ fn could_be_name_among_digits(part: &str) -> bool {
     part.chars().count() >= SHORTEST_WORD_AMONG_DIGITS && part.chars().any(char::is_lowercase)
 }
 
-pub fn words(text: &str) -> Vec<(usize, usize)> {
+fn words(text: &str) -> Vec<(usize, usize)> {
     let tokens = template::alphanumeric_tokens(text);
     let slots = template::slots_among(text, &tokens);
     let mut words = Vec::new();

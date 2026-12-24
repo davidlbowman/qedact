@@ -3,7 +3,6 @@ use crate::templates::*;
 use random::SplitMix64;
 use synth::MONTHS;
 
-
 pub fn record_number(random: &mut SplitMix64) -> String {
     match random.below(8) {
         0 => random.digits(6),

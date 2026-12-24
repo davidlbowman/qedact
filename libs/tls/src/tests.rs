@@ -2,7 +2,7 @@ use crate::codec::{handshake_message, Writer};
 use crate::der::{self, DerReader};
 use crate::error::{Alert, Error};
 use crate::handshake::*;
-use crate::keys::{CertifiedKey, PublicKey, SigningKey, RSA_PSS_RSAE_SHA256};
+use crate::keys::{PublicKey, SigningKey, RSA_PSS_RSAE_SHA256};
 use crate::pem;
 use crate::record::{TlsStream, HANDSHAKE, RECORD_HEADER_LENGTH};
 use crate::scripted_server::{
@@ -18,7 +18,6 @@ use crypto::curve25519::Ed25519Key;
 use crypto::sha2::Hash;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::sync::Arc;
 use std::time::Duration;
 
 const RFC8448_SIMPLE_TRACE: &str = include_str!("rfc8448_simple.txt");

@@ -59,7 +59,7 @@ pub fn runs(bytes: &[u8], start: usize, end: usize, belongs: fn(&u8) -> bool) ->
     runs
 }
 
-pub fn slots(text: &str) -> Vec<(usize, usize)> {
+fn slots(text: &str) -> Vec<(usize, usize)> {
     slots_among(text, &alphanumeric_tokens(text))
 }
 

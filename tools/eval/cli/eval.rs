@@ -207,7 +207,7 @@ fn load_policy(options: &Options) -> Policy {
     Policy::parse(&text).unwrap_or_else(|error| fail(&format!("{}: {error}", options.policy)))
 }
 
-fn evenly_spaced_sample<T: Clone>(list: &[T], count: usize) -> Vec<T> {
+fn evenly_spaced_sample<Element: Clone>(list: &[Element], count: usize) -> Vec<Element> {
     if list.len() <= count {
         return list.to_vec();
     }

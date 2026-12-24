@@ -38,7 +38,7 @@ impl Backoff {
     }
 }
 
-pub fn random_unit() -> f64 {
+fn random_unit() -> f64 {
     let mut bytes = [0u8; 8];
     crypto::random::fill(&mut bytes);
     (u64::from_le_bytes(bytes) >> 11) as f64 / (1u64 << 53) as f64

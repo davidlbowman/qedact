@@ -18,7 +18,7 @@ from std.Path use ap, subst, ◌∙◌
 head-same : (first second : Bool) (rest others : List Bool) → first ∷ rest ≡ second ∷ others → (first ≡ second) × (rest ≡ others)
 head-same first second rest others same = grind only same
 
-pub answer-same : (program : Program) (instructions : List Instruction) (one other index : ℕ) (instruction : Instruction)
+answer-same : (program : Program) (instructions : List Instruction) (one other index : ℕ) (instruction : Instruction)
     → answers program instructions one ≡ answers program instructions other → get_elem? instructions index ≡ Some instruction
     → answer program instruction one ≡ answer program instruction other
 answer-same program [] one other index instruction same is = absurd (grind (at_bound [] index is))

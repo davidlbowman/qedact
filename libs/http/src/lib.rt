@@ -11,7 +11,7 @@ pub use client::{BodyStream, Client, StreamedResponse, TlsSettings, Url, DEFAULT
 pub use message::{is_success, Headers, Limits, Request, Response};
 pub use query::{query_pairs, query_string};
 pub use server::{serve, serve_streaming, serve_with, Responder};
-pub use tls::{CertifiedKey, ClientConfig, RootStore, ServerConfig};
+pub use tls::ServerConfig;
 
 #[cfg(test)]
 mod tests {
@@ -19,6 +19,7 @@ mod tests {
     use std::io::{BufReader, Cursor};
     use std::sync::Arc;
     use std::time::Duration;
+    use tls::{CertifiedKey, ClientConfig, RootStore};
 
     #[test]
     fn parses_urls() {

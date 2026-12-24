@@ -477,7 +477,7 @@ fn declared_names(tokens: &[Token]) -> Vec<usize> {
     declared
 }
 
-pub fn words(identifier: &str) -> Vec<String> {
+fn words(identifier: &str) -> Vec<String> {
     let mut found = Vec::new();
     for part in identifier.split('_').filter(|part| !part.is_empty()) {
         let characters: Vec<char> = part.chars().collect();
@@ -498,7 +498,7 @@ pub fn words(identifier: &str) -> Vec<String> {
     found
 }
 
-pub fn judge(identifier: &str) -> Option<String> {
+fn judge(identifier: &str) -> Option<String> {
     let trimmed = identifier.trim_matches('_');
     if trimmed.is_empty() || STANDARD_CONVENTIONS.contains(&trimmed) {
         return None;

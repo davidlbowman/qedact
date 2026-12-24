@@ -7,7 +7,7 @@ from Rattle.splice.crate.needs use
     merge-returns-clause-covers-goal, merge-returns-clause-disjoint-goal, merge-returns-clause-spans_a_source-goal,
     redact-returns-then-fits-clause-hides_every_covered_byte-goal, redact-returns-then-fits-clause-hides_every_detected_byte-goal,
     splice-returns-clause-hides_every_byte_it_replaces-goal
-from Rattle.splice.crate.proofs.Hiding use splice-agrees-outside-pieces, undetected-when-outside, undetected-when-outside-covers
+from Rattle.splice.crate.proofs.Hiding use splice-agrees-outside-pieces, undetected-when-outside-covers
 from Rattle.splice.crate.proofs.Merge use merge-covers, merge-disjoint, merge-source
 from Rattle.splice.specs use merge
 use Rattle.splice.specs as specs
@@ -36,7 +36,8 @@ redact-returns-then-fits-clause-hides_every_detected_byte known detections sorte
   let pieces = known.args.pieces.now in
   let fitting : specs.fits 0 (length other) pieces ≡ true = grind (known.if-fits.is, known.fits.ensures.value, known.len.ensures.value, same_length) in
   let hidden = known.splice.ensures.hides_every_byte_it_replaces other same_length
-      (λ position clear. agree position (undetected-when-outside position detections pieces sorted same clear (specs.detected position detections) refl)) in
+      (λ position clear. agree position (undetected-when-outside-covers position detections pieces
+        (λ index start end listed. rw same (merge-covers detections sorted index start end listed)) clear (specs.detected position detections) refl)) in
   grind (hidden, fitting)
 
 pub redact-returns-then-fits-clause-hides_every_covered_byte {𝓁} : redact-returns-then-fits-clause-hides_every_covered_byte-goal {𝓁}

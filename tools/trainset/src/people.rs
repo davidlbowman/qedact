@@ -69,6 +69,10 @@ pub fn name_words(name: &str) -> Vec<String> {
     words
 }
 
+pub fn initial_of(name: &str) -> String {
+    name.chars().next().map(String::from).unwrap_or_default()
+}
+
 pub fn is_clean(name: &str, excluded: &HashSet<String>) -> bool {
     name_words(name).iter().all(|word| !excluded.contains(word))
 }
@@ -138,7 +142,7 @@ impl Person {
         if !self.is_latin {
             return self.full();
         }
-        let initial = self.given.chars().next().map(String::from).unwrap_or_default();
+        let initial = initial_of(&self.given);
         match random.below(100) {
             0..=54 => self.full(),
             55..=64 => format!("{}, {}", self.family, self.given),
@@ -154,7 +158,7 @@ impl Person {
     pub fn handle(&self, random: &mut SplitMix64) -> String {
         let given = ascii_fold(&self.given);
         let family = ascii_fold(&self.family);
-        let initial = given.chars().next().map(String::from).unwrap_or_default();
+        let initial = initial_of(&given);
         match random.below(9) {
             0 => format!("{given}.{family}"),
             1 => format!("{initial}{family}"),

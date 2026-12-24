@@ -91,10 +91,10 @@ forward_each-loop-leaf-preserved known =
           (sym beyond.push-else-index-len.ensures.value ∙ sym beyond.forwarded-is)
           (one-more-forwarded (take index leaves) leaf known.args.pieces.now known.loop-leaf.forwarded beyond.copy_text.result
             known.loop-leaf.invariant.2 one) ] in
-  (after ∙ ap (λ n. drop n leaves) (sym known.index.is)
+  (after ∙ ap (λ it. drop it leaves) (sym known.index.is)
     , grind only (counted, split, known.index.is)
     , subst (λ all. specs.ForwardedEach all known.args.pieces.now known.if-index-len.forwarded)
-        (sym taken ∙ ap (λ n. take n leaves) (sym known.index.is)) each)
+        (sym taken ∙ ap (λ it. take it leaves) (sym known.index.is)) each)
 
 pub forward_each-returns {𝓁} : forward_each-returns-goal {𝓁}
 forward_each-returns known =

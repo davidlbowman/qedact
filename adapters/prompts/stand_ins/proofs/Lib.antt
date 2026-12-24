@@ -67,13 +67,13 @@ restore-loop-at-preserved known =
         let same = match-with-what-follows tags rest more known.args.more_follows settled allowed ∙ found in
         let step = after-match tags rest more tag same bounds.0 bounds.1 in
         let onward : drop (length tag.0) rest ≡ drop known.match-first_match.at text =
-          ap (drop (length tag.0)) is_rest ∙ drop-drop (length tag.0) known.loop-at.at text ∙ ap (λ n. drop n text) (sym moved) in
+          ap (drop (length tag.0)) is_rest ∙ drop-drop (length tag.0) known.loop-at.at text ∙ ap (λ it. drop it text) (sym moved) in
         known.loop-at.invariant.1 more allowed
-          ∙ ap (λ r. known.loop-at.restored ++ specs.restored tags 0 (r ++ more)) (sym is_rest)
-          ∙ ap (λ r. known.loop-at.restored ++ r) step
+          ∙ ap (λ it. known.loop-at.restored ++ specs.restored tags 0 (it ++ more)) (sym is_rest)
+          ∙ ap (λ it. known.loop-at.restored ++ it) step
           ∙ sym (append_assoc known.loop-at.restored tag.1 (specs.restored tags 0 (drop (length tag.0) rest ++ more)))
           ∙ ap (λ head. head ++ specs.restored tags 0 (drop (length tag.0) rest ++ more)) (sym longer)
-          ∙ ap (λ r. known.match-first_match.restored ++ specs.restored tags 0 (r ++ more)) onward)
+          ∙ ap (λ it. known.match-first_match.restored ++ specs.restored tags 0 (it ++ more)) onward)
     | inr unmatched ↦
       let byte = unmatched.element-text.value in
       let next : drop known.loop-at.at text ≡ byte ∷ drop (known.loop-at.at + 1) text =
@@ -87,13 +87,13 @@ restore-loop-at-preserved known =
       (omega (moved, inside), λ more allowed.
         let same = match-with-what-follows tags rest more known.args.more_follows settled allowed ∙ missing in
         let shown : specs.first_match tags (byte ∷ tail ++ more) ≡ None =
-          ap (λ r. specs.first_match tags (r ++ more)) (sym next ∙ sym is_rest) ∙ same in
+          ap (λ it. specs.first_match tags (it ++ more)) (sym next ∙ sym is_rest) ∙ same in
         known.loop-at.invariant.1 more allowed
-          ∙ ap (λ r. known.loop-at.restored ++ specs.restored tags 0 (r ++ more)) next
-          ∙ ap (λ r. known.loop-at.restored ++ r) (after-no-match tags byte tail more shown)
+          ∙ ap (λ it. known.loop-at.restored ++ specs.restored tags 0 (it ++ more)) next
+          ∙ ap (λ it. known.loop-at.restored ++ it) (after-no-match tags byte tail more shown)
           ∙ sym (append_assoc known.loop-at.restored [ byte ] (specs.restored tags 0 (tail ++ more)))
           ∙ ap (λ head. head ++ specs.restored tags 0 (tail ++ more)) (sym longer)
-          ∙ ap (λ n. known.match-first_match.restored ++ specs.restored tags 0 (drop n text ++ more)) (sym moved)) ]
+          ∙ ap (λ it. known.match-first_match.restored ++ specs.restored tags 0 (drop it text ++ more)) (sym moved)) ]
 
 pub restore-loop-at-smaller {𝓁} : restore-loop-at-smaller-goal {𝓁}
 restore-loop-at-smaller known = elim known.match-first_match.branch [

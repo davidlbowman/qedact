@@ -1,8 +1,5 @@
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, [], bit_and, bit_xor, cond, drop, length, ltb, take, ℕ, ⊤, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌
-from native.List use get_or, replicate
-from std.List use map
+    List, [], length, take, ℕ, ⊤, ◌++◌, ◌+◌, ◌∷◌, ◌≡◌
 
 abbrev pub AllOfLength : ℕ → List (List ℕ) → Type 0
 AllOfLength _ [] = ⊤

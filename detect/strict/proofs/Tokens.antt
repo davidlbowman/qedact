@@ -13,7 +13,7 @@ from native.List use elements, get_elem?, get_or, length-append, lengths
 from std.List use append-nil, append_assoc
 from std.Path use ap, subst, sym, ◌∙◌
 
-pub characters-step : (text : List ℕ) (character : ℕ) (rest : List ℕ) → IsUtf8 text → IsFirst text character rest
+characters-step : (text : List ℕ) (character : ℕ) (rest : List ℕ) → IsUtf8 text → IsFirst text character rest
     → (characters_of text ≡ character ∷ characters_of rest) × IsUtf8 rest
 characters-step text character rest ([], scalars, same) first =
   absurd (grind (same, first.1, (encode_length character).0, lengths))
@@ -94,7 +94,7 @@ reached-when-in-token before character rest position start above true separates 
 reached-when-in-token before character rest position start above false separates past here =
   moved before character rest (Some start) position here
 
-pub every-byte-is-reached : (before : List ℕ) (from : Option ℕ) (characters : List ℕ) (position : ℕ)
+every-byte-is-reached : (before : List ℕ) (from : Option ℕ) (characters : List ℕ) (position : ℕ)
     → lowest (length before) from ≤ position → position < length (before ++ encode_all characters)
     → InSeparator (before ++ encode_all characters) position ⊎ InSpan (tokens_from (length before) from characters) position
 every-byte-is-reached before None [] position above until = absurd (grind (lengths))
@@ -143,7 +143,7 @@ encoded-is-no-letter character index none inside =
     | inr high ↦ grind only (high-bytes character index high inside)
   ]
 
-pub no-letters-added : (text before after : List ℕ) (character start : ℕ) → text ≡ before ++ (encode character ++ after)
+no-letters-added : (text before after : List ℕ) (character start : ℕ) → text ≡ before ++ (encode character ++ after)
     → (character < 128 → is_ascii_alphanumeric character ≡ false)
     → HasNoAsciiLetterOrDigit text start (length before)
     → HasNoAsciiLetterOrDigit text start (length before + length (encode character))
@@ -311,8 +311,8 @@ scanned-at-the-end text tokens false current position left scanned ends =
 pub renamed : {text : List ℕ} {tokens others : List Token} {is_open was_open : Bool} {current other : Token} {position at : ℕ} {left : List ℕ}
     → Scanned text tokens is_open current position left → others ≡ tokens → was_open ≡ is_open → other ≡ current → at ≡ position
     → Scanned text others was_open other at left
-renamed {text} {tokens} {others} {is_open} {was_open} {current} {other} {position} {at} {left} scanned p q r t =
-  subst (λ list. Scanned text list was_open other at left) (sym p)
-    (subst (λ is. Scanned text tokens is other at left) (sym q)
-      (subst (λ token. Scanned text tokens is_open token at left) (sym r)
-        (subst (λ number. Scanned text tokens is_open current number left) (sym t) scanned)))
+renamed {text} {tokens} {others} {is_open} {was_open} {current} {other} {position} {at} {left} scanned same_tokens same_open same_current same_position =
+  subst (λ list. Scanned text list was_open other at left) (sym same_tokens)
+    (subst (λ is. Scanned text tokens is other at left) (sym same_open)
+      (subst (λ token. Scanned text tokens is_open token at left) (sym same_current)
+        (subst (λ number. Scanned text tokens is_open current number left) (sym same_position) scanned)))

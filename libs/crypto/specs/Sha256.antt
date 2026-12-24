@@ -1,39 +1,38 @@
 from Rattle.core.specs.Numbers.Bits use big_endian, of_big_endian, rotate_right
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, [], bit_and, bit_xor, cond, drop, length, ltb, take, ℕ, ⊤, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌
+    List, [], bit_and, bit_xor, drop, length, take, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌, ◌∷◌
 from native.List use get_or, replicate
-from std.List use map
 
 abbrev pub add : ℕ → ℕ → ℕ
-add x y = (x + y) % 2 ^ 32
+add left right = (left + right) % 2 ^ 32
 
 abbrev pub complement : ℕ → ℕ
-complement x = 2 ^ 32 - 1 - x
+complement word = 2 ^ 32 - 1 - word
 
-abbrev pub rotated_right : (amount x : ℕ) → ℕ
-rotated_right amount x = rotate_right 32 x amount
+abbrev pub rotated_right : (amount word : ℕ) → ℕ
+rotated_right amount word = rotate_right 32 word amount
 
-abbrev pub shifted_right : (amount x : ℕ) → ℕ
-shifted_right amount x = x / 2 ^ amount
+abbrev pub shifted_right : (amount word : ℕ) → ℕ
+shifted_right amount word = word / 2 ^ amount
 
-abbrev pub choice : (x y z : ℕ) → ℕ
-choice x y z = bit_xor (bit_and x y) (bit_and (complement x) z)
+abbrev pub choice : (first second third : ℕ) → ℕ
+choice first second third = bit_xor (bit_and first second) (bit_and (complement first) third)
 
-abbrev pub majority : (x y z : ℕ) → ℕ
-majority x y z = bit_xor (bit_xor (bit_and x y) (bit_and x z)) (bit_and y z)
+abbrev pub majority : (first second third : ℕ) → ℕ
+majority first second third = bit_xor (bit_xor (bit_and first second) (bit_and first third)) (bit_and second third)
 
 abbrev pub upper_sigma_0 : ℕ → ℕ
-upper_sigma_0 x = bit_xor (bit_xor (rotated_right 2 x) (rotated_right 13 x)) (rotated_right 22 x)
+upper_sigma_0 word = bit_xor (bit_xor (rotated_right 2 word) (rotated_right 13 word)) (rotated_right 22 word)
 
 abbrev pub upper_sigma_1 : ℕ → ℕ
-upper_sigma_1 x = bit_xor (bit_xor (rotated_right 6 x) (rotated_right 11 x)) (rotated_right 25 x)
+upper_sigma_1 word = bit_xor (bit_xor (rotated_right 6 word) (rotated_right 11 word)) (rotated_right 25 word)
 
 abbrev pub lower_sigma_0 : ℕ → ℕ
-lower_sigma_0 x = bit_xor (bit_xor (rotated_right 7 x) (rotated_right 18 x)) (shifted_right 3 x)
+lower_sigma_0 word = bit_xor (bit_xor (rotated_right 7 word) (rotated_right 18 word)) (shifted_right 3 word)
 
 abbrev pub lower_sigma_1 : ℕ → ℕ
-lower_sigma_1 x = bit_xor (bit_xor (rotated_right 17 x) (rotated_right 19 x)) (shifted_right 10 x)
+lower_sigma_1 word = bit_xor (bit_xor (rotated_right 17 word) (rotated_right 19 word)) (shifted_right 10 word)
 
 abbrev pub round_constants : List ℕ
 round_constants = [
@@ -61,13 +60,13 @@ parsed (suc count) message = take 64 message ∷ parsed count (drop 64 message)
 
 unfoldable pub block_words : (count : ℕ) → List ℕ → List ℕ
 block_words zero _ = []
-block_words (suc t) block = block_words t block ++ [ of_big_endian (take 4 (drop (4 * t) block)) ]
+block_words (suc index) block = block_words index block ++ [ of_big_endian (take 4 (drop (4 * index) block)) ]
 
 abbrev pub next_word : List ℕ → ℕ
 next_word words =
-  let t = length words in
-  let w : ℕ → ℕ = λ index. get_or words index 0 in
-  add (add (add (lower_sigma_1 (w (t - 2))) (w (t - 7))) (lower_sigma_0 (w (t - 15)))) (w (t - 16))
+  let count = length words in
+  let word_at : ℕ → ℕ = λ index. get_or words index 0 in
+  add (add (add (lower_sigma_1 (word_at (count - 2))) (word_at (count - 7))) (lower_sigma_0 (word_at (count - 15)))) (word_at (count - 16))
 
 unfoldable pub extended : (count : ℕ) → List ℕ → List ℕ
 extended zero words = words
@@ -80,22 +79,22 @@ abbrev pub Working : Type 0
 Working = ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ
 
 unfoldable pub round : (constant word : ℕ) → Working → Working
-round constant word (a, b, c, d, e, f, g, h) =
-  let tail_sum = add (add (add (add h (upper_sigma_1 e)) (choice e f g)) constant) word in
-  let head_sum = add (upper_sigma_0 a) (majority a b c) in
-  (add tail_sum head_sum, a, b, c, add d tail_sum, e, f, g)
+round constant word (working_0, working_1, working_2, working_3, working_4, working_5, working_6, working_7) =
+  let tail_sum = add (add (add (add working_7 (upper_sigma_1 working_4)) (choice working_4 working_5 working_6)) constant) word in
+  let head_sum = add (upper_sigma_0 working_0) (majority working_0 working_1 working_2) in
+  (add tail_sum head_sum, working_0, working_1, working_2, add working_3 tail_sum, working_4, working_5, working_6)
 
 unfoldable pub rounds : (count : ℕ) → (words : List ℕ) → Working → Working
 rounds zero _ working = working
-rounds (suc t) words working = round (get_or round_constants t 0) (get_or words t 0) (rounds t words working)
+rounds (suc index) words working = round (get_or round_constants index 0) (get_or words index 0) (rounds index words working)
 
 abbrev pub working_of : List ℕ → Working
 working_of hash = (get_or hash 0 0, get_or hash 1 0, get_or hash 2 0, get_or hash 3 0, get_or hash 4 0, get_or hash 5 0, get_or hash 6 0, get_or hash 7 0)
 
 abbrev pub added : List ℕ → Working → List ℕ
-added hash (a, b, c, d, e, f, g, h) = [
-    add a (get_or hash 0 0), add b (get_or hash 1 0), add c (get_or hash 2 0), add d (get_or hash 3 0),
-    add e (get_or hash 4 0), add f (get_or hash 5 0), add g (get_or hash 6 0), add h (get_or hash 7 0) ]
+added hash (working_0, working_1, working_2, working_3, working_4, working_5, working_6, working_7) = [
+    add working_0 (get_or hash 0 0), add working_1 (get_or hash 1 0), add working_2 (get_or hash 2 0), add working_3 (get_or hash 3 0),
+    add working_4 (get_or hash 4 0), add working_5 (get_or hash 5 0), add working_6 (get_or hash 6 0), add working_7 (get_or hash 7 0) ]
 
 unfoldable pub compressed : (hash block : List ℕ) → List ℕ
 compressed hash block = added hash (rounds 64 (schedule block) (working_of hash))

@@ -134,7 +134,7 @@ fn shuffled_order(count: usize, seed: u64, epoch: u64) -> Vec<usize> {
     order
 }
 
-fn labeled_tokens(sequences: &[Sequence]) -> usize {
+fn labeled_tokens(sequences: &[&Sequence]) -> usize {
     sequences.iter().map(|sequence| sequence.labels.iter().filter(|&&label| label >= 0).count()).sum()
 }
 
@@ -142,11 +142,11 @@ fn validate(weights: &Weights, sequences: &[Sequence], threads: usize, tokens_pe
     let packed = PackedWeights::new(weights, threads);
     let network = Network::new(weights, &packed, threads);
     let mut tally = Tally::default();
-    let mut batch: Vec<Sequence> = Vec::new();
+    let mut batch: Vec<&Sequence> = Vec::new();
     let mut batch_tokens = 0;
     for sequence in sequences {
         batch_tokens += sequence.ids.len();
-        batch.push(sequence.clone());
+        batch.push(sequence);
         if batch_tokens >= tokens_per_step {
             tally.add(network.tally(&batch));
             batch.clear();
@@ -309,7 +309,7 @@ fn main() {
         if batch.is_empty() {
             break;
         }
-        let sequences: Vec<Sequence> = batch.iter().map(|&index| examples[index].clone()).collect();
+        let sequences: Vec<&Sequence> = batch.iter().map(|&index| &examples[index]).collect();
         let token_weight = 1.0 / labeled_tokens(&sequences).max(1) as f32;
         let tally = shard_gradients.accumulate(&weights, &sequences, token_weight, &mut gradients, options.threads);
         let update = optimizer.step(&weights.layout, &mut weights.parameters, &mut gradients, options.threads);

@@ -9,24 +9,24 @@ pub fn median_stamp(stamps: impl Iterator<Item = u64>) -> Option<u64> {
     Some(stamps[stamps.len() / 2])
 }
 
-pub fn forget_least_recent_half<Key, T>(entries: &mut HashMap<Key, T>, last_used: impl Fn(&T) -> u64) {
+pub fn forget_least_recent_half<Key, Entry>(entries: &mut HashMap<Key, Entry>, last_used: impl Fn(&Entry) -> u64) {
     if let Some(median) = median_stamp(entries.values().map(&last_used)) {
         entries.retain(|_, entry| last_used(entry) > median);
     }
 }
 
-pub struct RecentCache<V> {
+pub struct RecentCache<Value> {
     capacity: usize,
     clock: u64,
-    entries: HashMap<String, (V, u64)>,
+    entries: HashMap<String, (Value, u64)>,
 }
 
-impl<V> RecentCache<V> {
-    pub fn new(capacity: usize) -> RecentCache<V> {
+impl<Value> RecentCache<Value> {
+    pub fn new(capacity: usize) -> RecentCache<Value> {
         RecentCache { capacity, clock: 0, entries: HashMap::new() }
     }
 
-    pub fn get(&mut self, key: &str) -> Option<&V> {
+    pub fn get(&mut self, key: &str) -> Option<&Value> {
         self.clock += 1;
         let clock = self.clock;
         let entry = self.entries.get_mut(key)?;
@@ -34,7 +34,7 @@ impl<V> RecentCache<V> {
         Some(&entry.0)
     }
 
-    pub fn put(&mut self, key: &str, value: V) {
+    pub fn put(&mut self, key: &str, value: Value) {
         if self.capacity == 0 {
             return;
         }

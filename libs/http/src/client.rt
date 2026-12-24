@@ -79,7 +79,7 @@ pub struct TlsSettings {
 }
 
 impl TlsSettings {
-    pub fn client_config(&self) -> Result<ClientConfig, String> {
+    fn client_config(&self) -> Result<ClientConfig, String> {
         let path = self.ca_file.as_deref().unwrap_or(DEFAULT_CA_FILE);
         let mut config = ClientConfig::new(Arc::new(RootStore::from_pem_file(path).map_err(|error| error.to_string())?));
         if let Some((chain, key)) = &self.client_certificate {

@@ -4,12 +4,12 @@ mod Tables ⦃this_target : ThisTarget⦄ where
 from Rattle.core.specs.Lemmas.Unsafe.Elements use at_back, at_front
 from Rattle.crypto.crate.needs use ec-impl-Curve-multiply-loop-multiple-preserved-goal
 from Rattle.crypto.specs.Shapes use Coordinates
-from RattleGenerated.Prelude use List, None, Some, [], inl, inr, length, refl, ℕ, ◌%◌, ◌++◌, ◌+◌, ◌∷◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from RattleGenerated.Prelude use List, None, Some, [], inl, inr, length, ℕ, ◌%◌, ◌++◌, ◌+◌, ◌∷◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
 from RattleLanguage.Target use address_space
 from native.List use get_elem?, get_elem?-eq-none, lengths
-from std.Path use ap, subst, sym, ◌∙◌
+from std.Path use subst, sym, ◌∙◌
 
-pub all_after_push : {Item : Type 0} (Fits : Item → Type 0) (table : List Item) (item : Item)
+all_after_push : {Item : Type 0} (Fits : Item → Type 0) (table : List Item) (item : Item)
     → ((position : ℕ) → (entry : Item) → get_elem? table position ≡ Some entry → Fits entry) → Fits item
     → (position : ℕ) → (entry : Item) → get_elem? (table ++ [ item ]) position ≡ Some entry → Fits entry
 all_after_push Fits table item all fits position entry found =
@@ -29,11 +29,11 @@ all_after_push Fits table item all fits position entry found =
 
 pub ec-impl-Curve-multiply-loop-multiple-preserved {𝓁} : ec-impl-Curve-multiply-loop-multiple-preserved-goal {𝓁}
 ec-impl-Curve-multiply-loop-multiple-preserved known =
-    let i : ℕ = known.loop-multiple.multiple in
+    let multiple : ℕ = known.loop-multiple.multiple in
     let invariant = known.loop-multiple.invariant in
     let pushed = known.push.ensures.value in
     let size : ℕ = length known.args.self.now.field.value in
-    let next : (i + 1) % address_space known.target ≡ i + 1 = grind (known.loop-multiple-test.is) in
+    let next : (multiple + 1) % address_space known.target ≡ multiple + 1 = grind (known.loop-multiple-test.is) in
     rw (next, pushed)
       ( grind (lengths, invariant.0)
       , all_after_push (λ point. Coordinates size point.horizontal.used point.vertical.used point.scale.used) known.loop-multiple.table known.add-next.result invariant.1 known.add-next.ensures.value)

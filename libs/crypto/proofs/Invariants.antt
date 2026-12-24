@@ -1,7 +1,6 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use suc, zero
 from Rattle.crypto.crate.given use
     aes-expand_key_schedule-given, aes-impl-Aes-new-given,
     aes-impl-AesGcm-apply_keystream_returning_tag_mask-given,
@@ -18,7 +17,7 @@ from Rattle.crypto.specs.Hmac use HoldsText, xored
 from Rattle.crypto.specs.Joined use joined
 from native.List use get_elem?
 from RattleGenerated.Prelude use
-    Some, List, bit_or, bit_xor, length, take, ℕ, ⊤, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌, ◌↔◌
+    Some, List, length, take, ℕ, ⊤, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌, ◌↔◌
 
 abbrev pub aes-expand_key_schedule {𝓁} : aes-expand_key_schedule-given {𝓁, _}
 aes-expand_key_schedule = record {

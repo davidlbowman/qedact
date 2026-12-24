@@ -8,13 +8,13 @@ use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::sync::{Arc, Mutex};
 
-pub const CHANGE_CIPHER_SPEC: u8 = 20;
+const CHANGE_CIPHER_SPEC: u8 = 20;
 pub const ALERT: u8 = 21;
 pub const HANDSHAKE: u8 = 22;
 pub const APPLICATION_DATA: u8 = 23;
 
-pub const MAX_PLAINTEXT: usize = 1 << 14;
-pub const MAX_HANDSHAKE_MESSAGE: usize = 1 << 18;
+const MAX_PLAINTEXT: usize = 1 << 14;
+const MAX_HANDSHAKE_MESSAGE: usize = 1 << 18;
 const KEY_UPDATE_AFTER_RECORDS: u64 = 1 << 24;
 pub(crate) const RECORD_HEADER_LENGTH: usize = 5;
 const LEGACY_RECORD_VERSION: [u8; 2] = [3, 3];
@@ -200,7 +200,7 @@ impl<Transport: Read + Write> TlsStream<Transport> {
     }
 
     #[never_panics]
-    pub(crate) fn read_record(&mut self) -> Result<(u8, Vec<u8>), Error> {
+    fn read_record(&mut self) -> Result<(u8, Vec<u8>), Error> {
         loop {
             self.receive_at_least(RECORD_HEADER_LENGTH)?;
             let Some((content_type, version, length)) = frame::record_header(&self.received) else {
@@ -273,7 +273,7 @@ impl<Transport: Read + Write> TlsStream<Transport> {
     }
 
     #[never_panics]
-    pub(crate) fn next_handshake_message(&mut self) -> Result<Vec<u8>, Error>
+    fn next_handshake_message(&mut self) -> Result<Vec<u8>, Error>
         ensures has_header { (message : List ℕ) → result ≡ Ok message → 4 ≤ length message }
     {
         loop {

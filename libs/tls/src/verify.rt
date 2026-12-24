@@ -46,16 +46,6 @@ impl RootStore {
     }
 
     #[never_panics]
-    pub fn len(&self) -> usize {
-        self.roots.len()
-    }
-
-    #[never_panics]
-    pub fn is_empty(&self) -> bool {
-        self.roots.is_empty()
-    }
-
-    #[never_panics]
     fn roots_named_as_issuer_of<'a>(&'a self, certificate: &'a Certificate) -> impl Iterator<Item = &'a Certificate> {
         self.roots.iter().filter(|root| root.subject == certificate.issuer)
     }
@@ -128,17 +118,17 @@ pub fn verify_chain<'a>(chain: &'a [Certificate], roots: &'a RootStore, time: i6
     }
 }
 
-struct PathSearch<'a, 'p> {
+struct PathSearch<'a, 'purpose> {
     chain: &'a [Certificate],
     roots: &'a RootStore,
     time: i64,
-    purpose: &'p [u8],
+    purpose: &'purpose [u8],
     path: Vec<&'a Certificate>,
     signature_checks_left: usize,
     last_error: Error,
 }
 
-impl<'a, 'p> PathSearch<'a, 'p> {
+impl<'a, 'purpose> PathSearch<'a, 'purpose> {
     #[never_panics]
     fn check_issued(&mut self, certificate: &Certificate, issuer: &Certificate, certificate_authorities_below: usize) -> Result<(), Error> {
         check_may_issue(issuer, certificate_authorities_below)?;

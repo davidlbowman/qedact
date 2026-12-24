@@ -6,7 +6,6 @@ use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use otlp::Signal;
 
 use crate::delivery::Export;
 
@@ -29,7 +28,6 @@ pub struct Journal {
 #[derive(Debug)]
 pub struct Entry {
     pub sequence: u64,
-    pub signal: Signal,
     pub size: u64,
 }
 
@@ -99,7 +97,7 @@ impl Journal {
             let path = self.path(&name);
             let record = std::fs::read(&path).map_err(|error| describe(&path, error))?;
             match decode_record(&record) {
-                Ok((signal, body)) => recovery.entries.push(Entry { sequence, signal, size: body.len() as u64 }),
+                Ok((_, body)) => recovery.entries.push(Entry { sequence, size: body.len() as u64 }),
                 Err(damage) => {
                     self.discard(&name);
                     match damage {
@@ -145,7 +143,7 @@ impl Journal {
             let _ = std::fs::remove_file(&partial);
             return Err(error);
         }
-        Ok(Entry { sequence, signal: export.signal, size: export.gzipped_body.len() as u64 })
+        Ok(Entry { sequence, size: export.gzipped_body.len() as u64 })
     }
 
     #[never_panics]

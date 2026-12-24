@@ -109,6 +109,10 @@ fn placed(text: &str, span: &Value) -> Result<LabeledValue, String> {
     placed_as(string(span, "label")?, text, span)
 }
 
+fn placed_spans(row: &Value, text: &str) -> Result<Vec<LabeledValue>, String> {
+    members(row, "spans")?.iter().map(|span| placed(text, span)).collect()
+}
+
 fn placed_as(label: &str, text: &str, span: &Value) -> Result<LabeledValue, String> {
     let value = LabeledValue { label: label.to_lowercase(), start: byte_offset(text, number(span, "start")?), end: byte_offset(text, number(span, "end")?) };
     Ok(if matches!(value.label.as_str(), "database_uri" | "secret_connection") { login_in_url(text, &value).unwrap_or(value) } else { value })
@@ -127,7 +131,7 @@ fn members<'a>(row: &'a Value, key: &str) -> Result<&'a [Value], String> {
 
 fn tamarillo(row: &Value) -> Result<Record, String> {
     let text = string(row, "text")?;
-    let values = members(row, "spans")?.iter().map(|span| placed(text, span)).collect::<Result<Vec<LabeledValue>, String>>()?;
+    let values = placed_spans(row, text)?;
     Ok(Record { category: category_name(string(row, "domain")?), text: text.to_string(), values, unplaced: 0 })
 }
 
@@ -137,7 +141,7 @@ fn first_words(description: &str) -> String {
 
 fn egemma_secrets(row: &Value) -> Result<Record, String> {
     let text = string(row, "text")?;
-    let values = members(row, "spans")?.iter().map(|span| placed(text, span)).collect::<Result<Vec<LabeledValue>, String>>()?;
+    let values = placed_spans(row, text)?;
     Ok(Record { category: first_words(string(row, "theme")?), text: text.to_string(), values, unplaced: 0 })
 }
 

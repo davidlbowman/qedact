@@ -13,7 +13,7 @@ scans-bounded text to _ (scans_on at character size is more) = elim (scans-bound
   | inr inside ↦ inr inside
 ]
 
-pub scans-from-between : (text : List ℕ) (to middle from : ℕ) → Scans text middle from → Scans text to from → middle ≤ to → Scans text to middle
+scans-from-between : (text : List ℕ) (to middle from : ℕ) → Scans text middle from → Scans text to from → middle ≤ to → Scans text to middle
 scans-from-between text to middle _ arrived whole below = whole
 scans-from-between text to middle _ (scans_on at character size is more) whole below = elim (scans-further text to at whole) [
   | inl same ↦

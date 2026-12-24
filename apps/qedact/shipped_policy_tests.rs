@@ -1,4 +1,3 @@
-
 use engine::{Detector, Hit, Policy};
 use findings::{FindingKey, Findings, Mode};
 use otlp::build::{logs_request, Attributes, LogRecord, Resource, Scope};

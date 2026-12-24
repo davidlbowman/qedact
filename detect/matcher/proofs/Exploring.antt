@@ -2,14 +2,13 @@ from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     Bool, List, None, Option, Some, [], inl, inr, length, refl, true, ℕ, ◌++◌, ◌+◌, ◌-◌, ◌∷◌, ◌≡◌,
     ◌≤◌, ◌⊎◌
-from Rattle.core.specs.Lemmas.Unsafe.Elements use at_bound
 from Rattle.matcher.specs use
     Alike, Carries, Describes, Explored, Follows, GoesOn, IsClosedIn, Member, ReachedIn, Reads, Starts, character_after,
     character_at, surely
 from Rattle.matcher.types use
     dfa-CharAfter as CharAfter, dfa-CharBefore as CharBefore, program-Instruction as Instruction, program-Program as Program
 use Rattle.matcher.types as types
-from Rattle.matcher.crate.proofs.Searching use has-instruction, stops
+from Rattle.matcher.crate.proofs.Searching use empty-has-none, has-instruction, stops
 from Rattle.matcher.crate.proofs.ThreadSets use member-kept, member-last, member-split
 from Rattle.matcher.crate.proofs.Transfers use reads-alike
 from native.List use get_elem?
@@ -117,12 +116,9 @@ mod _ (program : Program) (before : CharBefore) (after : CharAfter) (roots membe
             , further )
     ]
     where
-      nothing : (next : ℕ) → Member next [] → ⊥
-      nothing next found = grind (at_bound [] found.0 found.1)
-
       narrowed : (next : ℕ) → ReachedIn program members (λ it. Member it []) next → ReachedIn program members (λ _. ⊥) next
       narrowed next (inl found) = inl found
-      narrowed next (inr (inl waits)) = absurd (nothing next waits)
+      narrowed next (inr (inl waits)) = absurd (empty-has-none next [] refl waits)
       narrowed next (inr (inr beyond)) = inr (inr beyond)
 
       closed : IsClosedIn program text at members (λ _. ⊥)
@@ -135,7 +131,7 @@ mod _ (program : Program) (before : CharBefore) (after : CharAfter) (roots membe
 
       inside : ReachedIn program members (λ it. Member it []) index → Member index members
       inside (inl found) = found
-      inside (inr (inl waits)) = absurd (nothing index waits)
+      inside (inr (inl waits)) = absurd (empty-has-none index [] refl waits)
       inside (inr (inr beyond)) = let below = has-instruction program text end index at more in absurd omega
 
       seen-as : (representative character : ℕ) → Alike program representative character → character_after after ≡ Some representative

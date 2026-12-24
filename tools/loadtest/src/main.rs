@@ -137,10 +137,10 @@ fn latency_summary(sorted: &[Duration]) -> String {
     )
 }
 
-struct Run<T> {
+struct Run<Outcome> {
     wall_time: Duration,
     sorted_latencies: Vec<Duration>,
-    outcome: T,
+    outcome: Outcome,
 }
 
 fn run_concurrently<Item: Sync, Outcome: Default + Send, Worker: Sync + Fn() -> State, State>(

@@ -1,5 +1,6 @@
 from RattleGenerated.Prelude use
-    List, Some, [], eqb, false, inl, inr, refl, ℕ, ⊤, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+    List, Some, [], eqb, false, inl, inr, refl, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from RattleGenerated.Logic.Shown use Each
 from std.Path use ap
 from Rattle.base64.specs use decode, encode, sextet, symbol
 
@@ -24,11 +25,7 @@ sextet-symbol value small =
 pub symbol-is-not-padding : (value : ℕ) → value < 64 → eqb (symbol value) 61 ≡ false
 symbol-is-not-padding value small = grind
 
-abbrev pub AreBytes : List ℕ → Type 0
-AreBytes [] = ⊤
-AreBytes (byte ∷ rest) = (byte < 256) × AreBytes rest
-
-pub decode-encode : (bytes : List ℕ) → AreBytes bytes → decode (encode bytes) ≡ Some bytes
+pub decode-encode : (bytes : List ℕ) → Each (λ byte. byte < 256) bytes → decode (encode bytes) ≡ Some bytes
 decode-encode [] _ = refl
 decode-encode (first ∷ []) (small, _) =
   rw (sextet-symbol (first / 4) omega, sextet-symbol (first % 4 * 16) omega)

@@ -100,10 +100,10 @@ fn label_whole_word(word: &[Scored], least: &LeastProbabilities, labels: &[Strin
             }
         };
         likeliest = likeliest.max(mean);
-        if mean < least.of(group_of(label)) {
+        if mean < least.of(group) {
             continue;
         }
-        let opens_likelier = mean == best.1 && group_of(label) == group_of(best.0) && opening[label] > opening[best.0];
+        let opens_likelier = mean == best.1 && group == group_of(best.0) && opening[label] > opening[best.0];
         if mean > best.1 || opens_likelier {
             best = (label, mean);
         }

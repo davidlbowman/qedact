@@ -480,11 +480,11 @@ pub const CLASSES: &[&str] = &["RosterService", "ChartRepository", "ClaimMapper"
 pub const METHODS: &[&str] = &["load", "save", "map", "run", "flush"];
 pub const EXCEPTIONS: &[&str] = &["IllegalArgumentException", "IntegrityError", "ValidationError", "NullPointerException", "ConflictException"];
 pub const BAIT: &[&str] = &[
-    "Addison's disease", "Kaposi sarcoma", "Lyme serology", 
+    "Addison's disease", "Kaposi sarcoma", "Lyme serology",
     "Sjögren syndrome", "Wilms tumor", "Kawasaki disease", "Meniere disease", "Barrett esophagus", "Paget disease",
     "Marfan syndrome", "Dupuytren contracture", "Chiari malformation", "Wernicke encephalopathy", "Tinel sign", "Romberg test",
-    "Snellen chart", "Mallampati class", "Child-Pugh score", 
-    "Peyronie disease", "Hirschsprung disease", "Bartholin cyst", "Colles fracture", "Pott fracture", "Achilles rupture", "Charcot joint", "Epley maneuver", "Whipple procedure", "Nissen fundoplication", 
+    "Snellen chart", "Mallampati class", "Child-Pugh score",
+    "Peyronie disease", "Hirschsprung disease", "Bartholin cyst", "Colles fracture", "Pott fracture", "Achilles rupture", "Charcot joint", "Epley maneuver", "Whipple procedure", "Nissen fundoplication",
     "Doppler ultrasound",
     "Ludwig angina", "Dressler syndrome", "Gilbert syndrome", "Horner syndrome", "Klinefelter syndrome", "Osgood-Schlatter disease", "Perthes disease",
     "Sever disease", "Still disease", "Takayasu arteritis", "Whipple disease", "Zenker diverticulum", "Hoffmann reflex", "Kernig sign", "Phalen maneuver",
@@ -560,8 +560,8 @@ pub const STATE_CODES: &[&str] = &["OH", "IN", "KS", "TX", "CA", "MT", "WY", "ME
 pub const TOOL_NAMES: &[&str] = &[
     "nomad", "etcd", "traefik", "flux", "argo", "sentry", "airflow", "dagster", "spark", "hudi", "trino", "presto",
     "minio", "ceph", "pulsar", "temporal", "buildkite", "cypress", "webpack", "vite", "svelte", "angular", "lodash", "numpy",
-    "scipy", "keras", "openssl", "haproxy", "varnish", "squid", "postfix", "dovecot", "samba", "bookworm", "bullseye", "trixie", 
-    "mirth", "orthanc", "keycloak", "loki", "jaeger", "zipkin", "fluentd", "logstash", "kibana", 
+    "scipy", "keras", "openssl", "haproxy", "varnish", "squid", "postfix", "dovecot", "samba", "bookworm", "bullseye", "trixie",
+    "mirth", "orthanc", "keycloak", "loki", "jaeger", "zipkin", "fluentd", "logstash", "kibana",
 ];
 pub const SPECIALTIES: &[&str] = &["radiology", "dermatology", "oncology", "urgent-care", "walk-in", "video-visit", "home-health", "phlebotomy", "outpatient"];
 pub const SHORT_CONDITIONS: &[&str] = &["CAD", "OA", "RA", "UTI", "DVT", "BPH", "hypothyroid", "anemia", "gout", "PCOS", "IBS", "CKD", "ADHD", "PTSD", "eczema"];

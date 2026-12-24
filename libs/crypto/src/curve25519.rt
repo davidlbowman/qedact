@@ -20,7 +20,7 @@ const SIGNATURE_SIZE: usize = 64;
 type Scalar = [u8; SCALAR_SIZE];
 
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct FieldElement([u64; 5]);
+struct FieldElement([u64; 5]);
 
 impl FieldElement {
     const ZERO: FieldElement = FieldElement([0; 5]);
@@ -53,7 +53,7 @@ impl FieldElement {
     }
 
     #[never_panics]
-    pub(crate) fn to_bytes(&self) -> [u8; 32] {
+    fn to_bytes(&self) -> [u8; 32] {
         let mut limbs = FieldElement::reduce_weakly(self.0).0;
         let mut prime_multiple = (limbs[0].wrapping_add(19)) >> 51;
         prime_multiple = (limbs[1].wrapping_add(prime_multiple)) >> 51;
@@ -107,7 +107,7 @@ impl FieldElement {
     }
 
     #[never_panics]
-    pub(crate) fn mul(&self, right: &FieldElement) -> FieldElement {
+    fn mul(&self, right: &FieldElement) -> FieldElement {
         let [left_0, left_1, left_2, left_3, left_4] = self.0;
         let [right_0, right_1, right_2, right_3, right_4] = right.0;
         let folded_1 = right_1.wrapping_mul(19);

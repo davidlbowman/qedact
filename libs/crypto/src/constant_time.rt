@@ -16,7 +16,7 @@ pub fn equal(left: &[u8], right: &[u8]) -> bool
 }
 
 #[never_panics]
-pub fn equal_mask(left: u64, right: u64) -> u64
+pub(crate) fn equal_mask(left: u64, right: u64) -> u64
     ensures same { left ≡ right → result ≡ 2 ^ 64 - 1 }
     ensures different { left ≢ right → result ≡ 0 }
 {

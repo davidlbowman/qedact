@@ -337,7 +337,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
   {{- $mounts := include "qedact.volumeMounts" . | trim }}
   {{- if $mounts }}
   volumeMounts:
-{{ $mounts | trim | indent 4 }}
+{{ $mounts | indent 4 }}
   {{- end }}
 {{- end -}}
 
@@ -446,7 +446,7 @@ containers:
 {{- $volumes := include "qedact.volumes" .root | trim }}
 {{- if $volumes }}
 volumes:
-{{ $volumes | trim | indent 2 }}
+{{ $volumes | indent 2 }}
 {{- end }}
 {{- with .root.Values.nodeSelector }}
 nodeSelector:

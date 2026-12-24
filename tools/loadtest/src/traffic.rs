@@ -121,19 +121,19 @@ const JAVA_STACK_TRACE_PREFIX: &str = "\tat java.base/sun.nio.ch.NioSocketImpl.t
 \tat com.zaxxer.hikari.pool.ProxyPreparedStatement.executeQuery(ProxyPreparedStatement.java:52)
 \tat com.clinic.scheduling.repo.SlotRepository.findOpenSlots(SlotRepository.java:";
 
-pub struct Person {
-    pub first: &'static str,
-    pub last: &'static str,
-    pub birth_date: Date,
-    pub phone: String,
-    pub email: String,
-    pub street: String,
-    pub city: &'static str,
-    pub medical_record_number: String,
+struct Person {
+    first: &'static str,
+    last: &'static str,
+    birth_date: Date,
+    phone: String,
+    email: String,
+    street: String,
+    city: &'static str,
+    medical_record_number: String,
 }
 
 impl Person {
-    pub fn new(random: &mut SplitMix64) -> Person {
+    fn new(random: &mut SplitMix64) -> Person {
         let first = *random.pick(FIRST_NAMES);
         let last = *random.pick(LAST_NAMES);
         let email = format!(
@@ -155,11 +155,11 @@ impl Person {
         }
     }
 
-    pub fn full_name(&self) -> String {
+    fn full_name(&self) -> String {
         format!("{} {}", self.first, self.last)
     }
 
-    pub fn birth_date_in_some_format(&self, random: &mut SplitMix64) -> String {
+    fn birth_date_in_some_format(&self, random: &mut SplitMix64) -> String {
         match random.below(3) {
             0 => self.birth_date.iso(),
             1 => self.birth_date.us(),

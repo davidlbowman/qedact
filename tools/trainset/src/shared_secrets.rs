@@ -14,6 +14,7 @@ pub const SECRET_FAMILIES: &[Family] = &[
 const DIGITS: &str = "0123456789";
 const LETTERS_AND_DIGITS: &str = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 const HEX: &str = "0123456789abcdef";
+const UNAMBIGUOUS_CAPITALS_AND_DIGITS: &str = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const GENERATED: &str = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*?-_+";
 
 const WORDS: &[&str] = &[
@@ -406,7 +407,7 @@ fn one_time_code(random: &mut SplitMix64) -> String {
         3 => format!("{}-{six}", random.uppercase_letters(1)),
         4 => characters(random, DIGITS, 4),
         5 => characters(random, DIGITS, 8),
-        6 => characters(random, "ABCDEFGHJKMNPQRSTUVWXYZ23456789", 6),
+        6 => characters(random, UNAMBIGUOUS_CAPITALS_AND_DIGITS, 6),
         _ => six,
     }
 }
@@ -488,11 +489,11 @@ pub fn secret(slot: &str, random: &mut SplitMix64) -> Option<String> {
         "secret_seed" => (0..12).map(|_| *random.pick(WORDS)).collect::<Vec<_>>().join(" "),
         "secret_chosen" => chosen_password(random),
         "secret_opaque" => opaque(random),
-        "secret_license" => groups(random, "ABCDEFGHJKMNPQRSTUVWXYZ23456789", 4, 5, "-"),
+        "secret_license" => groups(random, UNAMBIGUOUS_CAPITALS_AND_DIGITS, 4, 5, "-"),
         "secret_recovery" => {
             let (count, length) = *random.pick(&[(2usize, 4usize), (2, 5), (3, 4), (1, 8), (1, 12)]);
             let separator = *random.pick(&["-", "-", " "]);
-            let alphabet = *random.pick(&["abcdefghijkmnpqrstuvwxyz23456789", "ABCDEFGHJKMNPQRSTUVWXYZ23456789", DIGITS]);
+            let alphabet = *random.pick(&["abcdefghijkmnpqrstuvwxyz23456789", UNAMBIGUOUS_CAPITALS_AND_DIGITS, DIGITS]);
             groups(random, alphabet, count, length, separator)
         }
         "secret_bytes" => {

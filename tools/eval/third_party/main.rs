@@ -67,9 +67,12 @@ fn to_item(source: &str, index: usize, record: &Record, spans: fn(&[LabeledValue
     }
 }
 
+fn personal(values: &[LabeledValue]) -> impl Iterator<Item = &LabeledValue> {
+    values.iter().filter(|value| !labels::NOT_PERSONAL.contains(&value.label.as_str()))
+}
+
 fn detected_spans(values: &[LabeledValue]) -> Vec<Span> {
-    let personal = values.iter().filter(|value| !labels::NOT_PERSONAL.contains(&value.label.as_str()));
-    personal
+    personal(values)
         .map(|value| match labels::detected_entity(&value.label) {
             Some(entity) => Span::new(value.start, value.end, entity),
             None => Span { optional: true, ..labeled_span(value) },
@@ -78,7 +81,7 @@ fn detected_spans(values: &[LabeledValue]) -> Vec<Span> {
 }
 
 fn all_spans(values: &[LabeledValue]) -> Vec<Span> {
-    values.iter().filter(|value| !labels::NOT_PERSONAL.contains(&value.label.as_str())).map(labeled_span).collect()
+    personal(values).map(labeled_span).collect()
 }
 
 fn labeled_span(value: &LabeledValue) -> Span {

@@ -14,11 +14,12 @@ use evaluation::chat_secrets::capitalized;
 use forms::FORM_FAMILIES;
 use languages::LANGUAGE_FAMILIES;
 use names::{LATIN_ORIGINS, ORGANIZATIONS};
-use people::{is_clean, name_words, Pools};
+use people::{initial_of, is_clean, name_words, Pools};
 use random::SplitMix64;
 use shared_secrets::SECRET_FAMILIES;
 use small_talk::SMALL_TALK_FAMILY;
 use std::collections::HashSet;
+use std::fmt::Write;
 use templates::*;
 use values::{any_phone, compact_date, noise, personal_date, record_number, street};
 
@@ -126,7 +127,7 @@ impl Builder<'_> {
             "given" => (self.name_part(true), Some(PERSON)),
             "family" => (self.name_part(false), Some(PERSON)),
             "given_lower" => (self.pools.latin_person(self.random).given.to_lowercase(), Some(PERSON)),
-            "given_initial" => (self.pools.latin_person(self.random).given.chars().next().map(String::from).unwrap_or_default(), Some(PERSON)),
+            "given_initial" => (initial_of(&self.pools.latin_person(self.random).given), Some(PERSON)),
             "native" => {
                 let person = self.pools.native_person(self.random);
                 let value = if self.random.percent_chance(15) { person.given } else { person.full() };
@@ -318,7 +319,7 @@ pub fn to_json_line(example: &Example) -> String {
         if index > 0 {
             line.push(',');
         }
-        line.push_str(&format!("{{\"start\":{},\"end\":{},\"entity\":\"{}\"}}", span.start, span.end, span.entity));
+        let _ = write!(line, "{{\"start\":{},\"end\":{},\"entity\":\"{}\"}}", span.start, span.end, span.entity);
     }
     line.push_str("]}");
     line

@@ -22,10 +22,10 @@ pub struct ContextEnhancer {
     stop_words: HashSet<&'static str>,
 }
 
-pub struct Token {
-    pub start: usize,
-    pub end: usize,
-    pub lemma: String,
+struct Token {
+    start: usize,
+    end: usize,
+    lemma: String,
 }
 
 impl ContextEnhancer {
@@ -71,7 +71,7 @@ impl ContextEnhancer {
         if lemma == written { vec![written] } else { vec![written, lemma] }
     }
 
-    pub fn tokens(&self, text: &str) -> Vec<Token> {
+    fn tokens(&self, text: &str) -> Vec<Token> {
         let mut spans: Vec<(usize, usize)> = Vec::new();
         let mut run_start = 0;
         let mut in_space = text.chars().next().is_some_and(is_space);

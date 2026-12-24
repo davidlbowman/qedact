@@ -8,38 +8,38 @@ from Rattle.crypto.crate.needs use
     constant_time-equal_mask-returns-clause-different-goal, constant_time-equal_mask-returns-clause-same-goal,
     constant_time-nonzero_bit-returns-clause-nonzero-goal
 from RattleGenerated.Prelude use
-    List, Some, bit_or, bit_xor, drop, inl, inr, length, refl, take, min, eqb, true, bit_and, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌↔◌, ◌≡◌, ◌≢◌, ◌≤◌, ◌⊎◌
+    List, Some, bit_or, bit_xor, inl, inr, length, take, min, eqb, bit_and, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌↔◌, ◌≡◌, ◌≤◌, ◌⊎◌
 from RattleLanguage.Target use address_space
 from native.Bits use
     bit_and-two-pow-sub-one, bit_or-eq-zero_iff, bit_or-lt-two-pow, bit_xor-eq-zero_iff, le-bit_or_left, le-bit_or_right
 from native.List use get_elem?, take-take, take_of_length-le
 from std.Path use ap, sym, ◌∙◌
 
-prefix_step : (a b : List ℕ) (i x y : ℕ) → get_elem? a i ≡ Some x → get_elem? b i ≡ Some y
-    → (take (i + 1) a ≡ take (i + 1) b) ↔ ((take i a ≡ take i b) × (x ≡ y))
-prefix_step a b i x y at_a at_b =
+prefix_step : (left right : List ℕ) (index left_value right_value : ℕ) → get_elem? left index ≡ Some left_value → get_elem? right index ≡ Some right_value
+    → (take (index + 1) left ≡ take (index + 1) right) ↔ ((take index left ≡ take index right) × (left_value ≡ right_value))
+prefix_step left right index left_value right_value at_left at_right =
     ( λ same. 
-      let take_both : take i a ≡ take i b =
-        ap (λ n. take n a) {x = i} {y = min i (i + 1)} omega ∙ sym (take-take i (i + 1) a) ∙ ap (λ it. take i it) same ∙ take-take i (i + 1) b
-        ∙ ap (λ n. take n b) {x = min i (i + 1)} {y = i} omega in
-      let element : Some x ≡ Some y =
-        sym at_a ∙ sym (at_take a (i + 1) i omega) ∙ ap (λ it. get_elem? it i) same ∙ at_take b (i + 1) i omega ∙ at_b in
+      let take_both : take index left ≡ take index right =
+        ap (λ count. take count left) {x = index} {y = min index (index + 1)} omega ∙ sym (take-take index (index + 1) left) ∙ ap (λ it. take index it) same ∙ take-take index (index + 1) right
+        ∙ ap (λ count. take count right) {x = min index (index + 1)} {y = index} omega in
+      let element : Some left_value ≡ Some right_value =
+        sym at_left ∙ sym (at_take left (index + 1) index omega) ∙ ap (λ it. get_elem? it index) same ∙ at_take right (index + 1) index omega ∙ at_right in
       (take_both, cc)
-    , λ both. take_next a i at_a ∙ grind_qf (both.0, both.1) ∙ sym (take_next b i at_b))
+    , λ both. take_next left index at_left ∙ grind_qf (both.0, both.1) ∙ sym (take_next right index at_right))
 
-no_bits : (difference x y : ℕ) → (bit_or difference (bit_xor x y) ≡ 0) ↔ ((difference ≡ 0) × (x ≡ y))
-no_bits difference x y =
-    ( λ none. let parts = (bit_or-eq-zero_iff difference (bit_xor x y)).0 none in (parts.0, (bit_xor-eq-zero_iff x y).0 parts.1)
-    , λ both. (bit_or-eq-zero_iff difference (bit_xor x y)).1 (both.0, (bit_xor-eq-zero_iff x y).1 both.1))
+no_bits : (difference left right : ℕ) → (bit_or difference (bit_xor left right) ≡ 0) ↔ ((difference ≡ 0) × (left ≡ right))
+no_bits difference left right =
+    ( λ none. let parts = (bit_or-eq-zero_iff difference (bit_xor left right)).0 none in (parts.0, (bit_xor-eq-zero_iff left right).0 parts.1)
+    , λ both. (bit_or-eq-zero_iff difference (bit_xor left right)).1 (both.0, (bit_xor-eq-zero_iff left right).1 both.1))
 
 pub constant_time-equal-loop-index-preserved {𝓁} : constant_time-equal-loop-index-preserved-goal {𝓁}
 constant_time-equal-loop-index-preserved known =
-    let a : List ℕ = known.args.left.now in
-    let b : List ℕ = known.args.right.now in
-    let i : ℕ = known.loop-index.index in
+    let left : List ℕ = known.args.left.now in
+    let right : List ℕ = known.args.right.now in
+    let index : ℕ = known.loop-index.index in
     let invariant = known.loop-index.invariant in
-    let next : (i + 1) % address_space known.target ≡ i + 1 = grind (known.loop-index-test.is, known.len-3.range) in
-    let step = prefix_step a b i known.element-left.value known.element-right.value known.element-left.is known.element-right.is in
+    let next : (index + 1) % address_space known.target ≡ index + 1 = grind (known.loop-index-test.is, known.len-3.range) in
+    let step = prefix_step left right index known.element-left.value known.element-right.value known.element-left.is known.element-right.is in
     let bits = no_bits known.loop-index.difference known.element-left.value known.element-right.value in
     rw next
       ( omega (known.loop-index-test.is, known.len-3.ensures.value), invariant.1, known.difference.range
@@ -52,13 +52,13 @@ constant_time-equal-loop-index-preserved known =
 
 pub constant_time-equal-returns {𝓁} : constant_time-equal-returns-goal {𝓁}
 constant_time-equal-returns known =
-    let a : List ℕ = known.args.left.now in
-    let b : List ℕ = known.args.right.now in
+    let left : List ℕ = known.args.left.now in
+    let right : List ℕ = known.args.right.now in
     let difference : ℕ = known.difference.result in
     let invariant = known.loop-index.invariant in
-    let end : length a ≤ known.loop-index.index = omega (known.loop-index-test.is, known.len-3.ensures.value) in
-    let whole_a : take known.loop-index.index a ≡ a = take_of_length-le a end in
-    let whole_b : take known.loop-index.index b ≡ b = take_of_length-le b (omega (end, invariant.1)) in
+    let end : length left ≤ known.loop-index.index = omega (known.loop-index-test.is, known.len-3.ensures.value) in
+    let whole_left : take known.loop-index.index left ≡ left = take_of_length-le left end in
+    let whole_right : take known.loop-index.index right ≡ right = take_of_length-le right (omega (end, invariant.1)) in
     let small : difference < 256 = grind_qf only (known.difference.is, invariant.2) in
     let word : ℕ = known.wrapping_sub.result in
     ( λ accepted.
@@ -67,9 +67,9 @@ constant_time-equal-returns known =
           let low : word / 256 % 2 ≡ 1 = sym (bit_and-two-pow-sub-one 1 (word / 256)) ∙ odd in
           let cases : (difference ≡ 0) ⊎ (1 ≤ difference) = omega in
           elim cases [ inl zero_already ↦ zero_already | inr positive ↦ absurd (omega (known.wrapping_sub.ensures.exact positive, small, low)) ] in
-        sym whole_a ∙ invariant.3.0 (sym known.difference.is ∙ zero_difference) ∙ whole_b
+        sym whole_left ∙ invariant.3.0 (sym known.difference.is ∙ zero_difference) ∙ whole_right
     , λ same.
-        let zero_difference : difference ≡ 0 = known.difference.is ∙ invariant.3.1 (whole_a ∙ same ∙ sym whole_b) in
+        let zero_difference : difference ≡ 0 = known.difference.is ∙ invariant.3.1 (whole_left ∙ same ∙ sym whole_right) in
         let word_is : word ≡ 2 ^ 32 - 1 = known.wrapping_sub.ensures.value ∙ ap (λ it. (it + 2 ^ 32 - 1) % 2 ^ 32) zero_difference in
         ap (λ it. eqb (bit_and (it / 256) 1) 1) word_is)
 

@@ -1,8 +1,7 @@
 from Rattle.crypto.specs.Sha256 use sha256
-from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, [], bit_and, bit_xor, cond, drop, length, ltb, take, ℕ, ⊤, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌
-from native.List use get_or, replicate
+    List, [], bit_xor, cond, length, ltb, ℕ, ◌++◌, ◌+◌, ◌-◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌
+from native.List use replicate
 
 unfoldable pub padded_key : (key : List ℕ) → List ℕ
 padded_key key =

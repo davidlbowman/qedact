@@ -74,7 +74,7 @@ journal-record-decode_record-returns-clause-only_whole_records known signal payl
     let read : known.from_le_bytes.result ≡ length body = sym known.if-truncating_cast-from_le_bytes.is ∙ known.len-2.ensures.value in
     let field : between input 9 17 ≡ little_endian 8 (length body) =
       sym (known.copy_from_slice.ensures.value ∙ known.checked_subslice-2.ensures.picks) ∙ sym known.from_le_bytes.ensures.value.1
-      ∙ ap (λ n. little_endian 8 n) read in
+      ∙ ap (λ it. little_endian 8 it) read in
     let digest : between input 17 49 ≡ sha256 (checksummed code body) =
       sym known.checked_subslice-3.ensures.picks ∙ sym (known.equal-2.ensures.value.0 known.if-not-equal-2.is) ∙ known.deref.ensures.value ∙ known.record_digest.ensures.value in
     let made : input ≡ magic ++ code ∷ little_endian 8 (length body) ++ sha256 (checksummed code body) ++ body =

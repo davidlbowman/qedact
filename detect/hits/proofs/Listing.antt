@@ -10,14 +10,14 @@ from std.List use Permᴰ
 from std.Path use ap, sym, ◌∙◌
 use std.List.Permᴰ
 
-abbrev pub Listed : {A : Type 0} → List A → A → Type 0
+abbrev pub Listed : {Item : Type 0} → List Item → Item → Type 0
 Listed items item = (index : ℕ) × (get_elem? items index ≡ Some item)
 
-pub listed-later : {A : Type 0} (first item : A) (rest : List A) → Listed rest item → Listed (first ∷ rest) item
+listed-later : {Item : Type 0} (first item : Item) (rest : List Item) → Listed rest item → Listed (first ∷ rest) item
 listed-later first item rest found = (suc found.0, found.1)
 
-pub permuted-keeps-items : {A : Type 0} (before after : List A) → Permᴰ before after
-    → (item : A) (index : ℕ) → get_elem? before index ≡ Some item → Listed after item
+permuted-keeps-items : {Item : Type 0} (before after : List Item) → Permᴰ before after
+    → (item : Item) (index : ℕ) → get_elem? before index ≡ Some item → Listed after item
 permuted-keeps-items _ _ Permᴰ.nil item index found = (index, found)
 permuted-keeps-items _ _ (Permᴰ.cons same rest) item zero found = (0, cc)
 permuted-keeps-items _ _ (Permᴰ.cons {b} {l₁} {l₂} same rest) item (suc index) found =
@@ -32,18 +32,18 @@ permuted-keeps-items _ _ (Permᴰ.trans {l₁} {l₂} {l₃} one two) item index
 abbrev pub HitAt : List Hit → ℕ → ℕ → ℕ → Type 0
 HitAt hits index start end = (hit : Hit) × (get_elem? hits index ≡ Some hit) × (hit.start ≡ start) × (hit.end ≡ end)
 
-pub hit-of-span : (hits : List Hit) (index start end : ℕ) → get_elem? (spans hits) index ≡ Some (start, end) → HitAt hits index start end
+hit-of-span : (hits : List Hit) (index start end : ℕ) → get_elem? (spans hits) index ≡ Some (start, end) → HitAt hits index start end
 hit-of-span [] index start end found = absurd (grind found)
 hit-of-span (hit ∷ rest) zero start end found = (hit, refl, grind, grind)
 hit-of-span (hit ∷ rest) (suc index) start end found = hit-of-span rest index start end found
 
-pub span-of-hit : (hits : List Hit) (index : ℕ) (hit : Hit) → get_elem? hits index ≡ Some hit
+span-of-hit : (hits : List Hit) (index : ℕ) (hit : Hit) → get_elem? hits index ≡ Some hit
     → get_elem? (spans hits) index ≡ Some (hit.start, hit.end)
 span-of-hit [] index hit found = absurd (grind found)
 span-of-hit (first ∷ rest) zero hit found = grind
 span-of-hit (first ∷ rest) (suc index) hit found = span-of-hit rest index hit found
 
-pub listed-span-is-covered : (list : List (ℕ × ℕ)) (index start end : ℕ) → get_elem? list index ≡ Some (start, end)
+listed-span-is-covered : (list : List (ℕ × ℕ)) (index start end : ℕ) → get_elem? list index ≡ Some (start, end)
     → covered start end list ≡ true
 listed-span-is-covered [] index start end found = absurd (grind found)
 listed-span-is-covered (span ∷ rest) zero start end found = grind
@@ -84,21 +84,21 @@ permuted-fit before after text_length moves each index hit found =
 
 pub in-order-is-total : IsTotalOrder in_order
 in-order-is-total = record {
-  antisymm = λ x y. grind;
-  trans = λ x y z less next. grind;
-  congr = λ x y z same. grind;
+  antisymm = λ left right. grind;
+  trans = λ left middle right less next. grind;
+  congr = λ left right other same. grind;
 }
 
-pub in-order-starts : (left right : Hit) → IsAtMost in_order left right → left.start ≤ right.start
+in-order-starts : (left right : Hit) → IsAtMost in_order left right → left.start ≤ right.start
 in-order-starts left right at_most = grind
 
-pub sorted-when-in-order : (position text_length : ℕ) (hits : List Hit) → Fit text_length hits → IsSorted in_order hits
+sorted-when-in-order : (position text_length : ℕ) (hits : List Hit) → Fit text_length hits → IsSorted in_order hits
     → ((index : ℕ) (hit : Hit) → get_elem? hits index ≡ Some hit → position ≤ hit.start)
     → sorted_from position (spans hits) ≡ true
 sorted-when-in-order position text_length [] each order after = refl
 sorted-when-in-order position text_length (hit ∷ rest) each order after =
   grind (each 0 hit refl, after 0 hit refl, sorted-when-in-order hit.start text_length rest (λ index item found. each (suc index) item found)
-    (λ i j x y before at_i at_j. order (suc i) (suc j) x y omega at_i at_j)
+    (λ earlier later left right before at_earlier at_later. order (suc earlier) (suc later) left right omega at_earlier at_later)
     (λ index item found. in-order-starts hit item (order 0 (suc index) hit item omega refl found)))
 
 pub merged-spans-have-sources : (hits : List Hit) (merged_spans : List (ℕ × ℕ))
@@ -117,8 +117,8 @@ sorted-after-arranging before after text_length moves order each =
 
 pub every-span-has-a-hit : (hits : List Hit) (start end : ℕ) (rest : List (ℕ × ℕ)) → HaveSources ((start, end) ∷ rest) hits
     → ((index : ℕ) (hit : Hit) → get_elem? hits index ≡ Some hit → start ≤ hit.start → end < hit.end)
-    → (n : ℕ) → n < 0
-every-span-has-a-hit hits start end rest sources misses n =
+    → (count : ℕ) → count < 0
+every-span-has-a-hit hits start end rest sources misses count =
   let source = sources 0 start end refl in
   absurd (omega (misses source.0 source.1 source.2 source.3, source.4))
 

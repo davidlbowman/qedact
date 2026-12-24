@@ -7,14 +7,14 @@ from Rattle.crypto.crate.needs use
     sha2-impl-Digest-for-Sha256-finish-loop-word-preserved-goal, sha2-impl-Digest-for-Sha256-finish-returns-goal,
     sha2-padding-returns-clause-of_sha256-goal
 from Rattle.crypto.crate.proofs.Authentication use equal_copied_appends
-from Rattle.crypto.crate.proofs.Padding use hashed, low_half, padding_of_wrapped, same_low_bytes
+from Rattle.crypto.crate.proofs.Padding use hashed, low_half, padding_of_wrapped
 from Rattle.crypto.crate.proofs.Words use first_word_bytes, no_word_bytes
 from Rattle.crypto.specs.Lemmas use length-word_bytes
 from Rattle.crypto.specs.Blocks use Consumed
-from Rattle.crypto.specs.Sha256 use compressed, initial_hash, padding, sha256, word_bytes, zero_bytes
+from Rattle.crypto.specs.Sha256 use compressed, initial_hash, padding, word_bytes, zero_bytes
 from RattleGenerated.Prelude use
-    List, [], drop, length, refl, take, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌∷◌, ◌≡◌, ◌≤◌
-from native.List use lengths, replicate, take_of_length-le
+    List, [], drop, length, refl, take, ℕ, ◌%◌, ◌*◌, ◌++◌, ◌+◌, ◌-◌, ◌∷◌, ◌≡◌
+from native.List use replicate, take_of_length-le
 from std.List use append-nil, append_assoc
 from std.Path use ap, subst, sym, ◌∙◌
 
@@ -42,7 +42,6 @@ sha2-padding-returns-clause-of_sha256 known by_64 by_8 =
 
 pub sha2-impl-Digest-for-Sha256-finish-loop-word-preserved {𝓁} : sha2-impl-Digest-for-Sha256-finish-loop-word-preserved-goal {𝓁}
 sha2-impl-Digest-for-Sha256-finish-loop-word-preserved known =
-    let step = known.next.ensures.value in
     let first : known.loop-word.word-iterator ≡ known.in-Some.field-0 ∷ known.borrow-next.new = grind_qf only (known.next.ensures.value, known.in-Some.is) in
     let appended : known.borrow-extend_from_slice.new ≡ known.loop-word.output ++ big_endian 4 known.in-Some.field-0 =
       equal_appends known.extend_from_slice.ensures.value ∙ ap (λ it. known.loop-word.output ++ it) known.to_be_bytes.ensures.value in
@@ -58,10 +57,10 @@ sha2-impl-Digest-for-Sha256-finish-returns known =
     let output_is : known.loop-word.output ≡ word_bytes buffer.state =
       sym (append-nil known.loop-word.output) ∙ ap (λ it. known.loop-word.output ++ it) (sym no_word_bytes ∙ ap (λ it. word_bytes it) (sym nothing_left)) ∙ known.loop-word.invariant in
     record {
-      sized = ap (λ it. length it) output_is ∙ length-word_bytes buffer.state ∙ ap (λ n. 4 * n) known.ranges-returned-self.self-buffer-state-length;
+      sized = ap (λ it. length it) output_is ∙ length-word_bytes buffer.state ∙ ap (λ count. 4 * count) known.ranges-returned-self.self-buffer-state-length;
       hashed = λ message holds.
         let added : known.deref.result.now ≡ padding (length message) =
-          known.deref.ensures.value ∙ known.padding-padding.ensures.of_sha256 refl refl ∙ ap (λ n. padding n) holds.1 ∙ padding_of_wrapped (length message) in
+          known.deref.ensures.value ∙ known.padding-padding.ensures.of_sha256 refl refl ∙ ap (λ message_length. padding message_length) holds.1 ∙ padding_of_wrapped (length message) in
         let after = known.update.ensures.value message holds in
         output_is ∙ hashed message buffer.state buffer.pending buffer.filled known.ranges-returned-self.self-buffer-invariant.within
           known.ranges-returned-self.self-buffer-pending-length

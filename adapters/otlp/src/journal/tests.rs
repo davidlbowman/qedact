@@ -1,3 +1,5 @@
+use otlp::Signal;
+
 use super::*;
 
 pub(crate) fn scratch_folder(name: &str) -> String {

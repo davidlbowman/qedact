@@ -24,7 +24,7 @@ four : (lead second third fourth : ℕ) → 0xF0 ≤ lead → lead ≤ 0xF4 → 
     → 128 ≤ character_or_replacement (continued (continued (continued (lead % 8) second) third) fourth)
 four lead second third fourth low high continues long = grind
 
-pub decoded-long : (lead left second third fourth character size : ℕ) → 0xC2 ≤ lead → lead ≤ 0xF4
+decoded-long : (lead left second third fourth character size : ℕ) → 0xC2 ≤ lead → lead ≤ 0xF4
     → decode_long lead left second third fourth ≡ Some (character, size) → IsDecoded left second third fourth character size
 decoded-long lead left second third fourth character size low high is =
   let sizes : (lead < 0xE0) ⊎ ((0xE0 ≤ lead) × (lead < 0xF0)) ⊎ (0xF0 ≤ lead) = omega in

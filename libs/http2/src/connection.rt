@@ -477,7 +477,7 @@ impl Connection {
         let &[first, second, third, fourth] = payload else {
             return connection_error(frame::FRAME_SIZE_ERROR, "WINDOW_UPDATE of the wrong size");
         };
-        let increment = (u32::from_be_bytes([first, second, third, fourth]) & 0x7fff_ffff) as i64;
+        let increment = (u32::from_be_bytes([first, second, third, fourth]) & frame::RESERVED_BIT_CLEARED) as i64;
         if header.stream == 0 {
             if increment == 0 {
                 connection_error(frame::PROTOCOL_ERROR, "WINDOW_UPDATE of 0")?;
@@ -804,12 +804,18 @@ impl Connection {
 
     #[never_panics]
     fn end_our_side(&mut self, stream_id: u32) {
-        if let Some(stream) = self.streams.remove(stream_id) {
-            self.buffered = self.buffered.saturating_sub(stream.buffered);
+        if let Some(stream) = self.remove_stream(stream_id) {
             if !stream.peer_ended {
                 frame::write_rst_stream(&mut self.output, stream_id, frame::NO_ERROR);
             }
         }
+    }
+
+    #[never_panics]
+    fn remove_stream(&mut self, stream_id: u32) -> Option<Stream> {
+        let stream = self.streams.remove(stream_id)?;
+        self.buffered = self.buffered.saturating_sub(stream.buffered);
+        Some(stream)
     }
 
     #[never_panics]
@@ -829,9 +835,7 @@ impl Connection {
             None => return,
         };
         if !handler_running {
-            if let Some(stream) = self.streams.remove(stream_id) {
-                self.buffered = self.buffered.saturating_sub(stream.buffered);
-            }
+            self.remove_stream(stream_id);
         }
     }
 }

@@ -1,5 +1,5 @@
 from Rattle.crypto.specs.Blocks use AllOfLength, Consumed, Runs, concatenated
-from RattleGenerated.Prelude use List, [], length, min, drop, take, refl, ℕ, ⊤, ◌++◌, ◌∷◌, ◌≡◌, ◌+◌, ◌≤◌
+from RattleGenerated.Prelude use List, [], length, drop, take, refl, ℕ, ◌++◌, ◌∷◌, ◌≡◌, ◌+◌, ◌≤◌
 from native.List use lengths, take-take, take_left
 from std.List use append-nil, append_assoc
 from std.Path use ap, subst, sym, ◌∙◌
@@ -39,15 +39,12 @@ mod _ {State : Type 0} (Step : State → List ℕ → State → Type 0) (size : 
     run = consumed.run;
   }
 
-  pub nothing : Consumed Step size start [] start []
-  nothing = record { blocks = []; are_whole = tt; make_message = refl; run = refl; }
-
 pub written_front : (old new more : List ℕ) (filled count : ℕ) → filled + count ≤ length old → count ≤ length more
     → new ≡ (take filled (take (filled + count) old) ++ take count more) ++ drop (filled + count) old
     → take (filled + count) new ≡ take filled old ++ take count more
 written_front old new more filled count fits enough is_new =
-    let before : take filled (take (filled + count) old) ≡ take filled old = take-take filled (filled + count) old ∙ ap (λ n. take n old) omega in
+    let before : take filled (take (filled + count) old) ≡ take filled old = take-take filled (filled + count) old ∙ ap (λ size. take size old) omega in
     let front : List ℕ = take filled old ++ take count more in
     let long : length front ≡ filled + count = grind (lengths) in
     let is_front : new ≡ front ++ drop (filled + count) old = is_new ∙ ap (λ it. (it ++ take count more) ++ drop (filled + count) old) before in
-    ap (λ n. take n new) (sym long) ∙ ap (λ it. take (length front) it) is_front ∙ take_left front (drop (filled + count) old)
+    ap (λ size. take size new) (sym long) ∙ ap (λ it. take (length front) it) is_front ∙ take_left front (drop (filled + count) old)

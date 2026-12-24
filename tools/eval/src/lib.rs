@@ -1,5 +1,5 @@
-pub mod attacks;
-pub mod attributes;
+mod attacks;
+mod attributes;
 pub mod chat_secrets;
 mod check_digits;
 pub mod corpus;
@@ -17,4 +17,4 @@ pub mod replies;
 pub mod score;
 pub mod secrets;
 pub mod templates;
-pub mod tool_definitions;
+mod tool_definitions;

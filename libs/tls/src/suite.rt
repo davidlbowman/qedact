@@ -15,7 +15,7 @@ const NONCE_LENGTH: usize = 12;
 const TLS13_LABEL_PREFIX: &[u8] = b"tls13 ";
 
 #[never_panics]
-pub fn expand_label(hash: Hash, secret: &[u8], label: &[u8], context: &[u8], output_length: usize) -> Vec<u8>
+fn expand_label(hash: Hash, secret: &[u8], label: &[u8], context: &[u8], output_length: usize) -> Vec<u8>
     requires { output_length ≤ 64 }
     ensures expanded { length result ≡ output_length }
 {
@@ -30,7 +30,7 @@ pub fn expand_label(hash: Hash, secret: &[u8], label: &[u8], context: &[u8], out
 }
 
 #[never_panics]
-pub fn derive_secret(hash: Hash, secret: &[u8], label: &[u8], transcript_hash: &[u8]) -> Vec<u8> {
+fn derive_secret(hash: Hash, secret: &[u8], label: &[u8], transcript_hash: &[u8]) -> Vec<u8> {
     expand_label(hash, secret, label, transcript_hash, hash.output_size())
 }
 

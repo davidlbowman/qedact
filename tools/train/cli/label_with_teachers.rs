@@ -1,6 +1,7 @@
 use cli::{fail, read_file, workspace_path, Flags};
 use ner::{Entity, Model, Precision};
-use std::io::Write;
+use std::fmt::Write as _;
+use std::io::Write as _;
 
 const USAGE: &str = "label_with_teachers: labels unlabeled text with what two teacher models say about it.
 
@@ -68,7 +69,7 @@ fn main() {
                 let entity = agreed_entity(span, &witnessed, &meanings);
                 *(if entity == UNCERTAIN { &mut uncertain } else { &mut agreed }) += 1;
                 let comma = if index > 0 { "," } else { "" };
-                lines.push_str(&format!("{comma}{{\"start\":{},\"end\":{},\"entity\":\"{entity}\"}}", span.start, span.end));
+                let _ = write!(lines, "{comma}{{\"start\":{},\"end\":{},\"entity\":\"{entity}\"}}", span.start, span.end);
             }
             lines.push_str("]}\n");
         }

@@ -3,7 +3,7 @@ use json::Value;
 use prompt_redaction::stand_ins::StandInKey;
 use service_testing::{EMAIL, SSN, STAND_IN_KEY_HEX};
 
-use crate::{inspect, Change, Inspected, Part, Unreadable, Replacement};
+use crate::{inspect, Change, Inspected, Part, Replacement, Unreadable};
 
 const POLICY: &str = "[keys]\nredact = ['patient', 'mrn', 'ssn']\n[detect.keys]\nentities = ['EMAIL_ADDRESS', 'US_SSN']\n[detect.keyed_values]\nMEDICAL_RECORD_NUMBER = ['chart_no']\nPERSON = ['user']\n";
 

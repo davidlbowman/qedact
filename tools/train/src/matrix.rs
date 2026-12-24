@@ -25,7 +25,7 @@ impl PackedColumns {
         })
     }
 
-    fn pack<F: Fn(usize, usize, usize, &mut [f32]) + Sync>(inner: usize, columns: usize, threads: usize, copy_row: F) -> PackedColumns {
+    fn pack<CopyRow: Fn(usize, usize, usize, &mut [f32]) + Sync>(inner: usize, columns: usize, threads: usize, copy_row: CopyRow) -> PackedColumns {
         let panel_count = columns.div_ceil(PANEL_WIDTH);
         let mut panels = vec![0.0f32; panel_count * inner * PANEL_WIDTH];
         if inner > 0 {
@@ -111,7 +111,7 @@ pub fn add_in_place(target: &mut [f32], addend: &[f32]) {
     }
 }
 
-pub fn for_each_row_block<F: Fn(usize, &mut [f32]) + Sync>(values: &mut [f32], row_width: usize, threads: usize, work: F) {
+pub fn for_each_row_block<Work: Fn(usize, &mut [f32]) + Sync>(values: &mut [f32], row_width: usize, threads: usize, work: Work) {
     let rows = values.len() / row_width.max(1);
     if rows == 0 {
         return;

@@ -36,15 +36,7 @@ pub fn is_held_out_of_dev(index: usize) -> bool {
     index % 4 == 3
 }
 
-pub fn render(template: &str, seed: u64, split: Split) -> LabeledText {
-    let mut random = SplitMix64::new(seed);
-    let mut filler = Filler::new(&mut random, split);
-    let mut text = LabeledText::default();
-    filler.fill(template, &mut text);
-    text
-}
-
-pub fn usable_templates(category: &Category, split: Split) -> Vec<&'static str> {
+fn usable_templates(category: &Category, split: Split) -> Vec<&'static str> {
     category
         .templates
         .iter()
@@ -152,6 +144,14 @@ pub fn generate_stream(split: Split, seed: u64, total: usize) -> Vec<Item> {
 mod tests {
     use super::*;
     use crate::item::{from_json, to_json};
+
+    fn render(template: &str, seed: u64, split: Split) -> LabeledText {
+        let mut random = SplitMix64::new(seed);
+        let mut filler = Filler::new(&mut random, split);
+        let mut text = LabeledText::default();
+        filler.fill(template, &mut text);
+        text
+    }
 
     #[test]
     fn slots_are_labeled_exactly() {

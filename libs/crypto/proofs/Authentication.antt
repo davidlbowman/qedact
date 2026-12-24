@@ -11,8 +11,8 @@ from Rattle.crypto.specs.Hmac use IsBlockKey, IsHmac, hmac_sha256, padded_key, x
 from Rattle.crypto.specs.Joined use joined
 from Rattle.crypto.specs.Sha256 use sha256
 from RattleGenerated.Prelude use
-    List, [], cond, false, inl, inr, length, ltb, refl, take, true, ℕ, ◌++◌, ◌-◌, ◌∷◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
-from native.List use lengths, replicate, take_of_length-le
+    List, [], false, inl, inr, length, ltb, refl, take, true, ℕ, ◌++◌, ◌-◌, ◌∷◌, ◌<◌, ◌≡◌, ◌≤◌, ◌⊎◌
+from native.List use replicate, take_of_length-le
 from std.List use append-nil, append_assoc
 from std.Path use ap, subst, sym, ◌∙◌
 
@@ -68,7 +68,7 @@ sha256_block_key key block_key (short_key, hashed, copied, padded) =
         let test : ltb 64 (length key) ≡ false = grind in
         padded ∙ rw (test, copied short) refl ]
 
-pub is_hmac_sha256 : (key text result : List ℕ) → IsHmac (λ message hash. hash ≡ sha256 message) 64 key text result → result ≡ hmac_sha256 key text
+is_hmac_sha256 : (key text result : List ℕ) → IsHmac (λ message hash. hash ≡ sha256 message) 64 key text result → result ≡ hmac_sha256 key text
 unfolding hmac_sha256
 is_hmac_sha256 key text result (block_key, inner, is_block_key, inner_hash, outer_hash) =
     outer_hash ∙ ap (λ it. sha256 (xored 0x5c block_key ++ it)) inner_hash

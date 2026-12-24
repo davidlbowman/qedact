@@ -2,7 +2,6 @@ load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_library", "rattle_test
 
 rattle_library(
     name = "train",
-    visibility = ["//visibility:public"],
     deps = ["//detect/ner", "//libs/json", "@rattle//library/std"],
 )
 

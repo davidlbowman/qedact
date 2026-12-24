@@ -54,7 +54,7 @@ impl FieldElement {
 pub struct Curve {
     field: Modulus,
     order: Modulus,
-    pub field_size: usize,
+    field_size: usize,
     constant_term: Vec<u64>,
     generator: Point,
     ghost shaped: {
@@ -335,7 +335,7 @@ impl Curve {
     }
 
     #[never_panics]
-    pub fn encode(&self, point: &Point) -> Option<Vec<u8>>
+    fn encode(&self, point: &Point) -> Option<Vec<u8>>
         requires { Coordinates (length self.now.field.value) point.now.horizontal.used point.now.vertical.used point.now.scale.used }
     {
         let (horizontal, vertical) = self.to_affine(point)?;

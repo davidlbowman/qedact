@@ -1,6 +1,6 @@
 use crate::build_graph::{path_inside, Crate};
 
-pub const STUB_FOLDER: &str = ".rust-analyzer/stubs";
+const STUB_FOLDER: &str = ".rust-analyzer/stubs";
 const CLAUSES: &[&str] = &["requires", "ensures", "invariant", "decreases"];
 const GHOST: &str = "ghost";
 const SURFACE_EXTENSION: &str = ".rt";
@@ -67,7 +67,7 @@ fn contract_end(characters: &[char], start: usize) -> Option<usize> {
     None
 }
 
-pub fn rust_view(text: &str) -> String {
+fn rust_view(text: &str) -> String {
     let mut characters: Vec<char> = text.chars().collect();
     let mut index = 0;
     let mut at_line_start = true;

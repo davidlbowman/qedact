@@ -1,11 +1,10 @@
-from Rattle.core.specs.Numbers.Bits use big_endian
 from Rattle.crypto.specs.Sha256 use Working, added, compressed, hashed_blocks, initial_hash, padding, parsed, rounds, schedule, sha256, word_bytes, working_of
 from RattleGenerated.Prelude use List, [], length, refl, ℕ, ◌*◌, ◌++◌, ◌+◌, ◌/◌, ◌∷◌, ◌≡◌
 from native.List use lengths
 from std.Path use ap, ◌∙◌
 
 length-added : (hash : List ℕ) (working : Working) → length (added hash working) ≡ 8
-length-added hash (a, b, c, d, e, f, g, h) = refl
+length-added hash (working_0, working_1, working_2, working_3, working_4, working_5, working_6, working_7) = refl
 
 length-hashed_blocks : (hash : List ℕ) (blocks : List (List ℕ)) → length hash ≡ 8 → length (hashed_blocks hash blocks) ≡ 8
 unfolding hashed_blocks compressed
@@ -23,4 +22,4 @@ unfolding sha256
 length-sha256 message =
     let padded : List ℕ = message ++ padding (length message) in
     let blocks : List (List ℕ) = parsed (length padded / 64) padded in
-    length-word_bytes (hashed_blocks initial_hash blocks) ∙ ap (λ n. 4 * n) (length-hashed_blocks initial_hash blocks refl)
+    length-word_bytes (hashed_blocks initial_hash blocks) ∙ ap (λ count. 4 * count) (length-hashed_blocks initial_hash blocks refl)

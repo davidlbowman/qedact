@@ -1,4 +1,4 @@
-from RattleGenerated.Prelude use ℕ, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use ◌<◌, ◌≤◌
 
 pub sha2-impl-Digest-for-Sha256-sizes_are_ordered : (0 < 32) × (32 ≤ 64) × (64 ≤ 128)
 sha2-impl-Digest-for-Sha256-sizes_are_ordered = (omega, omega, omega)

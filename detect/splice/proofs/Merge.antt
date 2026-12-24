@@ -5,16 +5,16 @@ from RattleGenerated.Prelude use
 from Rattle.splice.specs use covered, disjoint, merge, merge_into, sorted_from, within
 from native.List use get_elem?
 
-pub covered-narrow : (start end inner_start inner_end : ℕ) (spans : List (ℕ × ℕ)) → covered start end spans ≡ true → start ≤ inner_start → inner_end ≤ end
+covered-narrow : (start end inner_start inner_end : ℕ) (spans : List (ℕ × ℕ)) → covered start end spans ≡ true → start ≤ inner_start → inner_end ≤ end
     → covered inner_start inner_end spans ≡ true
 covered-narrow start end inner_start inner_end [] cover after before = cover
 covered-narrow start end inner_start inner_end (span ∷ rest) cover after before = grind (covered-narrow start end inner_start inner_end rest)
 
-pub covered-cons : (start end : ℕ) (first : ℕ × ℕ) (spans : List (ℕ × ℕ)) → covered start end spans ≡ true
+covered-cons : (start end : ℕ) (first : ℕ × ℕ) (spans : List (ℕ × ℕ)) → covered start end spans ≡ true
     → covered start end (first ∷ spans) ≡ true
 covered-cons start end first spans cover = grind
 
-pub sorted-weaken : (lower position : ℕ) (spans : List (ℕ × ℕ)) → lower ≤ position → sorted_from position spans ≡ true
+sorted-weaken : (lower position : ℕ) (spans : List (ℕ × ℕ)) → lower ≤ position → sorted_from position spans ≡ true
     → sorted_from lower spans ≡ true
 sorted-weaken lower position [] below sorted = refl
 sorted-weaken lower position (span ∷ rest) below sorted = grind
@@ -24,13 +24,13 @@ Covers current rest =
   (covered current.0 current.1 (merge_into current rest) ≡ true)
   × ((index start end : ℕ) → get_elem? rest index ≡ Some (start, end) → covered start end (merge_into current rest) ≡ true)
 
-pub at-cons : (first : ℕ × ℕ) (rest spans : List (ℕ × ℕ)) → covered first.0 first.1 spans ≡ true
+at-cons : (first : ℕ × ℕ) (rest spans : List (ℕ × ℕ)) → covered first.0 first.1 spans ≡ true
     → ((index start end : ℕ) → get_elem? rest index ≡ Some (start, end) → covered start end spans ≡ true)
     → (index start end : ℕ) → get_elem? (first ∷ rest) index ≡ Some (start, end) → covered start end spans ≡ true
 at-cons first rest spans first_covered rest_covered zero start end listed = cc
 at-cons first rest spans first_covered rest_covered (suc index) start end listed = rest_covered index start end listed
 
-pub into-step : (current span : ℕ × ℕ) (rest : List (ℕ × ℕ)) → sorted_from current.0 (span ∷ rest) ≡ true
+into-step : (current span : ℕ × ℕ) (rest : List (ℕ × ℕ)) → sorted_from current.0 (span ∷ rest) ≡ true
     → (sorted_from current.0 rest ≡ true → Covers (current.0, max current.1 span.1) rest)
     → (sorted_from span.0 rest ≡ true → Covers span rest)
     → (overlapping : Bool) → ltb span.0 current.1 ≡ overlapping → Covers current (span ∷ rest)
@@ -51,7 +51,7 @@ into-step current span rest sorted grown next false apart =
     , at-cons span rest written (covered-cons span.0 span.1 current (merge_into span rest) covers.0)
         (λ index start end listed. covered-cons start end current (merge_into span rest) (covers.1 index start end listed)) )
 
-pub into-covers : (current : ℕ × ℕ) (rest : List (ℕ × ℕ)) → sorted_from current.0 rest ≡ true → Covers current rest
+into-covers : (current : ℕ × ℕ) (rest : List (ℕ × ℕ)) → sorted_from current.0 rest ≡ true → Covers current rest
 into-covers current [] sorted = (grind, λ index start end listed. cc)
 into-covers current (span ∷ rest) sorted =
   into-step current span rest sorted (into-covers (current.0, max current.1 span.1) rest) (into-covers span rest) (ltb span.0 current.1) refl
@@ -66,17 +66,17 @@ merge-covers (first ∷ rest) sorted index start end listed =
 abbrev pub Source : ℕ → ℕ → List (ℕ × ℕ) → Type 0
 Source start end spans = (source stop : ℕ) × (get_elem? spans source ≡ Some (start, stop)) × (stop ≤ end)
 
-pub source-in-tail : (start end : ℕ) (first : ℕ × ℕ) (rest : List (ℕ × ℕ)) → Source start end rest → Source start end (first ∷ rest)
+source-in-tail : (start end : ℕ) (first : ℕ × ℕ) (rest : List (ℕ × ℕ)) → Source start end rest → Source start end (first ∷ rest)
 source-in-tail start end first rest found = (suc found.0, found.1, found.2, found.3)
 
-pub source-past-second : (start end reach : ℕ) (current second : ℕ × ℕ) (rest : List (ℕ × ℕ)) → current.1 ≤ reach
+source-past-second : (start end reach : ℕ) (current second : ℕ × ℕ) (rest : List (ℕ × ℕ)) → current.1 ≤ reach
     → Source start end ((current.0, reach) ∷ rest) → Source start end (current ∷ second ∷ rest)
 source-past-second start end reach current second rest grown (zero, stop, listed, within_end) =
   (0, current.1, grind, grind)
 source-past-second start end reach current second rest grown (suc source, stop, listed, within_end) =
   (suc (suc source), stop, listed, within_end)
 
-pub into-source-step : (current span : ℕ × ℕ) (rest : List (ℕ × ℕ))
+into-source-step : (current span : ℕ × ℕ) (rest : List (ℕ × ℕ))
     → ((index start end : ℕ) → get_elem? (merge_into (current.0, max current.1 span.1) rest) index ≡ Some (start, end)
         → Source start end ((current.0, max current.1 span.1) ∷ rest))
     → ((index start end : ℕ) → get_elem? (merge_into span rest) index ≡ Some (start, end) → Source start end (span ∷ rest))
@@ -89,7 +89,7 @@ into-source-step current span rest grown next false zero start end listed = (0, 
 into-source-step current span rest grown next false (suc index) start end listed =
   source-in-tail start end current (span ∷ rest) (next index start end listed)
 
-pub into-source : (current : ℕ × ℕ) (rest : List (ℕ × ℕ)) (index start end : ℕ)
+into-source : (current : ℕ × ℕ) (rest : List (ℕ × ℕ)) (index start end : ℕ)
     → get_elem? (merge_into current rest) index ≡ Some (start, end) → Source start end (current ∷ rest)
 into-source current [] zero start end listed = (0, current.1, grind, grind)
 into-source current [] (suc index) start end listed = absurd (grind listed)
@@ -102,7 +102,7 @@ pub merge-source : (spans : List (ℕ × ℕ)) (index start end : ℕ)
 merge-source [] index start end listed = absurd (grind listed)
 merge-source (first ∷ rest) index start end listed = into-source first rest index start end listed
 
-pub into-disjoint-step : (position text_length : ℕ) (current span : ℕ × ℕ) (rest : List (ℕ × ℕ))
+into-disjoint-step : (position text_length : ℕ) (current span : ℕ × ℕ) (rest : List (ℕ × ℕ))
     → position ≤ current.0 → current.0 ≤ current.1 → current.1 ≤ text_length
     → sorted_from current.0 (span ∷ rest) ≡ true → within text_length (span ∷ rest) ≡ true
     → (sorted_from current.0 rest ≡ true → within text_length rest ≡ true → max current.1 span.1 ≤ text_length
@@ -116,7 +116,7 @@ into-disjoint-step position text_length current span rest after valid ends sorte
 into-disjoint-step position text_length current span rest after valid ends sorted inside grown next false apart =
   rw apart (grind (next grind grind grind))
 
-pub into-disjoint : (position text_length : ℕ) (current : ℕ × ℕ) (rest : List (ℕ × ℕ))
+into-disjoint : (position text_length : ℕ) (current : ℕ × ℕ) (rest : List (ℕ × ℕ))
     → position ≤ current.0 → current.0 ≤ current.1 → current.1 ≤ text_length
     → sorted_from current.0 rest ≡ true → within text_length rest ≡ true
     → disjoint position text_length (merge_into current rest) ≡ true
