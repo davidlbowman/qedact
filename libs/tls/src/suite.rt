@@ -84,10 +84,10 @@ impl Aead {
     }
 
     #[never_panics]
-    pub fn seal(&self, nonce: &[u8; NONCE_LENGTH], associated_data: &[u8], plaintext: &[u8]) -> Vec<u8> {
+    pub fn seal(&self, nonce: &[u8; NONCE_LENGTH], associated_data: &[u8], plaintext: Vec<u8>) -> Vec<u8> {
         match self {
-            Aead::AesGcm(cipher) => cipher.seal(nonce, associated_data, plaintext),
-            Aead::ChaCha20Poly1305(key) => chacha::seal(key, nonce, associated_data, plaintext),
+            Aead::AesGcm(cipher) => cipher.seal_in_place(nonce, associated_data, plaintext),
+            Aead::ChaCha20Poly1305(key) => chacha::seal_in_place(key, nonce, associated_data, plaintext),
         }
     }
 
@@ -143,7 +143,7 @@ impl TrafficKeys {
         nonce
     }
 
-    pub fn seal(&mut self, header: &[u8], plaintext: &[u8]) -> Vec<u8> {
+    pub fn seal(&mut self, header: &[u8], plaintext: Vec<u8>) -> Vec<u8> {
         let sealed = self.aead.seal(&self.nonce(), header, plaintext);
         self.sequence += 1;
         sealed

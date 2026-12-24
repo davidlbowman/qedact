@@ -85,13 +85,13 @@ pub(crate) fn seal_records(output: &mut Vec<u8>, mut keys: Option<&mut TrafficKe
                 output.extend_from_slice(fragment);
             }
             Some(keys) => {
-                let mut inner_plaintext = Vec::with_capacity(fragment.len() + 1);
+                let mut inner_plaintext = Vec::with_capacity(fragment.len() + 1 + AEAD_TAG_LENGTH);
                 inner_plaintext.extend_from_slice(fragment);
                 inner_plaintext.push(content_type);
                 let length = (inner_plaintext.len() + AEAD_TAG_LENGTH) as u16;
                 let [length_high, length_low] = length.to_be_bytes();
                 let header = [APPLICATION_DATA, LEGACY_RECORD_VERSION[0], LEGACY_RECORD_VERSION[1], length_high, length_low];
-                let sealed = keys.seal(&header, &inner_plaintext);
+                let sealed = keys.seal(&header, inner_plaintext);
                 output.extend_from_slice(&header);
                 output.extend_from_slice(&sealed);
             }

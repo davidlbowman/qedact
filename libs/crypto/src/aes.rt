@@ -582,6 +582,11 @@ impl AesGcm {
     pub fn seal(&self, nonce: &[u8; 12], associated_data: &[u8], plaintext: &[u8]) -> Vec<u8> {
         let mut sealed = Vec::with_capacity(plaintext.len().saturating_add(TAG_SIZE));
         sealed.extend_from_slice(plaintext);
+        self.seal_in_place(nonce, associated_data, sealed)
+    }
+
+    #[never_panics]
+    pub fn seal_in_place(&self, nonce: &[u8; 12], associated_data: &[u8], mut sealed: Vec<u8>) -> Vec<u8> {
         let tag_mask = self.apply_keystream_returning_tag_mask(nonce, &mut sealed);
         let tag = self.tag(associated_data, &sealed, &tag_mask);
         sealed.extend_from_slice(&tag);
