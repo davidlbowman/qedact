@@ -379,7 +379,7 @@ impl Modulus {
                 if (byte >> (7 - position)) & 1 == 1 {
                     self.montgomery_multiply(&mut result, &squared, base);
                 } else {
-                    result.copy_from_slice(&squared);
+                    std::mem::swap(&mut result, &mut squared);
                 }
             }
         }

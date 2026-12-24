@@ -14,6 +14,8 @@ use std::time::Duration;
 
 pub use connection::serve_connection;
 
+const PAUSE_AFTER_FAILED_ACCEPT: Duration = Duration::from_millis(10);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
     pub max_header_list: usize,
@@ -40,7 +42,7 @@ impl Limits {
 }
 
 #[never_panics]
-fn first_field_value<'a>(fields: &'a [(String, String)], name: &str) -> Option<&'a str> {
+pub fn first_field_value<'a>(fields: &'a [(String, String)], name: &str) -> Option<&'a str> {
     fields.iter().find(|(field, _)| field == name).map(|(_, value)| value.as_str())
 }
 
@@ -155,13 +157,15 @@ where
     std::thread::scope(|scope| {
         for _ in 0..connections.max(1) {
             scope.spawn(move || loop {
-                if let Ok((tcp, _)) = listener.accept() {
-                    let _ = tcp.set_nodelay(true);
-                    let _ = tcp.set_read_timeout(Some(idle));
-                    let _ = tcp.set_write_timeout(Some(idle));
-                    if let Ok(transport) = wrap(tcp) {
-                        let _ = serve_connection(transport, limits, idle, handler);
-                    }
+                let Ok((tcp, _)) = listener.accept() else {
+                    std::thread::sleep(PAUSE_AFTER_FAILED_ACCEPT);
+                    continue;
+                };
+                let _ = tcp.set_nodelay(true);
+                let _ = tcp.set_read_timeout(Some(idle));
+                let _ = tcp.set_write_timeout(Some(idle));
+                if let Ok(transport) = wrap(tcp) {
+                    let _ = serve_connection(transport, limits, idle, handler);
                 }
             });
         }

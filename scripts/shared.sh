@@ -1,5 +1,20 @@
 #!/usr/bin/env bash
 
+compact_model=models/multilingual-bert-ner-compact
+
+published_model_sha256() {
+    awk '$2 == "model.safetensors" { print $1 }' deploy/model/SHA256SUMS
+}
+
+stop() {
+    echo "$(basename "$0" .sh): $1" >&2
+    exit 1
+}
+
+matches() {
+    echo "$1  $2" | sha256sum -c --status 2>/dev/null
+}
+
 write_strict_policy() {
     sed '/^\[detect\]$/a mode = "strict"' apps/qedact/qedact.toml >"$1"
 }

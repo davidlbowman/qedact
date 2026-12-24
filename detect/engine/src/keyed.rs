@@ -10,6 +10,19 @@ const PLACEHOLDERS: &[&str] = &[
     "empty", "false", "hidden", "masked", "n/a", "na", "nil", "none", "null", "redacted", "true", "undefined", "unknown",
 ];
 
+pub fn key_of_field(field: &str) -> Option<&str> {
+    let mut rest = field;
+    while let Some(close) = rest.rfind(']') {
+        let open = rest[..close].rfind('[')?;
+        let key = &rest[open + 1..close];
+        if !key.is_empty() {
+            return Some(key);
+        }
+        rest = &rest[..open];
+    }
+    None
+}
+
 pub fn key_spellings(key: &str) -> Vec<String> {
     let key = key.trim_start_matches('@');
     let mut spellings = vec![snake_case(key)];

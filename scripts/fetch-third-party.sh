@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/shared.sh
 
 downloads=${THIRD_PARTY_DOWNLOADS:-$HOME/.cache/qedact-third-party}
 corpus=tools/eval/corpus/third-party
@@ -12,10 +13,6 @@ privy_revision=dc137a6a976f6b5bb8768e9bb51ec58df930ccd1
 egemma_revision=46103d2b35a1c67c0216becc3307e12009778eb3
 tamarillo_revision=6aff3d2484475f14b6cbb633308b083153d1a5e4
 asq_phi_revision=d8dec91a3bc127f7b438384b897a036501cca765
-
-matches() {
-    echo "$1  $2" | sha256sum -c --status 2>/dev/null
-}
 
 fetch_page() {
     local dataset=$1 offset=$2 page=$3

@@ -35,7 +35,7 @@ impl EventTimes {
         let syslog_source = r"(?:[ \t]+\S+[ \t]+[^\s\[\]:]+(?:\[\d+\])?:)?";
         let header_token = format!(r"\[?(?:(?:{shapes}){syslog_source}|{LEVEL})\]?");
         let flags = Flags { ignore_case: false, multi_line: true, dot_all: false };
-        let compile = |pattern: &str| Regex::with_flags(pattern, flags).expect("timestamp patterns compile");
+        let compile = |pattern: &str| Regex::built_in_with_flags(pattern, flags);
         EventTimes {
             log_header: compile(&format!(r"^(?:{header_token}(?:[ \t]+|$))+")),
             machine_timestamp: compile(&format!(r"(?<![0-9A-Za-z_.:/-])(?:{shapes})(?![\w:])")),
@@ -69,9 +69,10 @@ fn precedes_a_word_of_care(after: &str) -> bool {
 }
 
 fn follows_personal_date_word(before: &str) -> bool {
-    let line = before.rsplit('\n').next().unwrap_or(before).to_ascii_lowercase();
+    let line = before.rsplit('\n').next().unwrap_or(before);
+    let starts_with_stem = |word: &str, stem: &str| word.len() >= stem.len() && word.as_bytes()[..stem.len()].eq_ignore_ascii_case(stem.as_bytes());
     line.split(|character: char| !character.is_ascii_alphanumeric())
-        .any(|word| PERSONAL_DATE_WORDS.iter().any(|stem| word.starts_with(stem)))
+        .any(|word| PERSONAL_DATE_WORDS.iter().any(|&stem| starts_with_stem(word, stem)))
 }
 
 pub fn iso_date_times() -> Recognizer {

@@ -167,14 +167,29 @@ impl Tokenizer {
             return entities;
         }
         let tokens = self.tokens(text);
+        let are_in_order = tokens.iter().all(|token| token.0 < token.1) && tokens.windows(2).all(|pair| pair[0].1 <= pair[1].0);
+        let token_holding_start = |start: usize| {
+            if are_in_order {
+                tokens.get(tokens.partition_point(|token| token.1 <= start)).filter(|token| token.0 <= start)
+            } else {
+                tokens.iter().find(|token| token.0 <= start && start < token.1)
+            }
+        };
+        let token_holding_end = |end: usize| {
+            if are_in_order {
+                tokens.get(tokens.partition_point(|token| token.1 < end)).filter(|token| token.0 < end)
+            } else {
+                tokens.iter().find(|token| token.0 < end && end <= token.1)
+            }
+        };
         let mut kept = Vec::new();
         let mut previous_end = 0;
         for entity in entities {
             if entity.start < previous_end || entity.end <= entity.start {
                 continue;
             }
-            let start = tokens.iter().find(|token| token.0 <= entity.start && entity.start < token.1).map_or(entity.start, |token| token.0);
-            let end = tokens.iter().find(|token| token.0 < entity.end && entity.end <= token.1).map_or(entity.end, |token| token.1);
+            let start = token_holding_start(entity.start).map_or(entity.start, |token| token.0);
+            let end = token_holding_end(entity.end).map_or(entity.end, |token| token.1);
             if start < previous_end {
                 continue;
             }

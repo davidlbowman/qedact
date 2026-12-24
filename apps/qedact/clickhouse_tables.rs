@@ -4,6 +4,8 @@ use http::{Client, Headers, Url};
 use json::Value;
 use service::incoming::printable_name;
 
+use crate::command_line::{each_argument, NextValue};
+
 const TIMEOUT: Duration = Duration::from_secs(120);
 const COLUMNS_QUERY: &str = "SELECT database, table, name, type, default_kind FROM system.columns \
      WHERE database NOT IN ('system', 'information_schema', 'INFORMATION_SCHEMA') ORDER BY database, table, position FORMAT JSONEachRow";
@@ -17,34 +19,24 @@ pub struct Selection {
     pub policy_path: String,
 }
 
-type NextValue<'a> = &'a mut dyn FnMut() -> Result<String, String>;
-
 impl Selection {
     pub fn parse(
-        mut arguments: impl Iterator<Item = String>,
+        arguments: impl Iterator<Item = String>,
         default_policy_path: String,
         usage: &str,
         take_other: &mut dyn FnMut(&str, NextValue) -> Result<bool, String>,
     ) -> Result<Selection, String> {
         let (mut url, mut database, mut table, mut policy_path) = (None, None, None, default_policy_path);
-        while let Some(argument) = arguments.next() {
-            let mut value = || arguments.next().ok_or_else(|| format!("{argument} needs a value"));
-            match argument.as_str() {
+        each_argument(arguments, usage, &mut |argument, value| {
+            match argument {
                 "--url" => url = Some(Url::parse(&value()?)?),
                 "--database" => database = Some(value()?),
                 "--table" => table = Some(value()?),
                 "--policy" => policy_path = value()?,
-                "-h" | "--help" => {
-                    println!("{usage}");
-                    std::process::exit(0);
-                }
-                other => {
-                    if !take_other(other, &mut value)? {
-                        return Err(format!("unknown argument {argument}\n\n{usage}"));
-                    }
-                }
+                other => return take_other(other, value),
             }
-        }
+            Ok(true)
+        })?;
         let url = url.ok_or_else(|| format!("--url is needed\n\n{usage}"))?;
         Ok(Selection { url, database, table, policy_path })
     }

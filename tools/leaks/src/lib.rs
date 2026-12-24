@@ -21,6 +21,10 @@ pub fn run_of(run_id: &str) -> (String, u32) {
     (run, run_number)
 }
 
+pub fn excerpt(body: &str, limit: usize) -> String {
+    body.chars().take(limit).collect()
+}
+
 pub fn collect_strings(value: &Value, into: &mut Vec<String>) {
     match value {
         Value::String(text) => {

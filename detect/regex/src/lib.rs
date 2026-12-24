@@ -37,7 +37,11 @@ impl Regex {
     }
 
     pub fn built_in(pattern: &str) -> Regex {
-        Regex::new(pattern).unwrap_or_else(|error| panic!("built-in pattern {pattern:?} refused: {error:?}"))
+        Regex::built_in_with_flags(pattern, Flags::default())
+    }
+
+    pub fn built_in_with_flags(pattern: &str, flags: Flags) -> Regex {
+        Regex::with_flags(pattern, flags).unwrap_or_else(|error| panic!("built-in pattern {pattern:?} refused: {error:?}"))
     }
 
     pub fn with_flags(pattern: &str, flags: Flags) -> Result<Regex, Error> {
@@ -83,15 +87,19 @@ impl Regex {
     }
 
     pub fn captures_all(&self, text: &str) -> Vec<Groups> {
-        let slot_count = self.unset_slots().len();
+        let slot_count = self.slot_count();
         with_thread_cache(|cache| self.successive_matches(text, slot_count, cache))
             .iter()
             .map(|slots| self.groups(slots))
             .collect()
     }
 
+    fn slot_count(&self) -> usize {
+        2 * (self.capture_count + 1)
+    }
+
     fn unset_slots(&self) -> Vec<usize> {
-        vec![UNSET; 2 * (self.capture_count + 1)]
+        vec![UNSET; self.slot_count()]
     }
 
     fn groups(&self, slots: &[usize]) -> Groups {

@@ -156,7 +156,7 @@ impl ContextEnhancer {
     }
 
     fn lemma(&self, token: &str) -> String {
-        let lower = token.to_lowercase();
+        let mut lower = token.to_lowercase();
         let length = lower.len();
         if self.stop_words.contains(lower.as_str()) || !lower.is_ascii() || length < 4 {
             let is_form_of_be = matches!(lower.as_str(), "is" | "are" | "was" | "were" | "am" | "been" | "being");
@@ -164,24 +164,27 @@ impl ContextEnhancer {
         }
         let is_all_letters = lower.bytes().all(|byte| byte.is_ascii_alphabetic());
         if is_all_letters && lower.ends_with("ing") && length > 5 {
-            return lower[..length - 3].to_string();
+            lower.truncate(length - 3);
+            return lower;
         }
         if is_all_letters && lower.ends_with("ies") && length > 4 {
-            return format!("{}y", &lower[..length - 3]);
+            lower.truncate(length - 3);
+            lower.push('y');
+            return lower;
         }
         if lower.ends_with('s') && !lower.ends_with("ss") && !lower.ends_with("us") && !lower.ends_with("is") {
-            return lower[..length - 1].to_string();
+            lower.truncate(length - 1);
         }
         lower
     }
 }
 
 fn push_splitting_contraction(word: &str, start: usize, spans: &mut Vec<(usize, usize)>) {
-    let lower = word.to_ascii_lowercase();
     for ending in ["n't", "n’t", "'re", "'ve", "'ll", "'d", "'m", "’re", "’ve", "’ll", "’d", "’m"] {
-        let stem_length = lower.len().saturating_sub(ending.len());
-        let is_contraction =
-            lower.len() > ending.len() && lower.ends_with(ending) && lower[..stem_length].chars().all(char::is_alphabetic);
+        let stem_length = word.len().saturating_sub(ending.len());
+        let is_contraction = word.len() > ending.len()
+            && word.as_bytes()[stem_length..].eq_ignore_ascii_case(ending.as_bytes())
+            && word[..stem_length].chars().all(char::is_alphabetic);
         if is_contraction {
             let cut = start + word.len() - ending.len();
             spans.push((start, cut));

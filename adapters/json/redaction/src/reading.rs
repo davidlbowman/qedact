@@ -7,7 +7,7 @@ use prompt_redaction::scan::ScannedText;
 use request_texts::Leaf;
 
 use crate::names::Names;
-use crate::Refusal;
+use crate::Unreadable;
 
 const MOST_PATH_BYTES: usize = 256 << 20;
 const BYTES_OF_A_STEP: usize = 32;
@@ -46,9 +46,9 @@ impl Reader<'_> {
         self.slots.push(Slot { was_number, name: above.name.map(str::to_string), sensitive_name: above.sensitive_name.map(str::to_string) });
     }
 
-    fn quoted(&mut self, value: &Value, above: Above) -> Result<Value, Refusal> {
+    fn quoted(&mut self, value: &Value, above: Above) -> Result<Value, Unreadable> {
         if self.path_bytes > MOST_PATH_BYTES {
-            return Err(Refusal::PathsTooLong);
+            return Err(Unreadable::PathsTooLong);
         }
         let below = Above { path_bytes: above.path_bytes + BYTES_OF_A_STEP, ..above };
         Ok(match value {
@@ -82,13 +82,13 @@ impl Reader<'_> {
     }
 }
 
-pub fn read(policy: &Policy, names: &mut Names, document: &Value) -> Result<(Value, Vec<Leaf>, Vec<Slot>), Refusal> {
+pub fn read(policy: &Policy, names: &mut Names, document: &Value) -> Result<(Value, Vec<Leaf>, Vec<Slot>), Unreadable> {
     let mut reader = Reader { policy, names, slots: Vec::new(), path_bytes: 0 };
     let quoted = reader.quoted(document, Above { name: None, is_keyed: false, sensitive_name: None, path_bytes: 0 })?;
     let slots = reader.slots;
     let leaves = request_texts::leaves_of(&quoted);
     if leaves.len() != slots.len() {
-        return Err(Refusal::TextsMiscounted);
+        return Err(Unreadable::TextsMiscounted);
     }
     Ok((quoted, leaves, slots))
 }

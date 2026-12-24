@@ -80,7 +80,10 @@ impl Vocabulary {
         for (start, end) in found {
             let word = &text[start..end];
             let inside_entity = entities.iter().any(|&(entity_start, entity_end)| entity_start < end && start < entity_end);
-            let record = self.words.entry(word.to_string()).or_insert(WordRecord { texts_read_in: 0, ever_inside_entity: false, last_used: clock });
+            if !self.words.contains_key(word) {
+                self.words.insert(word.to_string(), WordRecord { texts_read_in: 0, ever_inside_entity: false, last_used: clock });
+            }
+            let Some(record) = self.words.get_mut(word) else { continue };
             if !counted.contains(&word) {
                 record.texts_read_in = record.texts_read_in.saturating_add(1);
                 counted.push(word);

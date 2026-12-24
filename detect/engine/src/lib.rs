@@ -15,17 +15,19 @@ mod rewritten;
 mod settings_values;
 mod slot_evidence;
 mod template;
+#[cfg(test)]
+mod testing;
 mod types;
 mod unverified;
 mod whole_values;
 
-pub use detect::{key_of_field, Detector, Stats, TextOrigin, SLOT_DETECTOR};
+pub use detect::{Detector, Stats, TextOrigin};
 pub use hits::{merge, redact, Hit, REDACTED};
-pub use keyed::key_spellings;
+pub use keyed::{key_of_field, key_spellings};
 pub use patterns::POLICY_RECOGNIZER;
 pub use policy::{DetectionMode, Gate, Model, Policy};
 pub use rewritten::Rewritten;
 pub use settings_values::{refuse_unknown_keys, string_array};
-pub use slot_evidence::SlotSettings;
+pub use slot_evidence::{SlotSettings, SLOT_DETECTOR};
 pub use types::{word_files, SENSITIVE_KEY_ENTITY};
 pub use unverified::{STRICT_DETECTOR, UNVERIFIED_ENTITY};

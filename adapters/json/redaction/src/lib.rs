@@ -14,20 +14,21 @@ use request_texts::{copy_path, Leaf};
 use names::Names;
 use reading::{Slot, Texts};
 
+pub use prompt_redaction::fields::UNNAMED;
 pub use request_texts::Step;
 pub use rewriting::{Change, Replacement};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Refusal {
+pub enum Unreadable {
     PathsTooLong,
     TextsMiscounted,
 }
 
-impl Refusal {
+impl Unreadable {
     pub fn reason(self) -> &'static str {
         match self {
-            Refusal::PathsTooLong => "its member names are too long, or its values nested too deeply, for how many values it has",
-            Refusal::TextsMiscounted => "its texts couldn't be matched to their places",
+            Unreadable::PathsTooLong => "its member names are too long, or its values nested too deeply, for how many values it has",
+            Unreadable::TextsMiscounted => "its texts couldn't be matched to their places",
         }
     }
 }
@@ -102,7 +103,7 @@ fn settled(policy: &Policy, slot: &Slot, text: &str, scanned: ScannedText) -> Sc
     }
 }
 
-pub fn inspect(policy: &Policy, detector: &Detector, app: &str, documents: Vec<Value>) -> Result<Inspected, Refusal> {
+pub fn inspect(policy: &Policy, detector: &Detector, app: &str, documents: Vec<Value>) -> Result<Inspected, Unreadable> {
     let mut names = Names::default();
     let mut read = Vec::with_capacity(documents.len());
     for document in &documents {

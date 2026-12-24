@@ -202,10 +202,10 @@ fn finding_summaries_name_the_entity_field_service_and_code() {
     assert_eq!(findings::export::summary(&key, &finding), "redacted 2 PERSON in log.body of clinic-api, logged at labs.py:42");
     let mut findings = Findings::new();
     findings.insert(key, finding);
-    let unowned = findings::export::export_request(&findings, &|_| None, "qedact-0", 1);
+    let unowned = findings::export::export_request(&findings, &[None], "qedact-0", 1);
     assert!(!contains(&unowned, b"qedact.owner.team"));
     let labs = findings::owners::Owner { team: "labs".to_string(), contact: "#labs-oncall".to_string() };
-    let owned = findings::export::export_request(&findings, &|key| (key.service == "clinic-api").then(|| labs.clone()), "qedact-0", 1);
+    let owned = findings::export::export_request(&findings, &[Some(labs)], "qedact-0", 1);
     assert!(contains(&owned, b"qedact.owner.team") && contains(&owned, b"labs") && contains(&owned, b"#labs-oncall"));
 }
 

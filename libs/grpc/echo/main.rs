@@ -55,26 +55,20 @@ fn number_setting<T: std::str::FromStr>(name: &str, default: T) -> T {
     })
 }
 
-fn signal_of(path: &str) -> Option<Signal> {
-    match path {
-        grpc::OTLP_TRACES => Some(Signal::Traces),
-        grpc::OTLP_LOGS => Some(Signal::Logs),
-        grpc::OTLP_METRICS => Some(Signal::Metrics),
-        _ => None,
-    }
-}
-
 fn main() {
     let listen = settings::text_or("ECHO_LISTEN", "127.0.0.1:19101");
     let connections: usize = number_setting("ECHO_CONNECTIONS", 64);
     let status_to_fail_with: Option<u32> = settings::text("ECHO_STATUS").map(|_| number_setting("ECHO_STATUS", 0));
     let delay = Duration::from_millis(number_setting("ECHO_DELAY_MS", 0));
     let idle = Duration::from_secs(number_setting("ECHO_IDLE_S", 120));
-    let max_message_mib: usize = number_setting("ECHO_MAX_MIB", 64);
+    let max_message = settings::mebibytes("ECHO_MAX_MIB", 64).unwrap_or_else(|error| {
+        eprintln!("echo_otlp: {error}");
+        std::process::exit(2)
+    });
     let totals = Mutex::new(Totals::default());
     eprintln!("echo_otlp: listening on {listen}");
     let handler = |call: &Call| -> Result<Vec<u8>, Status> {
-        let Some(signal) = signal_of(&call.path) else {
+        let Some(signal) = Signal::from_grpc_path(&call.path) else {
             return Err(Status::new(code::UNIMPLEMENTED, "not an OTLP export"));
         };
         let mut counts = RequestCounts::default();
@@ -115,7 +109,7 @@ fn main() {
         }
         Ok(otlp::encode_response(None))
     };
-    if let Err(error) = grpc::serve(&listen, connections, Limits::new(max_message_mib << 20), idle, &grpc::OTLP_METHODS, handler) {
+    if let Err(error) = grpc::serve(&listen, connections, Limits::new(max_message), idle, &Signal::GRPC_PATHS, handler) {
         eprintln!("echo_otlp: listen on {listen}: {error}");
         std::process::exit(2);
     }

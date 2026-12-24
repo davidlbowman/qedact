@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/shared.sh
 
 threads=${TRAIN_THREADS:-4}
 clinical=models/stanford-deidentifier-base
 multilingual=models/multilingual-bert-ner-hrl
-model=models/multilingual-bert-ner-compact
+model=$compact_model
 work=models/.training/compact
 first=$work/first-stage
-published_sha256=$(awk '$2 == "model.safetensors" { print $1 }' deploy/model/SHA256SUMS)
+published_sha256=$(published_model_sha256)
 
 if [[ ! -s $multilingual/model.safetensors || ! -s $clinical/model.safetensors ]]; then
     ./scripts/fetch-models.sh

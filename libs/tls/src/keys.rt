@@ -3,10 +3,12 @@
 use crate::der::{self, DerReader};
 use crate::error::Error;
 use crate::pem;
+use crate::x509::Certificate;
 use crypto::curve25519::{ed25519_verify, Ed25519Key};
 use crypto::ec::{self, Curve, P256Key};
-use crypto::sha2::Hash;
 use crypto::rsa::RsaPublicKey;
+use crypto::secret::wipe;
+use crypto::sha2::Hash;
 
 pub const OID_EC_PUBLIC_KEY: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01];
 pub const OID_P256: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07];
@@ -49,7 +51,7 @@ pub const OFFERED_SIGNATURE_SCHEMES: &[u16] = &[
     RSA_PKCS1_SHA512,
 ];
 
-const MINIMUM_RSA_BITS: usize = 2048;
+const MIN_RSA_BITS: usize = 2048;
 const DEFAULT_PSS_SALT_LENGTH: usize = 20;
 const MAX_PSS_SALT_LENGTH: u64 = 1024;
 const ED25519_KEY_LENGTH: usize = 32;
@@ -136,7 +138,7 @@ impl PublicKey {
         let exponent = der::unsigned_magnitude(fields.expect(der::INTEGER)?)?;
         fields.finish()?;
         let key = RsaPublicKey::new(modulus, exponent).ok_or_else(|| Error::bad_certificate("unsupported RSA key"))?;
-        if key.bits < MINIMUM_RSA_BITS {
+        if key.bits < MIN_RSA_BITS {
             return Err(Error::bad_certificate("RSA key under 2048 bits"));
         }
         Ok(PublicKey::Rsa(key))
@@ -148,9 +150,10 @@ impl PublicKey {
             (PublicKey::P256(point), ECDSA_P256_SHA256) => ec::ecdsa_verify_der(Curve::p256(), Hash::Sha256, point, message, signature),
             (PublicKey::P384(point), ECDSA_P384_SHA384) => ec::ecdsa_verify_der(Curve::p384(), Hash::Sha384, point, message, signature),
             (PublicKey::Ed25519(key), ED25519) => ed25519_verify(key, message, signature),
-            (PublicKey::Rsa(key), RSA_PSS_RSAE_SHA256) => key.verify_pss(Hash::Sha256, message, signature, 32),
-            (PublicKey::Rsa(key), RSA_PSS_RSAE_SHA384) => key.verify_pss(Hash::Sha384, message, signature, 48),
-            (PublicKey::Rsa(key), RSA_PSS_RSAE_SHA512) => key.verify_pss(Hash::Sha512, message, signature, 64),
+            (PublicKey::Rsa(key), _) => match pss_hash_of_scheme(scheme) {
+                Some(hash) => key.verify_pss(hash, message, signature, hash.output_size()),
+                None => false,
+            },
             _ => false,
         }
     }
@@ -200,6 +203,16 @@ impl PublicKey {
             (PublicKey::Ed25519(public), SigningKey::Ed25519(private)) => public.as_slice() == private.public.as_slice(),
             _ => false,
         }
+    }
+}
+
+#[never_panics]
+fn pss_hash_of_scheme(scheme: u16) -> Option<Hash> {
+    match scheme {
+        RSA_PSS_RSAE_SHA256 => Some(Hash::Sha256),
+        RSA_PSS_RSAE_SHA384 => Some(Hash::Sha384),
+        RSA_PSS_RSAE_SHA512 => Some(Hash::Sha512),
+        _ => None,
     }
 }
 
@@ -331,8 +344,9 @@ impl SigningKey {
         }
         let mut padded = vec![0u8; P256_SCALAR_LENGTH.saturating_sub(scalar.len())];
         padded.extend_from_slice(scalar);
-        let key = P256Key::from_secret(&padded).ok_or_else(|| Error::config("bad P-256 private key"))?;
-        Ok(SigningKey::EcdsaP256(key))
+        let key = P256Key::from_secret(&padded);
+        wipe(&mut padded);
+        Ok(SigningKey::EcdsaP256(key.ok_or_else(|| Error::config("bad P-256 private key"))?))
     }
 }
 
@@ -355,7 +369,7 @@ impl CertifiedKey {
             return Err(Error::Config(format!("{chain_path}: no certificates")));
         }
         let key = SigningKey::from_pem(&pem::read_file(key_path)?)?;
-        let leaf = crate::x509::Certificate::parse(&chain[0]).map_err(|error| Error::Config(format!("{chain_path}: {error}")))?;
+        let leaf = Certificate::parse(&chain[0]).map_err(|error| Error::Config(format!("{chain_path}: {error}")))?;
         if !leaf.public_key.is_public_half_of(&key) {
             return Err(Error::Config(format!("{key_path} is not the key of {chain_path}'s first certificate")));
         }

@@ -80,7 +80,7 @@ impl<'a> Reader<'a> {
 }
 
 #[never_panics]
-pub fn read_whole<'a, T>(input: &'a [u8], read: impl FnOnce(&mut Reader<'a>) -> Result<T, Error>) -> Result<T, Error> {
+pub fn read_whole<'a, Value>(input: &'a [u8], read: impl FnOnce(&mut Reader<'a>) -> Result<Value, Error>) -> Result<Value, Error> {
     let mut reader = Reader::new(input);
     let value = read(&mut reader)?;
     reader.finish()?;

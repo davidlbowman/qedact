@@ -5,7 +5,7 @@ use request_texts::{Leaf, Step};
 use crate::written_paths::{items_below, member_below, pattern_steps, PatternStep};
 
 const UNKNOWN: &str = "other";
-const UNNAMED: &str = "*";
+pub const UNNAMED: &str = "*";
 
 pub fn is_identifier(format: &RequestFormat, leaf: &Leaf) -> bool {
     let path = request_texts::written_path(&leaf.path);

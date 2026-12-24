@@ -73,14 +73,8 @@ pub mod any_value {
     pub const STRING_INDEX: u64 = 8;
     pub(crate) const NAMES: [&str; 7] = ["string_value", "bool_value", "int_value", "double_value", "array_value", "kvlist_value", "bytes_value"];
 
-    pub(crate) fn wire_type_of(member: u64) -> Option<u8> {
-        use crate::schema::wire_type::*;
-        match member {
-            STRING | ARRAY | KEY_VALUE_LIST | BYTES => Some(LENGTH_DELIMITED),
-            BOOL | INT | STRING_INDEX => Some(VARINT),
-            DOUBLE => Some(FIXED64),
-            _ => None,
-        }
+    pub(crate) fn is_member(number: u64) -> bool {
+        (STRING..=STRING_INDEX).contains(&number)
     }
 }
 

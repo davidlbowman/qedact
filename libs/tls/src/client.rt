@@ -43,7 +43,7 @@ impl ClientConfig {
 
 struct ClientHello {
     random: [u8; RANDOM_LENGTH],
-    session_id: [u8; RANDOM_LENGTH],
+    session_id: [u8; SESSION_ID_LENGTH],
     key_shares: Vec<(u16, EphemeralSecret, Vec<u8>)>,
     cookie: Option<Vec<u8>>,
 }
@@ -59,7 +59,9 @@ impl ClientHello {
             let (secret, public) = EphemeralSecret::generate(group).ok_or_else(|| Error::config("unknown group"))?;
             key_shares.push((group, secret, public));
         }
-        Ok(ClientHello { random: random(), session_id: random(), key_shares, cookie: None })
+        let mut session_id = [0u8; SESSION_ID_LENGTH];
+        crypto::random::fill(&mut session_id);
+        Ok(ClientHello { random: random(), session_id, key_shares, cookie: None })
     }
 
     fn encode(&self, config: &ClientConfig, host: &str) -> Vec<u8> {
@@ -90,8 +92,8 @@ impl ClientHello {
 }
 
 #[never_panics]
-fn sends_server_name(host: &str) -> bool {
-    !host.is_empty() && verify::parse_ip_address(host).is_none()
+pub(crate) fn sends_server_name(host: &str) -> bool {
+    !host.is_empty() && verify::host_ip_address(host).is_none()
 }
 
 #[never_panics]
@@ -154,8 +156,8 @@ fn read_server_hello(message: &[u8], hello: &ClientHello, config: &ClientConfig)
     Ok(ServerHello { suite, is_hello_retry_request: server_random == HELLO_RETRY_REQUEST_RANDOM, extensions })
 }
 
-impl<S: Read + Write> TlsStream<S> {
-    pub fn connect(transport: S, host: &str, config: &ClientConfig) -> Result<TlsStream<S>, Error> {
+impl<Transport: Read + Write> TlsStream<Transport> {
+    pub fn connect(transport: Transport, host: &str, config: &ClientConfig) -> Result<TlsStream<Transport>, Error> {
         let mut stream = TlsStream::new(transport, Role::Client);
         stream.server_name = Some(host.to_string());
         match stream.client_handshake(host, config) {

@@ -16,6 +16,7 @@ const OPERATING_SYSTEM_UNKNOWN: u8 = 255;
 const HEADER_LENGTH: usize = 10;
 const TRAILER_LENGTH: usize = 8;
 const MINIMUM_OUTPUT_GUESS: usize = 1024;
+const LARGEST_DEFLATE_EXPANSION: usize = 1032;
 
 const FLAG_HEADER_CRC: u8 = 2;
 const FLAG_EXTRA: u8 = 4;
@@ -41,7 +42,7 @@ pub fn decompress(stream: &[u8], limit: usize) -> Result<Vec<u8>, Error> {
     }
 }
 
-fn has_gzip_magic(bytes: &[u8]) -> bool {
+pub fn is_gzip(bytes: &[u8]) -> bool {
     bytes.starts_with(&MAGIC)
 }
 
@@ -51,7 +52,8 @@ fn decompress_member(stream: &[u8], limit: usize, data: &mut Vec<u8>) -> Result<
         return Err(Error::Invalid);
     };
     let remaining_limit = limit.saturating_sub(data.len());
-    let mut output_size = claimed_length(compressed).max(MINIMUM_OUTPUT_GUESS).min(remaining_limit);
+    let largest_possible_output = compressed.len().saturating_mul(LARGEST_DEFLATE_EXPANSION);
+    let mut output_size = claimed_length(compressed).min(largest_possible_output).max(MINIMUM_OUTPUT_GUESS).min(remaining_limit);
     loop {
         let mut output = vec![0u8; output_size];
         match inflate(compressed, &mut output) {
@@ -68,7 +70,12 @@ fn decompress_member(stream: &[u8], limit: usize, data: &mut Vec<u8>) -> Result<
                 if crc != crc32(produced) || length != length_mod_2_32(written) {
                     return Err(Error::Invalid);
                 }
-                data.extend_from_slice(produced);
+                output.truncate(written);
+                if data.is_empty() {
+                    *data = output;
+                } else {
+                    data.extend_from_slice(&output);
+                }
                 return Ok(deflate_start.saturating_add(consumed).saturating_add(TRAILER_LENGTH));
             }
             Err(codec::Error::TooSmall) => {
@@ -104,7 +111,7 @@ fn parse_header(stream: &[u8]) -> Result<usize, Error> {
     let &[_, _, METHOD_DEFLATE, flags, _, _, _, _, _, _, ref after_fixed_header @ ..] = stream else {
         return Err(Error::Invalid);
     };
-    if !has_gzip_magic(stream) || flags & RESERVED_FLAGS != 0 {
+    if !is_gzip(stream) || flags & RESERVED_FLAGS != 0 {
         return Err(Error::Invalid);
     }
     let mut rest = after_fixed_header;
@@ -251,6 +258,7 @@ mod tests {
         panics_only_if { ⊤ }
     {
         assert_eq!(decompress(b"", 10), Err(Error::Invalid));
+        assert!(is_gzip(&HELLO_FROM_GZIP_CLI) && !is_gzip(b"{}") && !is_gzip(b"\x1f"));
         assert_eq!(decompress(b"\x1f\x8b\x08\x00garbage!!", 10), Err(Error::Invalid));
         assert_eq!(decompress(&HELLO_FROM_GZIP_CLI[..20], 1000), Err(Error::Invalid));
     }

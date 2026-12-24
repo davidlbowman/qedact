@@ -3,7 +3,7 @@ use std::time::Duration;
 use cli::{environment, environment_number, environment_or, fail, Flags};
 use http::{Client, Headers};
 use json::quoted;
-use leaks::{client_for, collect_strings, exit_with, LeakTally, EXIT_FAILED, EXIT_LEAKED, EXIT_PASSED};
+use leaks::{client_for, collect_strings, excerpt, exit_with, LeakTally, EXIT_FAILED, EXIT_LEAKED, EXIT_PASSED};
 use synth::{random_run_id, Patient};
 
 const USAGE: &str = "clickhousecheck [--run-id HEX8] [--patients N] [--proxy URL] [--clickhouse URL]
@@ -77,7 +77,7 @@ impl Server {
         if response.status == 200 {
             Ok(answer)
         } else {
-            Err(format!("status {}: {}", response.status, answer.chars().take(300).collect::<String>()))
+            Err(format!("status {}: {}", response.status, excerpt(&answer, 300)))
         }
     }
 }

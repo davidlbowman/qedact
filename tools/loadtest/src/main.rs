@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use cli::{fail, parse_file, Flags};
+use cli::{fail, parse_file, Flags, DEFAULT_MODELS, DEFAULT_POLICY};
 use engine::{Detector, Policy, Stats};
 use http::{Client, Headers, Limits, Response, Url};
 use otlp::Signal;
@@ -65,8 +65,8 @@ fn parse_options() -> Options {
         concurrency: None,
         seed: 1,
         phi_rates: DEFAULT_PHI_RATES,
-        policy: "apps/qedact/qedact.toml".to_string(),
-        models: "models".to_string(),
+        policy: DEFAULT_POLICY.to_string(),
+        models: DEFAULT_MODELS.to_string(),
         patterns_only: false,
         cache: 100_000,
         url: "http://127.0.0.1:19318".to_string(),

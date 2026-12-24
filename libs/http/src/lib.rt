@@ -129,6 +129,37 @@ mod tests {
     }
 
     #[test]
+    fn answers_head_without_a_body_and_keeps_the_connection_in_step() {
+        use std::io::{Read, Write};
+        std::thread::spawn(|| serve("127.0.0.1:19284", 1, Limits::default(), Duration::from_secs(10), |request| Response::text(200, &format!("seen {}", request.method))));
+        let mut connection = once_listening(|| std::net::TcpStream::connect("127.0.0.1:19284"));
+        connection.write_all(b"HEAD /a HTTP/1.1\r\nHost: x\r\n\r\nGET /b HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").unwrap();
+        let mut answered = String::new();
+        connection.read_to_string(&mut answered).unwrap();
+        assert_eq!(answered.matches("HTTP/1.1 200 OK").count(), 2, "{answered}");
+        assert_eq!(answered.matches("Content-Length: 9").count(), 1, "{answered}");
+        assert_eq!(answered.matches("Content-Length: 8").count(), 1, "{answered}");
+        assert!(!answered.contains("seen HEAD"), "{answered}");
+        assert!(answered.ends_with("seen GET"), "{answered}");
+    }
+
+    #[test]
+    fn answers_431_to_a_head_over_the_limit_and_400_to_a_bad_one() {
+        use std::io::{Read, Write};
+        std::thread::spawn(|| serve("127.0.0.1:19285", 1, Limits { max_head: 64, max_body: 64 }, Duration::from_secs(10), |_| Response::text(200, "fine")));
+        let answer_to = |request: &[u8]| {
+            let mut connection = once_listening(|| std::net::TcpStream::connect("127.0.0.1:19285"));
+            connection.write_all(request).unwrap();
+            let mut answered = String::new();
+            let _ = connection.read_to_string(&mut answered);
+            answered
+        };
+        let oversized = format!("GET / HTTP/1.1\r\nHost: x\r\nPadding: {}\r\n\r\n", "a".repeat(100));
+        assert!(answer_to(oversized.as_bytes()).starts_with("HTTP/1.1 431 "));
+        assert!(answer_to(b"GET / HTTP/1.1\r\nno colon\r\n\r\n").starts_with("HTTP/1.1 400 "));
+    }
+
+    #[test]
     fn streams_a_response_in_chunks_and_keeps_the_connection() {
         std::thread::spawn(|| {
             serve_streaming("127.0.0.1:19283", 2, Limits::default(), Duration::from_secs(10), None, |request: &Request, responder: &mut Responder| {
@@ -185,6 +216,7 @@ mod tests {
         let mut input = BufReader::new(Cursor::new(b"A: 1\r\nB: 2\r\n\r\n".to_vec()));
         let mut remaining_head = 8;
         assert!(message::read_headers(&mut input, &mut remaining_head).is_err());
+        assert_eq!(remaining_head, 0);
         let mut input = BufReader::new(Cursor::new(b"Bad Name: 1\r\n\r\n".to_vec()));
         let mut remaining_head = 100;
         assert!(message::read_headers(&mut input, &mut remaining_head).is_err());

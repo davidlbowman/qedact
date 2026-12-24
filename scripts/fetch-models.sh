@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/shared.sh
 
 fetch_and_verify() {
     local repository=$1 folder=models/$2 file=$3 sha256=$4 revision=$5
     mkdir -p "$folder"
-    if ! echo "$sha256  $folder/$file" | sha256sum -c --status 2>/dev/null; then
+    if ! matches "$sha256" "$folder/$file"; then
         echo "fetching $repository $file"
         curl -fsSL --retry 3 -o "$folder/$file.part" "https://huggingface.co/$repository/resolve/$revision/$file"
         echo "$sha256  $folder/$file.part" | sha256sum -c --quiet

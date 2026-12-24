@@ -62,7 +62,6 @@ fn sweep(program: &Program, backwards: bool, text: &[u8], lookarounds: &Lookarou
     let mut current = ThreadSet::new();
     let mut next = ThreadSet::new();
     current.clear_with_capacity(capacity);
-    next.clear_with_capacity(capacity);
     let mut pending = Vec::new();
     let mut at = if backwards { text.len() } else { 0 };
     loop {

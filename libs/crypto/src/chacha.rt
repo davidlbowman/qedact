@@ -2,11 +2,12 @@
 
 use crate::block_buffer::{BlockBuffer, Compression};
 use crate::constant_time;
+use crate::secret::wipe;
 use crate::words::{load_u32_little_endian, load_u64_little_endian, xor_into};
 
 const STATE_CONSTANTS: [u32; 4] = [0x61707865, 0x3320646e, 0x79622d32, 0x6b206574];
 const KEYSTREAM_BLOCK_SIZE: usize = 64;
-const TAG_SIZE: usize = 16;
+pub const TAG_SIZE: usize = 16;
 const FIRST_PAYLOAD_BLOCK: u32 = 1;
 const POLY1305_BLOCK_SIZE: usize = 16;
 const LOW_42_BITS: u64 = (1 << 42) - 1;
@@ -201,36 +202,38 @@ fn pad_to_block(mac: &mut Poly1305, length: usize) {
 }
 
 #[never_panics]
-fn aead_tag(key: &[u8; 32], nonce: &[u8; 12], aad: &[u8], ciphertext: &[u8]) -> [u8; TAG_SIZE] {
-    let block = keystream_block(key, 0, nonce);
+fn aead_tag(key: &[u8; 32], nonce: &[u8; 12], associated_data: &[u8], ciphertext: &[u8]) -> [u8; TAG_SIZE] {
+    let mut block = keystream_block(key, 0, nonce);
     let mut one_time_key = [0u8; 32];
     one_time_key.copy_from_slice(&block[..32]);
     let mut mac = Poly1305::new(&one_time_key);
-    mac.update(aad);
-    pad_to_block(&mut mac, aad.len());
+    wipe(&mut block);
+    wipe(&mut one_time_key);
+    mac.update(associated_data);
+    pad_to_block(&mut mac, associated_data.len());
     mac.update(ciphertext);
     pad_to_block(&mut mac, ciphertext.len());
-    mac.update(&(aad.len() as u64).to_le_bytes());
+    mac.update(&(associated_data.len() as u64).to_le_bytes());
     mac.update(&(ciphertext.len() as u64).to_le_bytes());
     mac.finish()
 }
 
 #[never_panics]
-pub fn seal(key: &[u8; 32], nonce: &[u8; 12], aad: &[u8], plaintext: &[u8]) -> Vec<u8> {
+pub fn seal(key: &[u8; 32], nonce: &[u8; 12], associated_data: &[u8], plaintext: &[u8]) -> Vec<u8> {
     let mut sealed = plaintext.to_vec();
     apply_keystream(key, FIRST_PAYLOAD_BLOCK, nonce, &mut sealed);
-    let tag = aead_tag(key, nonce, aad, &sealed);
+    let tag = aead_tag(key, nonce, associated_data, &sealed);
     sealed.extend_from_slice(&tag);
     sealed
 }
 
 #[never_panics]
-pub fn open(key: &[u8; 32], nonce: &[u8; 12], aad: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
+pub fn open(key: &[u8; 32], nonce: &[u8; 12], associated_data: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
     if sealed.len() < TAG_SIZE {
         return None;
     }
     let (ciphertext, tag) = sealed.split_at(sealed.len() - TAG_SIZE);
-    if !constant_time::equal(&aead_tag(key, nonce, aad, ciphertext), tag) {
+    if !constant_time::equal(&aead_tag(key, nonce, associated_data, ciphertext), tag) {
         return None;
     }
     let mut plaintext = ciphertext.to_vec();

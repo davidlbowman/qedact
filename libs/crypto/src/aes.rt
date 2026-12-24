@@ -1,11 +1,11 @@
 #![dialect(Rust)]
 
+use crate::chacha::TAG_SIZE;
 use crate::constant_time;
 use crate::secret::wipe;
 use crate::words::{load_u32_little_endian, load_u64_big_endian, xor_into};
 
 const BLOCK_SIZE: usize = 16;
-const TAG_SIZE: usize = 16;
 const LANES: usize = 4;
 const ROUND_CONSTANTS: [u32; 10] = [0x01, 0x02, 0x04, 0x08, 0x10, 0x20, 0x40, 0x80, 0x1B, 0x36];
 
@@ -329,11 +329,12 @@ impl Aes {
             32 => 14,
             _ => panic!("AES key of {} bytes", key.len()),
         };
-        let schedule = expand_key_schedule(key, rounds);
+        let mut schedule = expand_key_schedule(key, rounds);
         let mut round_keys = Vec::with_capacity(schedule.len() * 2);
         for round in 0..rounds + 1 {
             round_keys.extend_from_slice(&bitsliced_round_key(&schedule[4 * round..4 * round + 4]));
         }
+        wipe(&mut schedule);
         Aes { rounds, round_keys }
     }
 
@@ -564,12 +565,12 @@ impl AesGcm {
     }
 
     #[never_panics]
-    fn tag(&self, aad: &[u8], ciphertext: &[u8], tag_mask: &Block) -> Block {
+    fn tag(&self, associated_data: &[u8], ciphertext: &[u8], tag_mask: &Block) -> Block {
         let mut ghash = Ghash::new(&self.hash_key);
-        ghash.absorb_padded(aad);
+        ghash.absorb_padded(associated_data);
         ghash.absorb_padded(ciphertext);
         let mut bit_lengths = [0u8; BLOCK_SIZE];
-        bit_lengths[..8].copy_from_slice(&(aad.len() as u64).wrapping_mul(8).to_be_bytes());
+        bit_lengths[..8].copy_from_slice(&(associated_data.len() as u64).wrapping_mul(8).to_be_bytes());
         bit_lengths[8..].copy_from_slice(&(ciphertext.len() as u64).wrapping_mul(8).to_be_bytes());
         ghash.absorb_block(&bit_lengths);
         let mut tag = ghash.finish();
@@ -578,23 +579,23 @@ impl AesGcm {
     }
 
     #[never_panics]
-    pub fn seal(&self, nonce: &[u8; 12], aad: &[u8], plaintext: &[u8]) -> Vec<u8> {
+    pub fn seal(&self, nonce: &[u8; 12], associated_data: &[u8], plaintext: &[u8]) -> Vec<u8> {
         let mut sealed = plaintext.to_vec();
         let tag_mask = self.apply_keystream_returning_tag_mask(nonce, &mut sealed);
-        let tag = self.tag(aad, &sealed, &tag_mask);
+        let tag = self.tag(associated_data, &sealed, &tag_mask);
         sealed.extend_from_slice(&tag);
         sealed
     }
 
     #[never_panics]
-    pub fn open(&self, nonce: &[u8; 12], aad: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
+    pub fn open(&self, nonce: &[u8; 12], associated_data: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
         if sealed.len() < TAG_SIZE {
             return None;
         }
         let (ciphertext, tag) = sealed.split_at(sealed.len() - TAG_SIZE);
         let mut plaintext = ciphertext.to_vec();
         let tag_mask = self.apply_keystream_returning_tag_mask(nonce, &mut plaintext);
-        if !constant_time::equal(&self.tag(aad, ciphertext, &tag_mask), tag) {
+        if !constant_time::equal(&self.tag(associated_data, ciphertext, &tag_mask), tag) {
             return None;
         }
         Some(plaintext)

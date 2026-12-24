@@ -1,4 +1,5 @@
 use cli::{fail, read_file, workspace_path, Flags};
+use train::{CONFIG_FILE, MODEL_FILE, VOCABULARY_FILE};
 
 const USAGE: &str = "make_student: writes a smaller model that starts from some of a teacher's encoder layers.
 
@@ -27,9 +28,9 @@ fn main() {
     if teacher.is_empty() || out.is_empty() || layers.is_empty() {
         fail(USAGE);
     }
-    let vocabulary = read_file(&format!("{teacher}/vocab.txt"));
-    let config = ner::Config::parse(&read_file(&format!("{teacher}/config.json"))).unwrap_or_else(|error| fail(&error));
-    let tensors = ner::Tensors::read(&format!("{teacher}/model.safetensors")).unwrap_or_else(|error| fail(&error));
+    let vocabulary = read_file(&format!("{teacher}/{VOCABULARY_FILE}"));
+    let config = ner::Config::parse(&read_file(&format!("{teacher}/{CONFIG_FILE}"))).unwrap_or_else(|error| fail(&error));
+    let tensors = ner::Tensors::read(&format!("{teacher}/{MODEL_FILE}")).unwrap_or_else(|error| fail(&error));
     let student = train::make_student(&tensors, &config, &layers, &new_labels).unwrap_or_else(|error| fail(&error));
     train::write_model(&out, &student.config, &vocabulary, &student.tensors).unwrap_or_else(|error| fail(&error));
     println!("{} layers in {out}", layers.len());

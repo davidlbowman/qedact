@@ -7,9 +7,7 @@ use crate::bignum::{self, Modulus};
 use crate::constant_time;
 use crate::hmac::Hmac;
 use crate::secret::wipe;
-use crate::sha2::{Digest, Sha256};
-
-pub use crate::sha2::Hash;
+use crate::sha2::{Digest, Hash, Sha256};
 
 const UNCOMPRESSED_POINT: u8 = 4;
 const DER_INTEGER: u8 = 0x02;

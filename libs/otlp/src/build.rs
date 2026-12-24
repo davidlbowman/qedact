@@ -298,7 +298,7 @@ pub fn metrics_request(resource: &Resource, scope: &Scope, metrics: &[Message]) 
 
 fn export_request_of<'a>(resource: &Resource, scope: &Scope, items: impl Iterator<Item = &'a Message>) -> Vec<u8> {
     let mut scoped_items = Message::new();
-    if scope.0 != Message::new() {
+    if !scope.0.as_bytes().is_empty() {
         scoped_items.message(scope_items::SCOPE, &scope.0);
     }
     for item in items {

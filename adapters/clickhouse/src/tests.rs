@@ -3,12 +3,10 @@ use std::time::Duration;
 
 use findings::Mode;
 use http::{Client, Limits, Request, Response, Url};
-use service_testing::{serve, service, Serving, TIMEOUT};
+use service_testing::{serve, service, Serving, EMAIL, SSN, TIMEOUT};
 
 use crate::{ClickHouseAdapter, Settings, TypedColumns};
 
-const SSN: &str = "536-22-8814";
-const EMAIL: &str = "ada.okafor@example.org";
 const PASSWORD: &str = "upstream-password";
 const POLICY: &str = "[detect.keys]\nentities = ['EMAIL_ADDRESS', 'US_SSN']\n";
 const INSERT: &str = "INSERT INTO visits FORMAT JSONEachRow\n";

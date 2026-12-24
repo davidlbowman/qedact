@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 use cli::{environment_or, fail, Flags};
 use http::{Client, Headers};
 use json::quoted;
-use leaks::client_for;
+use leaks::{client_for, excerpt};
 use synth::Patient;
 
 const USAGE: &str = "promptload [--proxy URL] [--mock URL] [--scale PERCENT]
@@ -70,7 +70,7 @@ fn time_request(client: &Client, body: &str) -> Duration {
     let started = Instant::now();
     match client.send("POST", "/api/v1/chat/completions", &request_headers(), body.as_bytes()) {
         Ok(response) if response.status == 200 => started.elapsed(),
-        Ok(response) => fail(&format!("status {}: {}", response.status, String::from_utf8_lossy(&response.body).chars().take(200).collect::<String>())),
+        Ok(response) => fail(&format!("status {}: {}", response.status, excerpt(&String::from_utf8_lossy(&response.body), 200))),
         Err(error) => fail(&format!("request failed: {error}")),
     }
 }

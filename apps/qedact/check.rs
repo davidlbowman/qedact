@@ -4,7 +4,7 @@ use detection::read_policy;
 use engine::{redact, Detector, Hit, Policy};
 use telemetry::log::fail;
 
-use crate::command_line::{detector_for, exit_with_usage_error};
+use crate::command_line::{detector_for, each_argument, exit_with_usage_error};
 
 const USAGE: &str = "qedact check [--policy FILE] [--models DIR] [--low] [--types]
 
@@ -25,22 +25,18 @@ struct Options {
     lists_types: bool,
 }
 
-fn parse_options(mut arguments: impl Iterator<Item = String>, default_policy_path: String) -> Result<Options, String> {
+fn parse_options(arguments: impl Iterator<Item = String>, default_policy_path: String) -> Result<Options, String> {
     let mut options = Options { policy_path: default_policy_path, models_folder: None, shows_low_scores: false, lists_types: false };
-    while let Some(argument) = arguments.next() {
-        let mut value = || arguments.next().ok_or_else(|| format!("{argument} needs a value"));
-        match argument.as_str() {
+    each_argument(arguments, USAGE, &mut |argument, value| {
+        match argument {
             "--policy" => options.policy_path = value()?,
             "--models" => options.models_folder = Some(value()?),
             "--low" => options.shows_low_scores = true,
             "--types" => options.lists_types = true,
-            "-h" | "--help" => {
-                println!("{USAGE}");
-                std::process::exit(0);
-            }
-            _ => return Err(format!("unknown argument {argument}\n\n{USAGE}")),
+            _ => return Ok(false),
         }
-    }
+        Ok(true)
+    })?;
     Ok(options)
 }
 

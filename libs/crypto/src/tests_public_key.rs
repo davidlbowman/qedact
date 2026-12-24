@@ -1,7 +1,7 @@
 use crate::curve25519::{ed25519_verify, x25519, x25519_base, Ed25519Key};
-use crate::ec::{ecdsa_verify_der, Curve, Hash, P256Key};
+use crate::ec::{ecdsa_verify_der, Curve, P256Key};
 use crate::rsa::RsaPublicKey;
-use crate::sha2::Sha256;
+use crate::sha2::{Hash, Sha256};
 use crate::tests::{array_from, array_from_hex, from_hex, hex_of};
 use crate::wycheproof::{assert_verdict, check_all, groups, Verdict};
 

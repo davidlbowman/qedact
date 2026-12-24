@@ -1,6 +1,6 @@
 pub struct TextFacts {
     has_lowercased_byte: [bool; 256],
-    pub has_digit: bool,
+    pub may_have_digit: bool,
     lowercased: String,
 }
 
@@ -11,8 +11,8 @@ impl TextFacts {
         for &byte in lowercased.as_bytes() {
             has_lowercased_byte[byte as usize] = true;
         }
-        let has_digit = (b'0'..=b'9').chain(0x80..=0xFF).any(|byte| has_lowercased_byte[byte as usize]);
-        TextFacts { has_lowercased_byte, has_digit, lowercased }
+        let may_have_digit = (b'0'..=b'9').chain(0x80..=0xFF).any(|byte| has_lowercased_byte[byte as usize]);
+        TextFacts { has_lowercased_byte, may_have_digit, lowercased }
     }
 
     pub fn has_byte(&self, byte: u8) -> bool {

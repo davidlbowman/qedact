@@ -10,8 +10,6 @@ use crypto::constant_time;
 use crypto::secret::wipe;
 use std::io::{Read, Write};
 
-const MAX_SESSION_ID_LENGTH: usize = 32;
-
 #[derive(Clone)]
 pub struct ServerConfig {
     pub certificate: CertifiedKey,
@@ -30,7 +28,7 @@ impl ServerConfig {
     }
 
     #[never_panics]
-    fn choose_alpn(&self, offered: Option<&Vec<Vec<u8>>>) -> Result<Option<Vec<u8>>, Error> {
+    fn choose_alpn(&self, offered: Option<&[Vec<u8>]>) -> Result<Option<Vec<u8>>, Error> {
         let Some(offered) = offered else {
             return Ok(None);
         };
@@ -91,7 +89,7 @@ fn read_client_hello(body: &[u8]) -> Result<ClientOffer, Error> {
     let legacy_version = reader.u16()?;
     let _random = reader.bytes(RANDOM_LENGTH)?;
     let session_id = reader.vector(1)?.to_vec();
-    if session_id.len() > MAX_SESSION_ID_LENGTH {
+    if session_id.len() > SESSION_ID_LENGTH {
         return Err(illegal_parameter("session id too long"));
     }
     let suites = reader.u16_vector(2)?;
@@ -149,8 +147,8 @@ pub(crate) fn encrypted_extensions(alpn: Option<&[u8]>) -> Vec<u8> {
     handshake_message(ENCRYPTED_EXTENSIONS, &writer.finish())
 }
 
-impl<S: Read + Write> TlsStream<S> {
-    pub fn accept(transport: S, config: &ServerConfig) -> Result<TlsStream<S>, Error> {
+impl<Transport: Read + Write> TlsStream<Transport> {
+    pub fn accept(transport: Transport, config: &ServerConfig) -> Result<TlsStream<Transport>, Error> {
         let mut stream = TlsStream::new(transport, Role::Server);
         match stream.server_handshake(config) {
             Ok(()) => Ok(stream),
@@ -177,7 +175,7 @@ impl<S: Read + Write> TlsStream<S> {
         if !offer.signature_schemes.contains(&scheme) {
             return Err(Error::protocol(Alert::HandshakeFailure, "the client can't check our key's signatures"));
         }
-        let alpn = config.choose_alpn(offer.alpn.as_ref())?;
+        let alpn = config.choose_alpn(offer.alpn.as_deref())?;
         self.server_name = offer.server_name.clone();
         let mut transcript = Transcript::starting_with(&first_hello);
         let chosen_key_share = offer.key_shares.iter().find(|(group, _)| SUPPORTED_GROUPS.contains(group)).cloned();

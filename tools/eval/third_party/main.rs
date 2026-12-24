@@ -2,7 +2,7 @@ mod labels;
 mod python_literal;
 mod sources;
 
-use cli::{fail, parse_file, workspace_path, Flags};
+use cli::{fail, parse_file, workspace_path, write_file, Flags};
 use evaluation::item::{to_json_lines, Item};
 use evaluation::labeled_text::Span;
 
@@ -51,7 +51,7 @@ fn main() {
 }
 
 fn write(path: &str, items: &[Item]) {
-    std::fs::write(path, to_json_lines(items)).unwrap_or_else(|error| fail(&format!("{path}: {error}")));
+    write_file(path, &to_json_lines(items));
     let required = items.iter().flat_map(|item| &item.spans).filter(|span| !span.optional).count();
     println!("{path}: {} texts, {required} labeled values", items.len());
 }

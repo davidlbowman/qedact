@@ -10,6 +10,8 @@ use service::{Adapter, Service, TelemetrySink};
 use telemetry::metrics::Metrics;
 
 pub const TIMEOUT: Duration = Duration::from_secs(10);
+pub const SSN: &str = "536-22-8814";
+pub const EMAIL: &str = "ada.okafor@example.org";
 
 #[derive(Default)]
 pub struct SentTelemetry {

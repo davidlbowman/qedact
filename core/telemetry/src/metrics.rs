@@ -202,17 +202,16 @@ fn prometheus_name(metric: &Metric) -> String {
 
 fn write_sample(text: &mut String, family: &str, labels: &Labels, bucket_bound: Option<&str>, value: f64) {
     text.push_str(family);
-    let bound = bucket_bound.map(|bound| ("le", bound.to_string()));
-    let all_labels: Vec<&(&str, String)> = labels.iter().chain(bound.as_ref()).collect();
+    let all_labels: Vec<(&str, &str)> = labels.iter().map(|(name, label_value)| (*name, label_value.as_str())).chain(bucket_bound.map(|bound| ("le", bound))).collect();
     if !all_labels.is_empty() {
         text.push('{');
-        for (index, (name, value)) in all_labels.iter().enumerate() {
+        for (index, (name, label_value)) in all_labels.iter().enumerate() {
             if index > 0 {
                 text.push(',');
             }
             text.push_str(name);
             text.push_str("=\"");
-            push_escaped_label_value(text, value);
+            push_escaped_label_value(text, label_value);
             text.push('"');
         }
         text.push('}');

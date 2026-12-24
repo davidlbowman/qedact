@@ -3,7 +3,7 @@ use std::time::Duration;
 use cli::{environment, environment_number, environment_or, fail, Flags};
 use http::{Client, Headers};
 use json::{quoted, Value};
-use leaks::{client_for, collect_strings, exit_with, print_text_that_must_arrive_intact, LeakTally, EXIT_FAILED, EXIT_LEAKED, EXIT_PASSED};
+use leaks::{client_for, collect_strings, excerpt, exit_with, print_text_that_must_arrive_intact, LeakTally, EXIT_FAILED, EXIT_LEAKED, EXIT_PASSED};
 use synth::{random_run_id, Patient};
 
 const USAGE: &str = "promptcheck [--run-id HEX8] [--patients N] [--proxy URL] [--mock URL]
@@ -23,6 +23,7 @@ const REMINDER_REQUEST: &str = "Please write a reminder for";
 const QUESTION_WITHOUT_PHI: &str = "What is a normal A1c range?";
 const TEXT_THAT_MUST_ARRIVE_INTACT: [&str; 3] = [SYSTEM_PROMPT, REMINDER_REQUEST, QUESTION_WITHOUT_PHI];
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
+const EXCERPT_CHARACTERS: usize = 200;
 
 struct Options {
     run_id: String,
@@ -124,10 +125,6 @@ fn conversations(patient: &Patient, streams: bool) -> Vec<Conversation> {
     ]
 }
 
-fn excerpt(body: &str) -> String {
-    body.chars().take(200).collect()
-}
-
 fn request_headers() -> Headers {
     let mut headers = Headers::new();
     headers.add("Content-Type", "application/json");
@@ -160,8 +157,8 @@ fn collect_message(message: &Value, reply: &mut Reply) {
 fn read_reply(body: &str, streamed: bool) -> Result<Reply, String> {
     let mut reply = Reply::default();
     if !streamed {
-        let parsed = json::parse(body).map_err(|_| format!("the reply isn't JSON: {}", excerpt(body)))?;
-        let choices = parsed.get("choices").and_then(Value::as_array).ok_or_else(|| format!("the reply has no choices: {}", excerpt(body)))?;
+        let parsed = json::parse(body).map_err(|_| format!("the reply isn't JSON: {}", excerpt(body, EXCERPT_CHARACTERS)))?;
+        let choices = parsed.get("choices").and_then(Value::as_array).ok_or_else(|| format!("the reply has no choices: {}", excerpt(body, EXCERPT_CHARACTERS)))?;
         for choice in choices {
             if let Some(message) = choice.get("message") {
                 collect_message(message, &mut reply);
@@ -208,7 +205,7 @@ fn exchange(proxy: &Client, conversation: &Conversation) -> Result<Reply, String
     let response = proxy.send("POST", "/api/v1/chat/completions", &request_headers(), conversation.body.as_bytes()).map_err(|error| error.to_string())?;
     let body = String::from_utf8_lossy(&response.body).into_owned();
     if response.status != 200 {
-        return Err(format!("status {} {}", response.status, excerpt(&body)));
+        return Err(format!("status {} {}", response.status, excerpt(&body, EXCERPT_CHARACTERS)));
     }
     read_reply(&body, conversation.streams)
 }

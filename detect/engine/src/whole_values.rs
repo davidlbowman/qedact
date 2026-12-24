@@ -63,11 +63,10 @@ impl WholeValues {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::hit_on;
 
     fn widened<'a>(text: &'a str, found: &str, entity: &str) -> &'a str {
-        let start = text.find(found).unwrap();
-        let hit = Hit { start, end: start + found.len(), entity: entity.to_string(), score: 0.9, detector: "model".to_string() };
-        let whole = WholeValues::new().widen(text, vec![hit]).remove(0);
+        let whole = WholeValues::new().widen(text, vec![hit_on(text, found, entity, 0.9)]).remove(0);
         &text[whole.start..whole.end]
     }
 

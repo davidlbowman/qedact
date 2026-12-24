@@ -17,24 +17,26 @@ pub fn parse(text: &str) -> Result<Value, Error> {
     let mut defined_tables: Vec<Vec<String>> = Vec::new();
     loop {
         parser.skip_blank_lines();
+        let line = parser.line;
         match parser.peek() {
             None => return Ok(root),
             Some(b'[') => {
                 let (path, is_array_of_tables) = parser.table_header()?;
                 if is_array_of_tables {
                     let (parent_path, name) = split_last(&path);
-                    let parent = table_at_path(&mut root, parent_path, parser.line)?;
+                    let parent = table_at_path(&mut root, parent_path, line)?;
                     match member_mut(parent, name) {
                         None => add_member(parent, name, Value::Array(vec![Value::Object(Vec::new())])),
                         Some(Value::Array(items)) => items.push(Value::Object(Vec::new())),
-                        Some(_) => return Err(parser.error(&format!("{name} is not an array of tables"))),
+                        Some(_) => return Err(Error { line, reason: format!("{name} is not an array of tables") }),
                     }
+                    defined_tables = defined_tables.into_iter().filter(|defined| !defined.starts_with(&path)).collect();
                 } else {
                     if defined_tables.contains(&path) {
-                        return Err(parser.error(&format!("table [{}] is defined twice", path.join("."))));
+                        return Err(Error { line, reason: format!("table [{}] is defined twice", path.join(".")) });
                     }
                     defined_tables.push(path.clone());
-                    table_at_path(&mut root, &path, parser.line)?;
+                    table_at_path(&mut root, &path, line)?;
                 }
                 current_table = path;
             }
@@ -43,7 +45,7 @@ pub fn parse(text: &str) -> Result<Value, Error> {
                 parser.end_of_line()?;
                 let mut full_path = current_table.clone();
                 full_path.extend(key_path);
-                define(&mut root, &full_path, value, parser.line)?;
+                define(&mut root, &full_path, value, line)?;
             }
         }
     }

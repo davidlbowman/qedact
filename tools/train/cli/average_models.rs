@@ -1,4 +1,5 @@
 use cli::{fail, read_file, workspace_path, Flags};
+use train::{CONFIG_FILE, MODEL_FILE, VOCABULARY_FILE};
 
 const USAGE: &str = "average_models: writes a model whose weights are the mean of others that were trained from the same start.
 
@@ -27,10 +28,10 @@ fn main() {
         }
         text
     };
-    let (config_text, vocabulary) = (shared("config.json"), shared("vocab.txt"));
+    let (config_text, vocabulary) = (shared(CONFIG_FILE), shared(VOCABULARY_FILE));
     let config = ner::Config::parse(&config_text).unwrap_or_else(|error| fail(&error));
     let models: Vec<ner::Tensors> =
-        folders.iter().map(|folder| ner::Tensors::read(&format!("{folder}/model.safetensors")).unwrap_or_else(|error| fail(&error))).collect();
+        folders.iter().map(|folder| ner::Tensors::read(&format!("{folder}/{MODEL_FILE}")).unwrap_or_else(|error| fail(&error))).collect();
     let average = train::average_models(&models, &config).unwrap_or_else(|error| fail(&error));
     train::write_model(&out, &config_text, &vocabulary, &average).unwrap_or_else(|error| fail(&error));
     println!("the average of {} models in {out}", folders.len());

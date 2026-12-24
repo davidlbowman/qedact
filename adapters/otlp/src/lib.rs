@@ -42,14 +42,14 @@ impl OtlpAdapter {
         let handler = |call: &grpc::Call| export::answer_grpc(self, service, call);
         let listener = TcpListener::bind(listen).unwrap_or_else(|error| cannot_listen(listen, &error));
         match self.listening.tls.as_ref().map(|tls| &tls.grpc) {
-            None => grpc::serve_on(&listener, connections, limits, IDLE_CONNECTION_TIMEOUT, &|tcp: TcpStream| Ok(tcp), &grpc::OTLP_METHODS, handler),
+            None => grpc::serve_on(&listener, connections, limits, IDLE_CONNECTION_TIMEOUT, &|tcp: TcpStream| Ok(tcp), &Signal::GRPC_PATHS, handler),
             Some(config) => grpc::serve_on(
                 &listener,
                 connections,
                 limits,
                 IDLE_CONNECTION_TIMEOUT,
                 &|tcp: TcpStream| accept_tls(tcp, config),
-                &grpc::OTLP_METHODS,
+                &Signal::GRPC_PATHS,
                 handler,
             ),
         }

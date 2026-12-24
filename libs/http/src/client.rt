@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use crate::message::{
-    body_framing, body_too_large, invalid, parse_decimal, read_body, read_headers, read_line, read_piece, write_message, BodyFraming, Headers, Response, DEFAULT_MAX_BODY, DEFAULT_MAX_HEAD,
+    body_framing, body_too_large, ended_early, invalid, parse_decimal, read_body, read_headers, read_line, read_piece, write_message, BodyFraming, Headers, Response, DEFAULT_MAX_BODY, DEFAULT_MAX_HEAD,
 };
 use crate::stream::Stream;
 use tls::{CertifiedKey, ClientConfig, RootStore, TlsStream};
@@ -268,7 +268,7 @@ fn read_final_head<R: BufRead>(reader: &mut R) -> io::Result<ResponseHead> {
     loop {
         let mut remaining_head = DEFAULT_MAX_HEAD;
         let Some(status_line) = read_line(reader, &mut remaining_head)? else {
-            return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "connection closed".to_string()));
+            return Err(ended_early("connection closed"));
         };
         let mut parts = status_line.splitn(3, ' ');
         let (Some(version), Some(code)) = (parts.next(), parts.next()) else {

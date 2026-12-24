@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use cli::{fail, workspace_path, Flags};
+use cli::{fail, workspace_path, write_file, Flags};
 use evaluation::corpus::{generate, generate_attacks, generate_attributes, generate_chat_secrets, generate_languages, generate_lookalikes, generate_prompts, generate_replies, generate_secrets, generate_stream, generate_tool_definitions, Split};
 use evaluation::item::{to_json_lines, Item};
 
@@ -120,7 +120,7 @@ fn write_stream(split: Split, texts: usize, path: &str) {
 }
 
 fn write_corpus(path: &str, items: &[Item]) {
-    std::fs::write(path, to_json_lines(items)).unwrap_or_else(|error| fail(&format!("{path}: {error}")));
+    write_file(path, &to_json_lines(items));
     print_tally(path, items);
 }
 

@@ -1,5 +1,5 @@
 use crate::recognizer::{Check, Pattern, Prerequisite, Recognizer};
-use crate::ip_address;
+use crate::{bitcoin, ip_address};
 
 const IPV4_OCTET: &str = r"(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)";
 const IPV6_PREFIX_LENGTH: &str = r"(?:/(?:12[0-8]|1[01]\d|[1-9]?\d))?";
@@ -27,8 +27,12 @@ pub fn email_address() -> Recognizer {
     )
 }
 
+fn dotted_ipv4() -> String {
+    format!(r"(?:{IPV4_OCTET}\.){{3}}{IPV4_OCTET}")
+}
+
 pub fn ip_address() -> Recognizer {
-    let ipv4 = format!(r"(?:{IPV4_OCTET}\.){{3}}{IPV4_OCTET}");
+    let ipv4 = dotted_ipv4();
     let has_colon = Prerequisite::AnyByte(b":");
     let full_or_compressed_ipv6 = [
         format!("(?:{HEXTET}:){{7}}{HEXTET}"),
@@ -88,7 +92,8 @@ pub fn url() -> Recognizer {
 
 pub fn url_with_scheme() -> Recognizer {
     let internal_host = r"(?:[a-z0-9-]+\.)*(?:local|localhost|internal|svc|lan|test|invalid|intranet|corp|localdomain)[:/]";
-    let host = format!(r"(?:(?:{IPV4_OCTET}\.){{3}}{IPV4_OCTET}|(?:[a-z0-9-]+\.)+[a-z]{{2,24}})");
+    let ipv4 = dotted_ipv4();
+    let host = format!(r"(?:{ipv4}|(?:[a-z0-9-]+\.)+[a-z]{{2,24}})");
     let path = r#"(?:/[^\s()<>"'`|*\\]*)?"#;
     Recognizer::unchecked(
         "UrlWithSchemeRecognizer",
@@ -173,7 +178,7 @@ pub fn crypto_wallet() -> Recognizer {
         "CRYPTO",
         vec![Pattern::built_in(r"(bc1|[13])[a-zA-HJ-NP-Z0-9]{25,59}", 0.5, Prerequisite::AnyByte(b"13"))],
         &["wallet", "btc", "bitcoin", "crypto"],
-        Check::ScoreOneIfValid(crate::bitcoin::is_valid_address),
+        Check::ScoreOneIfValid(bitcoin::is_valid_address),
     )
 }
 
@@ -190,4 +195,3 @@ pub fn credit_card() -> Recognizer {
         Check::ScoreOneIfValid(|text| checksums::passes_luhn(text.as_bytes())),
     )
 }
-

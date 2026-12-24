@@ -1,5 +1,9 @@
 use json::Value;
 
+pub fn member<'a>(table: Option<&'a Value>, name: &str) -> Option<&'a Value> {
+    table.and_then(|table| table.get(name))
+}
+
 pub fn string_array(value: Option<&Value>, setting: &str) -> Result<Vec<String>, String> {
     let Some(value) = value else { return Ok(Vec::new()) };
     let not_strings = || format!("{setting} must be an array of strings");

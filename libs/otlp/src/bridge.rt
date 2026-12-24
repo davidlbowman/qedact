@@ -1,5 +1,7 @@
 #![dialect(Rust)]
 
+use std::borrow::Cow;
+
 use otlp_walk::{KeyRule, MessageType, Place, Record, Slot, TextField};
 
 use crate::context::{message_context, Context};
@@ -11,7 +13,7 @@ pub struct Bridge<'v> {
     visitor: &'v mut dyn Visitor,
     context: Context,
     outer_contexts: Vec<Option<Context>>,
-    field_names: Vec<String>,
+    field_names: Vec<Cow<'static, str>>,
 }
 
 impl<'v> Bridge<'v> {
@@ -40,10 +42,10 @@ impl<'v> otlp_walk::Visitor for Bridge<'v> {
                 let inner = message_context(message_type, input, records, &self.context);
                 self.outer_contexts.push(inner.map(|inner| std::mem::replace(&mut self.context, inner)));
             }
-            Place::InAttribute(parent) => self.field_names.push(attributes_field_name(parent).to_string()),
-            Place::InAnyValue => self.field_names.push(BODY.to_string()),
-            Place::InValueOf(key) => self.field_names.push(format!("{}[{key}]", innermost(&self.field_names))),
-            Place::InElement => self.field_names.push(format!("{}[]", innermost(&self.field_names))),
+            Place::InAttribute(parent) => self.field_names.push(Cow::Borrowed(attributes_field_name(parent))),
+            Place::InAnyValue => self.field_names.push(Cow::Borrowed(BODY)),
+            Place::InValueOf(key) => self.field_names.push(Cow::Owned(format!("{}[{key}]", innermost(&self.field_names)))),
+            Place::InElement => self.field_names.push(Cow::Owned(format!("{}[]", innermost(&self.field_names)))),
         }
     }
 
@@ -77,8 +79,8 @@ impl<'v> otlp_walk::Visitor for Bridge<'v> {
     }
 }
 
-fn innermost(field_names: &[String]) -> &str {
-    field_names.last().map(String::as_str).unwrap_or_default()
+fn innermost<'a>(field_names: &'a [Cow<'static, str>]) -> &'a str {
+    field_names.last().map(|name| &**name).unwrap_or_default()
 }
 
 fn is_identifier(field: TextField) -> bool {

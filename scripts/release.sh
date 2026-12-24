@@ -1,20 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/shared.sh
 
 version=${1:?usage: scripts/release.sh VERSION}
 out=dist/release/$version
-model=models/multilingual-bert-ner-compact
-
-stop() {
-    echo "release: $1" >&2
-    exit 1
-}
+model=$compact_model
 
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || stop "$version isn't a version like 0.2.0"
 [[ ! -e $out ]] || stop "$out is already there; move it away to pack this version again"
 [[ -z $(git status --porcelain) ]] || stop "commit first: a release is made from a commit"
-for file in deploy/Dockerfile deploy/helm/qedact/Chart.yaml core/telemetry/BUILD.bazel; do
+for file in deploy/Dockerfile deploy/helm/qedact/Chart.yaml core/telemetry/BUILD.bazel tools/generator/src/main.rs; do
     grep -qF "$version" "$file" || stop "$file has another version than $version"
 done
 (cd "$model" && sha256sum -c --quiet --strict) <deploy/model/SHA256SUMS || stop "$model isn't the measured model"

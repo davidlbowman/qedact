@@ -36,9 +36,7 @@ pub fn decode(signal: Signal, input: &[u8]) -> Result<Vec<u8>, Error> {
 
 pub fn decode_any_signal(input: &[u8]) -> Result<(Signal, Vec<u8>), Error> {
     let value = parse(input)?;
-    let Value::Object(members) = &value else {
-        return Err(Error::Malformed("expected a JSON object"));
-    };
+    let members = expect_object(&value)?;
     let signal = SIGNALS_BY_TOP_LEVEL_FIELD
         .iter()
         .find(|(_, field)| members.iter().any(|(key, _)| json_name_matches(key, field)))
@@ -201,7 +199,7 @@ fn any_value(value: &Value, depth: usize) -> Result<Message, Error> {
     let members = expect_object(value)?;
     let mut winner = None;
     for (key, member) in members.iter().filter(|(_, member)| *member != Value::Null) {
-        if let Some(index) = any_value::NAMES.iter().rposition(|name| json_name_matches(key, name)) {
+        if let Some(index) = any_value::NAMES.iter().position(|name| json_name_matches(key, name)) {
             winner = Some((index as u64 + 1, member));
         }
     }

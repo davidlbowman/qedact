@@ -4,10 +4,10 @@ use crate::error::{Alert, Error};
 use crate::handshake::*;
 use crate::keys::{CertifiedKey, PublicKey, SigningKey, RSA_PSS_RSAE_SHA256};
 use crate::pem;
-use crate::record::{TlsStream, HANDSHAKE};
+use crate::record::{TlsStream, HANDSHAKE, RECORD_HEADER_LENGTH};
 use crate::scripted_server::{
     client_with_application_keys, first_client_hello, honest_server_response, leave_unchanged, plaintext_records, roots, server_config,
-    whole_message_body, FlightEdits, ReactivePeer, ScriptedPeer, CHAIN, LEAF_KEY, RECORD_HEADER_LENGTH, ROOT, UNIX_TIME_2026_12_21,
+    whole_message_body, FlightEdits, ReactivePeer, ScriptedPeer, CHAIN, LEAF_KEY, ROOT, UNIX_TIME_2026_12_21,
 };
 use crate::server::ServerConfig;
 use crate::suite::*;
@@ -609,4 +609,37 @@ fn clients_refuse_host_names_and_alpn_protocols_that_cannot_be_encoded() {
     let mut empty_protocol = ClientConfig::new(roots(&[ROOT]));
     empty_protocol.alpn = vec![Vec::new()];
     assert!(matches!(TlsStream::connect(ScriptedPeer::sending(Vec::new()), "localhost", &empty_protocol), Err(Error::Config(_))));
+}
+
+#[test]
+fn booleans_other_than_der_true_and_false_are_refused() {
+    assert_eq!(der::boolean(&[0xff]), Ok(true));
+    assert_eq!(der::boolean(&[0x00]), Ok(false));
+    assert!(der::boolean(&[0x01]).is_err());
+    assert!(der::boolean(&[]).is_err());
+    let root = pem::certificates(ROOT).unwrap().remove(0);
+    Certificate::parse(&root).unwrap();
+    let encoded_true = [der::BOOLEAN, 1, 0xff];
+    let positions: Vec<usize> = (0..root.len() - 2).filter(|&position| root[position..position + 3] == encoded_true).collect();
+    assert_eq!(positions.len(), 3, "two critical flags and the CA flag");
+    for position in positions {
+        let mut with_other_true = root.clone();
+        with_other_true[position + 2] = 0x01;
+        assert!(matches!(Certificate::parse(&with_other_true), Err(Error::BadCertificate(_))), "position {position}");
+    }
+}
+
+#[test]
+fn ip_addresses_in_brackets_are_verified_as_addresses_and_send_no_server_name() {
+    assert_eq!(verify::host_ip_address("[::1]"), verify::host_ip_address("::1"));
+    assert_eq!(verify::host_ip_address("[::1]").map(|address| address.len()), Some(16));
+    assert_eq!(verify::host_ip_address("localhost"), None);
+    for host in ["[::1]", "::1", "127.0.0.1", ""] {
+        assert!(!crate::client::sends_server_name(host), "{host}");
+    }
+    assert!(crate::client::sends_server_name("localhost"));
+    let mut peer = ScriptedPeer::sending(Vec::new());
+    let _ = TlsStream::connect(&mut peer, "[::1]", &ClientConfig::new(roots(&[ROOT])));
+    assert!(!peer.written.is_empty());
+    assert!(!peer.written.windows(5).any(|window| window == b"[::1]"));
 }

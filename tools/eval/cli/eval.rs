@@ -4,7 +4,7 @@ mod summary;
 
 use std::time::{Duration, Instant};
 
-use cli::{fail, read_file, workspace_path, Flags};
+use cli::{fail, read_file, workspace_path, write_file, Flags, DEFAULT_MODELS, DEFAULT_POLICY};
 use engine::{Detector, Hit, Policy, Stats, TextOrigin};
 use evaluation::item::{parse_items, Item};
 use evaluation::recorded::RecordedDetections;
@@ -44,8 +44,8 @@ struct Options {
 
 fn parse_options() -> Options {
     let mut options = Options {
-        policy: "apps/qedact/qedact.toml".to_string(),
-        models: "models".to_string(),
+        policy: DEFAULT_POLICY.to_string(),
+        models: DEFAULT_MODELS.to_string(),
         corpus: "tools/eval/corpus/test.jsonl".to_string(),
         json: None,
         compare: None,
@@ -136,7 +136,7 @@ fn main() {
         comparison::print(path, &baseline, &summary);
     }
     if let Some(path) = &options.json {
-        std::fs::write(workspace_path(path), summary::pretty_json(&summary)).unwrap_or_else(|error| fail(&format!("{path}: {error}")));
+        write_file(path, &summary::pretty_json(&summary));
         println!("\nwrote {path}");
     }
 }

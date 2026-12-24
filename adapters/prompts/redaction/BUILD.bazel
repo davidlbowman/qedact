@@ -3,6 +3,7 @@ load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
 rattle_library(
     name = "prompt_redaction",
     const_eval = True,
+    test_deps = ["//detect/splice"],
     visibility = ["//adapters:__subpackages__", "//apps/playground:__pkg__", "//tools/eval:__pkg__"],
     deps = [
         "//adapters/prompts/format:prompt_format",
@@ -10,7 +11,6 @@ rattle_library(
         "//adapters/prompts/stand_ins",
         "//core/findings",
         "//detect/engine",
-        "//detect/splice",
         "//libs/crypto",
         "//libs/hex",
         "//libs/json",

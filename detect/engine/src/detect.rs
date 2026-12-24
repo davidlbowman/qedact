@@ -7,7 +7,7 @@ use crate::batcher::Batcher;
 use crate::encoded::{encoded_texts, Encoded};
 use crate::everyday_words::is_everyday_language;
 use crate::gate::Vocabulary;
-use crate::keyed::{is_placeholder, keyed_value_hits};
+use crate::keyed::{is_placeholder, key_of_field, keyed_value_hits};
 use crate::known_terms::is_a_known_term;
 use crate::log_templates::{Gap, TemplateMatch, TemplateMiner};
 use crate::machine_names::{is_titlecase, with_whole_numbers, MachineShapes};
@@ -15,7 +15,7 @@ use crate::policy::{Model, Policy};
 use crate::readable::Readable;
 use crate::recency::RecentCache;
 use crate::record_numbers::{member_ids_after_people_and_places, numbers_after_names, with_prefix_letters};
-use crate::slot_evidence::SlotEvidence;
+use crate::slot_evidence::{SlotEvidence, SLOT_DETECTOR};
 use crate::template::{self, Boundary, Template};
 use crate::unverified::UnverifiedTokens;
 use crate::whole_values::WholeValues;
@@ -23,7 +23,6 @@ use crate::whole_values::WholeValues;
 const LONGEST_CACHED_TEXT: usize = 2048;
 const FEWEST_PHONE_NUMBER_DIGITS: usize = 7;
 const SHORTEST_LABELLED_IDENTIFIER: usize = 5;
-pub const SLOT_DETECTOR: &str = "SlotEvidence";
 const SCOPE_SEPARATOR: char = '\u{1f}';
 const LABELLED_SLOT_SCORE: f64 = 0.85;
 const SHORTEST_PLURAL_STEM: usize = 3;
@@ -40,6 +39,19 @@ pub struct Stats {
     pub redacted_by_strict: usize,
 }
 
+impl Stats {
+    fn add(&mut self, other: &Stats) {
+        self.cached += other.cached;
+        self.analyzed += other.analyzed;
+        self.elapsed += other.elapsed;
+        self.read_by_models += other.read_by_models;
+        self.reused_from_template += other.reused_from_template;
+        self.skipped_by_gate += other.skipped_by_gate;
+        self.inferred_from_slots += other.inferred_from_slots;
+        self.redacted_by_strict += other.redacted_by_strict;
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TextOrigin {
     pub service: String,
@@ -54,19 +66,6 @@ impl TextOrigin {
     fn attribute_key(&self) -> Option<&str> {
         key_of_field(&self.field)
     }
-}
-
-pub fn key_of_field(field: &str) -> Option<&str> {
-    let mut rest = field;
-    while let Some(close) = rest.rfind(']') {
-        let open = rest[..close].rfind('[')?;
-        let key = &rest[open + 1..close];
-        if !key.is_empty() {
-            return Some(key);
-        }
-        rest = &rest[..open];
-    }
-    None
 }
 
 struct LoadedModel {
@@ -163,12 +162,14 @@ impl Detector {
 
     pub fn analyze_from(&self, texts: &[String], origins: &[TextOrigin], policy: &Policy) -> (Vec<Vec<Hit>>, Stats) {
         let encoded_by_text: Vec<Vec<Encoded>> = texts.iter().map(|text| encoded_texts(text)).collect();
-        let (mut hits, stats) = self.analyze_as_read(texts, origins, policy);
+        let (mut hits, mut stats) = self.analyze_as_read(texts, origins, policy);
         let decoded: Vec<String> = encoded_by_text.iter().flatten().map(|found| found.decoded.clone()).collect();
         if decoded.is_empty() {
             return (hits, stats);
         }
-        let mut hits_inside = self.analyze(&decoded, policy).0.into_iter();
+        let (hits_by_decoded, stats_inside) = self.analyze(&decoded, policy);
+        stats.add(&stats_inside);
+        let mut hits_inside = hits_by_decoded.into_iter();
         for (text_hits, text_encoded) in hits.iter_mut().zip(&encoded_by_text).filter(|(_, text_encoded)| !text_encoded.is_empty()) {
             text_hits.extend(text_encoded.iter().zip(&mut hits_inside).filter_map(|(found, inside)| found.covered_by(&inside)));
             *text_hits = merge(std::mem::take(text_hits));
@@ -227,7 +228,7 @@ impl Detector {
             if text.len() < policy.min_length {
                 return Some(Vec::new());
             }
-            let cached = cache.get(text).filter(|cached| learning.is_current(cached) && cached.strict_origin == strict_origin(policy, origins.get(index)))?;
+            let cached = cache.get(text).filter(|cached| learning.is_current(cached) && has_strict_origin(cached, policy, origins.get(index)))?;
             stats.cached += 1;
             Some(cached.hits)
         };
@@ -366,6 +367,14 @@ fn strict_origin(policy: &Policy, origin: Option<&TextOrigin>) -> Option<TextOri
     policy.is_strict().then(|| origin.cloned().unwrap_or_default())
 }
 
+fn has_strict_origin(cached: &CachedAnswer, policy: &Policy, origin: Option<&TextOrigin>) -> bool {
+    match (&cached.strict_origin, policy.is_strict()) {
+        (None, false) => true,
+        (Some(cached_origin), true) => origin.map_or_else(|| *cached_origin == TextOrigin::default(), |origin| cached_origin == origin),
+        _ => false,
+    }
+}
+
 struct Lesson<'a> {
     text: &'a str,
     origin: Option<&'a TextOrigin>,
@@ -404,7 +413,7 @@ impl Learning {
     }
 
     fn infer_from_slots(&mut self, text: &str, template: &TemplateMatch, accepted: &[Hit], policy: &Policy) -> Vec<Hit> {
-        let entities_by_gap: Vec<Vec<String>> = template.gaps.iter().map(|gap| entities_overlapping(accepted, gap)).collect();
+        let entities_by_gap: Vec<Vec<&str>> = template.gaps.iter().map(|gap| entities_overlapping(accepted, gap)).collect();
         self.evidence.record(template.signature, &template.gaps, &entities_by_gap, &policy.slots);
         let mut inferred = Vec::new();
         for (index, gap) in template.gaps.iter().enumerate() {
@@ -458,11 +467,11 @@ fn keyed_entity_of_label<'a>(label: &str, policy: &'a Policy) -> Option<&'a str>
     policy.keyed_value_entity(label).or_else(|| singular.and_then(|stem| policy.keyed_value_entity(stem)))
 }
 
-fn entities_overlapping(hits: &[Hit], gap: &Gap) -> Vec<String> {
-    let mut entities: Vec<String> = Vec::new();
+fn entities_overlapping<'a>(hits: &'a [Hit], gap: &Gap) -> Vec<&'a str> {
+    let mut entities: Vec<&str> = Vec::new();
     for hit in hits.iter().filter(|hit| hit.start < gap.end && gap.start < hit.end) {
-        if !entities.contains(&hit.entity) {
-            entities.push(hit.entity.clone());
+        if !entities.contains(&hit.entity.as_str()) {
+            entities.push(hit.entity.as_str());
         }
     }
     entities
@@ -542,7 +551,6 @@ fn move_hits(hits: &[Hit], from_slots: &[(usize, usize)], to_slots: &[(usize, us
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hits::redact;
     use crate::unverified::UNVERIFIED_ENTITY;
 
     fn hit(start: usize, end: usize, entity: &str, score: f64) -> Hit {
@@ -638,18 +646,5 @@ mod tests {
         assert_eq!(hits_in("resource.attributes[host.name]"), 0);
         assert_eq!(hits_in("span.attributes[visit.code]"), 1);
         assert_eq!(hits_in("resource.attributes[host.name]"), 0);
-    }
-
-    #[test]
-    fn overlapping_hits_merge_under_the_best_scoring() {
-        let merged = merge(vec![hit(10, 20, "DATE_TIME", 0.6), hit(0, 5, "PERSON", 0.9), hit(12, 25, "US_SSN", 0.85), hit(25, 30, "ZIP", 0.5)]);
-        assert_eq!(merged, vec![hit(0, 5, "PERSON", 0.9), hit(10, 25, "US_SSN", 0.85), hit(25, 30, "ZIP", 0.5)]);
-    }
-
-    #[test]
-    fn redaction_replaces_each_span_with_its_entity() {
-        let text = "seen: Ada Okafor, MRN 12345678.";
-        let hits = [hit(6, 16, "PERSON", 1.0), hit(18, 30, "MRN", 1.0)];
-        assert_eq!(redact(text, &hits), "seen: <PERSON>, <MRN>.");
     }
 }

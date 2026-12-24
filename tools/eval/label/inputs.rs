@@ -1,6 +1,5 @@
 use otlp::Signal;
 
-const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
 const MAX_INFLATED_FILE: usize = 4 * 1024 * 1024 * 1024;
 
 #[derive(Debug)]
@@ -31,7 +30,7 @@ pub fn files_in(inputs: &[String]) -> Result<Vec<String>, String> {
 
 pub fn read_requests(path: &str) -> Result<Vec<ExportRequest>, String> {
     let raw = std::fs::read(path).map_err(|error| format!("{path}: {error}"))?;
-    let contents = if raw.starts_with(&GZIP_MAGIC) {
+    let contents = if gzip::is_gzip(&raw) {
         gzip::decompress(&raw, MAX_INFLATED_FILE).map_err(|error| format!("{path}: bad gzip: {error:?}"))?
     } else {
         raw

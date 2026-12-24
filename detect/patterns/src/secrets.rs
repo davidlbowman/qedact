@@ -75,7 +75,7 @@ const PLACEHOLDERS: &[&str] = &[
 ];
 
 fn case_sensitive(regex: &str, score: f64, prerequisite: Prerequisite) -> Pattern {
-    Pattern::with_flags(regex, CASE_SENSITIVE, score, prerequisite).unwrap_or_else(|error| panic!("pattern {regex:?} refused: {error:?}"))
+    Pattern { regex: Regex::built_in_with_flags(regex, CASE_SENSITIVE), score, prerequisite }
 }
 
 pub fn issued_key() -> Recognizer {
@@ -193,25 +193,23 @@ impl LabelledSecretFinder {
         found
     }
 
-    fn links_after(&self, rest: &str) -> Vec<(Link, usize)> {
-        let matched = |regex: &Regex| regex.find_all(rest).first().map(|&(_, end)| end);
-        let gap = rest.strip_prefix(',').unwrap_or(rest);
-        let adjacent = gap.starts_with(' ').then(|| rest.len() - gap.len() + 1);
-        [
-            (Link::Assigned, matched(&self.assignment)),
-            (Link::Told, matched(&self.sentence)),
-            (Link::Adjacent, adjacent),
-            (Link::ToldLater, matched(&self.longer_sentence)),
-        ]
-        .into_iter()
-        .filter_map(|(link, end)| Some((link, end?)))
-        .collect()
+    fn link_end(&self, link: Link, rest: &str) -> Option<usize> {
+        let matched = |regex: &Regex| regex.find_at(rest, 0).map(|(_, end)| end);
+        match link {
+            Link::Assigned => matched(&self.assignment),
+            Link::Told => matched(&self.sentence),
+            Link::Adjacent => {
+                let gap = rest.strip_prefix(',').unwrap_or(rest);
+                gap.starts_with(' ').then(|| rest.len() - gap.len() + 1)
+            }
+            Link::ToldLater => matched(&self.longer_sentence),
+        }
     }
 
     fn value_after(&self, text: &str, label_end: usize, accepts: fn(&str, Link, bool) -> bool) -> Option<(usize, usize)> {
         let near = near_text(text, label_end, LONGEST_LINK);
-        let links = self.links_after(near);
-        links.into_iter().find_map(|(link, link_end)| {
+        [Link::Assigned, Link::Told, Link::Adjacent, Link::ToldLater].into_iter().find_map(|link| {
+            let link_end = self.link_end(link, near)?;
             let (start, end, is_quoted) = value_at(text, label_end + link_end);
             let value = &text[start..end];
             let is_accepted = !value.is_empty() && !stands_for_a_secret(value) && accepts(value, link, is_quoted);

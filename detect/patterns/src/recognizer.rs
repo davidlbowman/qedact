@@ -21,7 +21,7 @@ impl Prerequisite {
     fn is_met_by(self, facts: &TextFacts) -> bool {
         match self {
             Prerequisite::Nothing => true,
-            Prerequisite::AnyDigit => facts.has_digit,
+            Prerequisite::AnyDigit => facts.may_have_digit,
             Prerequisite::AnyByte(bytes) => bytes.iter().any(|&byte| facts.has_byte(byte)),
             Prerequisite::AnyWord(words) => words.iter().any(|word| facts.contains_word(word)),
         }
@@ -36,7 +36,7 @@ pub struct Pattern {
 
 impl Pattern {
     pub fn built_in(regex: &str, score: f64, prerequisite: Prerequisite) -> Pattern {
-        Pattern::with_flags(regex, PRESIDIO_FLAGS, score, prerequisite).unwrap_or_else(|error| panic!("pattern {regex:?} refused: {error:?}"))
+        Pattern { regex: Regex::built_in_with_flags(regex, PRESIDIO_FLAGS), score, prerequisite }
     }
 
     pub fn with_flags(regex: &str, flags: Flags, score: f64, prerequisite: Prerequisite) -> Result<Pattern, Error> {
@@ -85,8 +85,8 @@ impl Finder {
         match self {
             Finder::Patterns { patterns, check } => find_patterns(patterns, *check, text, facts, public_suffixes),
             Finder::Words { words, score } => words.find_all(text).into_iter().map(|(start, end)| Found { start, end, score: *score }).collect(),
-            Finder::Iban(iban) if facts.has_digit => iban.find(text),
-            Finder::Phone(phone) if facts.has_digit => phone.find(text),
+            Finder::Iban(iban) if facts.may_have_digit => iban.find(text),
+            Finder::Phone(phone) if facts.may_have_digit => phone.find(text),
             Finder::LabelledSecret(secret) => secret.find(text, facts),
             Finder::Iban(_) | Finder::Phone(_) => Vec::new(),
         }

@@ -116,16 +116,17 @@ impl Tokenizer {
         while start < word.len() {
             let mut end = word.len().min(start + self.longest_entry);
             let mut found = None;
+            let mut entry = String::new();
+            if start > 0 {
+                entry.push_str("##");
+            }
+            entry.extend(word[start..end].iter().map(|normalized| normalized.character));
             while start < end {
-                let mut entry = String::new();
-                if start > 0 {
-                    entry.push_str("##");
-                }
-                entry.extend(word[start..end].iter().map(|normalized| normalized.character));
                 if let Some(&id) = self.ids_by_entry.get(&entry) {
                     found = Some(id);
                     break;
                 }
+                entry.pop();
                 end -= 1;
             }
             let Some(id) = found else {

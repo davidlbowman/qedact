@@ -81,8 +81,8 @@ pub fn sorted(spans: &[(usize, usize)]) -> bool
 pub fn merge(spans: &[(usize, usize)]) -> Vec<(usize, usize)>
     ensures { result ≡ specs.merge spans.now }
     ensures covers {
-        specs.sorted_from 0 spans.now ≡ true → (i s e : ℕ) → get_elem? spans.now i ≡ Some (s, e)
-        → specs.covered s e result ≡ true
+        specs.sorted_from 0 spans.now ≡ true → (index start end : ℕ) → get_elem? spans.now index ≡ Some (start, end)
+        → specs.covered start end result ≡ true
     }
     ensures spans_a_source {
         (index start end : ℕ) → get_elem? result index ≡ Some (start, end)

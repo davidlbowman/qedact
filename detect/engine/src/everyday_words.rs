@@ -1,5 +1,6 @@
 use hits::Hit;
 
+use crate::known_terms::holds;
 use crate::unverified::is_sql_keyword;
 
 const HIGHEST_SCORE_OF_A_DOUBTFUL_GUESS: f64 = 0.6;
@@ -50,22 +51,18 @@ const RARELY_NAMES: &str = "a absolutely action admin agree air airport any api 
     visitors volunteers walking warm we weather web whether windshield winter with woman wordy work wound year yes you your z";
 const NOT_VALUES_OF_IDENTIFIERS: &str = "account bic card code cvv dob ein iban id itin license medical mrn national number numbers passport pin policy routing security social ssn swift tax tc tin";
 
-fn holds(list: &str, word: &str) -> bool {
-    let word = word.to_lowercase();
-    list.split_whitespace().any(|known| known == word)
-}
-
 fn words(guessed: &str) -> impl Iterator<Item = &str> {
     guessed.split(|character: char| !(character.is_alphanumeric() || character == '\'')).filter(|word| !word.is_empty())
 }
 
 fn all_words(guessed: &str, belongs: impl Fn(&str) -> bool) -> bool {
-    words(guessed).next().is_some() && words(guessed).all(belongs)
+    let mut found = words(guessed).peekable();
+    found.peek().is_some() && found.all(belongs)
 }
 
 fn is_clinical_shorthand(guessed: &str) -> bool {
     let is_an_age = || AGE_SUFFIXES.iter().find_map(|suffix| guessed.strip_suffix(suffix)).is_some_and(|age| age.trim_end().parse::<u32>().is_ok_and(|years| years < FIRST_AGE_THAT_IDENTIFIES));
-    is_an_age() || guessed.split_whitespace().all(|word| CLINICAL_ABBREVIATIONS.split_whitespace().any(|known| known == word))
+    is_an_age() || guessed.split_whitespace().all(|word| holds(CLINICAL_ABBREVIATIONS, word))
 }
 
 fn is_a_tag_or_key(text: &str, hit: &Hit) -> bool {
@@ -97,17 +94,23 @@ fn is_a_plain_year(text: &str, hit: &Hit) -> bool {
 pub fn is_everyday_language(text: &str, hit: &Hit) -> bool {
     let guessed = &text[hit.start..hit.end];
     let is_doubtful = hit.score <= HIGHEST_SCORE_OF_A_DOUBTFUL_GUESS;
+    let is_never_a_name = |word: &str| {
+        let lowercase = word.to_lowercase();
+        holds(NEVER_NAMES, &lowercase) || holds(DRUGS, &lowercase)
+    };
+    let is_rarely_a_name = |word: &str| {
+        let lowercase = word.to_lowercase();
+        holds(RARELY_NAMES, &lowercase) || holds(NEVER_NAMES, &lowercase) || is_sql_keyword(word)
+    };
+    let is_not_a_value = |word: &str| holds(NOT_VALUES_OF_IDENTIFIERS, &word.to_lowercase());
     match hit.entity.as_str() {
         "PERSON" | "LOCATION" => {
-            all_words(guessed, |word| holds(NEVER_NAMES, word) || holds(DRUGS, word))
+            all_words(guessed, is_never_a_name)
                 || hit.entity == "PERSON" && is_clinical_shorthand(guessed)
-                || is_doubtful
-                    && (all_words(guessed, |word| holds(RARELY_NAMES, word) || holds(NEVER_NAMES, word) || is_sql_keyword(word))
-                        || all_words(guessed, has_random_capitals)
-                        || is_a_tag_or_key(text, hit))
+                || is_doubtful && (all_words(guessed, is_rarely_a_name) || all_words(guessed, has_random_capitals) || is_a_tag_or_key(text, hit))
         }
-        "DATE_TIME" => is_a_plain_year(text, hit) || all_words(guessed, |word| holds(NOT_VALUES_OF_IDENTIFIERS, word)),
-        "ID" => all_words(guessed, |word| holds(NOT_VALUES_OF_IDENTIFIERS, word)),
+        "DATE_TIME" => is_a_plain_year(text, hit) || all_words(guessed, is_not_a_value),
+        "ID" => all_words(guessed, is_not_a_value),
         _ => false,
     }
 }
@@ -115,10 +118,10 @@ pub fn is_everyday_language(text: &str, hit: &Hit) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::hit_on;
 
     fn is_everyday(text: &str, guessed: &str, entity: &str, score: f64) -> bool {
-        let start = text.find(guessed).unwrap();
-        is_everyday_language(text, &Hit { start, end: start + guessed.len(), entity: entity.to_string(), score, detector: "model".to_string() })
+        is_everyday_language(text, &hit_on(text, guessed, entity, score))
     }
 
     #[test]

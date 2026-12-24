@@ -1,12 +1,10 @@
 use findings::Mode;
 use json::Value;
 use prompt_redaction::stand_ins::StandInKey;
-use service_testing::{serve, service, Serving};
+use service_testing::{serve, service, Serving, EMAIL, SSN};
 
 use crate::{JsonAdapter, Settings};
 
-const SSN: &str = "536-22-8814";
-const EMAIL: &str = "ada.okafor@example.org";
 const TOKEN: &str = "test-token";
 const POLICY: &str = "[keys]\nredact = ['patient']\n";
 const AUTHORIZED: (&str, &str) = ("Authorization", "Bearer test-token");

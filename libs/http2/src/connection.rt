@@ -155,8 +155,7 @@ struct Connection {
 
 impl Connection {
     #[never_panics]
-    fn new(limits: Limits, now: Instant) -> Connection {
-        let mut limits = limits;
+    fn new(mut limits: Limits, now: Instant) -> Connection {
         limits.max_frame = limits.max_frame.clamp(frame::DEFAULT_MAX_FRAME_SIZE, frame::LARGEST_MAX_FRAME_SIZE);
         limits.stream_window = limits.stream_window.clamp(frame::DEFAULT_WINDOW_SIZE as u32, frame::MAX_WINDOW_SIZE as u32);
         limits.connection_buffer = limits.connection_buffer.max(limits.max_body.saturating_add(limits.stream_window as usize));

@@ -51,6 +51,7 @@ impl Decoder {
         Decoder { newest_first: Vec::new(), table_size: 0, max_table_size: table_size_limit, table_size_limit }
     }
 
+    #[cfg(test)]
     #[never_panics]
     pub fn table_size(&self) -> usize {
         self.table_size

@@ -114,11 +114,15 @@ mod tests {
     }
 
     #[test]
-    fn names_each_signal_by_its_otlp_http_path() {
+    fn names_each_signal_by_its_otlp_http_and_grpc_paths() {
         for signal in [Signal::Traces, Signal::Logs, Signal::Metrics] {
             assert_eq!(Signal::from_http_path(signal.http_path()), Some(signal));
+            assert_eq!(Signal::from_grpc_path(signal.grpc_path()), Some(signal));
+            assert!(Signal::GRPC_PATHS.contains(&signal.grpc_path()));
         }
         assert_eq!(Signal::from_http_path("/v1/profiles"), None);
+        assert_eq!(Signal::from_grpc_path("/v1/traces"), None);
+        assert_eq!(Signal::Logs.grpc_path(), "/opentelemetry.proto.collector.logs.v1.LogsService/Export");
     }
 
     #[test]

@@ -24,11 +24,6 @@ pub mod code {
     pub const UNAUTHENTICATED: u32 = 16;
 }
 
-pub const OTLP_TRACES: &str = "/opentelemetry.proto.collector.trace.v1.TraceService/Export";
-pub const OTLP_METRICS: &str = "/opentelemetry.proto.collector.metrics.v1.MetricsService/Export";
-pub const OTLP_LOGS: &str = "/opentelemetry.proto.collector.logs.v1.LogsService/Export";
-pub const OTLP_METHODS: [&str; 3] = [OTLP_TRACES, OTLP_METRICS, OTLP_LOGS];
-
 const MESSAGE_PREFIX_LENGTH: usize = 5;
 const UNCOMPRESSED: u8 = 0;
 const COMPRESSED: u8 = 1;
@@ -58,7 +53,7 @@ pub struct Call {
 impl Call {
     #[never_panics]
     pub fn metadata(&self, lowercase_name: &str) -> Option<&str> {
-        self.metadata.iter().find(|(name, _)| name == lowercase_name).map(|(_, value)| value.as_str())
+        http2::first_field_value(&self.metadata, lowercase_name)
     }
 
     pub fn time_left(&self) -> Option<Duration> {
@@ -120,8 +115,8 @@ where
             return refusal;
         }
         let deadline = request.header("grpc-timeout").and_then(parse_timeout).and_then(|timeout| Instant::now().checked_add(timeout));
-        let encoding = request.header("grpc-encoding").unwrap_or("identity").trim().to_string();
-        let message = match unframe(&request.body, &encoding, self.max_message) {
+        let encoding = request.header("grpc-encoding").unwrap_or("identity").trim();
+        let message = match unframe(&request.body, encoding, self.max_message) {
             Ok(message) => message,
             Err(status) => return trailers_only(&status),
         };
@@ -263,6 +258,12 @@ fn parse_timeout(text: &str) -> Option<Duration> {
 }
 
 #[never_panics]
+fn uppercase_hex_digit(nibble: u8) -> char {
+    let digit = if nibble < 10 { b'0'.wrapping_add(nibble) } else { b'A'.wrapping_add(nibble.wrapping_sub(10)) };
+    digit as char
+}
+
+#[never_panics]
 fn percent_encode(text: &str) -> String {
     let mut encoded = String::new();
     for &byte in text.as_bytes() {
@@ -270,7 +271,8 @@ fn percent_encode(text: &str) -> String {
             encoded.push(byte as char);
         } else {
             encoded.push('%');
-            encoded.push_str(&hex::encode(&[byte]).to_ascii_uppercase());
+            encoded.push(uppercase_hex_digit(byte / 16));
+            encoded.push(uppercase_hex_digit(byte % 16));
         }
     }
     encoded

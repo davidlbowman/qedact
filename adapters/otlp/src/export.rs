@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use http::{is_success, Request, Response};
 use otlp::Signal;
 use otlp_redaction::{Redaction, RedactionError};
@@ -38,13 +40,11 @@ fn record_request(service: &Service, signal: Signal, protocol: Protocol, outcome
 }
 
 pub fn answer_http(adapter: &OtlpAdapter, service: &Service, request: &Request) -> Response {
-    let signal = match (request.method.as_str(), request.path()) {
-        ("POST", "/v1/traces") => Signal::Traces,
-        ("POST", "/v1/logs") => Signal::Logs,
-        ("POST", "/v1/metrics") => Signal::Metrics,
-        (_, "/v1/traces") | (_, "/v1/logs") | (_, "/v1/metrics") => return Response::text(405, "use POST"),
-        ("GET", path) => return service.answer_health(path).unwrap_or_else(|| Response::text(404, "not found")),
-        _ => return Response::text(404, "not found"),
+    let signal = match (Signal::from_http_path(request.path()), request.method.as_str()) {
+        (Some(signal), "POST") => signal,
+        (Some(_), _) => return Response::text(405, "use POST"),
+        (None, "GET") => return service.answer_health(request.path()).unwrap_or_else(|| Response::text(404, "not found")),
+        (None, _) => return Response::text(404, "not found"),
     };
     let _in_flight = service.lifecycle.track_request();
     let (response, outcome) = match export_http(adapter, service, signal, request) {
@@ -75,11 +75,12 @@ fn export_http(adapter: &OtlpAdapter, service: &Service, signal: Signal, request
     }
     let body = decoded_body(request, adapter.max_body)?;
     let protobuf = if is_json {
-        otlp::json::decode(signal, &body).map_err(|error| {
+        let decoded = otlp::json::decode(signal, &body).map_err(|error| {
             let reason = why_not_otlp(error);
             log::warn("refused a request that isn't OTLP/JSON", &[("signal", Field::Text(signal.name())), ("reason", Field::Text(reason))]);
             Refusal::new(400, "invalid", format!("not OTLP/JSON: {reason}"))
-        })?
+        })?;
+        Cow::Owned(decoded)
     } else {
         body
     };
@@ -98,11 +99,7 @@ fn export_http(adapter: &OtlpAdapter, service: &Service, signal: Signal, request
 }
 
 pub fn answer_grpc(adapter: &OtlpAdapter, service: &Service, call: &grpc::Call) -> Result<Vec<u8>, grpc::Status> {
-    let signal = match call.path.as_str() {
-        grpc::OTLP_TRACES => Signal::Traces,
-        grpc::OTLP_LOGS => Signal::Logs,
-        _ => Signal::Metrics,
-    };
+    let signal = Signal::from_grpc_path(&call.path).unwrap_or(Signal::Metrics);
     let _in_flight = service.lifecycle.track_request();
     let (answer, outcome) = match export(adapter, service, signal, Protocol::Grpc, &call.message) {
         Ok(Accepted::Queued) => (Ok(otlp::encode_response(None)), ACCEPTED),

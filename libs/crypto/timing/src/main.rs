@@ -129,7 +129,7 @@ fn report(name: &str, measurements: Vec<Measurement>) {
 
 fn with_tag_differing_at(sealed: &[u8], tag_byte: usize) -> Vec<u8> {
     let mut forged = sealed.to_vec();
-    let tag_start = forged.len() - 16;
+    let tag_start = forged.len() - chacha::TAG_SIZE;
     forged[tag_start + tag_byte] ^= 1;
     forged
 }

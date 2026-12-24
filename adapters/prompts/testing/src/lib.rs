@@ -9,9 +9,7 @@ use prompt_redaction::response::SseRestorer;
 use prompt_redaction::stand_ins::StandInKey;
 
 pub use proxy::{Proxy, APP};
-
-pub const SSN: &str = "536-22-8814";
-pub const EMAIL: &str = "ada.okafor@example.org";
+pub use service_testing::{EMAIL, SSN};
 
 pub fn stand_in_key() -> StandInKey {
     StandInKey::from_hex("000102030405060708090a0b0c0d0e0f").unwrap()

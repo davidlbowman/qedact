@@ -1,7 +1,7 @@
-use cli::{fail, read_file, workspace_path, Flags};
+use cli::{fail, read_file, workspace_path, write_file, Flags};
 use random::SplitMix64;
 use std::time::Instant;
-use train::{parse_example, Labeler, Network, Optimizer, PackedWeights, Sequence, Settings, ShardGradients, Tally, Update, Weights, STANFORD_LABELS_BY_ENTITY};
+use train::{parse_example, Labeler, Network, Optimizer, PackedWeights, Sequence, Settings, ShardGradients, Tally, Update, Weights, CONFIG_FILE, MODEL_FILE, STANFORD_LABELS_BY_ENTITY, VOCABULARY_FILE};
 
 const USAGE: &str = "trainer: fine-tunes a BERT token classifier on labeled text, on the CPU.
 
@@ -28,8 +28,6 @@ trainer --base DIR --examples FILE --out DIR [flags]
 
 const TRAINING_STATE: &str = "training.json";
 const OPTIMIZER_STATE: &str = "optimizer.safetensors";
-const MODEL_FILE: &str = "model.safetensors";
-const COPIED_FILES: &[&str] = &["config.json", "vocab.txt"];
 const FIRST_MOMENTS: &str = "first_moments";
 const SECOND_MOMENTS: &str = "second_moments";
 
@@ -194,7 +192,7 @@ fn count_steps(examples: &[Sequence], options: &Options) -> u64 {
 fn save(options: &Options, weights: &Weights, optimizer: &Optimizer, position: &Position) {
     let out = &options.out;
     std::fs::create_dir_all(out).unwrap_or_else(|error| fail(&format!("{out}: {error}")));
-    for file in COPIED_FILES {
+    for file in [CONFIG_FILE, VOCABULARY_FILE] {
         let (from, to) = (format!("{}/{file}", options.base), format!("{out}/{file}"));
         if from != to {
             std::fs::copy(&from, &to).unwrap_or_else(|error| fail(&format!("{from}: {error}")));
@@ -207,7 +205,7 @@ fn save(options: &Options, weights: &Weights, optimizer: &Optimizer, position: &
         "{{\"steps_taken\":{},\"total_steps\":{},\"epoch\":{},\"next_example\":{},\"seed\":{}}}\n",
         optimizer.steps_taken, optimizer.settings.total_steps, position.epoch, position.next_example, options.seed
     );
-    std::fs::write(format!("{out}/{TRAINING_STATE}"), state).unwrap_or_else(|error| fail(&format!("{out}/{TRAINING_STATE}: {error}")));
+    write_file(&format!("{out}/{TRAINING_STATE}"), &state);
 }
 
 fn resume(options: &Options, weights: &mut Weights, optimizer: &mut Optimizer) -> Position {

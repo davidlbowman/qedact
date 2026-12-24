@@ -241,12 +241,12 @@ fn extract_possible_number(number: &str) -> &str {
 }
 
 pub fn strip_national_prefix(number: &str, region: &Region) -> (String, bool) {
-    let unchanged = (number.to_string(), false);
-    let Some(prefix) = &region.national_prefix_for_parsing else { return unchanged };
+    let unchanged = || (number.to_string(), false);
+    let Some(prefix) = &region.national_prefix_for_parsing else { return unchanged() };
     if number.is_empty() {
-        return unchanged;
+        return unchanged();
     }
-    let Some(groups) = prefix.captures_prefix(number) else { return unchanged };
+    let Some(groups) = prefix.captures_prefix(number) else { return unchanged() };
     let end = groups[0].map(|(_, end)| end).unwrap_or(0);
     let is_viable = |candidate: &str| region.general().is_some_and(|general| general.matches_pattern(candidate));
     let last_group_matched = groups.len() > 1 && groups[groups.len() - 1].is_some();
@@ -257,7 +257,7 @@ pub fn strip_national_prefix(number: &str, region: &Region) -> (String, bool) {
         _ => number[end..].to_string(),
     };
     if is_viable(number) && !is_viable(&stripped) {
-        return unchanged;
+        return unchanged();
     }
     (stripped, true)
 }

@@ -7,7 +7,6 @@ rattle_library(
     deps = [
         "//adapters/prompts/format:prompt_format",
         "//adapters/prompts/redaction:prompt_redaction",
-        "//core/detection",
         "//core/findings",
         "//core/service",
         "//core/telemetry",

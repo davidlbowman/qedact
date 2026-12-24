@@ -21,7 +21,7 @@ const SOFTWARE_WORDS: &str = "ansible apache2 bazel bearer containerd cron dbus 
 const WEEKDAYS: &str = "Monday Tuesday Wednesday Thursday Friday Saturday Sunday";
 const POSSESSIVES: [&str; 2] = ["'s", "’s"];
 
-fn holds(list: &str, word: &str) -> bool {
+pub fn holds(list: &str, word: &str) -> bool {
     list.split_whitespace().any(|known| known == word)
 }
 
@@ -50,10 +50,10 @@ pub fn is_a_known_term(text: &str, hit: &Hit) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::hit_on;
 
     fn is_known(text: &str, guessed: &str) -> bool {
-        let start = text.find(guessed).unwrap();
-        is_a_known_term(text, &Hit { start, end: start + guessed.len(), entity: "PERSON".to_string(), score: 0.9, detector: "model".to_string() })
+        is_a_known_term(text, &hit_on(text, guessed, "PERSON", 0.9))
     }
 
     #[test]

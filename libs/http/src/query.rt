@@ -7,16 +7,15 @@ pub fn query_string(pairs: &[(&str, &str)]) -> String {
     let mut query = String::new();
     for (index, (key, value)) in pairs.iter().enumerate() {
         query.push(if index == 0 { '?' } else { '&' });
-        query.push_str(&percent_encode(key));
+        push_percent_encoded(&mut query, key);
         query.push('=');
-        query.push_str(&percent_encode(value));
+        push_percent_encoded(&mut query, value);
     }
     query
 }
 
 #[never_panics]
-fn percent_encode(text: &str) -> String {
-    let mut encoded = String::new();
+fn push_percent_encoded(encoded: &mut String, text: &str) {
     for byte in text.bytes() {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
             encoded.push(byte as char);
@@ -26,7 +25,6 @@ fn percent_encode(text: &str) -> String {
             encoded.push(UPPERCASE_HEX_DIGITS[(byte % 16) as usize] as char);
         }
     }
-    encoded
 }
 
 #[never_panics]

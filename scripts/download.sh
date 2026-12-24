@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/shared.sh
 
 releases=${QEDACT_RELEASES:-https://github.com/davidlbowman/qedact/releases}
 out=dist/download
-model=models/multilingual-bert-ner-compact
-model_sha256=$(awk '$2 == "model.safetensors" { print $1 }' deploy/model/SHA256SUMS)
+model=$compact_model
+model_sha256=$(published_model_sha256)
 
 fetch() {
     local from=$1 file=$2 to=$3
@@ -31,7 +32,7 @@ else
 fi
 
 while read -r sha256 file; do
-    if ! echo "$sha256  $model/$file" | sha256sum -c --status &>/dev/null; then
+    if ! matches "$sha256" "$model/$file"; then
         fetch "$releases/download/model-${model_sha256:0:12}" "$file" "$model/$file.part"
         echo "$sha256  $model/$file.part" | sha256sum -c --quiet
         mv "$model/$file.part" "$model/$file"

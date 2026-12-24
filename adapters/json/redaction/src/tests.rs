@@ -2,7 +2,7 @@ use engine::{Detector, Policy};
 use json::Value;
 use prompt_redaction::stand_ins::StandInKey;
 
-use crate::{inspect, Change, Inspected, Part, Refusal, Replacement};
+use crate::{inspect, Change, Inspected, Part, Unreadable, Replacement};
 
 const POLICY: &str = "[keys]\nredact = ['patient', 'mrn', 'ssn']\n[detect.keys]\nentities = ['EMAIL_ADDRESS', 'US_SSN']\n[detect.keyed_values]\nMEDICAL_RECORD_NUMBER = ['chart_no']\nPERSON = ['user']\n";
 const SSN: &str = "536-22-8814";
@@ -103,7 +103,7 @@ fn a_document_whose_paths_would_fill_the_memory_is_refused() {
     let policy = Policy::parse("").unwrap();
     let items = vec![Value::String("abc".to_string()); 300];
     let document = Value::Object(vec![("n".repeat(1 << 20), Value::Array(items))]);
-    assert_eq!(inspect(&policy, &Detector::patterns_only(0), "clinic", vec![document]).err(), Some(Refusal::PathsTooLong));
+    assert_eq!(inspect(&policy, &Detector::patterns_only(0), "clinic", vec![document]).err(), Some(Unreadable::PathsTooLong));
 }
 
 #[test]

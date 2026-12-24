@@ -10,7 +10,7 @@ mod search;
 mod text;
 mod thread_set;
 
-pub use class::{is_digit, is_space, is_word, CharacterClass, PerlClass};
+pub use class::{is_space, CharacterClass, PerlClass};
 pub use dfa::Dfa;
 pub use pike::{search, Cache, Search, UNSET};
 pub use program::{Assertion, Compiled, Instruction, LookaroundProgram, Program};

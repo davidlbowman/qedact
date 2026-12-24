@@ -1,10 +1,9 @@
 use findings::Mode;
-use service_testing::{serve, service};
+use service_testing::{serve, service, SSN};
 
 use crate::NotesAdapter;
 
 const PORT: u16 = 19395;
-const SSN: &str = "536-22-8814";
 
 #[test]
 fn redacts_reports_refuses_and_drains() {

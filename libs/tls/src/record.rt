@@ -16,17 +16,17 @@ pub const APPLICATION_DATA: u8 = 23;
 pub const MAX_PLAINTEXT: usize = 1 << 14;
 pub const MAX_HANDSHAKE_MESSAGE: usize = 1 << 18;
 const KEY_UPDATE_AFTER_RECORDS: u64 = 1 << 24;
-const RECORD_HEADER_LENGTH: usize = 5;
+pub(crate) const RECORD_HEADER_LENGTH: usize = 5;
 const LEGACY_RECORD_VERSION: [u8; 2] = [3, 3];
 const LEGACY_RECORD_VERSION_MAJOR: u16 = 3;
-const AEAD_TAG_LENGTH: usize = 16;
+const AEAD_TAG_LENGTH: usize = crypto::chacha::TAG_SIZE;
 const READ_CHUNK_LENGTH: usize = MAX_PLAINTEXT + 512;
 const COMPATIBILITY_CHANGE_CIPHER_SPEC: [u8; 6] = [CHANGE_CIPHER_SPEC, 3, 3, 0, 1, 1];
 const WARNING: u8 = 1;
 const FATAL: u8 = 2;
 
-pub struct TlsStream<S> {
-    pub(crate) transport: S,
+pub struct TlsStream<Transport> {
+    pub(crate) transport: Transport,
     pub(crate) read_keys: Option<TrafficKeys>,
     pub(crate) write_keys: Option<TrafficKeys>,
     received: Vec<u8>,
@@ -59,9 +59,7 @@ impl SplitWriter {
         if self.is_closed {
             return Err(Error::Closed);
         }
-        let mut output = Vec::with_capacity(data.len() + 64);
-        seal_records(&mut output, self.keys.as_mut(), content_type, data);
-        self.socket.write_all(&output)?;
+        self.socket.write_all(&sealed_output(self.keys.as_mut(), &[], content_type, data))?;
         Ok(())
     }
 
@@ -77,9 +75,8 @@ fn is_due_for_key_update(keys: Option<&TrafficKeys>) -> bool {
     keys.is_some_and(|keys| keys.sequence >= KEY_UPDATE_AFTER_RECORDS)
 }
 
-fn seal_records(output: &mut Vec<u8>, mut keys: Option<&mut TrafficKeys>, content_type: u8, data: &[u8]) {
-    let fragments: Vec<&[u8]> = if data.is_empty() { vec![data] } else { data.chunks(MAX_PLAINTEXT).collect() };
-    for fragment in fragments {
+pub(crate) fn seal_records(output: &mut Vec<u8>, mut keys: Option<&mut TrafficKeys>, content_type: u8, data: &[u8]) {
+    for fragment in data.chunks(MAX_PLAINTEXT).chain(data.is_empty().then_some(data)) {
         match keys.as_mut() {
             None => {
                 output.push(content_type);
@@ -102,14 +99,21 @@ fn seal_records(output: &mut Vec<u8>, mut keys: Option<&mut TrafficKeys>, conten
     }
 }
 
+fn sealed_output(keys: Option<&mut TrafficKeys>, prefix: &[u8], content_type: u8, data: &[u8]) -> Vec<u8> {
+    let mut output = Vec::with_capacity(prefix.len() + data.len() + 64);
+    output.extend_from_slice(prefix);
+    seal_records(&mut output, keys, content_type, data);
+    output
+}
+
 #[never_panics]
 fn alert_record_body(alert: Alert) -> [u8; 2] {
     [if alert.is_warning() { WARNING } else { FATAL }, alert.byte()]
 }
 
-impl<S: Read + Write> TlsStream<S> {
+impl<Transport: Read + Write> TlsStream<Transport> {
     #[never_panics]
-    pub(crate) fn new(transport: S, role: Role) -> TlsStream<S> {
+    pub(crate) fn new(transport: Transport, role: Role) -> TlsStream<Transport> {
         TlsStream {
             transport,
             read_keys: None,
@@ -165,7 +169,7 @@ impl<S: Read + Write> TlsStream<S> {
     }
 
     #[never_panics]
-    pub fn get_ref(&self) -> &S {
+    pub fn get_ref(&self) -> &Transport {
         &self.transport
     }
 
@@ -184,7 +188,7 @@ impl<S: Read + Write> TlsStream<S> {
                 Err(error) => return Err(error.into()),
             };
             if count == 0 {
-                let is_truncation_between_records = self.received.is_empty() && !self.is_handshaking && wanted > 0;
+                let is_truncation_between_records = self.received.is_empty() && !self.is_handshaking;
                 if is_truncation_between_records {
                     return Err(decode_error("connection closed without close_notify"));
                 }
@@ -336,12 +340,12 @@ impl<S: Read + Write> TlsStream<S> {
         if let Some(writer) = &self.split_writer {
             return writer.lock().unwrap().send(content_type, data);
         }
-        let mut output = Vec::with_capacity(data.len() + 64);
-        if self.is_change_cipher_spec_pending && self.write_keys.is_some() {
+        let sends_change_cipher_spec_first = self.is_change_cipher_spec_pending && self.write_keys.is_some();
+        let prefix: &[u8] = if sends_change_cipher_spec_first { &COMPATIBILITY_CHANGE_CIPHER_SPEC } else { &[] };
+        if sends_change_cipher_spec_first {
             self.is_change_cipher_spec_pending = false;
-            output.extend_from_slice(&COMPATIBILITY_CHANGE_CIPHER_SPEC);
         }
-        seal_records(&mut output, self.write_keys.as_mut(), content_type, data);
+        let output = sealed_output(self.write_keys.as_mut(), prefix, content_type, data);
         self.transport.write_all(&output)?;
         self.transport.flush()?;
         Ok(())
@@ -563,13 +567,13 @@ impl Write for TlsWriter {
     }
 }
 
-impl<S: Read + Write> Read for TlsStream<S> {
+impl<Transport: Read + Write> Read for TlsStream<Transport> {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         self.read_application_data(buffer).map_err(|error| self.fail_once(error))
     }
 }
 
-impl<S: Read + Write> Write for TlsStream<S> {
+impl<Transport: Read + Write> Write for TlsStream<Transport> {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
         self.write_application_data(data).map_err(|error| self.fail_once(error))
     }

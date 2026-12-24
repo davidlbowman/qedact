@@ -73,10 +73,10 @@ pub fn with_prefix_letters(text: &str, hit: Hit) -> Hit {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::hit_on;
 
     fn hit(text: &str, value: &str, entity: &str) -> Hit {
-        let start = text.find(value).unwrap();
-        Hit { start, end: start + value.len(), entity: entity.to_string(), score: 0.9, detector: "model".to_string() }
+        hit_on(text, value, entity, 0.9)
     }
 
     fn numbers(text: &str) -> Vec<&str> {

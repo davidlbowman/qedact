@@ -2,7 +2,7 @@ use crate::codec::{handshake_body, handshake_message, Reader};
 use crate::handshake::*;
 use crate::keys::{CertifiedKey, SigningKey, ECDSA_P256_SHA256};
 use crate::pem;
-use crate::record::{TlsStream, APPLICATION_DATA, HANDSHAKE};
+use crate::record::{seal_records, TlsStream, HANDSHAKE, RECORD_HEADER_LENGTH};
 use crate::server::{encrypted_extensions, server_hello, ServerConfig, ServerHelloKeyShare};
 use crate::suite::{KeySchedule, Suite, TrafficKeys, TLS_AES_128_GCM_SHA256};
 use crate::verify::RootStore;
@@ -13,8 +13,6 @@ pub const ROOT: &str = include_str!("testdata/root.pem");
 pub const CHAIN: &str = include_str!("testdata/chain.pem");
 pub const LEAF_KEY: &str = include_str!("testdata/leaf.key.pem");
 pub const UNIX_TIME_2026_12_21: i64 = 1798243200;
-const MAX_RECORD_PAYLOAD: usize = 1 << 14;
-pub const RECORD_HEADER_LENGTH: usize = 5;
 
 pub struct ScriptedPeer {
     sent_by_peer: Cursor<Vec<u8>>,
@@ -133,25 +131,13 @@ pub fn first_client_hello(from_client: &[u8]) -> ClientHelloSeen {
 
 pub fn plaintext_records(content_type: u8, payload: &[u8]) -> Vec<u8> {
     let mut records = Vec::new();
-    for fragment in payload.chunks(MAX_RECORD_PAYLOAD) {
-        records.push(content_type);
-        records.extend_from_slice(&[3, 3]);
-        records.extend_from_slice(&(fragment.len() as u16).to_be_bytes());
-        records.extend_from_slice(fragment);
-    }
+    seal_records(&mut records, None, content_type, payload);
     records
 }
 
 pub fn sealed_records(keys: &mut TrafficKeys, content_type: u8, payload: &[u8]) -> Vec<u8> {
     let mut records = Vec::new();
-    for fragment in payload.chunks(MAX_RECORD_PAYLOAD) {
-        let mut inner_plaintext = fragment.to_vec();
-        inner_plaintext.push(content_type);
-        let length = (inner_plaintext.len() + 16) as u16;
-        let header = [APPLICATION_DATA, 3, 3, (length >> 8) as u8, length as u8];
-        records.extend_from_slice(&header);
-        records.extend(keys.seal(&header, &inner_plaintext));
-    }
+    seal_records(&mut records, Some(keys), content_type, payload);
     records
 }
 

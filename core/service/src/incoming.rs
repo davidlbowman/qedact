@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use http::{Headers, Request};
 
 const UNNAMED_APP: &str = "unnamed-app";
@@ -17,11 +19,13 @@ impl Refusal {
     }
 }
 
-pub fn decoded_body(request: &Request, max_body: usize) -> Result<Vec<u8>, Refusal> {
+pub fn decoded_body(request: &Request, max_body: usize) -> Result<Cow<'_, [u8]>, Refusal> {
     let mut encodings = request.headers.0.iter().filter(|(name, _)| name.eq_ignore_ascii_case("Content-Encoding")).map(|(_, value)| value.trim());
+    let is_named = |encoding: &str, name: &str| encoding.eq_ignore_ascii_case(name);
     match (encodings.next(), encodings.next()) {
-        (None | Some("") | Some("identity"), None) => Ok(request.body.clone()),
-        (Some("gzip"), None) => gzip::decompress(&request.body, max_body).map_err(|error| match error {
+        (None, None) => Ok(Cow::Borrowed(request.body.as_slice())),
+        (Some(encoding), None) if encoding.is_empty() || is_named(encoding, "identity") => Ok(Cow::Borrowed(request.body.as_slice())),
+        (Some(encoding), None) if is_named(encoding, "gzip") => gzip::decompress(&request.body, max_body).map(Cow::Owned).map_err(|error| match error {
             gzip::Error::TooLarge => Refusal::new(413, "too_large", "body too large"),
             gzip::Error::Invalid => Refusal::new(400, "invalid", "bad gzip"),
         }),
@@ -59,7 +63,15 @@ mod tests {
         assert_eq!(decoded_body(&request(&["gzip"], b"plain".to_vec()), 999).err().map(|refusal| refusal.status), Some(400));
         assert_eq!(decoded_body(&request(&["identity", "gzip"], zipped.clone()), 1000).err().map(|refusal| refusal.status), Some(415));
         assert_eq!(decoded_body(&request(&["zstd"], zipped), 1000).err().map(|refusal| refusal.status), Some(415));
-        assert_eq!(decoded_body(&request(&[], b"plain".to_vec()), 999).ok(), Some(b"plain".to_vec()));
+        assert_eq!(decoded_body(&request(&[], b"plain".to_vec()), 999).ok().map(Cow::into_owned), Some(b"plain".to_vec()));
+    }
+
+    #[test]
+    fn reads_the_name_of_an_encoding_in_any_case() {
+        let zipped = gzip::compress(&[b'a'; 1000], 6);
+        assert_eq!(decoded_body(&request(&["GZIP"], zipped.clone()), 1000).ok().map(|body| body.len()), Some(1000));
+        assert_eq!(decoded_body(&request(&[" Gzip "], zipped), 1000).ok().map(|body| body.len()), Some(1000));
+        assert_eq!(decoded_body(&request(&["Identity"], b"plain".to_vec()), 999).ok().map(Cow::into_owned), Some(b"plain".to_vec()));
     }
 
     #[test]

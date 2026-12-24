@@ -1,16 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/shared.sh
 
 version=${1:?usage: scripts/publish-release.sh VERSION}
 out=dist/release/$version
-model_sha256=$(awk '$2 == "model.safetensors" { print $1 }' deploy/model/SHA256SUMS)
+model_sha256=$(published_model_sha256)
 model_tag=model-${model_sha256:0:12}
-
-stop() {
-    echo "publish-release: $1" >&2
-    exit 1
-}
 
 changes=$(./scripts/release-notes.sh "$version")
 [[ -s $out/commit ]] || stop "run make release VERSION=$version first"

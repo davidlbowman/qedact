@@ -101,12 +101,12 @@ fn chacha20_keystream_matches_rfc_8439_section_2_3_2() {
 fn chacha20_poly1305_matches_rfc_8439_section_2_8_2() {
     let key = array_from_hex::<32>("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f");
     let nonce = array_from_hex::<12>("070000004041424344454647");
-    let aad = from_hex("50515253c0c1c2c3c4c5c6c7");
+    let associated_data = from_hex("50515253c0c1c2c3c4c5c6c7");
     let plaintext = b"Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it.";
-    let sealed = seal(&key, &nonce, &aad, plaintext);
+    let sealed = seal(&key, &nonce, &associated_data, plaintext);
     assert_eq!(hex_of(&sealed[plaintext.len()..]), "1ae10b594f09e26a7e902ecbd0600691");
     assert_eq!(hex_of(&sealed[..16]), "d31a8d34648e60db7b86afbc53ef7ec2");
-    assert_eq!(open(&key, &nonce, &aad, &sealed).unwrap(), plaintext.to_vec());
+    assert_eq!(open(&key, &nonce, &associated_data, &sealed).unwrap(), plaintext.to_vec());
 }
 
 #[test]

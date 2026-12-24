@@ -1,11 +1,10 @@
 use json::Value;
 use regex::{Regex, RegexSet};
 
-use crate::detect::{key_of_field, SLOT_DETECTOR};
-use crate::keyed::{key_spellings, keyed_value_hits};
+use crate::keyed::{key_of_field, key_spellings, keyed_value_hits};
 use crate::machine_names::is_part_of_a_name;
-use crate::settings_values::{boolean, number, refuse_unknown_keys, share, string_array, table_members, whole_number};
-use crate::slot_evidence::SlotSettings;
+use crate::settings_values::{boolean, member, number, refuse_unknown_keys, share, string_array, table_members, whole_number};
+use crate::slot_evidence::{SlotSettings, SLOT_DETECTOR};
 use crate::types::{self, DefinedType};
 use hits::Hit;
 use patterns::Recognizers;
@@ -90,7 +89,7 @@ fn full_match_set(patterns: &[String], setting: &str) -> Result<RegexSet, String
 
 fn key_set(keys: Option<&Value>, name: &str) -> Result<RegexSet, String> {
     let setting = format!("keys.{name}");
-    full_match_set(&string_array(keys.and_then(|keys| keys.get(name)), &setting)?, &setting)
+    full_match_set(&string_array(member(keys, name), &setting)?, &setting)
 }
 
 pub fn key_name_set(patterns: &[String], setting: &str) -> Result<RegexSet, String> {
@@ -117,7 +116,7 @@ fn parse_mode(value: Option<&Value>) -> Result<DetectionMode, String> {
 
 fn parse_slots(table: Option<&Value>) -> Result<SlotSettings, String> {
     refuse_unknown_keys(table, "[detect.slots]", &["enabled", "min_observations", "min_share", "max_templates", "half_life"])?;
-    let setting = |name: &str| table.and_then(|table| table.get(name));
+    let setting = |name: &str| member(table, name);
     let half_life = whole_number(setting("half_life"), "slots.half_life", DEFAULT_SLOTS.half_life)?;
     if half_life == 0 {
         return Err("slots.half_life must be at least 1".to_string());
@@ -133,7 +132,7 @@ fn parse_slots(table: Option<&Value>) -> Result<SlotSettings, String> {
 
 fn parse_strict(table: Option<&Value>) -> Result<(RegexSet, IdShapes), String> {
     refuse_unknown_keys(table, "[detect.strict]", &["allow_keys", "allow_uuids", "allow_hex_ids"])?;
-    let setting = |name: &str| table.and_then(|table| table.get(name));
+    let setting = |name: &str| member(table, name);
     let allowed_keys = match setting("allow_keys") {
         Some(keys) => string_array(Some(keys), "strict.allow_keys")?,
         None => DEFAULT_STRICT_ALLOWED_KEYS.iter().map(|pattern| pattern.to_string()).collect(),
@@ -213,11 +212,11 @@ impl Policy {
             "[detect]",
             &["mode", "score_threshold", "min_length", "ignore_entities", "entity_thresholds", "keys", "keyed_values", "models", "template_cache", "gate", "slots", "strict", "types"],
         )?;
-        let setting = |name: &str| detect.and_then(|detect| detect.get(name));
+        let setting = |name: &str| member(detect, name);
         refuse_unknown_keys(setting("keys"), "[detect.keys]", &["entities"])?;
         let gate = setting("gate");
         refuse_unknown_keys(gate, "[detect.gate]", &["known_after", "words"])?;
-        let gate_setting = |name: &str| gate.and_then(|gate| gate.get(name));
+        let gate_setting = |name: &str| member(gate, name);
 
         let (strict_allowed_keys, strict_shapes) = parse_strict(setting("strict"))?;
         let mut entity_thresholds = Vec::new();
@@ -248,7 +247,7 @@ impl Policy {
             },
             entity_thresholds,
             ignore_entities,
-            key_entities: string_array(setting("keys").and_then(|keys| keys.get("entities")), "detect.keys.entities")?,
+            key_entities: string_array(member(setting("keys"), "entities"), "detect.keys.entities")?,
             keyed_values: parse_keyed_values(setting("keyed_values"))?,
             min_length: whole_number(setting("min_length"), "min_length", 0)?,
             models,

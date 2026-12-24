@@ -3,7 +3,6 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
-
 const DATA_FILES: [&str; 3] = [include_str!("metadata_0.tsv"), include_str!("metadata_1.tsv"), include_str!("metadata_2.tsv")];
 const ABSENT: &str = "-";
 
@@ -196,11 +195,11 @@ impl Metadata {
     }
 
     pub fn is_country_code(&self, country_code: u32) -> bool {
-        self.regions_by_country_code.contains_key(&country_code)
+        self.regions_of(country_code).is_some()
     }
 
     pub fn main_region(&self, country_code: u32) -> Option<&'static str> {
-        self.regions_by_country_code.get(&country_code).and_then(|regions| regions.first().copied())
+        self.regions_of(country_code).and_then(|regions| regions.first().copied())
     }
 
     pub fn region(&self, id: &str) -> Option<&Region> {

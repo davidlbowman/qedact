@@ -126,10 +126,10 @@ pub fn with_whole_numbers(text: &str, hit: Hit) -> Hit {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::hit_on;
 
     fn guess(text: &str, guessed: &str, entity: &str) -> Hit {
-        let start = text.find(guessed).unwrap();
-        Hit { start, end: start + guessed.len(), entity: entity.to_string(), score: 0.9, detector: "model".to_string() }
+        hit_on(text, guessed, entity, 0.9)
     }
 
     #[test]

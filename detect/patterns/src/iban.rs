@@ -6,7 +6,7 @@ use crate::recognizer::{Finder, Found, Pattern, Prerequisite, Recognizer};
 
 pub struct IbanFinder {
     pattern: Pattern,
-    format_by_country: HashMap<String, Regex>,
+    format_by_country: HashMap<&'static str, Regex>,
 }
 
 pub fn iban() -> Recognizer {
@@ -23,7 +23,7 @@ impl IbanFinder {
         let mut format_by_country = HashMap::new();
         for line in include_str!("iban_formats.txt").lines() {
             let Some((country, format)) = line.split_once(' ') else { continue };
-            format_by_country.insert(country.to_string(), Regex::built_in(&format!(r"\A(?:{format})")));
+            format_by_country.insert(country, Regex::built_in(&format!(r"\A(?:{format})")));
         }
         IbanFinder { pattern, format_by_country }
     }

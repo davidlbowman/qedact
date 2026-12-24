@@ -130,6 +130,13 @@ mod tests {
 
     #[test]
     #[partial]
+    fn overlapping_hits_merge_under_the_best_scoring() {
+        let merged = merge(vec![hit(10, 20, "DATE_TIME", 0.6), hit(0, 5, "PERSON", 0.9), hit(12, 25, "US_SSN", 0.85), hit(25, 30, "ZIP", 0.5)]);
+        assert!(merged == vec![hit(0, 5, "PERSON", 0.9), hit(10, 25, "US_SSN", 0.85), hit(25, 30, "ZIP", 0.5)]);
+    }
+
+    #[test]
+    #[partial]
     fn hits_that_do_not_fit_redact_the_whole_text() {
         assert!(redact("short", &merge(vec![hit(2, 40, "PERSON", 0.9)])) == REDACTED);
         assert!(redact("short", &merge(vec![hit(4, 2, "PERSON", 0.9)])) == REDACTED);

@@ -85,8 +85,9 @@ impl Service {
         if findings.is_empty() {
             return;
         }
-        for (key, finding) in findings {
-            let team = self.owner_of(key).map(|owner| owner.team).unwrap_or_default();
+        let owners: Vec<Option<Owner>> = findings.keys().map(|key| self.owner_of(key)).collect();
+        for ((key, finding), owner) in findings.iter().zip(&owners) {
+            let team = owner.as_ref().map_or("", |owner| owner.team.as_str());
             log::warn(
                 key.action.verb(),
                 &[
@@ -96,14 +97,14 @@ impl Service {
                     ("detector", Field::Text(&key.detector)),
                     ("service", Field::Text(&key.service)),
                     ("code", Field::Text(&key.redacted_code_location)),
-                    ("team", Field::Text(&team)),
+                    ("team", Field::Text(team)),
                     ("count", Field::Number(finding.count)),
                     ("trace_id", Field::Text(&finding.first_trace_id)),
                 ],
             );
         }
         if self.sends_finding_logs {
-            let request = findings::export::export_request(findings, &|key| self.owner_of(key), &self.instance, log::now_nanos());
+            let request = findings::export::export_request(findings, &owners, &self.instance, log::now_nanos());
             sink.send(Signal::Logs, &request, &self.metrics);
         }
     }

@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use crate::log_templates::Gap;
 use crate::recency::forget_least_recent_half;
 
+pub const SLOT_DETECTOR: &str = "SlotEvidence";
 const LOWEST_SHARE_TO_STAY_INFERRED: f64 = 0.8;
 const MOST_ENUMERATED_VALUES: usize = 8;
 const ENUMERATION_REPEATS: f64 = 2.0;
@@ -60,7 +61,7 @@ impl GapEvidence {
         }
     }
 
-    fn record(&mut self, gap: &Gap, entities: &[String], settings: &SlotSettings) {
+    fn record(&mut self, gap: &Gap, entities: &[&str], settings: &SlotSettings) {
         if self.observations >= 2.0 * settings.half_life as f64 {
             self.age();
         }
@@ -69,7 +70,7 @@ impl GapEvidence {
             let index = match self.tallies.iter().position(|tally| tally.entity == *entity) {
                 Some(index) => index,
                 None => {
-                    self.tallies.push(EntityTally { entity: entity.clone(), observations: 0.0, with_digits: 0.0, without_digits: 0.0 });
+                    self.tallies.push(EntityTally { entity: entity.to_string(), observations: 0.0, with_digits: 0.0, without_digits: 0.0 });
                     self.tallies.len() - 1
                 }
             };
@@ -141,7 +142,7 @@ impl SlotEvidence {
         SlotEvidence { signatures: HashMap::new(), clock: 0 }
     }
 
-    pub fn record(&mut self, signature: u64, gaps: &[Gap], entities_by_gap: &[Vec<String>], settings: &SlotSettings) {
+    pub fn record(&mut self, signature: u64, gaps: &[Gap], entities_by_gap: &[Vec<&str>], settings: &SlotSettings) {
         self.clock += 1;
         let evidence = self.signatures.entry(signature).or_default();
         evidence.last_used = self.clock;
@@ -201,8 +202,8 @@ mod tests {
         Gap { start: 0, end: 1, tokens: (0, 1), value_hash, has_digit }
     }
 
-    fn entities(names: &[&str]) -> Vec<Vec<String>> {
-        vec![names.iter().map(|name| name.to_string()).collect()]
+    fn entities<'a>(names: &[&'a str]) -> Vec<Vec<&'a str>> {
+        vec![names.to_vec()]
     }
 
     #[test]

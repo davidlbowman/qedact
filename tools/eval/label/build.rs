@@ -1,4 +1,4 @@
-use cli::{fail, parse_file, workspace_path, Flags};
+use cli::{fail, parse_file, workspace_path, Flags, DEFAULT_MODELS, DEFAULT_POLICY};
 use engine::{merge, Detector, Hit, Policy};
 use evaluation::item::{to_json_lines, Item};
 use evaluation::labeled_text::Span;
@@ -26,8 +26,8 @@ struct Options {
 fn parse_options(mut flags: Flags) -> Options {
     let mut options = Options {
         out: String::new(),
-        policy: "apps/qedact/qedact.toml".to_string(),
-        models: "models".to_string(),
+        policy: DEFAULT_POLICY.to_string(),
+        models: DEFAULT_MODELS.to_string(),
         patterns_only: false,
         per_group: 3,
         max_texts: 2000,

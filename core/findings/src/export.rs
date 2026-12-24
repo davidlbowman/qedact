@@ -15,10 +15,11 @@ fn score_to_two_places(score: f64) -> f64 {
     (score * 100.0).round() / 100.0
 }
 
-pub fn export_request(findings: &Findings, owner_of: &dyn Fn(&FindingKey) -> Option<Owner>, instance: &str, now: u64) -> Vec<u8> {
+pub fn export_request(findings: &Findings, owners: &[Option<Owner>], instance: &str, now: u64) -> Vec<u8> {
     let records: Vec<LogRecord> = findings
         .iter()
-        .map(|(key, finding)| {
+        .zip(owners)
+        .map(|((key, finding), owner)| {
             let mut record = LogRecord::new(now);
             record
                 .severity(Severity::Warn)
@@ -33,7 +34,7 @@ pub fn export_request(findings: &Findings, owner_of: &dyn Fn(&FindingKey) -> Opt
                 .string_attribute("qedact.source.code", &key.redacted_code_location)
                 .int_attribute("qedact.count", finding.count as i64)
                 .double_attribute("qedact.score", score_to_two_places(finding.highest_score));
-            if let Some(owner) = owner_of(key) {
+            if let Some(owner) = owner {
                 record.string_attribute("qedact.owner.team", &owner.team);
                 if !owner.contact.is_empty() {
                     record.string_attribute("qedact.owner.contact", &owner.contact);

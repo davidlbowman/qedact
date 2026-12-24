@@ -68,19 +68,23 @@ build() {
 }
 
 in_container() {
-    local name=$1 image=$2
+    local name=$1 image=$2 options=()
     shift 2
+    while [[ $1 != -- ]]; do
+        options+=("$1")
+        shift
+    done
+    shift
     docker run --rm --name "qedact-compare-$name" \
         --cpus="$core_count" --cpuset-cpus="$cores" --cpu-shares=256 \
         -e OMP_NUM_THREADS="$core_count" -e MKL_NUM_THREADS="$core_count" -e OPENBLAS_NUM_THREADS="$core_count" \
         -v "$PWD/$compare/runners:/runners:ro" -v "$PWD/$work:/work" -v "$PWD/tools/eval/corpus:/corpus:ro" \
-        -v "$PWD/apps/qedact/qedact.toml:/policy/qedact.toml:ro" -w /runners "$@" "$image" python "${runner[@]}"
+        -v "$PWD/apps/qedact/qedact.toml:/policy/qedact.toml:ro" -w /runners "${options[@]}" "$image" python "$@"
 }
 
 detect_in_container() {
     local system=$1 image=$2 script=$3 corpus=$4 detections=$5
-    runner=("$script" "$(container_path "$corpus")" "$(container_path "$detections")")
-    in_container "$system" "$image"
+    in_container "$system" "$image" -- "$script" "$(container_path "$corpus")" "$(container_path "$detections")"
 }
 
 container_path() {
@@ -98,8 +102,8 @@ run_collector() {
         --cpus="$core_count" --cpuset-cpus="$cores" --cpu-shares=256 --user "$(id -u):$(id -g)" \
         -v "$PWD/$compare/collector/config.yaml:/etc/otelcol-contrib/config.yaml:ro" -v "$PWD/$work:/detections" \
         "$collector_image" >/dev/null
-    runner=(collector_runner.py "$pipeline" "$(container_path "$corpus")" "$(container_path "$detections")" "/work/collector-$pipeline-output.jsonl")
-    in_container "collector-client" "$python_image" --network "$network" || true
+    in_container "collector-client" "$python_image" --network "$network" -- \
+        collector_runner.py "$pipeline" "$(container_path "$corpus")" "$(container_path "$detections")" "/work/collector-$pipeline-output.jsonl" || true
     docker rm -f qedact-compare-collector >/dev/null 2>&1 || true
     docker network rm "$network" >/dev/null 2>&1 || true
 }
@@ -149,8 +153,8 @@ presidio_on() {
     local batching=${system#presidio-defaults}
     batching=${batching#presidio-qedact-models}
     case $system in
-        presidio-defaults*) runner=(presidio_runner.py "defaults$batching" "$(container_path "$corpus")" "$(container_path "$detections")"); in_container "$system" "$presidio_base" -e PYTHONPATH=/app ;;
-        presidio-qedact-models*) runner=(presidio_runner.py "with-qedact-models$batching" "$(container_path "$corpus")" "$(container_path "$detections")" /policy/qedact.toml); in_container "$system" qedact-compare-presidio-models:1 -e PYTHONPATH=/app ;;
+        presidio-defaults*) in_container "$system" "$presidio_base" -e PYTHONPATH=/app -- presidio_runner.py "defaults$batching" "$(container_path "$corpus")" "$(container_path "$detections")" ;;
+        presidio-qedact-models*) in_container "$system" qedact-compare-presidio-models:1 -e PYTHONPATH=/app -- presidio_runner.py "with-qedact-models$batching" "$(container_path "$corpus")" "$(container_path "$detections")" /policy/qedact.toml ;;
     esac
 }
 

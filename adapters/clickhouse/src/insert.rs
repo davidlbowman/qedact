@@ -25,7 +25,7 @@ pub struct Insert {
 impl Insert {
     pub fn read(settings: &Settings, request: &Request) -> Result<(Insert, Vec<Value>), Refusal> {
         let mut parameters = Parameters::read(&request.target).map_err(refused)?;
-        let body = decoded_body(request, settings.max_body)?;
+        let body = decoded_body(request, settings.max_body)?.into_owned();
         let body = String::from_utf8(body).map_err(|_| refused("the body isn't UTF-8, so it isn't rows of JSON"))?;
         let text = if parameters.query.is_empty() { body } else { format!("{}\n{body}", parameters.query) };
         let (statement, rows) = statement::split(&text).map_err(refused)?;

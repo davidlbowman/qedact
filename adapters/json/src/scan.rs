@@ -97,7 +97,7 @@ fn scan(settings: &Settings, service: &Service, sink: &dyn TelemetrySink, reques
     };
     let format = Format::of(request.headers.get("Content-Type"))
         .ok_or_else(|| Refusal::new(415, "invalid", "send application/json, application/x-ndjson or text/plain"))?;
-    let body = decoded_body(request, settings.max_body)?;
+    let body = decoded_body(request, settings.max_body)?.into_owned();
     let documents = documents(format, body)?;
     let inspected = service
         .detection

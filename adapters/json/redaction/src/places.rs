@@ -1,8 +1,8 @@
+use prompt_redaction::fields::UNNAMED;
 use request_texts::Step;
 
 use crate::names::Names;
 
-const UNNAMED: &str = "*";
 const LONGEST_NAME_IN_A_PATH: usize = 128;
 
 fn is_bare(name: &str) -> bool {

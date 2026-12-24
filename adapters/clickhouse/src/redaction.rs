@@ -1,6 +1,6 @@
 use findings::{Action, Findings};
 use json::Value;
-use json_redaction::{Change, Found, Inspected, Part, Replacement, Reporting, Step};
+use json_redaction::{Change, Found, Inspected, Part, Replacement, Reporting, Step, UNNAMED};
 use service::incoming::Refusal;
 use service::{Service, TelemetrySink};
 
@@ -37,7 +37,7 @@ fn change_for(settings: &Settings, insert: &Insert, columns: &Columns, found: &F
 
 fn typed_refusal(inspected: &Inspected, row: usize, found: &Found, columns: &Columns) -> Refusal {
     let (column, data_type) = columns.known(&found.steps).unwrap_or(("", ""));
-    let shown = if inspected.shows_name(column) { column } else { "*" };
+    let shown = if inspected.shows_name(column) { column } else { UNNAMED };
     let outer_type = data_type.split('(').next().unwrap_or("");
     refused(format!(
         "row {} has {} in column {shown}, whose type, {outer_type}, can't hold a label in its place, so nothing was inserted. If this column may hold it, \
@@ -97,7 +97,7 @@ pub fn redact(settings: &Settings, insert: &Insert, inspected: &Inspected, colum
 
 pub fn report(service: &Service, sink: &dyn TelemetrySink, app: &str, insert: &Insert, inspected: &Inspected, action_of: &dyn Fn(usize, usize) -> Action) {
     let table = &insert.statement.table;
-    let prefix = if inspected.shows_name(table) { format!("{table}.") } else { "*.".to_string() };
+    let prefix = if inspected.shows_name(table) { format!("{table}.") } else { format!("{UNNAMED}.") };
     let reporting = Reporting { signal: SIGNAL, app, instance: &service.instance, field_prefix: &prefix };
     let mut findings = Findings::new();
     for (row, found) in inspected.found.iter().enumerate() {

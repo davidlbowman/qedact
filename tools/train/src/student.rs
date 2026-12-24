@@ -1,6 +1,10 @@
 use crate::weights::{Layout, LAYER_PREFIX, WORD_EMBEDDINGS};
 use ner::{Config, Tensors};
 
+pub const MODEL_FILE: &str = "model.safetensors";
+pub const CONFIG_FILE: &str = "config.json";
+pub const VOCABULARY_FILE: &str = "vocab.txt";
+
 const CLASSIFIER_WEIGHT: &str = "classifier.weight";
 const CLASSIFIER_BIAS: &str = "classifier.bias";
 
@@ -13,11 +17,11 @@ pub struct Student {
 
 pub fn write_model(folder: &str, config: &str, vocabulary: &str, tensors: &[NamedTensor]) -> Result<(), String> {
     std::fs::create_dir_all(folder).map_err(|error| format!("{folder}: {error}"))?;
-    for (name, text) in [("config.json", config), ("vocab.txt", vocabulary)] {
+    for (name, text) in [(CONFIG_FILE, config), (VOCABULARY_FILE, vocabulary)] {
         std::fs::write(format!("{folder}/{name}"), text).map_err(|error| format!("{name}: {error}"))?;
     }
     let borrowed: Vec<(&str, Vec<usize>, &[f32])> = tensors.iter().map(|(name, shape, values)| (name.as_str(), shape.clone(), values.as_slice())).collect();
-    ner::write_safetensors(&format!("{folder}/model.safetensors"), &borrowed)
+    ner::write_safetensors(&format!("{folder}/{MODEL_FILE}"), &borrowed)
 }
 
 pub fn average_models(models: &[Tensors], config: &Config) -> Result<Vec<NamedTensor>, String> {

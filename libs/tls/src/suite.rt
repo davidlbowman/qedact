@@ -84,18 +84,18 @@ impl Aead {
     }
 
     #[never_panics]
-    pub fn seal(&self, nonce: &[u8; NONCE_LENGTH], aad: &[u8], plaintext: &[u8]) -> Vec<u8> {
+    pub fn seal(&self, nonce: &[u8; NONCE_LENGTH], associated_data: &[u8], plaintext: &[u8]) -> Vec<u8> {
         match self {
-            Aead::AesGcm(cipher) => cipher.seal(nonce, aad, plaintext),
-            Aead::ChaCha20Poly1305(key) => chacha::seal(key, nonce, aad, plaintext),
+            Aead::AesGcm(cipher) => cipher.seal(nonce, associated_data, plaintext),
+            Aead::ChaCha20Poly1305(key) => chacha::seal(key, nonce, associated_data, plaintext),
         }
     }
 
     #[never_panics]
-    pub fn open(&self, nonce: &[u8; NONCE_LENGTH], aad: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
+    pub fn open(&self, nonce: &[u8; NONCE_LENGTH], associated_data: &[u8], sealed: &[u8]) -> Option<Vec<u8>> {
         match self {
-            Aead::AesGcm(cipher) => cipher.open(nonce, aad, sealed),
-            Aead::ChaCha20Poly1305(key) => chacha::open(key, nonce, aad, sealed),
+            Aead::AesGcm(cipher) => cipher.open(nonce, associated_data, sealed),
+            Aead::ChaCha20Poly1305(key) => chacha::open(key, nonce, associated_data, sealed),
         }
     }
 }
@@ -176,12 +176,15 @@ impl KeySchedule {
     #[never_panics]
     pub fn without_psk(hash: Hash, shared_secret: &[u8]) -> KeySchedule {
         let zeros = vec![0u8; hash.output_size()];
-        let early_secret = hash.hkdf_extract(&zeros, &zeros);
+        let mut early_secret = hash.hkdf_extract(&zeros, &zeros);
         let empty_hash = hash.digest(b"");
-        let derived = derive_secret(hash, &early_secret, b"derived", &empty_hash);
-        let handshake_secret = hash.hkdf_extract(&derived, shared_secret);
-        let derived = derive_secret(hash, &handshake_secret, b"derived", &empty_hash);
-        let master_secret = hash.hkdf_extract(&derived, &zeros);
+        let mut derived_from_early = derive_secret(hash, &early_secret, b"derived", &empty_hash);
+        let handshake_secret = hash.hkdf_extract(&derived_from_early, shared_secret);
+        let mut derived_from_handshake = derive_secret(hash, &handshake_secret, b"derived", &empty_hash);
+        let master_secret = hash.hkdf_extract(&derived_from_handshake, &zeros);
+        wipe(&mut early_secret);
+        wipe(&mut derived_from_early);
+        wipe(&mut derived_from_handshake);
         KeySchedule { hash, handshake_secret, master_secret }
     }
 
@@ -203,8 +206,10 @@ impl KeySchedule {
 
     #[never_panics]
     pub fn finished_verify_data(&self, sender_handshake_secret: &[u8], transcript_hash: &[u8]) -> Vec<u8> {
-        let finished_key = expand_label(self.hash, sender_handshake_secret, b"finished", b"", self.hash.output_size());
-        self.hash.mac(&finished_key, transcript_hash)
+        let mut finished_key = expand_label(self.hash, sender_handshake_secret, b"finished", b"", self.hash.output_size());
+        let verify_data = self.hash.mac(&finished_key, transcript_hash);
+        wipe(&mut finished_key);
+        verify_data
     }
 }
 

@@ -164,10 +164,11 @@ fn markup_values(text: &str) -> Vec<KeyedValue<'_>> {
         let closed_tag = opened_tag.take().filter(|&(opening, start)| closes(text, opening, start, at));
         if let Some((opening, start)) = closed_tag {
             let tag = (opening + 1, end_of_tag_name(text, opening + 1));
-            let heading_of_cell = heading.take().filter(|_| &text[tag.0..tag.1] == "td");
+            let tag_name = &text[tag.0..tag.1];
+            let heading_of_cell = heading.take().filter(|_| tag_name == "td");
             let (key_start, key_end) = heading_of_cell.unwrap_or(tag);
             found.push(KeyedValue { key: &text[key_start..key_end], key_start, start, end: at, region_end: at, separator: Separator::Equals });
-            if &text[tag.0..tag.1] == "th" && text[start..at].bytes().all(|byte| is_key_byte(byte) || byte == b' ') {
+            if tag_name == "th" && text[start..at].bytes().all(|byte| is_key_byte(byte) || byte == b' ') {
                 heading = Some((start, at));
             }
         }

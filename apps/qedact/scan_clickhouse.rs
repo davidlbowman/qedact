@@ -4,7 +4,7 @@ use clickhouse_adapter::quoted_name;
 use detection::read_policy;
 use engine::{Detector, Policy};
 use json::Value;
-use json_redaction::{Part, Step};
+use json_redaction::{Part, Step, UNNAMED};
 use service::incoming::printable_name;
 use telemetry::log::fail;
 
@@ -106,9 +106,9 @@ fn counts(policy: &Policy, detector: &Detector, rows: Vec<Value>) -> Result<Coun
         let mut in_this_row: Vec<(String, String)> = Vec::new();
         for found in found {
             let column = match found.steps.as_slice() {
-                [Step::Member(_)] if found.part == Part::Name => "*".to_string(),
+                [Step::Member(_)] if found.part == Part::Name => UNNAMED.to_string(),
                 [Step::Member(column), ..] => printable_name(column),
-                _ => "*".to_string(),
+                _ => UNNAMED.to_string(),
             };
             let place = (column, found.hit.entity.clone());
             let count = counts.entry(place.clone()).or_default();

@@ -1,5 +1,8 @@
 use std::str::FromStr;
 
+pub const DEFAULT_POLICY: &str = "apps/qedact/qedact.toml";
+pub const DEFAULT_MODELS: &str = "models";
+
 pub fn fail(message: &str) -> ! {
     eprintln!("{}: {message}", program_name());
     std::process::exit(2)
@@ -38,6 +41,10 @@ pub fn environment_number<T: FromStr>(name: &str, default: T) -> T {
 
 pub fn read_file(path: &str) -> String {
     std::fs::read_to_string(workspace_path(path)).unwrap_or_else(|error| fail(&format!("{path}: {error}")))
+}
+
+pub fn write_file(path: &str, contents: &str) {
+    std::fs::write(workspace_path(path), contents).unwrap_or_else(|error| fail(&format!("{path}: {error}")))
 }
 
 pub fn parse_file<Parsed>(path: &str, parse: impl Fn(&str) -> Result<Parsed, String>) -> Parsed {

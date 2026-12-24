@@ -51,7 +51,7 @@ fn merged_payloads(input: &[u8], records: &[Record], number: u64) -> Vec<u8> {
 fn scalar_text(any: &[u8]) -> Option<String> {
     let mut scalar = None;
     if let Some(members) = read_records(any) {
-        for member in members.iter().filter(|member| any_value::wire_type_of(member.number).is_some()) {
+        for member in members.iter().filter(|member| any_value::is_member(member.number)) {
             scalar = match (member.number, member.wire) {
                 (any_value::STRING, wire_type::LENGTH_DELIMITED) => core::str::from_utf8(payload(any, member)).ok().map(str::to_string),
                 (any_value::INT, wire_type::VARINT) => Some((member.varint as i64).to_string()),

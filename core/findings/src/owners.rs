@@ -61,14 +61,17 @@ impl PathPattern {
         PathPattern { segments, directories_only, direct_children_only }
     }
 
-    fn matches(&self, path: &str) -> bool {
-        let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
+    fn matches(&self, parts: &[&str]) -> bool {
         if self.direct_children_only {
-            return segments_match(&self.segments, &parts);
+            return segments_match(&self.segments, parts);
         }
         let longest_prefix = if self.directories_only { parts.len().saturating_sub(1) } else { parts.len() };
         (1..=longest_prefix).any(|prefix| segments_match(&self.segments, &parts[..prefix]))
     }
+}
+
+fn parts_of(path: &str) -> Vec<&str> {
+    path.split('/').filter(|part| !part.is_empty()).collect()
 }
 
 pub fn path_of_code_location(code_location: &str) -> &str {
@@ -139,9 +142,10 @@ impl Owners {
     pub fn owner_of(&self, service: &str, code_location: &str) -> Option<&Owner> {
         let path = self.relative_to_code_roots(path_of_code_location(code_location));
         let has_path = !path.is_empty() && path.len() <= LONGEST_MATCHED_PATH;
+        let parts = if has_path { parts_of(path) } else { Vec::new() };
         let rule_matches = |rule: &&Rule| {
             let service_matches = rule.services.is_empty() || rule.services.iter().any(|listed| listed == service);
-            let path_matches = rule.paths.is_empty() || (has_path && rule.paths.iter().any(|pattern| pattern.matches(path)));
+            let path_matches = rule.paths.is_empty() || (has_path && rule.paths.iter().any(|pattern| pattern.matches(&parts)));
             service_matches && path_matches
         };
         self.rules.iter().rev().find(rule_matches).and_then(|rule| rule.owner.as_ref())
@@ -158,22 +162,22 @@ mod tests {
 
     #[test]
     fn follows_the_codeowners_path_rules() {
-        assert!(pattern("*.py").matches("clinic/labs/notify.py"));
-        assert!(!pattern("*.py").matches("clinic/labs/notify.pyc"));
-        assert!(pattern("labs/").matches("clinic/labs/notify.py"));
-        assert!(!pattern("labs/").matches("clinic/labs"));
-        assert!(pattern("labs").matches("clinic/labs"));
-        assert!(pattern("/clinic/").matches("clinic/labs/notify.py"));
-        assert!(!pattern("/labs/").matches("clinic/labs/notify.py"));
-        assert!(pattern("clinic/labs").matches("clinic/labs/notify.py"));
-        assert!(!pattern("labs/notify.py").matches("clinic/labs/notify.py"));
-        assert!(pattern("docs/*").matches("docs/getting-started.md"));
-        assert!(!pattern("docs/*").matches("docs/build-app/troubleshooting.md"));
-        assert!(pattern("**/logs").matches("build/logs/deep/file.txt"));
-        assert!(pattern("apps/**/render.py").matches("apps/a/b/render.py"));
-        assert!(pattern("apps/**/render.py").matches("apps/render.py"));
-        assert!(pattern("notify.?y").matches("clinic/notify.py"));
-        assert!(pattern("*").matches("anything/at/all"));
+        assert!(pattern("*.py").matches(&parts_of("clinic/labs/notify.py")));
+        assert!(!pattern("*.py").matches(&parts_of("clinic/labs/notify.pyc")));
+        assert!(pattern("labs/").matches(&parts_of("clinic/labs/notify.py")));
+        assert!(!pattern("labs/").matches(&parts_of("clinic/labs")));
+        assert!(pattern("labs").matches(&parts_of("clinic/labs")));
+        assert!(pattern("/clinic/").matches(&parts_of("clinic/labs/notify.py")));
+        assert!(!pattern("/labs/").matches(&parts_of("clinic/labs/notify.py")));
+        assert!(pattern("clinic/labs").matches(&parts_of("clinic/labs/notify.py")));
+        assert!(!pattern("labs/notify.py").matches(&parts_of("clinic/labs/notify.py")));
+        assert!(pattern("docs/*").matches(&parts_of("docs/getting-started.md")));
+        assert!(!pattern("docs/*").matches(&parts_of("docs/build-app/troubleshooting.md")));
+        assert!(pattern("**/logs").matches(&parts_of("build/logs/deep/file.txt")));
+        assert!(pattern("apps/**/render.py").matches(&parts_of("apps/a/b/render.py")));
+        assert!(pattern("apps/**/render.py").matches(&parts_of("apps/render.py")));
+        assert!(pattern("notify.?y").matches(&parts_of("clinic/notify.py")));
+        assert!(pattern("*").matches(&parts_of("anything/at/all")));
     }
 
     #[test]

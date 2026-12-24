@@ -1,5 +1,9 @@
 use otlp_walk::MessageType;
 
+const TRACES_GRPC_PATH: &str = "/opentelemetry.proto.collector.trace.v1.TraceService/Export";
+const LOGS_GRPC_PATH: &str = "/opentelemetry.proto.collector.logs.v1.LogsService/Export";
+const METRICS_GRPC_PATH: &str = "/opentelemetry.proto.collector.metrics.v1.MetricsService/Export";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Signal {
     Traces,
@@ -8,6 +12,8 @@ pub enum Signal {
 }
 
 impl Signal {
+    pub const GRPC_PATHS: [&'static str; 3] = [TRACES_GRPC_PATH, LOGS_GRPC_PATH, METRICS_GRPC_PATH];
+
     pub fn name(self) -> &'static str {
         match self {
             Signal::Traces => "traces",
@@ -25,6 +31,18 @@ impl Signal {
             Signal::Traces => "/v1/traces",
             Signal::Logs => "/v1/logs",
             Signal::Metrics => "/v1/metrics",
+        }
+    }
+
+    pub fn from_grpc_path(path: &str) -> Option<Signal> {
+        [Signal::Traces, Signal::Logs, Signal::Metrics].into_iter().find(|signal| signal.grpc_path() == path)
+    }
+
+    pub fn grpc_path(self) -> &'static str {
+        match self {
+            Signal::Traces => TRACES_GRPC_PATH,
+            Signal::Logs => LOGS_GRPC_PATH,
+            Signal::Metrics => METRICS_GRPC_PATH,
         }
     }
 

@@ -3,10 +3,10 @@ use crate::error::Error;
 use crate::handshake::{KEY_UPDATE, NEW_SESSION_TICKET};
 use crate::keys::SigningKey;
 use crate::pem;
-use crate::record::{TlsStream, ALERT, APPLICATION_DATA, HANDSHAKE};
+use crate::record::{TlsStream, ALERT, APPLICATION_DATA, HANDSHAKE, RECORD_HEADER_LENGTH};
 use crate::scripted_server::{
     client_with_application_keys, honest_server_response, leave_unchanged, plaintext_records, roots, sealed_records, server_config, FlightEdits,
-    ReactivePeer, ScriptedPeer, CHAIN, LEAF_KEY, RECORD_HEADER_LENGTH, ROOT, UNIX_TIME_2026_12_21,
+    ReactivePeer, ScriptedPeer, CHAIN, LEAF_KEY, ROOT, UNIX_TIME_2026_12_21,
 };
 use crate::suite::{Suite, TrafficKeys, TLS_AES_128_GCM_SHA256};
 use crate::verify::{self, RootStore};
