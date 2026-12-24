@@ -17,7 +17,6 @@ pub struct KeyedValue<'a> {
     pub key_start: usize,
     pub start: usize,
     pub end: usize,
-    pub region_end: usize,
     pub separator: Separator,
 }
 
@@ -98,7 +97,7 @@ fn value_after_key(text: &str, key_start: usize, key_end: usize) -> Option<Keyed
     if separator != Separator::Space {
         cursor = skip_blanks(bytes, cursor + 1);
     }
-    let (start, end, region_end) = match bytes.get(cursor) {
+    let (start, end, _) = match bytes.get(cursor) {
         Some(&quote) if is_quote(quote) && separator != Separator::Space => quoted_value(bytes, cursor)?,
         Some(_) => {
             let (start, end) = unquoted_value(text, cursor)?;
@@ -109,7 +108,7 @@ fn value_after_key(text: &str, key_start: usize, key_end: usize) -> Option<Keyed
     if separator == Separator::Space && !looks_like_an_identifier(&bytes[start..end]) {
         return None;
     }
-    Some(KeyedValue { key: &text[key_start..key_end], key_start, start, end, region_end, separator })
+    Some(KeyedValue { key: &text[key_start..key_end], key_start, start, end, separator })
 }
 
 fn looks_like_an_identifier(value: &[u8]) -> bool {
@@ -167,7 +166,7 @@ fn markup_values(text: &str) -> Vec<KeyedValue<'_>> {
             let tag_name = &text[tag.0..tag.1];
             let heading_of_cell = heading.take().filter(|_| tag_name == "td");
             let (key_start, key_end) = heading_of_cell.unwrap_or(tag);
-            found.push(KeyedValue { key: &text[key_start..key_end], key_start, start, end: at, region_end: at, separator: Separator::Equals });
+            found.push(KeyedValue { key: &text[key_start..key_end], key_start, start, end: at, separator: Separator::Equals });
             if tag_name == "th" && text[start..at].bytes().all(|byte| is_key_byte(byte) || byte == b' ') {
                 heading = Some((start, at));
             }
@@ -201,8 +200,8 @@ fn sql_insert_values(text: &str) -> Vec<KeyedValue<'_>> {
         while text.as_bytes().get(cursor) == Some(&b'(') {
             let Some((row, after_row)) = row_values(text, cursor + 1) else { break };
             if row.len() == columns.len() {
-                for (&(key_start, key_end), (start, end, region_end)) in columns.iter().zip(row) {
-                    found.push(KeyedValue { key: &text[key_start..key_end], key_start, start, end, region_end, separator: Separator::SqlColumn });
+                for (&(key_start, key_end), (start, end, _)) in columns.iter().zip(row) {
+                    found.push(KeyedValue { key: &text[key_start..key_end], key_start, start, end, separator: Separator::SqlColumn });
                 }
             }
             cursor = skip_whitespace(text.as_bytes(), after_row);

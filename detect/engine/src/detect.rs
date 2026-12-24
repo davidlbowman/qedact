@@ -148,9 +148,9 @@ impl Detector {
     }
 
     pub fn analyze_from(&self, texts: &[String], origins: &[TextOrigin], policy: &Policy) -> (Vec<Vec<Hit>>, Stats) {
-        let encoded_by_text: Vec<Vec<Encoded>> = texts.iter().map(|text| encoded_texts(text)).collect();
+        let mut encoded_by_text: Vec<Vec<Encoded>> = texts.iter().map(|text| encoded_texts(text)).collect();
         let (mut hits, stats) = self.analyze_as_read(texts, origins, policy);
-        let decoded: Vec<String> = encoded_by_text.iter().flatten().map(|found| found.decoded.clone()).collect();
+        let decoded: Vec<String> = encoded_by_text.iter_mut().flatten().map(|found| std::mem::take(&mut found.decoded)).collect();
         if decoded.is_empty() {
             return (hits, stats);
         }
@@ -196,10 +196,14 @@ impl Detector {
                 } else {
                     CachedAnswer { hits: accepted, template_revision: None, strict_origin: None }
                 };
-                if text.len() <= LONGEST_CACHED_TEXT {
-                    cache.put(text, learned.clone());
-                }
-                answers[index] = Some(learned.hits);
+                let answered = if text.len() <= LONGEST_CACHED_TEXT {
+                    let answered = learned.hits.clone();
+                    cache.put(text, learned);
+                    answered
+                } else {
+                    learned.hits
+                };
+                answers[index] = Some(answered);
             }
         }
         stats.elapsed = started.elapsed();

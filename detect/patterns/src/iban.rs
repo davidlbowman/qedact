@@ -9,6 +9,10 @@ pub struct IbanFinder {
     format_by_country: HashMap<&'static str, Regex>,
 }
 
+pub fn without_separators(text: &str) -> String {
+    text.replace(['-', ' '], "")
+}
+
 pub fn iban() -> Recognizer {
     Recognizer::with_finder("IbanRecognizer", "IBAN_CODE", &["iban", "bank", "transaction"], Finder::Iban(IbanFinder::new()))
 }
@@ -55,7 +59,7 @@ impl IbanFinder {
     }
 
     fn validity(&self, text: &str) -> Validity {
-        let iban = text.replace(['-', ' '], "");
+        let iban = without_separators(text);
         if !checksums::iban_check_digits_match(iban.as_bytes()) {
             return Validity::Invalid;
         }

@@ -112,7 +112,7 @@ fn restores_originals_in_a_whole_reply_including_tool_call_arguments() {
     let reply = format!(
         r#"{{"id":"gen-1","choices":[{{"index":0,"message":{{"role":"assistant","content":"SSN {ssn_tag} is on file","tool_calls":[{{"id":"c","type":"function","function":{{"name":"f","arguments":"{{\"ssn\":\"{ssn_tag}\"}}"}}}}]}},"finish_reason":"stop"}}]}}"#
     );
-    let restored = String::from_utf8(restore_body(&format().reply, reply.as_bytes(), &redaction.restoration)).unwrap();
+    let restored = String::from_utf8(restore_body(&format().reply, reply.into_bytes(), &redaction.restoration)).unwrap();
     let parsed = json::parse(&restored).unwrap();
     let message = parsed.get("choices").and_then(Value::as_array).unwrap()[0].get("message").unwrap();
     assert_eq!(message.get("content").and_then(Value::as_str), Some(format!("SSN {SSN} is on file").as_str()));

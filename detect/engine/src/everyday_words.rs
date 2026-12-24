@@ -80,15 +80,17 @@ fn has_random_capitals(word: &str) -> bool {
 
 fn is_a_plain_year(text: &str, hit: &Hit) -> bool {
     let guessed = &text[hit.start..hit.end];
-    let is_joined = |mark: char| " ,_./-'’".contains(mark);
-    let word_before = text[..hit.start].trim_end_matches(is_joined).rsplit(|character: char| !character.is_alphanumeric()).next().unwrap_or("");
-    let is_month_or_day = word_before.ends_with(|last: char| last.is_ascii_digit()) || MONTHS.split_whitespace().any(|month| word_before.to_lowercase().starts_with(month));
-    let goes_on = text[hit.end..].trim_start_matches(|mark: char| "./-_".contains(mark)).starts_with(|next: char| next.is_ascii_digit());
-    guessed.len() == FIRST_YEAR_THAT_HIDES_AN_AGE.len()
+    let is_a_year = guessed.len() == FIRST_YEAR_THAT_HIDES_AN_AGE.len()
         && guessed.bytes().all(|byte| byte.is_ascii_digit())
-        && (FIRST_YEAR_THAT_HIDES_AN_AGE..=LAST_YEAR_THAT_HIDES_AN_AGE).contains(&guessed)
-        && !is_month_or_day
-        && !goes_on
+        && (FIRST_YEAR_THAT_HIDES_AN_AGE..=LAST_YEAR_THAT_HIDES_AN_AGE).contains(&guessed);
+    if !is_a_year {
+        return false;
+    }
+    let is_joined = |mark: char| " ,_./-'’".contains(mark);
+    let word_before = text[..hit.start].trim_end_matches(is_joined).rsplit(|character: char| !character.is_alphanumeric()).next().unwrap_or("").to_lowercase();
+    let is_month_or_day = word_before.ends_with(|last: char| last.is_ascii_digit()) || MONTHS.split_whitespace().any(|month| word_before.starts_with(month));
+    let goes_on = text[hit.end..].trim_start_matches(|mark: char| "./-_".contains(mark)).starts_with(|next: char| next.is_ascii_digit());
+    !is_month_or_day && !goes_on
 }
 
 pub fn is_everyday_language(text: &str, hit: &Hit) -> bool {

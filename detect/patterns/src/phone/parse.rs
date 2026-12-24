@@ -240,7 +240,7 @@ fn extract_possible_number(number: &str) -> &str {
     super::trim_second_number(super::trim_unwanted_end(&number[start..]))
 }
 
-pub fn strip_national_prefix(number: &str, region: &Region) -> (String, bool) {
+fn strip_national_prefix(number: &str, region: &Region) -> (String, bool) {
     let unchanged = || (number.to_string(), false);
     let Some(prefix) = &region.national_prefix_for_parsing else { return unchanged() };
     if number.is_empty() {

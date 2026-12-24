@@ -60,9 +60,13 @@ pub fn runs(bytes: &[u8], start: usize, end: usize, belongs: fn(&u8) -> bool) ->
 }
 
 pub fn slots(text: &str) -> Vec<(usize, usize)> {
+    slots_among(text, &alphanumeric_tokens(text))
+}
+
+pub fn slots_among(text: &str, tokens: &[(usize, usize)]) -> Vec<(usize, usize)> {
     let bytes = text.as_bytes();
     let mut slots: Vec<(usize, usize)> = Vec::new();
-    let mut tokens = alphanumeric_tokens(text).into_iter().peekable();
+    let mut tokens = tokens.iter().copied().peekable();
     while let Some((start, end)) = tokens.next() {
         let uuid_end = start + UUID_LENGTH;
         if bytes.get(start..uuid_end).is_some_and(is_uuid) && !is_alphanumeric_before(text, start) && !is_alphanumeric_at(text, uuid_end) {

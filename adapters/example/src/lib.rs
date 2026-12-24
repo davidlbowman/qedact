@@ -59,18 +59,21 @@ fn redact_note(service: &Service, sink: &dyn TelemetrySink, request: &Request) -
         return Response::text(503, "qedact is shutting down");
     }
     let _in_flight = service.lifecycle.track_request();
-    let Ok(note) = String::from_utf8(request.body.clone()) else {
+    let Ok(note) = std::str::from_utf8(&request.body) else {
         return Response::text(400, "a note must be UTF-8 text");
     };
     let sender = request.headers.get("X-App").unwrap_or("unnamed-app");
     let origins = [TextOrigin { service: sender.to_string(), field: FIELD.to_string() }];
-    let (hits_by_text, stats) = service.detection.inspect(|policy, detector| detector.analyze_from(&[note.clone()], &origins, policy));
+    let (hits_by_text, stats) = service.detection.inspect(|policy, detector| detector.analyze_from(&[note.to_string()], &origins, policy));
     let Some(hits) = hits_by_text.first() else {
         return Response::text(500, "the note wasn't scanned");
     };
     let findings = findings_in(service, sender, hits);
     service.record_detection(SIGNAL, &findings, &stats);
     service.report(&findings, sink);
-    let answer = if service.mode.redacts() { engine::redact(&note, hits) } else { note };
-    Response::text(200, &answer)
+    if service.mode.redacts() {
+        Response::text(200, &engine::redact(note, hits))
+    } else {
+        Response::text(200, note)
+    }
 }

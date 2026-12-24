@@ -57,6 +57,10 @@ fn percent_encoded_character(text: &str) -> Option<(char, usize)> {
     Some((character, length * 3))
 }
 
+pub fn is_readable(character: char) -> bool {
+    !character.is_control() || character.is_whitespace()
+}
+
 fn entity_character(text: &str) -> Option<(char, usize)> {
     let end = text.bytes().take(LONGEST_ENTITY + 1).position(|byte| byte == b';')?;
     let name = text.get(1..end)?;
@@ -66,7 +70,7 @@ fn entity_character(text: &str) -> Option<(char, usize)> {
                 Some(hexadecimal) => u32::from_str_radix(hexadecimal, 16),
                 None => number.parse(),
             };
-            char::from_u32(code.ok()?).filter(|character| !character.is_control() || character.is_whitespace())?
+            char::from_u32(code.ok()?).filter(|character| is_readable(*character))?
         }
         None => NAMED_ENTITIES.iter().find(|(known, _)| *known == name)?.1,
     };
@@ -81,7 +85,7 @@ fn escaped_character(text: &str) -> Option<(char, usize)> {
     let first = unit_at(0)?;
     let (units, length) = if (0xd800..0xdc00).contains(&first) { (vec![first, unit_at(6)?], 12) } else { (vec![first], 6) };
     let character = char::decode_utf16(units).next()?.ok()?;
-    (!character.is_control() || character.is_whitespace()).then_some((character, length))
+    is_readable(character).then_some((character, length))
 }
 
 fn decoded(text: &str) -> Rewritten {

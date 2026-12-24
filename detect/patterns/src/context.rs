@@ -30,7 +30,7 @@ pub struct Token {
 
 impl ContextEnhancer {
     pub fn new() -> ContextEnhancer {
-        ContextEnhancer { spacy_url: Regex::built_in(SPACY_URL_PATTERN), stop_words: STOP_WORDS.lines().collect() }
+        ContextEnhancer { spacy_url: Regex::built_in(SPACY_URL_PATTERN), stop_words: stop_words().collect() }
     }
 
     pub fn enhance(&self, text: &str, hits: &mut [Hit], context_words_of_hits: &[&[String]]) {

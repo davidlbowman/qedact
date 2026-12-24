@@ -65,7 +65,7 @@ impl TemplateMiner {
         TemplateMiner { shapes: HashMap::new(), cluster_count: 0, clock: 0, hasher: RandomState::new() }
     }
 
-    pub fn tokens(&self, text: &str) -> Vec<Token> {
+    fn tokens(&self, text: &str) -> Vec<Token> {
         strict::tokens(text)
             .into_iter()
             .map(|strict::Token { start, end, .. }| Token { start, end, hash: self.hasher.hash_one(&text[start..end]), has_digit: text[start..end].chars().any(|character| character.is_ascii_digit()) })

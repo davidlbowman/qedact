@@ -74,7 +74,7 @@ fn parts_of(path: &str) -> Vec<&str> {
     path.split('/').filter(|part| !part.is_empty()).collect()
 }
 
-pub fn path_of_code_location(code_location: &str) -> &str {
+fn path_of_code_location(code_location: &str) -> &str {
     let without_function = code_location.split(" (").next().unwrap_or(code_location);
     match without_function.rsplit_once(':') {
         Some((path, line)) if !line.is_empty() && line.bytes().all(|byte| byte.is_ascii_digit()) => path,

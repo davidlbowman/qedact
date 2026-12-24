@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::fmt::Write;
 use std::time::Instant;
 
 use findings::{Action, Findings};
@@ -75,10 +76,14 @@ fn parsed(text: &str, place: &str) -> Result<Value, Refusal> {
     json::parse(text).map_err(|error| invalid(format!("{place} isn't JSON: {} at byte {}", error.reason, error.at)))
 }
 
-fn documents(format: Format, body: Vec<u8>) -> Result<Vec<Value>, Refusal> {
-    let text = String::from_utf8(body).map_err(|_| invalid("the body isn't UTF-8"))?;
+fn documents(format: Format, body: Cow<[u8]>) -> Result<Vec<Value>, Refusal> {
+    let text: Option<Cow<str>> = match body {
+        Cow::Borrowed(bytes) => std::str::from_utf8(bytes).ok().map(Cow::Borrowed),
+        Cow::Owned(bytes) => String::from_utf8(bytes).ok().map(Cow::Owned),
+    };
+    let text = text.ok_or_else(|| invalid("the body isn't UTF-8"))?;
     match format {
-        Format::Text => Ok(vec![Value::String(text)]),
+        Format::Text => Ok(vec![Value::String(text.into_owned())]),
         Format::Json => Ok(vec![parsed(&text, "the body")?]),
         Format::JsonLines => {
             let lines = text.split('\n').enumerate().filter(|(_, line)| !line.trim().is_empty());
@@ -97,7 +102,7 @@ fn scan(settings: &Settings, service: &Service, sink: &dyn TelemetrySink, reques
     };
     let format = Format::of(request.headers.get("Content-Type"))
         .ok_or_else(|| Refusal::new(415, "invalid", "send application/json, application/x-ndjson or text/plain"))?;
-    let body = decoded_body(request, settings.max_body)?.into_owned();
+    let body = decoded_body(request, settings.max_body)?;
     let documents = documents(format, body)?;
     let inspected = service
         .detection
@@ -143,7 +148,7 @@ fn write_finding(body: &mut String, found: &Found) {
     json::write_string(body, &found.hit.entity);
     body.push_str(",\"detector\":");
     json::write_string(body, &found.hit.detector);
-    body.push_str(&format!(",\"score\":{:.2},\"start\":{},\"end\":{}}}", found.hit.score, found.hit.start, found.hit.end));
+    let _ = write!(body, ",\"score\":{:.2},\"start\":{},\"end\":{}}}", found.hit.score, found.hit.start, found.hit.end);
 }
 
 fn answer_body(service: &Service, format: Format, options: Options, replacement: Replacement, inspected: &Inspected) -> String {
@@ -157,7 +162,7 @@ fn answer_body(service: &Service, format: Format, options: Options, replacement:
     for (index, found) in inspected.found.iter().enumerate() {
         body.push('{');
         if let Some(document) = documents.as_ref().and_then(|documents| documents.get(index)) {
-            body.push_str(&format!("\"redacted\":{redacts},\"document\":"));
+            let _ = write!(body, "\"redacted\":{redacts},\"document\":");
             json::write(&mut body, document);
             body.push(',');
         }

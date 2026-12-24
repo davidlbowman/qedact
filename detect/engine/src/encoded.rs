@@ -1,5 +1,7 @@
 use hits::Hit;
 
+use crate::readable::is_readable;
+
 const SHORTEST_BASE64: usize = 16;
 const SHORTEST_HEXADECIMAL: usize = 24;
 
@@ -16,7 +18,7 @@ fn is_encoding_byte(byte: u8) -> bool {
 
 fn readable_text(bytes: Vec<u8>) -> Option<String> {
     let text = String::from_utf8(bytes).ok()?;
-    text.chars().all(|character| !character.is_control() || character.is_whitespace()).then_some(text)
+    text.chars().all(is_readable).then_some(text)
 }
 
 fn from_base64(token: &str) -> Option<String> {

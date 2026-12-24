@@ -1,3 +1,6 @@
+use std::borrow::Cow;
+use std::fmt::Write;
+
 use json::Value;
 use prompt_format::{FragmentEnd, ReplyFormat, StreamFormat};
 
@@ -24,11 +27,11 @@ fn restore_value(format: &ReplyFormat, value: &mut Value, restoration: &Restorat
     }
 }
 
-pub fn restore_body(format: &ReplyFormat, body: &[u8], restoration: &Restoration) -> Vec<u8> {
+pub fn restore_body(format: &ReplyFormat, body: Vec<u8>, restoration: &Restoration) -> Vec<u8> {
     if restoration.is_empty() {
-        return body.to_vec();
+        return body;
     }
-    let text = String::from_utf8_lossy(body);
+    let text = String::from_utf8_lossy(&body);
     match json::parse(&text) {
         Ok(mut value) => {
             restore_value(format, &mut value, restoration, Escaping::Plain);
@@ -197,9 +200,9 @@ impl<'a> SseRestorer<'a> {
         SseRestorer { format, restoration, line: Vec::new(), event_lines: Vec::new(), streams: Vec::new() }
     }
 
-    pub fn push(&mut self, bytes: &[u8]) -> Vec<u8> {
+    pub fn push<'b>(&mut self, bytes: &'b [u8]) -> Cow<'b, [u8]> {
         if self.restoration.is_empty() {
-            return bytes.to_vec();
+            return Cow::Borrowed(bytes);
         }
         self.line.extend_from_slice(bytes);
         let mut output = String::new();
@@ -213,7 +216,7 @@ impl<'a> SseRestorer<'a> {
                 self.event_lines.push(text);
             }
         }
-        output.into_bytes()
+        Cow::Owned(output.into_bytes())
     }
 
     pub fn finish(&mut self) -> Vec<u8> {
@@ -242,9 +245,11 @@ impl<'a> SseRestorer<'a> {
             match line.strip_prefix(DATA) {
                 Some(payload) => {
                     let restored = self.restore_payload(payload.trim_start(), event_name.as_deref(), &mut events_before);
-                    event.push_str(&format!("{DATA} {restored}\n"));
+                    let _ = writeln!(event, "{DATA} {restored}");
                 }
-                None => event.push_str(&format!("{line}\n")),
+                None => {
+                    let _ = writeln!(event, "{line}");
+                }
             }
         }
         events_before + &event
@@ -326,9 +331,9 @@ impl<'a> SseRestorer<'a> {
         let mut output = String::new();
         for (name, _, event) in events {
             if let Some(name) = name {
-                output.push_str(&format!("{EVENT_NAME} {name}\n"));
+                let _ = writeln!(output, "{EVENT_NAME} {name}");
             }
-            output.push_str(&format!("{DATA} {}\n\n", json::to_string(&event)));
+            let _ = write!(output, "{DATA} {}\n\n", json::to_string(&event));
         }
         output
     }

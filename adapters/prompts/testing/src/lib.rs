@@ -49,7 +49,7 @@ pub fn restored_stream(format: &Format, redaction: &PromptRedaction, upstream: &
     let mut restorer = SseRestorer::new(&format.reply, &redaction.restoration);
     let mut output = Vec::new();
     for bytes in upstream.as_bytes().chunks(bytes_at_once) {
-        output.extend(restorer.push(bytes));
+        output.extend_from_slice(&restorer.push(bytes));
     }
     output.extend(restorer.finish());
     String::from_utf8(output).unwrap()

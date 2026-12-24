@@ -153,7 +153,7 @@ fn unreachable(adapter: &PromptAdapter) -> (Option<Response>, Outcome) {
 fn whole_upstream(adapter: &PromptAdapter, path: &str, headers: &Headers, redaction: &PromptRedaction) -> (Option<Response>, Outcome) {
     match adapter.settings.upstream.send("POST", path, headers, &redaction.body) {
         Ok(upstream) => {
-            let body = restore_body(&adapter.settings.format.reply, &upstream.body, &redaction.restoration);
+            let body = restore_body(&adapter.settings.format.reply, upstream.body, &redaction.restoration);
             (Some(pass_back(upstream.status, &upstream.headers, JSON, body)), upstream_outcome(upstream.status, false))
         }
         Err(_) => unreachable(adapter),
@@ -171,7 +171,7 @@ fn stream_upstream(adapter: &PromptAdapter, path: &str, headers: &Headers, redac
             Ok(body) => body,
             Err(_) => return unreachable(adapter),
         };
-        let restored = restore_body(&adapter.settings.format.reply, &body, &redaction.restoration);
+        let restored = restore_body(&adapter.settings.format.reply, body, &redaction.restoration);
         return (Some(pass_back(upstream.status, &upstream.headers, JSON, restored)), upstream_outcome(upstream.status, false));
     }
     let mut client_headers = Headers::new();

@@ -26,10 +26,15 @@ pub fn key_of_field(field: &str) -> Option<&str> {
 pub fn key_spellings(key: &str) -> Vec<String> {
     let key = key.trim_start_matches('@');
     let mut spellings = vec![snake_case(key)];
-    if let Some((_, last_segment)) = key.rsplit_once('.') {
-        spellings.push(snake_case(last_segment));
+    let last = last_segment(key);
+    if last.len() < key.len() {
+        spellings.push(snake_case(last));
     }
     spellings
+}
+
+fn last_segment(key: &str) -> &str {
+    key.rsplit_once('.').map_or(key, |(_, last)| last)
 }
 
 fn snake_case(key: &str) -> String {
@@ -54,8 +59,7 @@ pub fn is_placeholder(value: &str) -> bool {
 }
 
 fn is_abbreviated(key: &str) -> bool {
-    let key = key.trim_start_matches('@');
-    snake_case(key.rsplit_once('.').map_or(key, |(_, last_segment)| last_segment)).len() <= LONGEST_ABBREVIATED_KEY
+    snake_case(last_segment(key.trim_start_matches('@'))).len() <= LONGEST_ABBREVIATED_KEY
 }
 
 pub fn keyed_value_hits(text: &str, keyed_values: &[KeyedValue], policy: &Policy) -> Vec<Hit> {

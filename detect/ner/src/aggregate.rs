@@ -87,8 +87,18 @@ fn label_whole_word(word: &[Scored], least: &LeastProbabilities, labels: &[Strin
     let opening = word[0].probabilities;
     let mut best = (0, f32::NEG_INFINITY);
     let mut likeliest = 0.0f32;
+    let mut means_by_group: Vec<(&str, f32)> = Vec::new();
     for label in (0..labels.len()).filter(|&label| group_of(label) != OUTSIDE) {
-        let mean = mean_of_group(group_of(label));
+        let group = group_of(label);
+        let known_mean = means_by_group.iter().find(|(known_group, _)| *known_group == group).map(|&(_, mean)| mean);
+        let mean = match known_mean {
+            Some(mean) => mean,
+            None => {
+                let mean = mean_of_group(group);
+                means_by_group.push((group, mean));
+                mean
+            }
+        };
         likeliest = likeliest.max(mean);
         if mean < least.of(group_of(label)) {
             continue;

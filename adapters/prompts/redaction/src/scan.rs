@@ -62,7 +62,7 @@ fn last_break_before(text: &str, start: usize, limit: usize) -> usize {
     }
 }
 
-pub fn piece_spans(text: &str) -> Vec<(usize, usize)> {
+fn piece_spans(text: &str) -> Vec<(usize, usize)> {
     if text.len() <= LONGEST_PIECE {
         return vec![(0, text.len())];
     }

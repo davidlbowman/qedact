@@ -16,6 +16,8 @@ use crate::statement::NOT_AN_INSERT;
 pub const SIGNAL: &str = "clickhouse";
 const MAX_ANSWER: usize = 16 << 20;
 const PING: &str = "/ping";
+const PASSED_BACK_PREFIX: &[u8] = b"x-clickhouse-";
+const PASSED_BACK: [&str; 3] = ["content-type", "retry-after", "www-authenticate"];
 const NOT_SERVED: &str = "qedact serves only POST / with an INSERT, and GET /ping";
 const MAY_HAVE_BEEN_APPLIED: &str = "the connection to ClickHouse broke before it answered, so the INSERT may or may not have been applied";
 
@@ -33,8 +35,8 @@ fn plain(status: u16, reason: &str) -> Response {
 }
 
 fn is_passed_back(name: &str) -> bool {
-    let name = name.to_ascii_lowercase();
-    name.starts_with("x-clickhouse-") || matches!(name.as_str(), "content-type" | "retry-after" | "www-authenticate")
+    let is_of_clickhouse = name.as_bytes().get(..PASSED_BACK_PREFIX.len()).is_some_and(|start| start.eq_ignore_ascii_case(PASSED_BACK_PREFIX));
+    is_of_clickhouse || PASSED_BACK.iter().any(|passed| name.eq_ignore_ascii_case(passed))
 }
 
 fn ask(settings: &Settings, method: &str, target: &str, headers: &Headers, body: &str) -> Result<Response, Refusal> {

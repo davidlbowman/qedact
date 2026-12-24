@@ -1,5 +1,6 @@
 use regex::Flags;
 
+use crate::iban::without_separators;
 use crate::recognizer::{Check, Finder, Pattern, Prerequisite, Recognizer, PRESIDIO_FLAGS};
 use crate::word_list::WordList;
 use crate::{bitcoin, ip_address};
@@ -11,7 +12,7 @@ const NPI_ISSUER_PREFIX: &str = "80840";
 const CHECKSUMS: &[(&str, fn(&str) -> bool)] = &[
     ("bitcoin", |text| !bitcoin::is_valid_address(text)),
     ("dea", |text| !checksums::is_valid_dea_number(text.as_bytes())),
-    ("iban", |text| !checksums::iban_check_digits_match(text.replace(['-', ' '], "").as_bytes())),
+    ("iban", |text| !checksums::iban_check_digits_match(without_separators(text).as_bytes())),
     ("ip", ip_address::is_invalid),
     ("luhn", |text| fails_luhn("", text)),
     ("mac", |text| checksums::is_invalid_mac_address(text.as_bytes())),
@@ -21,8 +22,9 @@ const CHECKSUMS: &[(&str, fn(&str) -> bool)] = &[
 ];
 
 fn fails_luhn(prefix: &str, text: &str) -> bool {
-    let digits: String = text.chars().filter(char::is_ascii_digit).collect();
-    digits.is_empty() || !checksums::passes_luhn(format!("{prefix}{digits}").as_bytes())
+    let mut number = String::from(prefix);
+    number.extend(text.chars().filter(char::is_ascii_digit));
+    number.len() == prefix.len() || !checksums::passes_luhn(number.as_bytes())
 }
 
 #[derive(Clone, Debug, PartialEq)]

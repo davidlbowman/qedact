@@ -22,10 +22,11 @@ fn could_be_name_among_digits(part: &str) -> bool {
 }
 
 pub fn words(text: &str) -> Vec<(usize, usize)> {
-    let slots = template::slots(text);
+    let tokens = template::alphanumeric_tokens(text);
+    let slots = template::slots_among(text, &tokens);
     let mut words = Vec::new();
     let mut slot = 0;
-    for (start, end) in template::alphanumeric_tokens(text) {
+    for (start, end) in tokens {
         while slot < slots.len() && slots[slot].1 <= start {
             slot += 1;
         }

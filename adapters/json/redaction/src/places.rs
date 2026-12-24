@@ -1,3 +1,5 @@
+use std::fmt::Write;
+
 use prompt_redaction::fields::UNNAMED;
 use request_texts::Step;
 
@@ -13,7 +15,9 @@ pub fn path(names: &Names, steps: &[Step]) -> String {
     let mut path = "$".to_string();
     for step in steps {
         match step {
-            Step::Item(index) => path.push_str(&format!("[{index}]")),
+            Step::Item(index) => {
+                let _ = write!(path, "[{index}]");
+            }
             Step::Member(name) if name.len() > LONGEST_NAME_IN_A_PATH => path.push_str(".*"),
             Step::Member(name) => {
                 let shown = engine::redact(name, names.hits(name));

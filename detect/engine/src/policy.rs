@@ -92,7 +92,7 @@ fn key_set(keys: Option<&Value>, name: &str) -> Result<RegexSet, String> {
     full_match_set(&string_array(member(keys, name), &setting)?, &setting)
 }
 
-pub fn key_name_set(patterns: &[String], setting: &str) -> Result<RegexSet, String> {
+fn key_name_set(patterns: &[String], setting: &str) -> Result<RegexSet, String> {
     let with_any_prefix: Vec<String> = patterns.iter().map(|pattern| format!("(?:.*_)?(?:{pattern})")).collect();
     full_match_set(&with_any_prefix, setting)
 }

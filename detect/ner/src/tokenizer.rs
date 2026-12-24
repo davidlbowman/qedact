@@ -113,10 +113,11 @@ impl Tokenizer {
         }
         let first = pieces.len();
         let mut start = 0;
+        let mut entry = String::new();
         while start < word.len() {
             let mut end = word.len().min(start + self.longest_entry);
             let mut found = None;
-            let mut entry = String::new();
+            entry.clear();
             if start > 0 {
                 entry.push_str("##");
             }

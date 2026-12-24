@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use crypto::hmac::Hmac;
 use crypto::sha2::Sha256;
 use http::{Headers, Request};
@@ -25,9 +27,9 @@ pub struct Insert {
 impl Insert {
     pub fn read(settings: &Settings, request: &Request) -> Result<(Insert, Vec<Value>), Refusal> {
         let mut parameters = Parameters::read(&request.target).map_err(refused)?;
-        let body = decoded_body(request, settings.max_body)?.into_owned();
-        let body = String::from_utf8(body).map_err(|_| refused("the body isn't UTF-8, so it isn't rows of JSON"))?;
-        let text = if parameters.query.is_empty() { body } else { format!("{}\n{body}", parameters.query) };
+        let body = decoded_body(request, settings.max_body)?;
+        let body = std::str::from_utf8(&body).map_err(|_| refused("the body isn't UTF-8, so it isn't rows of JSON"))?;
+        let text = if parameters.query.is_empty() { Cow::Borrowed(body) } else { Cow::Owned(format!("{}\n{body}", parameters.query)) };
         let (statement, rows) = statement::split(&text).map_err(refused)?;
         parameters.override_with(&statement.settings).map_err(refused)?;
         let rows = rows::parse(rows).map_err(|bad| refused(bad.reason()))?;
