@@ -3,7 +3,7 @@
 
 pub fn read_varint(input: &[u8]) -> Option<(u64, usize)>
     ensures { result ≡ specs.varint input.now }
-    ensures used { (v n : ℕ) → result ≡ Some (v, n) → (1 ≤ n) × (n ≤ length input.now) }
+    ensures used { (value bytes_read : ℕ) → result ≡ Some (value, bytes_read) → (1 ≤ bytes_read) × (bytes_read ≤ length input.now) }
 {
     let mut value: u64 = 0;
     let mut scale: u64 = 1;

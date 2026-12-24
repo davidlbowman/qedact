@@ -12,7 +12,7 @@ const FEWEST_ROWS_PER_MEMBER: usize = 8;
 const HEAD_SIZE_MULTIPLE: usize = 16;
 const DEFAULT_LAYER_NORM_EPSILON: f64 = 1e-12;
 
-fn fewest_team_members() -> usize {
+pub fn fewest_team_members() -> usize {
     parallel::count_from_environment("NER_TEAM").filter(|&count| count > 0).unwrap_or(DEFAULT_FEWEST_TEAM_MEMBERS)
 }
 
@@ -243,10 +243,10 @@ fn passes_of(model: usize, sequences: &[Vec<u32>]) -> Vec<Pass> {
     passes
 }
 
-pub fn logits_of_each(models: &[(&Bert, Vec<Vec<u32>>)], threads: usize) -> Vec<Vec<Vec<f32>>> {
+pub fn logits_of_each(models: &[(&Bert, Vec<Vec<u32>>)], threads: usize, fewest_team_members: usize) -> Vec<Vec<Vec<f32>>> {
     let mut passes: Vec<Pass> = models.iter().enumerate().flat_map(|(model, (_, sequences))| passes_of(model, sequences)).collect();
     passes.sort_by_key(|pass| std::cmp::Reverse(pass.rows));
-    let team_count = passes.len().min(threads.div_ceil(fewest_team_members())).max(1);
+    let team_count = passes.len().min(threads.div_ceil(fewest_team_members)).max(1);
     let logits_by_pass = parallel::map(passes.len(), team_count, &|worker, pass| {
         let members = parallel::share_size(threads, worker, team_count);
         let (bert, sequences) = &models[passes[pass].model];

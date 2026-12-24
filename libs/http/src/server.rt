@@ -5,7 +5,7 @@ use std::net::{TcpListener, TcpStream};
 use std::time::Duration;
 
 use crate::message::{
-    invalid, read_body, read_headers, read_line, reason_phrase, write_chunk, write_chunked_head, write_head_for_body_of, write_last_chunk, write_message, Headers, Limits, Request, Response,
+    invalid, read_body, read_headers, read_line, reason_phrase, write_chunk, write_chunked_head, write_last_chunk, write_message, Headers, Limits, Request, Response,
 };
 use crate::stream::Stream;
 use tls::{ServerConfig, TlsStream};
@@ -112,10 +112,9 @@ where
                 };
                 let mut response = Response::text(status, reason_phrase(status));
                 response.headers.add("Connection", "close");
-                return send(reader.get_mut(), &response, false);
+                return send(reader.get_mut(), &response);
             }
         };
-        let is_head = request.method == "HEAD";
         let client_closes = request.headers.has_token("Connection", "close");
         let mut responder = Responder { stream: reader.get_mut(), started: false };
         let answer = handler(&request, &mut responder);
@@ -131,7 +130,7 @@ where
         if client_closes && !handler_closes {
             response.headers.add("Connection", "close");
         }
-        send(reader.get_mut(), &response, is_head)?;
+        send(reader.get_mut(), &response)?;
         if client_closes || handler_closes {
             return Ok(());
         }
@@ -182,10 +181,7 @@ fn read_request(reader: &mut BufReader<Stream>, remaining_head: &mut usize, max_
 }
 
 #[never_panics]
-fn send<S: Write>(stream: &mut S, response: &Response, is_head: bool) -> io::Result<()> {
+fn send<S: Write>(stream: &mut S, response: &Response) -> io::Result<()> {
     let status_line = format!("HTTP/1.1 {} {}\r\n", response.status, reason_phrase(response.status));
-    if is_head {
-        return write_head_for_body_of(stream, status_line, &response.headers, response.body.len());
-    }
     write_message(stream, status_line, &response.headers, &response.body)
 }

@@ -12,12 +12,8 @@ pub fn text_or(name: &str, default: &str) -> String {
     text(name).unwrap_or_else(|| default.to_string())
 }
 
-fn is_off(value: &str) -> bool {
-    value.trim().eq_ignore_ascii_case(OFF)
-}
-
 pub fn text_or_off(name: &str) -> Option<String> {
-    text(name).filter(|value| !is_off(value))
+    text(name).filter(|value| value != OFF)
 }
 
 pub fn switch(name: &str) -> bool {
@@ -39,7 +35,7 @@ pub fn seconds_or_off(name: &str, default: Option<Duration>) -> Result<Option<Du
     let Some(value) = text(name) else {
         return Ok(default);
     };
-    if is_off(&value) {
+    if value.trim().eq_ignore_ascii_case(OFF) {
         return Ok(None);
     }
     parse_seconds(&value).map(Some).ok_or_else(|| format!("{name} must be a number of seconds or {OFF}, not {value}"))
@@ -75,16 +71,6 @@ mod tests {
         assert_eq!(parse_seconds("0.5s"), Some(Duration::from_millis(500)));
         assert_eq!(parse_seconds("-1"), None);
         assert_eq!(parse_seconds("soon"), None);
-    }
-
-    #[test]
-    fn reads_off_in_any_case_and_with_spaces_around_it() {
-        for off in ["off", "OFF", " Off "] {
-            assert!(is_off(off), "{off}");
-        }
-        for value in ["0.0.0.0:4318", "offline", "of"] {
-            assert!(!is_off(value), "{value}");
-        }
     }
 
     #[test]

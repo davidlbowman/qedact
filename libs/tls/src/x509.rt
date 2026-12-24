@@ -174,10 +174,7 @@ impl Certificate {
                 return Err(Error::bad_certificate("repeated extension"));
             }
             seen_oids.push(oid);
-            let is_critical = match extension.optional(der::BOOLEAN)? {
-                Some(contents) => der::boolean(contents)?,
-                None => false,
-            };
+            let is_critical = extension.optional(der::BOOLEAN)? == Some(der::TRUE);
             let value = extension.expect(der::OCTET_STRING)?;
             extension.finish()?;
             self.read_extension(oid, is_critical, value)?;
@@ -190,7 +187,7 @@ impl Certificate {
         if oid == OID_BASIC_CONSTRAINTS {
             let mut constraints = DerReader::new(der::only_element(value, der::SEQUENCE)?);
             if let Some(is_certificate_authority) = constraints.optional(der::BOOLEAN)? {
-                self.is_certificate_authority = der::boolean(is_certificate_authority)?;
+                self.is_certificate_authority = is_certificate_authority == der::TRUE;
             }
             if let Some(limit) = constraints.optional(der::INTEGER)? {
                 self.path_length_limit = Some(der::small_unsigned(limit)?);

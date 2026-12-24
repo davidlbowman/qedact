@@ -31,7 +31,6 @@ struct Files {
 struct SeenFiles {
     applied: Files,
     refused: Option<Files>,
-    unreadable: Option<String>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -116,7 +115,7 @@ impl Detection {
             models_folder: sources.models_folder.to_string(),
             cache_size: sources.cache_size,
             live: RwLock::new(Live { policy, detector, owners, prompt_rules }),
-            files: Mutex::new(SeenFiles { applied: files, refused: None, unreadable: None }),
+            files: Mutex::new(SeenFiles { applied: files, refused: None }),
         })
     }
 
@@ -142,13 +141,8 @@ impl Detection {
         let mut seen = self.files.lock().unwrap();
         let files = match Files::read(&self.policy_path, self.codeowners_path.as_deref()) {
             Ok(files) => files,
-            Err(error) if seen.unreadable.as_ref() == Some(&error) => return Reload::StillRefused,
-            Err(error) => {
-                seen.unreadable = Some(error.clone());
-                return Reload::Refused(error);
-            }
+            Err(error) => return Reload::Refused(error),
         };
-        seen.unreadable = None;
         if files == seen.applied {
             seen.refused = None;
             return Reload::Unchanged;
@@ -158,7 +152,7 @@ impl Detection {
         }
         match self.apply(&files) {
             Ok(models_reloaded) => {
-                *seen = SeenFiles { applied: files, refused: None, unreadable: None };
+                *seen = SeenFiles { applied: files, refused: None };
                 Reload::Applied { models_reloaded }
             }
             Err(error) => {
@@ -254,19 +248,6 @@ mod tests {
         scratch_file("sites.txt", "Harbor House\nOak Hall\n");
         assert_eq!(detection.reload_if_changed(), Reload::Applied { models_reloaded: false });
         assert!(finds("at Oak Hall") && !finds("at Elm Annex"));
-    }
-
-    #[test]
-    fn refuses_an_unreadable_policy_once_until_the_failure_changes() {
-        let path = scratch_policy("unreadable", "");
-        let detection = Detection::load(scratch_sources(&path, None)).unwrap();
-        std::fs::remove_file(&path).unwrap();
-        assert!(matches!(detection.reload_if_changed(), Reload::Refused(_)));
-        assert_eq!(detection.reload_if_changed(), Reload::StillRefused);
-        std::fs::write(&path, "").unwrap();
-        assert_eq!(detection.reload_if_changed(), Reload::Unchanged);
-        std::fs::remove_file(&path).unwrap();
-        assert!(matches!(detection.reload_if_changed(), Reload::Refused(_)));
     }
 
     #[test]

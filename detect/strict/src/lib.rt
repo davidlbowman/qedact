@@ -5,7 +5,8 @@ mod shapes;
 mod tokens;
 mod vocabulary;
 
-pub use shapes::{is_safe, is_uuid, IdShapes, UUID_LENGTH};
+use shapes::is_safe;
+pub use shapes::{is_uuid, IdShapes, UUID_LENGTH};
 pub use tokens::{tokens, Token};
 pub use vocabulary::Vocabulary;
 

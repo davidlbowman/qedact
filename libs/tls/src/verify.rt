@@ -205,12 +205,7 @@ impl<'a, 'p> PathSearch<'a, 'p> {
 }
 
 #[never_panics]
-pub fn host_ip_address(host: &str) -> Option<Vec<u8>> {
-    parse_ip_address(host.trim_start_matches('[').trim_end_matches(']'))
-}
-
-#[never_panics]
-fn parse_ip_address(host: &str) -> Option<Vec<u8>> {
+pub fn parse_ip_address(host: &str) -> Option<Vec<u8>> {
     if let Ok(address) = host.parse::<Ipv4Addr>() {
         return Some(address.octets().to_vec());
     }
@@ -236,7 +231,7 @@ pub fn dns_name_matches(pattern: &str, host: &str) -> bool {
 
 #[never_panics]
 pub fn verify_name(leaf: &Certificate, host: &str) -> Result<(), Error> {
-    if let Some(address) = host_ip_address(host) {
+    if let Some(address) = parse_ip_address(host.trim_start_matches('[').trim_end_matches(']')) {
         if leaf.ip_addresses.contains(&address) {
             return Ok(());
         }

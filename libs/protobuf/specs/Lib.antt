@@ -6,21 +6,21 @@ from Prim.Native.Nat use suc, zero
 pub mod Within
 
 abbrev pub varint_from : ℕ → ℕ → ℕ → List ℕ → Option (ℕ × ℕ)
-varint_from i v s [] = None
-varint_from i v s (b ∷ rest) =
-  cond (eqb i 9 && ltb 1 b) None
-    (cond (ltb b 128) (Some (v + b % 128 * s, i + 1))
-      (varint_from (i + 1) (v + b % 128 * s) (s * 128) rest))
+varint_from bytes_read value scale [] = None
+varint_from bytes_read value scale (byte ∷ rest) =
+  cond (eqb bytes_read 9 && ltb 1 byte) None
+    (cond (ltb byte 128) (Some (value + byte % 128 * scale, bytes_read + 1))
+      (varint_from (bytes_read + 1) (value + byte % 128 * scale) (scale * 128) rest))
 
 abbrev pub varint : List ℕ → Option (ℕ × ℕ)
 varint bytes = varint_from 0 0 1 bytes
 
 abbrev pub varint_bytes : ℕ → ℕ → List ℕ
-varint_bytes zero n = [ n ]
-varint_bytes (suc fuel) n = cond (ltb n 128) [ n ] ((n % 128 + 128) ∷ varint_bytes fuel (n / 128))
+varint_bytes zero remaining = [ remaining ]
+varint_bytes (suc fuel) remaining = cond (ltb remaining 128) [ remaining ] ((remaining % 128 + 128) ∷ varint_bytes fuel (remaining / 128))
 
 abbrev pub encode_varint : ℕ → List ℕ
-encode_varint n = varint_bytes 9 n
+encode_varint value = varint_bytes 9 value
 
 abbrev pub cap : ℕ → ℕ
 cap zero = 128
@@ -32,19 +32,19 @@ max_field = 536870911
 abbrev pub Field : Type 0
 Field = ℕ × ℕ × ℕ × ℕ × ℕ
 
-abbrev pub payload : (number wire k : ℕ) → List ℕ → Option Field
-payload number wire k rest =
+abbrev pub payload : (number wire key_length : ℕ) → List ℕ → Option Field
+payload number wire key_length rest =
   cond (eqb wire 0)
-    (elim (varint rest) [ None ↦ None | Some x ↦ Some (number, 0, x.0, k, k + x.1) ])
+    (elim (varint rest) [ None ↦ None | Some read ↦ Some (number, 0, read.0, key_length, key_length + read.1) ])
   (cond (eqb wire 1)
-    (cond (ltb (length rest) 8) None (Some (number, 1, 0, k, k + 8)))
+    (cond (ltb (length rest) 8) None (Some (number, 1, 0, key_length, key_length + 8)))
   (cond (eqb wire 2)
     (elim (varint rest) [
       | None ↦ None
-      | Some x ↦ cond (ltb (length rest - x.1) x.0) None (Some (number, 2, x.0, k + x.1, k + x.1 + x.0))
+      | Some read ↦ cond (ltb (length rest - read.1) read.0) None (Some (number, 2, read.0, key_length + read.1, key_length + read.1 + read.0))
     ])
   (cond (eqb wire 5)
-    (cond (ltb (length rest) 4) None (Some (number, 5, 0, k, k + 4)))
+    (cond (ltb (length rest) 4) None (Some (number, 5, 0, key_length, key_length + 4)))
     None)))
 
 abbrev pub field : List ℕ → Option Field

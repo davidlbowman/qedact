@@ -209,9 +209,10 @@ impl Modulus {
         ensures { length result ≡ length self.now.value }
     {
         let mut value = start.to_vec();
-        for _ in 0..times {
-            let previous = value.clone();
-            self.add(&mut value, &previous, &previous);
+        let mut doubled = vec![0u64; value.len()];
+        'doubling: for _ in 0..times {
+            self.add(&mut doubled, &value, &value);
+            std::mem::swap(&mut value, &mut doubled);
         }
         value
     }

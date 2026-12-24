@@ -105,7 +105,7 @@ bignum-bit_length_of_public = record {
 
 abbrev pub bignum-impl-Modulus-double_repeatedly {𝓁} : bignum-impl-Modulus-double_repeatedly-given {𝓁, _}
 bignum-impl-Modulus-double_repeatedly = record {
-  loop-value = λ now. length now.value ≡ length now.self.now.value;
+  doubling = λ now. (length now.value ≡ length now.self.now.value) × (length now.doubled ≡ length now.self.now.value);
 }
 
 abbrev pub bignum-impl-Modulus-power_by_public_exponent {𝓁} : bignum-impl-Modulus-power_by_public_exponent-given {𝓁, _}

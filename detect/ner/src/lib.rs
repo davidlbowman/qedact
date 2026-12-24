@@ -24,6 +24,7 @@ pub struct Model {
     tokenizer: Tokenizer,
     aggregator: Aggregator,
     threads: usize,
+    fewest_team_members: usize,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -77,7 +78,7 @@ impl Model {
         let threads = parallel::thread_count();
         let tensors = safetensors::Tensors::read(&format!("{folder}/model.safetensors"))?;
         let bert = Bert::load(&tensors, config, threads, precision).map_err(|error| format!("{folder}/model.safetensors: {error}"))?;
-        Ok(Model { bert, tokenizer, aggregator, threads })
+        Ok(Model { bert, tokenizer, aggregator, threads, fewest_team_members: bert::fewest_team_members() })
     }
 
     pub fn entities(&self, text: &str) -> Vec<Entity> {
@@ -174,7 +175,8 @@ fn logits_of_each(models: &[&Model], pieces_by_model: &[&[Vec<Piece>]]) -> Vec<V
         windows.push(split.by_text);
     }
     let threads = models.iter().map(|model| model.threads).max().unwrap_or(1);
-    let outputs = bert::logits_of_each(&sequences, threads);
+    let fewest_team_members = models.iter().map(|model| model.fewest_team_members).min().unwrap_or(1);
+    let outputs = bert::logits_of_each(&sequences, threads, fewest_team_members);
     models.iter().zip(pieces_by_model).zip(windows.iter().zip(&outputs)).map(|((model, pieces), (windows, outputs))| model.token_logits(pieces, windows, outputs)).collect()
 }
 

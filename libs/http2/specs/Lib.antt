@@ -7,12 +7,12 @@ abbrev pub largest_integer : ℕ
 largest_integer = 4294967296
 
 abbrev pub continued : ℕ → ℕ → ℕ → List ℕ → Result (ℕ × ℕ) integer-Failure
-continued i value scale [] = Err Truncated
-continued i value scale (byte ∷ rest) =
-  cond (ltb 4 i) (Err TooLarge)
+continued continuations_read value scale [] = Err Truncated
+continued continuations_read value scale (byte ∷ rest) =
+  cond (ltb 4 continuations_read) (Err TooLarge)
     (cond (ltb largest_integer (value + byte % 128 * scale)) (Err TooLarge)
-      (cond (ltb byte 128) (Ok (value + byte % 128 * scale, i + 2))
-        (continued (i + 1) (value + byte % 128 * scale) (scale * 128) rest)))
+      (cond (ltb byte 128) (Ok (value + byte % 128 * scale, continuations_read + 2))
+        (continued (continuations_read + 1) (value + byte % 128 * scale) (scale * 128) rest)))
 
 abbrev pub integer : ℕ → List ℕ → Result (ℕ × ℕ) integer-Failure
 integer largest [] = Err Truncated
@@ -20,8 +20,8 @@ integer largest (first ∷ rest) =
   cond (ltb (first % (largest + 1)) largest) (Ok (first % (largest + 1), 1)) (continued 0 largest 1 rest)
 
 abbrev pub continuation : ℕ → ℕ → List ℕ
-continuation zero n = [ n ]
-continuation (suc fuel) n = cond (ltb n 128) [ n ] ((n % 128 + 128) ∷ continuation fuel (n / 128))
+continuation zero remaining = [ remaining ]
+continuation (suc fuel) remaining = cond (ltb remaining 128) [ remaining ] ((remaining % 128 + 128) ∷ continuation fuel (remaining / 128))
 
 abbrev pub encode_integer : ℕ → ℕ → ℕ → List ℕ
 encode_integer largest pattern value =

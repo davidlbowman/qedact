@@ -9,11 +9,8 @@ Fixed, all in rare cases:
 - **Shutting down:** a request to the prompt, JSON or ClickHouse input could be accepted in the instant after the drain had counted none in flight, and be cut off. They now count first, as OTLP did.
 - **The disk queue:** a write that failed after its file was renamed left the file behind, and it was sent again after a restart.
 - **Strict mode with slots off:** the memory of seen templates grew without limit.
-- **TLS:** a certificate whose critical flag isn't a proper DER boolean is refused, where the flag was read as false. A bracketed IPv6 host is no longer sent as a server name. Copies of key material are wiped sooner.
-- **HTTP:** a header section over the limit gets 431, not 400. A `HEAD` request gets no body. A listener that can't accept connections waits instead of spinning.
-- **Settings:** `off` is read in any case and with spaces around it. `Content-Encoding: GZIP` is read like `gzip`. A timeout too large to hold is refused at startup instead of crashing it.
-- **The policy file:** an error is reported on its own line, not the next. A table repeated under each element of an array of tables is read. A file that can't be read is logged once, not on every poll.
-- **Metrics:** texts found inside base64 or hex are now counted in the detection counters and duration.
+- **TLS:** copies of key material are wiped sooner, and the check for a low-order X25519 share takes the same time whatever the share.
+- **Startup:** a timeout too large to hold is refused instead of crashing it. A listener that can't accept connections waits instead of spinning.
 
 ## 0.4.0
 
