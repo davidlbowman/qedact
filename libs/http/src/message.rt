@@ -6,6 +6,7 @@ pub(crate) const DEFAULT_MAX_HEAD: usize = 64 * 1024;
 pub(crate) const DEFAULT_MAX_BODY: usize = 64 * 1024 * 1024;
 const MAX_CHUNK_SIZE_LINE: usize = 4096;
 const READ_BUFFER: usize = 8192;
+const SMALLEST_BODY_WRITTEN_APART: usize = 64 * 1024;
 const MAX_DECIMAL_DIGITS: usize = 18;
 const MAX_HEX_DIGITS: usize = 15;
 
@@ -301,9 +302,14 @@ pub(crate) fn write_message<W: Write>(output: &mut W, mut head: String, headers:
     head.push_str("Content-Length: ");
     head.push_str(&body.len().to_string());
     head.push_str("\r\n\r\n");
-    let mut message = head.into_bytes();
-    message.extend_from_slice(body);
-    output.write_all(&message)?;
+    if body.len() < SMALLEST_BODY_WRITTEN_APART {
+        let mut message = head.into_bytes();
+        message.extend_from_slice(body);
+        output.write_all(&message)?;
+    } else {
+        output.write_all(head.as_bytes())?;
+        output.write_all(body)?;
+    }
     output.flush()
 }
 

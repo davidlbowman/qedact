@@ -188,6 +188,9 @@ fn end_of_tag_name(text: &str, start: usize) -> usize {
 
 fn sql_insert_values(text: &str) -> Vec<KeyedValue<'_>> {
     let mut found = Vec::new();
+    if !text.as_bytes().contains(&b'(') {
+        return found;
+    }
     let lowercased = text.to_ascii_lowercase();
     let mut search_from = 0;
     while let Some(offset) = lowercased[search_from..].find("values") {
