@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.1
+
+**The language model is about a tenth faster.** Its answers are the same bit for bit, and its file is the one 0.6.0 loads.
+
+| Against 0.6.0 | One thread | Eight threads |
+|---|---:|---:|
+| A text read alone | 13% less time | 13% less time |
+| Batches of 4 | 9% less | 10% less |
+| Batches of 32 | 8.5% less | 3% less |
+
+- **The dense layers with up to 1,024 inputs keep their weights in another order:** sixteen outputs side by side, two inputs at a time. One pass over them then gives sixteen finished sums for each of four rows, where it gave two that still had to be added up across the register. Those layers are about six tenths of the model's work.
+- **The widest layer runs as before.** Laid out this way its weights no longer fit the nearest cache, and it measured no faster.
+- **Measured on 600 texts of 32 tokens on average,** each text timed with both in turn in one process and the best of seven kept, since the machine was busy.
+
 ## 0.6.0
 
 **Smaller, lighter, and quicker on short texts.** The language model's file is a third of its size, qedact starts in well under half the memory, it is ready four times sooner, and a text read on its own takes about a quarter less time.
