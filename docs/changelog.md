@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.6.0
+
+**Smaller, lighter, and quicker on short texts.** The language model's file is a third of its size, qedact starts in well under half the memory, it is ready four times sooner, and a text read on its own takes about a quarter less time.
+
+| | 0.5.0 | Now |
+|---|---:|---:|
+| The model's file | 539 MB | **179 MB** |
+| Loading the model, one thread | 4.5 s | **0.1 s** |
+| From start to ready, eight threads | 0.58 s | **0.14 s** |
+| Memory once ready | 553 MB | **212 MB** |
+| Most memory while starting | 1.07 GB | **212 MB** |
+| Memory under load with reloads, held / peak | 853 MB / 1.76 GB | **524 MB / 635 MB** |
+| The `qedact` binary | 5.5 MB | **4.6 MB** |
+| One text read alone, eight threads | 10.0 ms | **7.3 ms** |
+| One text read alone, four threads | 10.7 ms | **8.5 ms** |
+
+- **The model is packed.** Its file holds the dense layers as the 16-bit integers qedact already ran them in, and each word's embedding as 8-bit integers. Nothing is converted at startup, and nothing is held twice. [How](https://github.com/davidlbowman/qedact/blob/main/docs/detection.md#the-name-model).
+- **Detection is all but unchanged.** Of the fourteen test and held-out sets, twelve leak exactly as before, and two leak slightly less: short requests in other languages (none of 2,774 values, where one leaked) and held-out telemetry (0.90%, from 0.92%). False alarms move by under 2 per 1,000 texts, up on some sets and down on others.
+- **There's a new model to download.** `make download` fetches it. The trained 32-bit model still loads, and `bazel-bin/detect/ner/cli --model DIR --pack DIR` packs any model. A packed one runs only with `precision = "int16"`, the default.
+- **A text read alone is quicker with several threads.** A short text now uses every thread, where it used three of eight; no thread works on rows of padding; and the threads start at different parts of the weights, so they fetch them from memory together. The model's answers are the same bit for bit. Measured on 600 texts of 32 tokens on average.
+- **One thread and large batches take what they took:** about 20 ms a text on one thread, and 3.4 ms a text in batches of 32 on eight. The arithmetic there already runs within a fifth of what AVX2 allows, and a very short text waits on memory for the model's 85 MB of weights, not on arithmetic.
+- **The rules are about 3% faster.** The `qedact` and `playground` binaries are now optimized as one program.
+- **The Helm chart asks for 512Mi of memory,** where it asked for 1Gi. Its limit is still 2Gi, for a full queue.
+
 ## 0.5.0
 
 **A cleanup of the whole tree, and fixes for rare cases.** Detection is unchanged but for one date rule, below: every other score is exactly what it was. The service does less copying per request and per text.

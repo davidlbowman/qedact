@@ -2,8 +2,8 @@ apiVersion: v2
 name: qedact
 description: Finds, redacts and reports PHI and PII in telemetry, AI prompts, JSON and ClickHouse INSERTs, as a gateway or as a sidecar
 type: application
-version: 0.5.0
-appVersion: "0.5.0"
+version: 0.6.0
+appVersion: "0.6.0"
 home: https://github.com/davidlbowman/qedact
 sources:
   - https://github.com/davidlbowman/qedact
