@@ -26,7 +26,7 @@
   - `path` is inside `QEDACT_MODELS`; `labels` maps the model's labels to entities; `low_scores` scales down labels the model over-uses, as Presidio does for the Stanford model's `ID`.
   - `find_above`: report a word once the model gives any one label at least this probability, averaged over the word's pieces, instead of only when that label is its likeliest. Lower finds more and raises more false alarms.
   - `find_label_above`: a least probability of its own for a label, as in `{ SECRET = 0.6 }`, in place of `find_above`.
-  - `precision` is `"int16"`, the default, which rounds the dense layers to 16-bit integers and is faster, or `"f32"`, exactly as trained.
+  - `precision` is `"int16"`, the default, which rounds the dense layers to 16-bit integers and is faster, or `"f32"`, exactly as trained. A [packed model](detection.md#the-name-model), as the shipped one is, holds only the rounded weights and is refused with `"f32"`.
   - The shipped model is a six-layer multilingual BERT that `scripts/train-model.sh` makes, for names in any script and in telemetry, clinical notes and prompts; see [how it is made](detection.md#how-the-name-model-is-made). More than one model can be listed: each reads every text, and their findings are combined. `StanfordAIMI/stanford-deidentifier-base` and `dslim/bert-base-NER` are fetched too, and work with `labels = { PATIENT = "PERSON", HCW = "PERSON", HOSPITAL = "LOCATION", VENDOR = "ORGANIZATION", DATE = "DATE_TIME", ID = "ID", PHONE = "PHONE_NUMBER" }` and `labels = { PER = "PERSON", LOC = "LOCATION", ORG = "ORGANIZATION", MISC = "MISC" }`.
 - `[prompts]`: for the [OpenRouter adapter](adapters/openrouter.md). `block` and `flag`, entities to refuse a chat request for or to forward unchanged with a finding (every other entity gets a stand-in), and `attachments`, `"block"` (the default) or `"pass"` for images, files and audio, which can't be scanned.
 
@@ -36,7 +36,7 @@
 
 qedact reads the policy file again every `QEDACT_POLICY_RELOAD` seconds (10; `off` to stop), and at once on SIGHUP. A changed policy is checked in full before it's used: one that doesn't parse, whose types fail their examples, or whose models don't load, is refused with a log line and `qedact_policy_reloads_total{outcome="refused"}`, and the running policy stays. A good one replaces it between requests, and cached detections are dropped so every text is read under the new rules.
 
-Changing a model's path or settings, or `template_cache` or `gate`, loads the models again. For a few seconds both sets are in memory, so leave room for twice the models' size.
+Changing a model's path or settings, or `template_cache` or `gate`, loads the models again. For a moment both sets are in memory, so leave room for twice the models' size: 180 MB more for the shipped one.
 
 With Docker, mount the policy's folder rather than the file itself: most editors save by replacing the file, and a container that mounts a single file keeps seeing the old one. The demo's `compose.yaml` mounts the one file, so there, restart qedact after an edit, or write the file in place.
 

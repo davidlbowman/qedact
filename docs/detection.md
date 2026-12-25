@@ -13,6 +13,7 @@ A name model finds names, places, organizations, dates, record numbers and phone
 `detect/ner` runs it: the WordPiece tokenizer, the encoder on AVX2, Hugging Face's aggregation, and the spaCy token boundaries that Presidio uses.
 - On 394 test texts its tokens match transformers exactly. At full precision (`f32`), its scores are within 1e-5.
 - By default its dense layers use 16-bit integers, which is faster. Entities still match transformers on 98.7% of the texts, and the leak rate is unchanged.
+- **The shipped model is packed.** Its file holds the dense layers already rounded to those integers, and each word's embedding as 8-bit integers with one scale for the word. It is 179 MB where the trained file is 539 MB, loads in about a tenth of a second where that took 4.5, and qedact starts in 212 MB of memory where it took 553 MB, with a peak of 1.1 GB while loading. The dense layers give exactly what they gave before. The 8-bit embeddings change a score here and there: of the fourteen test and held-out sets, twelve leak exactly as before and two leak slightly less, and false alarms move by under 2 per 1,000 texts either way. A packed model runs only with `precision = "int16"`.
 
 **Each kind of line is read once.** Telemetry repeats a few hundred log lines and span names with different ids in them. So qedact swaps each text's digit runs, hex ids and UUIDs for a mark, which gives its *template*. A template the model has read reuses that reading, with its hits moved to where the text's own ids fall. The recognizers still read every text in full.
 - On realistic synthetic traffic, about 1 in 50 texts with letters in them reaches the model.
@@ -139,7 +140,7 @@ To reproduce it:
 ./scripts/train-model.sh    # fetches the public models if needed; TRAIN_THREADS (4)
 ```
 
-The script prints whether the model it made is bit for bit the one measured here. The first stage was run from nothing on 2026-12-22 and came out bit for bit the same. The second hasn't been run again through the script: its texts and starting model were made again and are identical, and training gives the same weights at any number of threads. With 24 threads, expect about two hours in all. It resumes from its last checkpoint if stopped.
+Its last step packs the trained model, `models/.training/compact/trained`, into the one qedact loads: `bazel-bin/detect/ner/cli --model DIR --pack DIR` does that for any model. The script prints whether the model it made is bit for bit the one measured here. The first stage was run from nothing on 2026-12-22 and came out bit for bit the same. The second hasn't been run again through the script: its texts and starting model were made again and are identical, and training gives the same weights at any number of threads. With 24 threads, expect about two hours in all. It resumes from its last checkpoint if stopped.
 
 **What the second stage bought.** This was measured on version 0.2.0's model, before it learned secrets. Without the second stage, the model was weak on text in one case and in other languages, and took ordinary words there for names.
 
@@ -162,7 +163,7 @@ These scores are from when that model was made. Rules written since brought the 
 **What learning secrets changed.** Against 0.3.0:
 - Secrets leak far less, on [every set](comparison.md#passwords-and-keys).
 - Held-out telemetry leaks 0.9% where it leaked 0.8%, and held-out prompts 0.1% (0.2%). On test, disguised values leak 1.1% (0.8%) and span attributes 0.7% (0.5%).
-- On test, false alarms fell on telemetry (108 per 1,000 texts, from 125) and short chat answers (33, from 61). They rose on prompts (46, from 21), tool definitions (74, from 43) and attributes (59, from 40).
+- On test, false alarms fell on telemetry (108 per 1,000 texts, from 125) and short chat answers (33, from 61). They rose on prompts (45, from 21), tool definitions (74, from 43) and attributes (59, from 40).
 - Every test set was scored twice for it: once with the finished model, and again after the [rule about hashes](comparison.md#passwords-and-keys).
 
 **What it replaced.** qedact used to run every text through two 12-layer models. The one model does about a quarter of the work, leaks less on every set above, and raises fewer false alarms.

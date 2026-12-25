@@ -125,6 +125,11 @@ pub fn share(count: usize, member: usize, members: usize) -> Range<usize> {
     count * member / members..count * (member + 1) / members
 }
 
+pub fn share_of_groups(count: usize, group_size: usize, member: usize, members: usize) -> Range<usize> {
+    let groups = share(count.div_ceil(group_size), member, members);
+    count.min(groups.start * group_size)..count.min(groups.end * group_size)
+}
+
 pub fn share_size(count: usize, member: usize, members: usize) -> usize {
     share(count, member, members).len()
 }
@@ -156,5 +161,6 @@ mod tests {
     fn shares_cover_everything_in_order() {
         assert_eq!((0..3).map(|member| share(7, member, 3)).collect::<Vec<_>>(), vec![0..2, 2..4, 4..7]);
         assert_eq!((0..4).map(|member| share_size(2, member, 4)).sum::<usize>(), 2);
+        assert_eq!((0..3).map(|member| share_of_groups(26, 4, member, 3)).collect::<Vec<_>>(), vec![0..8, 8..16, 16..26]);
     }
 }

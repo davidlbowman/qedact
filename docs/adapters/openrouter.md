@@ -108,7 +108,7 @@ The Grafana dashboard has a row for them. Logs give counts, outcomes and timings
 | | |
 |---|---|
 | leak rate | 0.2% of values not fully covered (0.1% missed, 0.2% partly) |
-| false alarms | 46 per 1000 texts |
+| false alarms | 45 per 1000 texts |
 | tool results | 0.2% leak, 30 false alarms per 1000 |
 | tool definitions, schemas, metadata | 2.1% leak, 74 false alarms per 1000, on `corpus/tools-test.jsonl` |
 | what leaks | two street or city names, and parts of four phone numbers |

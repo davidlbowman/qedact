@@ -1,5 +1,6 @@
 use crate::attention::head_attention;
-use crate::linear::{Linear, Precision};
+use crate::linear::{round_weights, Linear, Precision, RoundedWeights, INT16_TILE_ROWS};
+use crate::packed::{self, WordEmbeddings};
 use crate::parallel::{self, Team};
 use crate::safetensors::Tensors;
 use crate::tile::LANES;
@@ -8,7 +9,7 @@ use std::simd::{cmp::SimdPartialOrd, f32x8, num::SimdFloat, Select, StdFloat};
 
 const MOST_ROWS_PER_PASS: usize = 512;
 const DEFAULT_FEWEST_TEAM_MEMBERS: usize = 4;
-const FEWEST_ROWS_PER_MEMBER: usize = 8;
+const FEWEST_ROWS_PER_MEMBER: usize = 4;
 const HEAD_SIZE_MULTIPLE: usize = 16;
 const DEFAULT_LAYER_NORM_EPSILON: f64 = 1e-12;
 
@@ -67,7 +68,7 @@ impl Config {
 
 pub struct Bert {
     config: Config,
-    word_embeddings: Vec<f32>,
+    word_embeddings: WordEmbeddings,
     position_embeddings: Vec<f32>,
     token_type_embedding: Vec<f32>,
     embedding_norm: LayerNorm,
@@ -92,31 +93,59 @@ struct LayerNorm {
 impl Bert {
     pub fn load(tensors: &Tensors, config: Config, threads: usize, precision: Precision) -> Result<Bert, String> {
         let (hidden, intermediate) = (config.hidden_size, config.intermediate_size);
+        if precision == Precision::F32 && packed::is_packed(tensors) {
+            return Err("a packed model has 16-bit weights, so it runs only with the precision int16".to_string());
+        }
         let tensor = |name: &str, shape: &[usize]| tensors.floats(name, shape);
         let layer_norm = |prefix: &str| -> Result<LayerNorm, String> {
             Ok(LayerNorm { weight: tensor(&format!("{prefix}.weight"), &[hidden])?, bias: tensor(&format!("{prefix}.bias"), &[hidden])? })
         };
+        let rounded = |prefix: &str, outputs: usize, inputs: usize| -> Result<RoundedWeights, String> {
+            let name = format!("{prefix}.weight");
+            match packed::rounded_weights(tensors, &name, outputs, inputs) {
+                Some(rounded) => rounded,
+                None => Ok(round_weights(&tensor(&name, &[outputs, inputs])?, outputs, inputs)),
+            }
+        };
         let linear = |prefix: &str, outputs: usize, inputs: usize| -> Result<Linear, String> {
-            let weight = tensor(&format!("{prefix}.weight"), &[outputs, inputs])?;
-            Ok(Linear::with_precision(&weight, &tensor(&format!("{prefix}.bias"), &[outputs])?, outputs, inputs, precision))
+            let bias = tensor(&format!("{prefix}.bias"), &[outputs])?;
+            Ok(match precision {
+                Precision::Int16 => Linear::from_rounded(rounded(prefix, outputs, inputs)?, &bias, outputs, inputs),
+                Precision::F32 => Linear::new(&tensor(&format!("{prefix}.weight"), &[outputs, inputs])?, &bias, outputs, inputs),
+            })
+        };
+        let heads = config.attention_heads;
+        let queries_keys_values_by_head = |prefix: &str| -> Result<Linear, String> {
+            let projections = ["query", "key", "value"].map(|projection| format!("{prefix}.attention.self.{projection}"));
+            let mut biases = Vec::new();
+            for projection in &projections {
+                biases.push(tensor(&format!("{projection}.bias"), &[hidden])?);
+            }
+            let bias = by_head(&biases, heads, 1);
+            match precision {
+                Precision::Int16 => {
+                    let (mut values, mut scales) = (Vec::new(), Vec::new());
+                    for projection in &projections {
+                        let rounded = rounded(projection, hidden, hidden)?;
+                        values.push(rounded.values);
+                        scales.push(rounded.scales);
+                    }
+                    let rounded = RoundedWeights { values: by_head(&values, heads, hidden), scales: by_head(&scales, heads, 1) };
+                    Ok(Linear::from_rounded(rounded, &bias, 3 * hidden, hidden))
+                }
+                Precision::F32 => {
+                    let mut weights = Vec::new();
+                    for projection in &projections {
+                        weights.push(tensor(&format!("{projection}.weight"), &[hidden, hidden])?);
+                    }
+                    Ok(Linear::new(&by_head(&weights, heads, hidden), &bias, 3 * hidden, hidden))
+                }
+            }
         };
         let layers = parallel::map(config.layer_count, threads, &|_, index| -> Result<EncoderLayer, String> {
             let prefix = format!("bert.encoder.layer.{index}");
-            let mut projections = Vec::new();
-            for projection in ["query", "key", "value"] {
-                let at = format!("{prefix}.attention.self.{projection}");
-                projections.push((tensor(&format!("{at}.weight"), &[hidden, hidden])?, tensor(&format!("{at}.bias"), &[hidden])?));
-            }
-            let head_size = config.head_size();
-            let (mut weight, mut bias) = (Vec::with_capacity(3 * hidden * hidden), Vec::with_capacity(3 * hidden));
-            for head in 0..config.attention_heads {
-                for (projection_weight, projection_bias) in &projections {
-                    weight.extend_from_slice(&projection_weight[head * head_size * hidden..(head + 1) * head_size * hidden]);
-                    bias.extend_from_slice(&projection_bias[head * head_size..(head + 1) * head_size]);
-                }
-            }
             Ok(EncoderLayer {
-                queries_keys_values_by_head: Linear::with_precision(&weight, &bias, 3 * hidden, hidden, precision),
+                queries_keys_values_by_head: queries_keys_values_by_head(&prefix)?,
                 attention_output: linear(&format!("{prefix}.attention.output.dense"), hidden, hidden)?,
                 attention_norm: layer_norm(&format!("{prefix}.attention.output.LayerNorm"))?,
                 intermediate: linear(&format!("{prefix}.intermediate.dense"), intermediate, hidden)?,
@@ -128,7 +157,7 @@ impl Bert {
             .or_else(|_| tensor("bert.embeddings.token_type_embeddings.weight", &[1, hidden]))?;
         let label_count = config.labels.len();
         Ok(Bert {
-            word_embeddings: tensor("bert.embeddings.word_embeddings.weight", &[config.vocabulary_size, hidden])?,
+            word_embeddings: WordEmbeddings::load(tensors, config.vocabulary_size, hidden)?,
             position_embeddings: tensor("bert.embeddings.position_embeddings.weight", &[config.max_positions, hidden])?,
             token_type_embedding: token_type_embeddings[..hidden].to_vec(),
             embedding_norm: layer_norm("bert.embeddings.LayerNorm")?,
@@ -159,10 +188,11 @@ impl Bert {
         let hidden = self.config.hidden_size;
         let label_count = self.config.labels.len();
         let logits = parallel::run_team(members.min(total / FEWEST_ROWS_PER_MEMBER), &|team: &Team| {
-            let own_rows = parallel::share(total, team.member, team.members);
+            let own_rows = parallel::share_of_groups(total, INT16_TILE_ROWS, team.member, team.members);
             let mut states = Vec::with_capacity(own_rows.len() * hidden);
+            let mut word = vec![0.0f32; hidden];
             for &(id, position) in &rows[own_rows.clone()] {
-                let word = &self.word_embeddings[id * hidden..(id + 1) * hidden];
+                self.word_embeddings.copy_row(id, &mut word);
                 let place = &self.position_embeddings[position * hidden..(position + 1) * hidden];
                 states.extend((0..hidden).map(|dimension| (word[dimension] + self.token_type_embedding[dimension]) + place[dimension]));
             }
@@ -178,16 +208,16 @@ impl Bert {
     }
 
     fn encoder_layer(&self, layer: &EncoderLayer, input: &[f32], own_rows: Range<usize>, spans: &[(usize, usize)], team: &Team) -> Vec<f32> {
-        let context = team.exchange(layer.queries_keys_values_by_head.apply(input), |parts| self.attention(parts, own_rows, spans));
-        let attended = self.dense_add_norm(&layer.attention_output, &context, input, &layer.attention_norm);
-        let mut activated = layer.intermediate.apply(&attended);
+        let context = team.exchange(layer.queries_keys_values_by_head.apply_as_member(input, team.member, team.members), |parts| self.attention(parts, own_rows, spans));
+        let attended = self.dense_add_norm(&layer.attention_output, &context, input, &layer.attention_norm, team);
+        let mut activated = layer.intermediate.apply_as_member(&attended, team.member, team.members);
         gelu(&mut activated);
-        self.dense_add_norm(&layer.output, &activated, &attended, &layer.output_norm)
+        self.dense_add_norm(&layer.output, &activated, &attended, &layer.output_norm, team)
     }
 
-    fn dense_add_norm(&self, dense: &Linear, input: &[f32], residual: &[f32], norm: &LayerNorm) -> Vec<f32> {
+    fn dense_add_norm(&self, dense: &Linear, input: &[f32], residual: &[f32], norm: &LayerNorm, team: &Team) -> Vec<f32> {
         let hidden = self.config.hidden_size;
-        let mut output = dense.apply(input);
+        let mut output = dense.apply_as_member(input, team.member, team.members);
         for (row, residual_row) in output.chunks_mut(hidden).zip(residual.chunks(hidden)) {
             for (value, residual_value) in row.iter_mut().zip(residual_row) {
                 *value += residual_value;
@@ -218,6 +248,18 @@ impl Bert {
         }
         context
     }
+}
+
+fn by_head<Value: Copy>(projections: &[Vec<Value>], heads: usize, row_width: usize) -> Vec<Value> {
+    let rows_per_head = projections.first().map_or(0, |projection| projection.len() / row_width / heads);
+    let head_width = rows_per_head * row_width;
+    let mut joined = Vec::with_capacity(projections.len() * heads * head_width);
+    for head in 0..heads {
+        for projection in projections {
+            joined.extend_from_slice(&projection[head * head_width..(head + 1) * head_width]);
+        }
+    }
+    joined
 }
 
 struct Pass {

@@ -2,6 +2,7 @@ mod aggregate;
 mod attention;
 mod bert;
 mod linear;
+mod packed;
 mod parallel;
 mod safetensors;
 mod spacy;
@@ -14,6 +15,7 @@ pub use attention::softmax;
 use bert::Bert;
 pub use bert::{gelu, normal_cdf, Config};
 pub use linear::Precision;
+pub use packed::pack;
 pub use safetensors::{write_safetensors, Tensors};
 pub use tokenizer::{Piece, Tokenizer, SPECIAL_TOKENS};
 

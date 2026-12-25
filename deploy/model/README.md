@@ -21,4 +21,8 @@ The language model QEDact uses by default to find names, places, organizations, 
 
 It misses things. The [measured leak rates](https://github.com/davidlbowman/qedact#how-well-it-works) are for the whole of QEDact, on made-up text only. It has not been measured on real data.
 
+## Format
+
+`model.safetensors` is packed for QEDact: the encoder's dense weights are 16-bit integers with a scale for each output, and each word's embedding is 8-bit integers with one scale. Other software that reads safetensors will find those types, not floats. The trained 32-bit model is what `make train` writes to `models/.training/compact/trained` before packing it.
+
 `make train` in the [QEDact repository](https://github.com/davidlbowman/qedact) makes this model again from the public ones, bit for bit.

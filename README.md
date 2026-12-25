@@ -56,10 +56,10 @@ Leaks are the sensitive values that got through. These six test sets were made b
 
 - **False alarms:** on five of these six sets version 0.4.0 raises between 51 and 1,468 per 1,000 texts, and 2,135 on Tamarillo's long ones. That is more than Presidio with BERT models on four of the six. [Every number](docs/comparison.md#on-test-sets-other-people-made).
 - **After tuning** on a separate part of four of the sets, leaks there are 1.2% to 2.1% with passwords and keys counted, and 20.0% on ASQ-PHI. Tamarillo and PII-TRACE have never been tuned on, and leak 5.0% and 12.1%.
-- **On our own test sets** it leaks 0.6% of telemetry (108 false alarms per 1,000 texts) and 0.2% of AI prompts (46). We wrote those texts as well as the rules, so read them as a check that nothing broke, not as what to expect. Strict mode leaks 0.2% there, and redacts most free text.
+- **On our own test sets** it leaks 0.6% of telemetry (108 false alarms per 1,000 texts) and 0.2% of AI prompts (45). We wrote those texts as well as the rules, so read them as a check that nothing broke, not as what to expect. Strict mode leaks 0.2% there, and redacts most free text.
 - **Weakest spots, in our own telemetry:** dates (1.4% leak), places (0.9%), names (0.7%), and record numbers in formats it has not seen.
 - **Disguised values:** 1.1% leak when the same kinds of text are URL-encoded, base64, spaced out, in all capitals or [disguised in 19 other ways](docs/evaluation.md#disguised-values).
-- **Other languages:** 1 value of 2,774 leaks in [short requests in twelve languages](docs/evaluation.md#other-languages), three of which it was never trained on.
+- **Other languages:** none of 2,774 values leaks in [short requests in twelve languages](docs/evaluation.md#other-languages), three of which it was never trained on.
 - **Speed:** with every text read by the models, it's 15 times faster than Presidio with BERT models on the same four cores. Telemetry repeats itself, so in practice most of it is much faster. A new prompt adds about 12 ms at 200 bytes, 50 ms at 2 KB and 0.4 s at 20 KB ([measured with 16 threads](docs/adapters/openrouter.md#what-it-costs)); text it has already seen adds about a millisecond.
 - **Method and caveats:** [evaluation](docs/evaluation.md) and [comparison](docs/comparison.md).
 
@@ -70,7 +70,7 @@ You need Linux on an x86-64 processor with AVX2 (most made since 2013), and Dock
 ```sh
 git clone https://github.com/davidlbowman/qedact
 cd qedact
-make download      # the built binaries, the image and the model: about 550 MB, checked by sha256
+make download      # the built binaries, the image and the model: about 190 MB, checked by sha256
 ```
 
 **Paste some text and see what gets redacted:**

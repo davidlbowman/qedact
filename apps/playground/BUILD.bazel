@@ -5,6 +5,7 @@ rattle_binary(
     srcs = glob(["src/*.rs", "src/page.html"]),
     const_eval = True,
     o3 = True,
+    whole_program = True,
     root = "src/main.rs",
     deps = [
         "//adapters/prompts/redaction:prompt_redaction",

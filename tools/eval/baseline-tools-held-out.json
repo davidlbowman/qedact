@@ -7,7 +7,7 @@
   "warmup": null,
   "texts": 1498,
   "negatives": 1198,
-  "overall": {"values":473,"leak_rate":0.0338,"missed_rate":0.0317,"partial_rate":0.0021,"char_recall":0.9765,"type_accuracy":0.9037,"false_alarms_per_1000":87.4499,"false_alarms_per_1000_not_date":53.4045,"date_false_alarms_per_1000":34.0454,"negatives_with_hit":0.0927,"negatives_with_hit_not_date":0.0659,"texts_per_second":67.8848},
+  "overall": {"values":473,"leak_rate":0.0338,"missed_rate":0.0317,"partial_rate":0.0021,"char_recall":0.9765,"type_accuracy":0.9037,"false_alarms_per_1000":88.1175,"false_alarms_per_1000_not_date":54.0721,"date_false_alarms_per_1000":34.0454,"negatives_with_hit":0.0927,"negatives_with_hit_not_date":0.0659,"texts_per_second":431.3501},
   "by_entity": {
     "DATE_TIME": {"values":63,"leak_rate":0.1905,"missed_rate":0.1905,"partial_rate":0.0000,"char_recall":0.8276,"type_accuracy":1.0000},
     "EMAIL_ADDRESS": {"values":57,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
@@ -24,7 +24,7 @@
     "neg_schema_value": {"texts":187,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":58.8235},
     "neg_tool_description": {"texts":262,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":129.7710},
     "neg_tool_result_machine": {"texts":225,"values":0,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":0.0000,"type_accuracy":0.0000,"false_alarms_per_1000":186.6667},
-    "tool_phi": {"texts":150,"values":250,"leak_rate":0.0560,"missed_rate":0.0520,"partial_rate":0.0040,"char_recall":0.9613,"type_accuracy":0.9492,"false_alarms_per_1000":6.6667}
+    "tool_phi": {"texts":150,"values":250,"leak_rate":0.0560,"missed_rate":0.0520,"partial_rate":0.0040,"char_recall":0.9613,"type_accuracy":0.9492,"false_alarms_per_1000":13.3333}
   },
   "by_origin": {
     "african": {"values":14,"leak_rate":0.0714,"missed_rate":0.0714,"partial_rate":0.0000,"char_recall":0.9097,"type_accuracy":0.9231},
@@ -42,7 +42,7 @@
   "false_alarms": {
     "DATE_TIME": {"hits":51,"per_1000":34.0454,"negatives_with":0.0267},
     "ID": {"hits":1,"per_1000":0.6676,"negatives_with":0.0008},
-    "PERSON": {"hits":54,"per_1000":36.0481,"negatives_with":0.0442},
+    "PERSON": {"hits":55,"per_1000":36.7156,"negatives_with":0.0442},
     "SECRET": {"hits":14,"per_1000":9.3458,"negatives_with":0.0117},
     "URL": {"hits":11,"per_1000":7.3431,"negatives_with":0.0092}
   }

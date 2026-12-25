@@ -1,7 +1,7 @@
 use crate::tile::{multiply_tile, LANES, PANEL_WIDTH, TILE_ROWS};
 use std::simd::{f32x8, num::SimdFloat, StdFloat};
 
-const INT16_TILE_ROWS: usize = 4;
+pub const INT16_TILE_ROWS: usize = 4;
 const INT16_TILE_COLUMNS: usize = 2;
 const LARGEST_ROUNDED_INPUT: f32 = 2047.0;
 const LARGEST_ROUNDED_WEIGHT: f32 = 1023.0;
@@ -29,64 +29,85 @@ fn largest_magnitude(values: &[f32]) -> f32 {
     lanes.fold(f32x8::splat(rest), |largest, lanes| largest.simd_max(f32x8::from_slice(lanes).abs())).to_array().into_iter().fold(0.0, f32::max)
 }
 
+pub struct RoundedWeights {
+    pub values: Vec<i16>,
+    pub scales: Vec<f32>,
+}
+
+pub fn round_weights(weight: &[f32], outputs: usize, inputs: usize) -> RoundedWeights {
+    let mut values = vec![0i16; outputs * inputs];
+    let mut scales = vec![0.0f32; outputs];
+    for output in 0..outputs {
+        let row = &weight[output * inputs..(output + 1) * inputs];
+        let largest = largest_magnitude(row);
+        if largest > 0.0 {
+            let to_rounded = LARGEST_ROUNDED_WEIGHT / largest;
+            for (rounded, &value) in values[output * inputs..(output + 1) * inputs].iter_mut().zip(row) {
+                *rounded = (value * to_rounded).round().clamp(-LARGEST_ROUNDED_WEIGHT, LARGEST_ROUNDED_WEIGHT) as i16;
+            }
+            scales[output] = largest / LARGEST_ROUNDED_WEIGHT;
+        }
+    }
+    RoundedWeights { values, scales }
+}
+
+fn padded_bias(bias: &[f32], outputs: usize) -> Vec<f32> {
+    let mut padded = vec![0.0; outputs.div_ceil(PANEL_WIDTH) * PANEL_WIDTH];
+    padded[..outputs].copy_from_slice(bias);
+    padded
+}
+
 impl Linear {
     pub fn new(weight: &[f32], bias: &[f32], outputs: usize, inputs: usize) -> Linear {
         Linear::with_precision(weight, bias, outputs, inputs, Precision::F32)
     }
 
+    pub fn from_rounded(rounded: RoundedWeights, bias: &[f32], outputs: usize, inputs: usize) -> Linear {
+        let padded_bias = padded_bias(bias, outputs);
+        let RoundedWeights { mut values, mut scales } = rounded;
+        values.resize(padded_bias.len() * inputs, 0);
+        scales.resize(padded_bias.len(), 0.0);
+        Linear { inputs, outputs, f32_panels: Vec::new(), int16_weights: values, int16_weight_scales: scales, padded_bias, precision: Precision::Int16 }
+    }
+
     pub fn with_precision(weight: &[f32], bias: &[f32], outputs: usize, inputs: usize, precision: Precision) -> Linear {
+        if precision == Precision::Int16 {
+            return Linear::from_rounded(round_weights(weight, outputs, inputs), bias, outputs, inputs);
+        }
         let panel_count = outputs.div_ceil(PANEL_WIDTH);
-        let mut padded_bias = vec![0.0; panel_count * PANEL_WIDTH];
-        padded_bias[..outputs].copy_from_slice(bias);
-        let mut layer = Linear { inputs, outputs, f32_panels: Vec::new(), int16_weights: Vec::new(), int16_weight_scales: Vec::new(), padded_bias, precision };
-        let output_weights = |output: usize| &weight[output * inputs..(output + 1) * inputs];
-        match precision {
-            Precision::F32 => {
-                let mut panels = vec![0.0; panel_count * inputs * PANEL_WIDTH];
-                for output in 0..outputs {
-                    let (panel, column) = (output / PANEL_WIDTH, output % PANEL_WIDTH);
-                    let panel = &mut panels[panel * inputs * PANEL_WIDTH..(panel + 1) * inputs * PANEL_WIDTH];
-                    for (input, &value) in output_weights(output).iter().enumerate() {
-                        panel[input * PANEL_WIDTH + column] = value;
-                    }
-                }
-                layer.f32_panels = panels;
-            }
-            Precision::Int16 => {
-                let mut rounded = vec![0i16; panel_count * PANEL_WIDTH * inputs];
-                let mut scales = vec![0.0f32; panel_count * PANEL_WIDTH];
-                for output in 0..outputs {
-                    let row = output_weights(output);
-                    let largest = largest_magnitude(row);
-                    if largest > 0.0 {
-                        let to_rounded = LARGEST_ROUNDED_WEIGHT / largest;
-                        for (rounded, &value) in rounded[output * inputs..(output + 1) * inputs].iter_mut().zip(row) {
-                            *rounded = (value * to_rounded).round().clamp(-LARGEST_ROUNDED_WEIGHT, LARGEST_ROUNDED_WEIGHT) as i16;
-                        }
-                        scales[output] = largest / LARGEST_ROUNDED_WEIGHT;
-                    }
-                }
-                layer.int16_weights = rounded;
-                layer.int16_weight_scales = scales;
+        let mut panels = vec![0.0; panel_count * inputs * PANEL_WIDTH];
+        for output in 0..outputs {
+            let (panel, column) = (output / PANEL_WIDTH, output % PANEL_WIDTH);
+            let panel = &mut panels[panel * inputs * PANEL_WIDTH..(panel + 1) * inputs * PANEL_WIDTH];
+            for (input, &value) in weight[output * inputs..(output + 1) * inputs].iter().enumerate() {
+                panel[input * PANEL_WIDTH + column] = value;
             }
         }
-        layer
+        Linear { inputs, outputs, f32_panels: panels, int16_weights: Vec::new(), int16_weight_scales: Vec::new(), padded_bias: padded_bias(bias, outputs), precision }
     }
 
     pub fn apply(&self, input: &[f32]) -> Vec<f32> {
+        self.apply_as_member(input, 0, 1)
+    }
+
+    pub fn apply_as_member(&self, input: &[f32], member: usize, members: usize) -> Vec<f32> {
         let row_count = input.len() / self.inputs;
         let mut output = vec![0.0; row_count * self.outputs];
+        let panel_count = self.padded_bias.len() / PANEL_WIDTH;
+        let own_first_panel = panel_count * member / members.max(1);
+        let panels = (0..panel_count).map(|step| (own_first_panel + step) % panel_count);
         match self.precision {
-            Precision::F32 => self.apply_f32(input, row_count, &mut output),
-            Precision::Int16 => self.apply_int16(input, row_count, &mut output),
+            Precision::F32 => self.apply_f32(input, row_count, panels, &mut output),
+            Precision::Int16 => self.apply_int16(input, row_count, panels, &mut output),
         }
         output
     }
 
-    fn apply_f32(&self, input: &[f32], row_count: usize, output: &mut [f32]) {
+    fn apply_f32(&self, input: &[f32], row_count: usize, panels: impl Iterator<Item = usize>, output: &mut [f32]) {
         let inputs = self.inputs;
         let zeros = vec![0.0f32; inputs];
-        for (panel_index, panel) in self.f32_panels.chunks(inputs * PANEL_WIDTH).enumerate() {
+        for panel_index in panels {
+            let panel = &self.f32_panels[panel_index * inputs * PANEL_WIDTH..(panel_index + 1) * inputs * PANEL_WIDTH];
             let first_column = panel_index * PANEL_WIDTH;
             let bias = &self.padded_bias[first_column..first_column + PANEL_WIDTH];
             let columns = PANEL_WIDTH.min(self.outputs - first_column);
@@ -101,7 +122,7 @@ impl Linear {
         }
     }
 
-    fn apply_int16(&self, input: &[f32], row_count: usize, output: &mut [f32]) {
+    fn apply_int16(&self, input: &[f32], row_count: usize, panels: impl Iterator<Item = usize>, output: &mut [f32]) {
         let inputs = self.inputs;
         let padded_rows = row_count.div_ceil(INT16_TILE_ROWS) * INT16_TILE_ROWS;
         let mut rounded = vec![0i16; padded_rows * inputs];
@@ -111,28 +132,16 @@ impl Linear {
         }
         let rounded_row = |row: usize| &rounded[row * inputs..(row + 1) * inputs];
         let weights_of = |column: usize| &self.int16_weights[column * inputs..(column + 1) * inputs];
-        for panel_start in (0..self.outputs).step_by(PANEL_WIDTH) {
+        let leftover_start = row_count / INT16_TILE_ROWS * INT16_TILE_ROWS;
+        let rows_in_tiles = if row_count - leftover_start > INT16_TILE_COLUMNS { padded_rows } else { leftover_start };
+        for panel_start in panels.map(|panel| panel * PANEL_WIDTH) {
             let panel_end = self.outputs.min(panel_start + PANEL_WIDTH);
             let mut tile_start = 0;
-            while tile_start < row_count {
+            while tile_start < rows_in_tiles {
                 let tile = [rounded_row(tile_start), rounded_row(tile_start + 1), rounded_row(tile_start + 2), rounded_row(tile_start + 3)];
                 let mut first_column = panel_start;
                 while first_column < panel_end {
-                    let (left_weights, right_weights) = (weights_of(first_column), weights_of(first_column + 1));
-                    let mut sums = [0i64; INT16_TILE_ROWS * INT16_TILE_COLUMNS];
-                    let mut chunk_start = 0;
-                    while chunk_start < inputs {
-                        let chunk = chunk_start..inputs.min(chunk_start + INPUTS_PER_EXACT_I32_SUM);
-                        let chunk_sums = int16_tile(
-                            [&tile[0][chunk.clone()], &tile[1][chunk.clone()], &tile[2][chunk.clone()], &tile[3][chunk.clone()]],
-                            &left_weights[chunk.clone()],
-                            &right_weights[chunk.clone()],
-                        );
-                        for (total, chunk_sum) in sums.iter_mut().zip(chunk_sums) {
-                            *total += chunk_sum as i64;
-                        }
-                        chunk_start = chunk.end;
-                    }
+                    let sums = exact_tile(tile, weights_of(first_column), weights_of(first_column + 1));
                     for row in 0..INT16_TILE_ROWS.min(row_count - tile_start) {
                         for offset in 0..INT16_TILE_COLUMNS {
                             let column = first_column + offset;
@@ -147,8 +156,37 @@ impl Linear {
                 }
                 tile_start += INT16_TILE_ROWS;
             }
+            if rows_in_tiles < row_count {
+                for first_column in (panel_start..panel_end).step_by(INT16_TILE_ROWS) {
+                    let tile = [weights_of(first_column), weights_of(first_column + 1), weights_of(first_column + 2), weights_of(first_column + 3)];
+                    let sums = exact_tile(tile, rounded_row(leftover_start), rounded_row(leftover_start + 1));
+                    for row in leftover_start..row_count {
+                        for column in first_column..self.outputs.min(first_column + INT16_TILE_ROWS) {
+                            let scale = row_scales[row] * self.int16_weight_scales[column];
+                            let sum = sums[(column - first_column) * INT16_TILE_COLUMNS + row - leftover_start];
+                            output[row * self.outputs + column] = sum as f32 * scale + self.padded_bias[column];
+                        }
+                    }
+                }
+            }
         }
     }
+}
+
+#[inline(always)]
+fn exact_tile(rows: [&[i16]; INT16_TILE_ROWS], left: &[i16], right: &[i16]) -> [i64; INT16_TILE_ROWS * INT16_TILE_COLUMNS] {
+    let inputs = left.len();
+    let mut sums = [0i64; INT16_TILE_ROWS * INT16_TILE_COLUMNS];
+    let mut chunk_start = 0;
+    while chunk_start < inputs {
+        let chunk = chunk_start..inputs.min(chunk_start + INPUTS_PER_EXACT_I32_SUM);
+        let chunk_sums = int16_tile([&rows[0][chunk.clone()], &rows[1][chunk.clone()], &rows[2][chunk.clone()], &rows[3][chunk.clone()]], &left[chunk.clone()], &right[chunk.clone()]);
+        for (total, chunk_sum) in sums.iter_mut().zip(chunk_sums) {
+            *total += chunk_sum as i64;
+        }
+        chunk_start = chunk.end;
+    }
+    sums
 }
 
 fn round_row_to_int16(row: &[f32], rounded: &mut [i16]) -> f32 {
@@ -233,6 +271,38 @@ mod tests {
             assert_matches_plain_sum(75, 768, 64, precision);
             assert_matches_plain_sum(75, 96, 1100, precision);
             assert_matches_plain_sum(800, 48, 16, precision);
+            assert_matches_plain_sum(6, 20, 9, precision);
+            assert_matches_plain_sum(2, 33, 1100, precision);
+        }
+    }
+
+    #[test]
+    fn a_row_gets_the_same_bits_alone_and_among_any_number_of_rows() {
+        let (outputs, inputs) = (37, 21);
+        let weight: Vec<f32> = (0..outputs * inputs).map(|index| ((index * 5 % 11) as f32 - 5.0) * 0.05).collect();
+        let bias: Vec<f32> = (0..outputs).map(|output| output as f32 * 0.01).collect();
+        let layer = Linear::with_precision(&weight, &bias, outputs, inputs, Precision::Int16);
+        for rows in 1..=9 {
+            let input: Vec<f32> = (0..rows * inputs).map(|index| ((index * 7 % 13) as f32 - 6.0) * 0.1).collect();
+            let together = layer.apply(&input);
+            for (row, alone) in input.chunks(inputs).map(|row| layer.apply(row)).enumerate() {
+                assert_eq!(&together[row * outputs..(row + 1) * outputs], &alone[..], "row {row} of {rows}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_member_of_a_team_gets_the_same_bits() {
+        let (rows, outputs, inputs) = (6, 70, 12);
+        let input: Vec<f32> = (0..rows * inputs).map(|index| ((index * 7 % 13) as f32 - 6.0) * 0.1).collect();
+        let weight: Vec<f32> = (0..outputs * inputs).map(|index| ((index * 5 % 11) as f32 - 5.0) * 0.05).collect();
+        let bias: Vec<f32> = (0..outputs).map(|output| output as f32 * 0.01).collect();
+        for precision in [Precision::F32, Precision::Int16] {
+            let layer = Linear::with_precision(&weight, &bias, outputs, inputs, precision);
+            let first = layer.apply(&input);
+            for member in 1..4 {
+                assert_eq!(layer.apply_as_member(&input, member, 4), first, "member {member}, {precision:?}");
+            }
         }
     }
 

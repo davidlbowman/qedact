@@ -194,7 +194,7 @@ These numbers are for the shipped policy and its one model, the six-layer multil
 | partly covered | 0.2% | 0% |
 | character recall | 99.7% | 100.0% |
 | type accuracy | 90.5% | 91.4% |
-| false alarms per 1000 texts | 107.5 | 72.0 |
+| false alarms per 1000 texts | 108.0 | 71.0 |
 | of them `DATE_TIME` | 23.5 | 13.0 |
 | negative texts with a hit | 19.3% | 14.3% |
 | the same, not counting `DATE_TIME` | 13.1% | 11.0% |
@@ -204,14 +204,14 @@ The other test sets:
 
 | Test set | Leak | False alarms per 1000 texts |
 |---|---:|---:|
-| `prompts-test` | 0.2% | 45.8 |
+| `prompts-test` | 0.2% | 45.0 |
 | `attributes-test` | 0.7% | 59.2 |
 | `tools-test` | 2.1% | 74.2 |
 | `attacks-test` | 1.1% | 20.8 |
-| `languages-test` | under 0.1% | 14.2 |
+| `languages-test` | 0% | 14.2 |
 | `replies-test` | 0% | 32.9 |
-| `secrets-test` | 0% | 190.8 |
-| `chat-secrets-test` | 2.7% | 173.1 |
+| `secrets-test` | 0% | 192.5 |
+| `chat-secrets-test` | 2.7% | 171.3 |
 | `lookalikes-test` | nothing to leak | 323.3 |
 
 Leak rate on test, by entity:

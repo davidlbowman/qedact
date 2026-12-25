@@ -7,7 +7,7 @@
   "warmup": null,
   "texts": 600,
   "negatives": 175,
-  "overall": {"values":1274,"leak_rate":0.0008,"missed_rate":0.0008,"partial_rate":0.0000,"char_recall":0.9993,"type_accuracy":0.9293,"false_alarms_per_1000":11.6667,"false_alarms_per_1000_not_date":10.0000,"date_false_alarms_per_1000":1.6667,"negatives_with_hit":0.0229,"negatives_with_hit_not_date":0.0229,"texts_per_second":49.5136},
+  "overall": {"values":1274,"leak_rate":0.0008,"missed_rate":0.0008,"partial_rate":0.0000,"char_recall":0.9993,"type_accuracy":0.9293,"false_alarms_per_1000":11.6667,"false_alarms_per_1000_not_date":10.0000,"date_false_alarms_per_1000":1.6667,"negatives_with_hit":0.0229,"negatives_with_hit_not_date":0.0229,"texts_per_second":182.4521},
   "by_entity": {
     "DATE_TIME": {"values":244,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},
     "EMAIL_ADDRESS": {"values":59,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":1.0000},

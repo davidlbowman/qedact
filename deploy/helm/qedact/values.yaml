@@ -104,7 +104,7 @@ ports:
 resources:
   requests:
     cpu: "1"
-    memory: 1Gi
+    memory: 512Mi
   limits:
     memory: 2Gi
 

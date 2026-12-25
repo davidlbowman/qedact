@@ -5,6 +5,7 @@ rattle_binary(
     srcs = glob(["*.rs", "qedact.toml"]),
     const_eval = True,
     o3 = True,
+    whole_program = True,
     root = "main.rs",
     deps = [
         "//adapters/clickhouse:clickhouse_adapter",

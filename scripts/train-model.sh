@@ -14,7 +14,7 @@ published_sha256=$(published_model_sha256)
 if [[ ! -s $multilingual/model.safetensors || ! -s $clinical/model.safetensors ]]; then
     ./scripts/fetch-models.sh
 fi
-nice -n 15 bazel build //tools/trainset:make_trainset //tools/train:make_student //tools/train:label_with_teachers //tools/train:trainer //tools/train:average_models
+nice -n 15 bazel build //tools/trainset:make_trainset //tools/train:make_student //tools/train:label_with_teachers //tools/train:trainer //tools/train:average_models //detect/ner:cli
 
 write_texts() {
     ./bazel-bin/tools/trainset/make_trainset "$@"
@@ -69,7 +69,9 @@ done
 
 average "$work/run-styles-21" "$work/run-styles-31" "$work/styles"
 average "$work/run-forms-22" "$work/run-forms-32" "$work/forms"
-average "$work/styles" "$work/forms" "$model.partial"
+average "$work/styles" "$work/forms" "$work/trained"
+rm -rf "$model.partial"
+./bazel-bin/detect/ner/cli --model "$work/trained" --pack "$model.partial"
 rm -rf "$model"
 mv "$model.partial" "$model"
 trained_sha256=$(sha256sum "$model/model.safetensors" | cut -d' ' -f1)

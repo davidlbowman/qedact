@@ -8,8 +8,16 @@ fn main() {
     let value = |name: &str| arguments.iter().position(|argument| argument == name).and_then(|flag| arguments.get(flag + 1)).cloned();
     let Some(folder) = value("--model") else {
         eprintln!("usage: cli --model DIR [--aggregation simple|max] [--precision f32|int16] [--tokens | --bench] < lines of JSON strings");
+        eprintln!("       cli --model DIR --pack DIR, which writes the model with 8-bit word embeddings and 16-bit weights");
         std::process::exit(2);
     };
+    if let Some(packed_folder) = value("--pack") {
+        if let Err(error) = ner::pack(&folder, &packed_folder) {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let started = Instant::now();
     let precision = match value("--precision").as_deref() {
         None | Some("f32") => Precision::F32,

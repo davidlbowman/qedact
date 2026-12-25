@@ -7,7 +7,7 @@
   "warmup": null,
   "texts": 700,
   "negatives": 500,
-  "overall": {"values":227,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9868,"false_alarms_per_1000":32.8571,"false_alarms_per_1000_not_date":27.1429,"date_false_alarms_per_1000":5.7143,"negatives_with_hit":0.0380,"negatives_with_hit_not_date":0.0300,"texts_per_second":123.9558},
+  "overall": {"values":227,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9868,"false_alarms_per_1000":32.8571,"false_alarms_per_1000_not_date":27.1429,"date_false_alarms_per_1000":5.7143,"negatives_with_hit":0.0380,"negatives_with_hit_not_date":0.0300,"texts_per_second":1352.0325},
   "by_entity": {
     "PERSON": {"values":227,"leak_rate":0.0000,"missed_rate":0.0000,"partial_rate":0.0000,"char_recall":1.0000,"type_accuracy":0.9868}
   },
