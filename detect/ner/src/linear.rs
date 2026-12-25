@@ -1,11 +1,14 @@
 use crate::tile::{multiply_tile, LANES, PANEL_WIDTH, TILE_ROWS};
-use std::simd::{f32x8, num::SimdFloat, StdFloat};
+use std::simd::{f32x8, i16x16, i32x16, i32x8, num::{SimdFloat, SimdInt}, simd_swizzle, StdFloat, ToBytes};
 
 pub const INT16_TILE_ROWS: usize = 4;
 const INT16_TILE_COLUMNS: usize = 2;
 const LARGEST_ROUNDED_INPUT: f32 = 2047.0;
 const LARGEST_ROUNDED_WEIGHT: f32 = 1023.0;
 const INPUTS_PER_EXACT_I32_SUM: usize = 1024;
+const PAIR_PANEL_WIDTH: usize = 2 * PANEL_WIDTH;
+const PAIRS_PER_BLOCK: usize = 64;
+const PAIR_SUMS: usize = 2 * INT16_TILE_ROWS;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Precision {
@@ -18,6 +21,7 @@ pub struct Linear {
     outputs: usize,
     f32_panels: Vec<f32>,
     int16_weights: Vec<i16>,
+    int16_pair_panels: Vec<i16>,
     int16_weight_scales: Vec<f32>,
     padded_bias: Vec<f32>,
     precision: Precision,
@@ -65,9 +69,22 @@ impl Linear {
     pub fn from_rounded(rounded: RoundedWeights, bias: &[f32], outputs: usize, inputs: usize) -> Linear {
         let padded_bias = padded_bias(bias, outputs);
         let RoundedWeights { mut values, mut scales } = rounded;
-        values.resize(padded_bias.len() * inputs, 0);
         scales.resize(padded_bias.len(), 0.0);
-        Linear { inputs, outputs, f32_panels: Vec::new(), int16_weights: values, int16_weight_scales: scales, padded_bias, precision: Precision::Int16 }
+        let mut pair_panels = Vec::new();
+        if inputs <= INPUTS_PER_EXACT_I32_SUM {
+            let panel_length = padded_pairs(inputs) * PAIR_PANEL_WIDTH;
+            pair_panels = vec![0i16; padded_bias.len() / PANEL_WIDTH * panel_length];
+            for (output, weights) in values.chunks(inputs.max(1)).enumerate() {
+                let panel = &mut pair_panels[output / PANEL_WIDTH * panel_length..(output / PANEL_WIDTH + 1) * panel_length];
+                for (input, &weight) in weights.iter().enumerate() {
+                    panel[input / 2 * PAIR_PANEL_WIDTH + 2 * (output % PANEL_WIDTH) + input % 2] = weight;
+                }
+            }
+            values = Vec::new();
+        } else {
+            values.resize(padded_bias.len() * inputs, 0);
+        }
+        Linear { inputs, outputs, f32_panels: Vec::new(), int16_weights: values, int16_pair_panels: pair_panels, int16_weight_scales: scales, padded_bias, precision: Precision::Int16 }
     }
 
     pub fn with_precision(weight: &[f32], bias: &[f32], outputs: usize, inputs: usize, precision: Precision) -> Linear {
@@ -83,7 +100,7 @@ impl Linear {
                 panel[input * PANEL_WIDTH + column] = value;
             }
         }
-        Linear { inputs, outputs, f32_panels: panels, int16_weights: Vec::new(), int16_weight_scales: Vec::new(), padded_bias: padded_bias(bias, outputs), precision }
+        Linear { inputs, outputs, f32_panels: panels, int16_weights: Vec::new(), int16_pair_panels: Vec::new(), int16_weight_scales: Vec::new(), padded_bias: padded_bias(bias, outputs), precision }
     }
 
     pub fn apply(&self, input: &[f32]) -> Vec<f32> {
@@ -123,6 +140,54 @@ impl Linear {
     }
 
     fn apply_int16(&self, input: &[f32], row_count: usize, panels: impl Iterator<Item = usize>, output: &mut [f32]) {
+        if self.inputs <= INPUTS_PER_EXACT_I32_SUM {
+            self.apply_int16_pairs(input, row_count, panels, output)
+        } else {
+            self.apply_int16_rows(input, row_count, panels, output)
+        }
+    }
+
+    fn apply_int16_pairs(&self, input: &[f32], row_count: usize, panels: impl Iterator<Item = usize>, output: &mut [f32]) {
+        let inputs = self.inputs;
+        let pairs = padded_pairs(inputs);
+        let padded_rows = row_count.div_ceil(INT16_TILE_ROWS) * INT16_TILE_ROWS;
+        let mut paired = vec![0i32; padded_rows * pairs];
+        let mut row_scales = vec![0.0f32; padded_rows];
+        let mut rounded = vec![0i16; inputs + inputs % 2];
+        for row in 0..row_count {
+            row_scales[row] = round_row_to_int16(&input[row * inputs..(row + 1) * inputs], &mut rounded[..inputs]);
+            for (pair, both) in paired[row * pairs..(row + 1) * pairs].iter_mut().zip(rounded.chunks_exact(2)) {
+                *pair = ((both[1] as i32) << 16) | (both[0] as u16 as i32);
+            }
+        }
+        let paired_row = |row: usize| &paired[row * pairs..(row + 1) * pairs];
+        let panel_length = pairs * PAIR_PANEL_WIDTH;
+        for panel_index in panels {
+            let panel = &self.int16_pair_panels[panel_index * panel_length..(panel_index + 1) * panel_length];
+            let first_column = panel_index * PANEL_WIDTH;
+            let columns = PANEL_WIDTH.min(self.outputs - first_column);
+            let halves = |values: &[f32]| [f32x8::from_slice(&values[first_column..first_column + LANES]), f32x8::from_slice(&values[first_column + LANES..first_column + PANEL_WIDTH])];
+            let (weight_scales, bias) = (halves(&self.int16_weight_scales), halves(&self.padded_bias));
+            for tile_start in (0..row_count).step_by(INT16_TILE_ROWS) {
+                let (row0, row1, row2, row3) = (paired_row(tile_start), paired_row(tile_start + 1), paired_row(tile_start + 2), paired_row(tile_start + 3));
+                let mut sums = [i32x8::splat(0); PAIR_SUMS];
+                for block_start in (0..pairs).step_by(PAIRS_PER_BLOCK) {
+                    add_pair_block(&mut sums, &row0[block_start..], &row1[block_start..], &row2[block_start..], &row3[block_start..], &panel[block_start * PAIR_PANEL_WIDTH..]);
+                }
+                for (row, sums) in (tile_start..row_count).zip(sums.chunks_exact(2)) {
+                    let row_scale = f32x8::splat(row_scales[row]);
+                    let mut values = [0.0f32; PANEL_WIDTH];
+                    for half in 0..2 {
+                        (sums[half].cast::<f32>() * (row_scale * weight_scales[half]) + bias[half]).copy_to_slice(&mut values[half * LANES..(half + 1) * LANES]);
+                    }
+                    let start = row * self.outputs + first_column;
+                    output[start..start + columns].copy_from_slice(&values[..columns]);
+                }
+            }
+        }
+    }
+
+    fn apply_int16_rows(&self, input: &[f32], row_count: usize, panels: impl Iterator<Item = usize>, output: &mut [f32]) {
         let inputs = self.inputs;
         let padded_rows = row_count.div_ceil(INT16_TILE_ROWS) * INT16_TILE_ROWS;
         let mut rounded = vec![0i16; padded_rows * inputs];
@@ -192,6 +257,7 @@ fn exact_tile(rows: [&[i16]; INT16_TILE_ROWS], left: &[i16], right: &[i16]) -> [
 fn round_row_to_int16(row: &[f32], rounded: &mut [i16]) -> f32 {
     let largest = largest_magnitude(row);
     if !(largest > 0.0) || !largest.is_finite() {
+        rounded.fill(0);
         return 0.0;
     }
     let to_rounded = LARGEST_ROUNDED_INPUT / largest;
@@ -204,6 +270,40 @@ fn round_row_to_int16(row: &[f32], rounded: &mut [i16]) -> f32 {
         *rounded = (value * to_rounded + 0.5).floor() as i16;
     }
     largest / LARGEST_ROUNDED_INPUT
+}
+
+fn padded_pairs(inputs: usize) -> usize {
+    inputs.div_ceil(2).div_ceil(PAIRS_PER_BLOCK) * PAIRS_PER_BLOCK
+}
+
+fn both_of_pair(pair: i32) -> i16x16 {
+    i16x16::from_le_bytes(i32x8::splat(pair).to_le_bytes())
+}
+
+fn sums_of_pairs(input: i16x16, weights: i16x16) -> i32x8 {
+    let products: i32x16 = input.cast::<i32>() * weights.cast::<i32>();
+    simd_swizzle!(products, [0, 2, 4, 6, 8, 10, 12, 14]) + simd_swizzle!(products, [1, 3, 5, 7, 9, 11, 13, 15])
+}
+
+#[inline(never)]
+fn add_pair_block(sums: &mut [i32x8; PAIR_SUMS], row0: &[i32], row1: &[i32], row2: &[i32], row3: &[i32], panel: &[i16]) {
+    let (row0, row1, row2, row3) = (&row0[..PAIRS_PER_BLOCK], &row1[..PAIRS_PER_BLOCK], &row2[..PAIRS_PER_BLOCK], &row3[..PAIRS_PER_BLOCK]);
+    let panel = &panel[..PAIRS_PER_BLOCK * PAIR_PANEL_WIDTH];
+    let [mut left0, mut right0, mut left1, mut right1, mut left2, mut right2, mut left3, mut right3] = *sums;
+    for pair in 0..PAIRS_PER_BLOCK {
+        let left = i16x16::from_slice(&panel[pair * PAIR_PANEL_WIDTH..pair * PAIR_PANEL_WIDTH + PANEL_WIDTH]);
+        let right = i16x16::from_slice(&panel[pair * PAIR_PANEL_WIDTH + PANEL_WIDTH..(pair + 1) * PAIR_PANEL_WIDTH]);
+        let (input0, input1, input2, input3) = (both_of_pair(row0[pair]), both_of_pair(row1[pair]), both_of_pair(row2[pair]), both_of_pair(row3[pair]));
+        left0 += sums_of_pairs(input0, left);
+        right0 += sums_of_pairs(input0, right);
+        left1 += sums_of_pairs(input1, left);
+        right1 += sums_of_pairs(input1, right);
+        left2 += sums_of_pairs(input2, left);
+        right2 += sums_of_pairs(input2, right);
+        left3 += sums_of_pairs(input3, left);
+        right3 += sums_of_pairs(input3, right);
+    }
+    *sums = [left0, right0, left1, right1, left2, right2, left3, right3];
 }
 
 fn int16_tile(rows: [&[i16]; INT16_TILE_ROWS], left_weights: &[i16], right_weights: &[i16]) -> [i32; INT16_TILE_ROWS * INT16_TILE_COLUMNS] {
